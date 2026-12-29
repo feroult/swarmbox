@@ -10,8 +10,8 @@ through a tunnel (a phone, a laptop elsewhere), so `localhost` and `127.0.0.1` o
   opens with a tap. The bare absolute path (`/home/agent/work/report.md`, no spaces) opens too, but a long one wraps: use it
   where Markdown is not rendered. Never hide a path behind `[label](/abs/path)` without `file:///` or rely on a bare filename
   outside the current directory. Run `swarmbox-open <path>` to open it directly in their viewer.
-- A server: bind it to `127.0.0.1` on a free port, run `swarmbox-preview <port>` and give the address it prints (`--name <name>`
-  adds one that survives a port change); `swarmbox-preview rm <port>` when you stop it. A static build:
+- A server: bind it to `127.0.0.1` on a free port, run `swarmbox preview share <port>` and give the first address it prints (`--name <name>`
+  adds one that survives a port change); `swarmbox preview stop <port>` when you stop it. A static build:
   `python3 -m http.server <port> --bind 127.0.0.1 -d <dir>`.
 - A page on the internet: its URL.
 - Never give `http://localhost:<port>`, build a Web Studio URL (`127.0.0.1:7681`, `/api/files/...`), bind to `0.0.0.0` or ask

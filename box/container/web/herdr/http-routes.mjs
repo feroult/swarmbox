@@ -21,7 +21,6 @@ import { handleBlocks } from './blocks.mjs';
 import { withActions } from './box-actions.mjs';
 import { handleBrowserRoutes } from './routes-browser.mjs';
 import { handleMcpRoutes } from './routes-mcp.mjs';
-import { handlePreviewsRoutes } from './previews-gallery.mjs';
 import { handleBotRoutes } from './routes-bot.mjs';
 import { handleSystemRoutes } from './routes-system.mjs';
 import { handleChatRoutes } from './routes-chat.mjs';
@@ -62,11 +61,15 @@ export function createHttpHandler(ctx) {
 
       if (await handleMcpRoutes(req, res, url, pathname)) return;
       if (await handleBrowserRoutes(req, res, url, pathname)) return;
-      if (await handlePreviewsRoutes(req, res, pathname, ctx)) return;
       if (await handleBotRoutes(req, res, url, pathname, ctx)) return;
       if (await handleSystemRoutes(req, res, url, pathname, ctx)) return;
       if (await handleTabRoutes(req, res, url, pathname, ctx)) return;
       if (handleChatRoutes(req, res, url, pathname, ctx)) return;
+
+      // The previews page (/previews), from GET /box/v1/previews
+      if (pathname === '/previews' && (req.method === 'GET' || req.method === 'HEAD')) {
+        return serveFile(res, path.join(PUBLIC_DIR, 'previews.html'), false);
+      }
 
       // The usage page (/usage): the agents' tokens over time and per worktree, agent or model, from GET /box/v1/usage
       if (pathname === '/usage' && (req.method === 'GET' || req.method === 'HEAD')) {

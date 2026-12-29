@@ -45,8 +45,8 @@ import { createSessionsView } from './sessions-view.mjs';
 import { createWorktreesView } from './worktrees-view.mjs';
 import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
+import { createPreviewRoutes } from './preview-routes.mjs';
 import { createPresence } from './presence.mjs';
-import { createPreviewsGallery } from './previews-gallery.mjs';
 import { handleBrowserUpgrade, setBrowserSizeLog } from './routes-browser.mjs';
 import { STUDIO_FRAME, WS_MAX_PAYLOAD } from './http-utils.mjs';
 import { followSettings } from './settings-file.mjs';
@@ -129,11 +129,12 @@ export function createGateway(options = {}) {
     broadcast: (payload) => hub.broadcast(payload),
     buildSnapshot: (extra) => hub.buildSnapshot(extra),
   });
+  const routes = createPreviewRoutes({ read: () => box.group('previews', 'routes') });
   const coreLink = options.hc ? null : new CoreLink({
     types: ['session.opened', 'session.changed', 'session.turn_ended', 'session.closed', 'worktree.merged', 'worktree.merge_failed', 'job.started', 'job.ended', 'group.changed'],
-    told: (e) => { if (e.session_id && e.data.session) sessionsView.told(e); worktrees.told(e, hc.listSnapshot()); },
+    told: (e) => { if (e.session_id && e.data.session) sessionsView.told(e); worktrees.told(e, hc.listSnapshot()); if (e.type === 'group.changed' && e.data.group === 'previews') routes.read(); },
     opened: () => presence.again(),
-    lost: () => { sessionsView.refresh(); worktrees.refresh(); worktrees.refreshRepositories(hc.listSnapshot()); },
+    lost: () => { routes.read(); sessionsView.refresh(); worktrees.refresh(); worktrees.refreshRepositories(hc.listSnapshot()); },
   });
   // A page in the foreground, a preview visited: what the core counts as a person who is here (docs/power.md)
   const presence = createPresence({ say: (m) => coreLink && coreLink.here(m) });
@@ -157,13 +158,11 @@ export function createGateway(options = {}) {
   if (bots) bots.start();
   // Web UI HTTP gateway (/api/*, /agents*, /view, static & vendor assets)
   const reservedPorts = [7681, ...(options.reservedPorts || [])];
-  // The previews gallery (/previews, /api/previews: previews-gallery.mjs)
-  const previewsGallery = options.previewsGallery || createPreviewsGallery({ registryFile: options.previewRegistry, reservedPorts });
-  const httpHandler = createHttpHandler({ hc, hub, worktrees, sessions: sessionsView, ptyBridge, runWt, previewsGallery });
+  const httpHandler = createHttpHandler({ hc, hub, worktrees, sessions: sessionsView, ptyBridge, runWt });
   // Previews (<N>.localhost, <N>.<domain>, <name>.<domain>): a port of the box by its own name, checked before any route of the Studio
-  const previews = options.previews || createPreviewProxy({ registryFile: options.previewRegistry, reservedPorts });
-  const server = http.createServer((req, res) => {
-    const m = previews.match(req);
+  const previews = createPreviewProxy({ routes, reservedPorts });
+  const server = http.createServer(async (req, res) => {
+    const m = await previews.find(req);
     if (m) {
       presence.traffic();
       return previews.handleRequest(req, res, m);
@@ -187,9 +186,10 @@ export function createGateway(options = {}) {
   }, 25000);
   if (wsPingTimer.unref) wsPingTimer.unref();
 
-  server.on('upgrade', (req, socket, head) => {
+  server.on('upgrade', async (req, socket, head) => {
+    socket.on('error', () => {});
     // A preview is chosen by its name first, as for HTTP
-    const pm = previews.match(req);
+    const pm = await previews.find(req);
     if (!checkSameOrigin(req)) {
       socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       socket.destroy();

@@ -109,3 +109,11 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 103 | `done` and `idle` are one thing for a trigger | keep two words with two meanings | an agent says one or the other as it likes, and a trigger for `idle` never fired |
 | 104 | The feed keeps its place over a restart of the Sysop, in the run folder | begin again from now; keep it over a restart of the box too | a trigger whose moment came meanwhile still fires; after a restart of the box the tabs are others |
 | 105 | The key `STATUS` of an agent leaves | keep it for agents to come | only the probe read it, and it said the opposite of the truth for three agents |
+| 106 | The core keeps the shared ports and finds the servers itself, from `/proc`; there is no program for it | keep `swarmbox-preview` as an executor the core runs | it is a small file and a read: one process that writes it needs no lock |
+| 107 | The gateway keeps a copy of the routes (`previews/routes`), read again at `group.changed` and once for an address it does not know | ask the core at each request; read the core's file | a page makes hundreds of requests; a port shared a moment ago must answer the first one |
+| 108 | A client works out by itself whether it may frame a preview, from `hosts` | the core answers for one address (`in_panel`) | the core does not know where a client was reached |
+| 109 | The host still tells its domains by a file in the workspace, and the core looks at it every 2 s | a command run in the box | the box may be off when the host sets the tunnel up |
+| 110 | What belongs to an addon is told by where its code is, not by a list of names | keep the names of the Sysop, the voice and the models in the code | the core knows no bot by name, and an addon of a person counts too |
+| 111 | The addresses `port3030.<domain>` leave | keep both forms | nothing of before is kept, and two names for one thing are one too many |
+| 112 | `swarmbox preview` with no action lists; sharing is `share PORT` | `swarmbox preview 3030` shares, as before | every group reads the same way: a group, an action, its target |
+| 113 | A preview asked for before the core ever answered is told to wait (503) | say that it is not shared | it would be false, and the person would share it again |

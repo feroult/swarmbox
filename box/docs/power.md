@@ -51,7 +51,7 @@ it for all its pages and previews (`container/web/herdr/presence.mjs`), with not
 
 An open Web Studio page sends requests that no person caused: a badge it keeps current, the hourly update check, a socket that
 reconnects by itself. A front door that wakes the VM at every request cannot tell them from use, and a page left open keeps the VM
-from ever sleeping (seen on a hosted box: a visible tab nobody used polled `/api/previews` every 30 s and kept its VM up for hours).
+from ever sleeping (seen on a hosted box: a visible tab nobody used polled the previews every 30 s and kept its VM up for hours).
 
 The pages mark them ([power-v1, Background requests](../../contracts/power-v1/README.md#background-requests-since-12)):
 the header `X-SwarmBox-Background: 1` on a fetch, the query parameter `swarmbox_background=1` on a WebSocket (a browser cannot add
@@ -60,7 +60,7 @@ helpers; what sends the mark:
 
 | Page | Request | When |
 |---|---|---|
-| Studio | `GET /api/previews` (the Previews badge) | every 30 s while the page shows; see below |
+| Studio | `GET /box/v1/previews` (the Previews badge) | every 30 s while the page shows; see below |
 | Studio | `GET /box/v1/box/updates` | every hour while the page shows (a hidden tab skips the hour, and reads when it shows again if the last read is an hour old) |
 | Studio | `GET /box/v1/worktrees/status` (a worktree card's work) | when a card's status is due: a minute old, or an agent's turn ended |
 | Studio | the git and worktree popovers' reads | every 4 s while one is open and the page shows |

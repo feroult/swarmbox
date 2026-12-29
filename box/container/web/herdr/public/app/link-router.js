@@ -1,7 +1,7 @@
 // Where a web link opened from the Studio goes. In a browser tab nothing changes: a link opens in a new browser tab, as before.
 // In the installed app (a PWA on a phone's Home Screen or a desk's dock: display-mode standalone, or iOS's navigator.standalone)
 // a new tab leaves the app for the system browser, so a link to something of the box stays inside instead:
-//   - a preview of the box (a server shared with swarmbox-preview) opens in the link sheet, a full-screen frame with a slim bar
+//   - a preview of the box (a shared server of the box) opens in the link sheet, a full-screen frame with a slim bar
 //     (reload, ↗ to the system browser, ×): page-panel.js openSite;
 //   - a box address on loopback (http://localhost:5173/, as a dev server prints it) is that port's preview when the port is shared;
 //   - a page of the Studio itself: /view?path= and /api/files/raw/… in the file viewer, /previews, /usage and /browser in their panel;
@@ -13,25 +13,18 @@
 // (bindLinkClicks: a link in a Markdown file of the viewer, the Open of a toast). A link that is itself an "open outside" button
 // (the viewer's new tab, the link sheet's own address) is left alone.
 //
-// What a preview is comes from GET /api/previews, which studio-dock.js polls for its badge and hands to rememberPreviews: the
-// shared ports' addresses, the preview domains, and in_panel (whether the Studio, at the host it was reached at, may frame them).
+// What a preview is comes from the group `previews` of the core, which studio-dock.js polls for its badge and hands to rememberPreviews.
 
 import { actions } from './state.js';
 import { openSite, openPanel, PAGES } from './page-panel.js';
-
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '0.0.0.0']);
-const isHome = (host) => LOOPBACK.has(host) || host.endsWith('.localhost');
+import { addressHere, isHome, isLoopback, previewsHere } from './previews-here.js';
 
 let known = { inPanel: false, domains: [], previews: [] };
 
-// rememberPreviews(data): the last answer of GET /api/previews (a failed poll keeps the one before)
-export function rememberPreviews(data) {
-  if (!data || typeof data !== 'object') return;
-  known = {
-    inPanel: data.in_panel === true,
-    domains: Array.isArray(data.domains) ? data.domains.filter((d) => typeof d === 'string' && d) : [],
-    previews: Array.isArray(data.previews) ? data.previews.filter((p) => p && p.shared && p.urls) : [],
-  };
+// rememberPreviews(state): the group as it is now (a failed poll keeps the one before)
+export function rememberPreviews(state, loc = location) {
+  const here = previewsHere(state, loc);
+  known = { ...here, previews: here.previews.filter((p) => p.shared) };
 }
 export const knownPreviews = () => known;
 
@@ -44,15 +37,6 @@ export function isInstalledApp(win = typeof window !== 'undefined' ? window : nu
   } catch (_) {
     return false;
   }
-}
-
-// The address a preview opens at from this Studio: its local one when the Studio is reached at home, else its public one
-// (the rule of the previews page, previews.js bestUrl)
-function previewAddress(p, loc) {
-  const urls = p.urls || {};
-  const local = Array.isArray(urls.local) ? urls.local : [];
-  const pub = Array.isArray(urls.public) ? urls.public : [];
-  return (isHome(loc.hostname) ? local[0] : pub[0]) || local[0] || pub[0] || '';
 }
 
 const previewTitle = (p) => p.name || p.title || `:${p.port}`;
@@ -83,17 +67,17 @@ export function routeLink(raw, { loc = location, data = known, installed = isIns
   if (!data.inPanel) return { to: 'tab', url };
 
   // a port of the box on loopback: its preview, when it is shared (else nothing of the box answers that address on this device)
-  if (LOOPBACK.has(u.hostname) && u.port) {
+  if (isLoopback(u.hostname) && u.port) {
     const p = data.previews.find((x) => String(x.port) === u.port);
-    const at = p ? previewAddress(p, loc) : '';
+    const at = p ? addressHere(p, loc) : '';
     if (!at) return { to: 'tab', url };
     return { to: 'site', url: at.replace(/\/$/, '') + (pathOf(u) || '/'), title: previewTitle(p) };
   }
 
   // one of the shared previews' addresses, or an address under a preview domain (a port shared since the last poll)
-  const p = data.previews.find((x) => [].concat(x.urls.public || [], x.urls.local || []).some((a) => originOf(a) === u.origin));
+  const p = data.previews.find((x) => [...x.urls.public, ...x.urls.local].some((a) => originOf(a) === u.origin));
   if (p) return { to: 'site', url, title: previewTitle(p) };
-  const underDomain = data.domains.some((d) => d !== 'localhost' && u.hostname.endsWith(`.${d}`));
+  const underDomain = data.domains.some((d) => u.hostname.endsWith(`.${d}`));
   const localPreview = u.hostname.endsWith('.localhost') && isHome(loc.hostname) && u.port === loc.port;
   if (underDomain || localPreview) return { to: 'site', url, title: u.host };
   return { to: 'tab', url };

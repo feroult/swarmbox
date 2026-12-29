@@ -1,8 +1,8 @@
 """The Previews page in headless Chromium: its 5 s refresh keeps the cards that did not change, so a focused, armed "Stop sharing?"
 keeps its focus and its armed state through the refresh, and a second press stops the share.
 
-The page runs on the isolated stack (tests/support/studio_support.py); /api/previews is answered in the page itself (its latency
-changes on every call, as a real one does), so no swarmbox-preview runs. Needs SWARMBOX_TEST_REAL=1, like every browser test:
+The page runs on the isolated stack (tests/support/studio_support.py); the group `previews` is answered in the page itself (its latency
+changes on every call, as a real one does), so the core is not asked. Needs SWARMBOX_TEST_REAL=1, like every browser test:
 SWARMBOX_TEST_REAL=1 python3 tests/slow/test_previews_browser.py
 """
 import os
@@ -19,24 +19,25 @@ MISSING = studio_support.missing()
 FAKE_API = r"""
 (() => {
   window.__deleted = [];
+  const answer = (o) => new Response(JSON.stringify(o), OK);
   let calls = 0;
   const OK = { status: 200, headers: { 'X-SwarmBox-Instance': 'fake' } };   // the box's own answer (box-call.js)
   const share = (port, name) => ({ port, name, title: name, status: 'up', http_status: 200, latency_ms: 1, shared: true,
-    urls: { local: ['http://' + name + '.localhost/'], public: [] }, repo: null, command: '' });
+    shared_at: null, urls: { local: ['http://' + name + '.localhost/'], public: [] }, repository: null, command: '' });
   const real = window.fetch.bind(window);
   window.fetch = async (url, opts = {}) => {
     const u = String(url);
-    if (u === '/api/previews') {
+    if (u === '/box/v1/previews') {
       calls++;
       window.__polls = calls;
       const list = [share(5173, 'web'), share(8000, 'api'), share(9000, 'docs')].filter((p) => !window.__deleted.includes(p.port));
       list.forEach((p) => { p.latency_ms = calls; });
-      return new Response(JSON.stringify({ in_panel: false, previews: list }), OK);
+      return answer({ group: 'previews', view: null, state: { domains: [], hosts: [], previews: list } });
     }
-    const m = /^\/api\/previews\/(\d+)$/.exec(u);
-    if (m && opts.method === 'DELETE') {
-      window.__deleted.push(Number(m[1]));
-      return new Response(JSON.stringify({ ok: true, removed: [Number(m[1])] }), OK);
+    if (u === '/box/v1/previews/actions') {
+      const { action, target } = JSON.parse(opts.body);
+      if (action === 'stop') window.__deleted.push(Number(target));
+      return answer({ job: null, result: { stopped: [Number(target)] } });
     }
     return real(url, opts);
   };

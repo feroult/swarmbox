@@ -1,7 +1,7 @@
 // The Studio's toolbar (index.html .studio-dock): Usage, Previews and Settings at the bottom left. It is in the sidebar's
 // foot on a desk, in the status bar while the sidebar is hidden, and in the foot of the sessions sheet on a phone. The panels'
 // buttons are wired by page-panel.js ([data-panel]); this wires Settings ([data-open-settings]), closes the sessions sheet when
-// one of its buttons is used, and keeps the Previews button's badge: how many shared previews answer, from GET /api/previews.
+// one of its buttons is used, and keeps the Previews button's badge: how many shared previews answer.
 //
 // The badge is read when the page loads and when it shows again, then polled while the page is visible: every 30 s while the person
 // used the page (a key, a pointer, a wheel) in the last 10 minutes, every 5 minutes after that, and at once on the first input after
@@ -10,8 +10,8 @@
 
 import { openSettings } from './settings.js';
 import { t } from './i18n.js';
-import { backgroundFetch, idleFor, watchInput } from './background.js';
-import { boxNow } from './box-call.js';
+import { idleFor, watchInput } from './background.js';
+import { readGroup } from './box-api.js';
 import { rememberPreviews } from './link-router.js';
 
 export const POLL_MS = 30000;
@@ -21,8 +21,7 @@ let bound = false;
 let lastPollAt = 0;
 
 export function previewsUp(data) {
-  const list = data && Array.isArray(data.previews) ? data.previews : [];
-  return list.filter((p) => p && p.shared && p.status === 'up').length;
+  return data.previews.filter((p) => p.shared && p.status === 'up').length;
 }
 
 export function paintPreviewsBadge(n, root = document) {
@@ -50,13 +49,9 @@ async function pollPreviews({ background = false } = {}) {
   if (typeof document === 'undefined' || document.hidden) return;
   lastPollAt = Date.now();
   try {
-    const opts = { cache: 'no-store' };
-    const r = await (background ? backgroundFetch('/api/previews', opts) : boxNow('/api/previews', opts));
-    if (r.ok) {
-      const data = await r.json();
-      rememberPreviews(data);   // what a link to a preview is, for the installed app's link sheet (link-router.js)
-      paintPreviewsBadge(previewsUp(data));
-    }
+    const previews = await readGroup('previews', { background, now: !background });
+    rememberPreviews(previews);   // what a link to a preview is, for the installed app's link sheet (link-router.js)
+    paintPreviewsBadge(previewsUp(previews));
   } catch (_) { /* keep the last count */ }
 }
 

@@ -300,7 +300,7 @@ def check_worktrees():
 
 def check_previews():
     try:
-        with open(os.path.join(state_dir(), "previews.json")) as f:
+        with open(os.path.join(state_dir(), "core", "previews.json")) as f:
             ports = (json.load(f) or {}).get("ports") or {}
     except (OSError, ValueError, AttributeError):
         ports = {}
@@ -311,8 +311,8 @@ def check_previews():
     if down:
         return check("previews", WARN, "%d of %s %s nothing listening: %s" % (len(down), plural(len(ports), "shared port"), "has" if len(down) == 1 else "have",
                                                   ", ".join(map(str, down))),
-                     "start the server again, or stop sharing it: `swarmbox-preview rm %d`%s" % (
-                         down[0], " (one per port; `swarmbox-preview rm --all` forgets every one)" if len(down) > 1 else ""))
+                     "start the server again, or stop sharing it: `swarmbox preview stop %d`%s" % (
+                         down[0], " (one per port; `swarmbox preview stop --down` for all of them)" if len(down) > 1 else ""))
     return check("previews", PASS, "%d shared, all listening" % len(ports))
 
 

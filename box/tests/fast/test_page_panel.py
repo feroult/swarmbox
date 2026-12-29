@@ -155,7 +155,7 @@ const n = dock.previewsUp({ previews: [{ shared: true, status: 'up' }, { shared:
   { shared: false, status: 'up' }, { shared: true, status: 'listening' }, { shared: true, status: 'up' }] });
 dock.paintPreviewsBadge(n);
 const two = { text: badges[0].textContent, hidden: badges[0].classList.contains('hidden') };
-dock.paintPreviewsBadge(dock.previewsUp({}));
+dock.paintPreviewsBadge(dock.previewsUp({ previews: [] }));
 console.log(JSON.stringify({ n, two, none: badges[0].classList.contains('hidden') }));
 """)
         self.assertEqual(got, {"n": 2, "two": {"text": "2", "hidden": False}, "none": True})

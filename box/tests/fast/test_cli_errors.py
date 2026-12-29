@@ -1,5 +1,4 @@
-"""The error paths of swarmbox-preview, swarmbox-open and swarmbox-usage (their normal output is in test_previews.py, test_open_url.py
-and test_usage.py): a reader that leaves early (`| head`), Ctrl-C, and the messages that say what went wrong and what to try.
+"""The error paths of swarmbox-open and swarmbox-usage (their normal output is in test_open_url.py and test_usage.py): a reader that leaves early (`| head`), Ctrl-C, and the messages that say what went wrong and what to try.
 Each runs the real script under a mktemp HOME; nothing reaches the live box.
 
 Run with: python3 tests/fast/test_cli_errors.py
@@ -19,7 +18,6 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPTS = os.path.join(ROOT, "container", "scripts")
-PREVIEW = os.path.join(SCRIPTS, "swarmbox-preview.py")
 OPEN = os.path.join(SCRIPTS, "swarmbox-open.py")
 USAGE = os.path.join(SCRIPTS, "swarmbox-usage.py")
 
@@ -79,43 +77,6 @@ class CliCase(unittest.TestCase):
         p.communicate(timeout=10)
         os.close(master)
         return p.returncode, shown.decode("utf-8", "replace")
-
-
-class Preview(CliCase):
-    def share(self, port):
-        self.assertEqual(self.run_cli(PREVIEW, str(port)).returncode, 0)
-
-    def test_ls_into_a_reader_that_left_exits_quietly(self):
-        for port in range(3030, 3040):
-            self.share(port)
-        p = self.run_closed_reader(PREVIEW, "ls")
-        self.assertEqual((p.returncode, p.stderr), (0, ""))
-
-    def test_an_unwritable_state_folder_is_named_with_the_reason(self):
-        os.makedirs(self.state, mode=0o500)
-        self.addCleanup(os.chmod, self.state, 0o700)
-        if os.access(self.state, os.W_OK):
-            self.skipTest("root writes anywhere")
-        p = self.run_cli(PREVIEW, "3030")
-        self.assertEqual(p.returncode, 1)
-        self.assertEqual(p.stderr, "swarmbox-preview: cannot save the shared ports in %s: Permission denied\n"
-                         % os.path.join(self.state, "swarmbox"))
-
-    def test_a_port_nothing_listens_on_is_said_under_the_command_s_name(self):
-        port = free_port()
-        p = self.run_cli(PREVIEW, str(port))
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertTrue(p.stderr.startswith("swarmbox-preview: nothing listens on 127.0.0.1:%d" % port), p.stderr)
-
-    def test_rm_of_a_port_not_shared_names_it_and_points_to_ls(self):
-        self.share(3030)
-        p = self.run_cli(PREVIEW, "rm", "3030", "3031")
-        self.assertEqual(p.returncode, 1)
-        self.assertEqual(p.stdout, "Stopped sharing: 3030\n")
-        self.assertEqual(p.stderr, "swarmbox-preview: port 3031 is not shared; the shared ports: swarmbox-preview ls\n")
-        # the Web Studio's form keeps its answer: what was removed, even nothing
-        p = self.run_cli(PREVIEW, "rm", "3031", "--json")
-        self.assertEqual((p.returncode, json.loads(p.stdout)), (0, {"removed": []}))
 
 
 class Open(CliCase):

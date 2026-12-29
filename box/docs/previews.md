@@ -9,8 +9,6 @@ https://3030.example.com/            through the tunnel, behind the same e-mail 
 https://flutter.example.com/         the same port by the name given with --name (and flutter.localhost:7681 at home)
 ```
 
-`port3030.example.com` answers too.
-
 Behind one wildcard certificate (`*.example.com`, many boxes or hosts under one domain), a box can also answer **flat** previews, one
 level below the parent of its Studio (opt-in, see [One wildcard level](#one-wildcard-level-flat-previews)):
 
@@ -31,45 +29,41 @@ Inside the box, start the server on `127.0.0.1` (0.0.0.0 works too) and share it
 
 ```sh
 flutter run -d web-server --web-hostname 127.0.0.1 --web-port 3030
-swarmbox-preview 3030 --name flutter    # prints the addresses (flutter.<domain> first); --open also opens it for you
-swarmbox-preview url 3030               # only the address to give (the public one when there is one)
-swarmbox-preview ls                     # the shared ports, up or down
-swarmbox-preview rm 3030 [3031...]      # stop sharing (--down: every port nothing listens on anymore; --all: every one)
+swarmbox preview share 3030 --name flutter   # prints the addresses, the one to give first; --open also opens it for you
+swarmbox preview url 3030                    # only the address to give (the public one when there is one)
+swarmbox preview                             # the shared ports, up or down, and the servers nobody shared yet
+swarmbox preview stop 3030 [3031...]         # stop sharing (--down: every port nothing listens on anymore; --all: every one)
 ```
 
 A name is one part of an address: a lowercase letter first, then letters, digits and `-`, up to 40. It belongs to one port
-at a time (`swarmbox-preview rm <old port>` frees it), so the address by name stays the same when the server moves to another
+at a time (`swarmbox preview stop <old port>` frees it), so the address by name stays the same when the server moves to another
 port. The box's name, `www`, `web`, `localhost` and the first label of the Studio's own host (`studio` for `studio.example.com`) are refused:
-the Studio's host is never a preview, whatever is registered. A free-text name of the first form (`my app`) stays a label for
-`ls` only.
+the Studio's host is never a preview, whatever is shared.
 
 A built static site has no server of its own: `python3 -m http.server 3030 --bind 127.0.0.1 -d build/web`, then share 3030.
 
 The agents are told this in every session (`container/config/agent-notes.md`, given with the repository context): a file is
 shown by its absolute path (the Studio opens it in its viewer, `swarmbox-open FILE` opens it for the user), a server by
-`swarmbox-preview`, never by a `localhost` URL, `/api/files/...` or `--ports`.
+`swarmbox preview share`, never by a `localhost` URL, `/api/files/...` or `--ports`.
 
 ## The gallery: every preview on one page
 
 The Studio's **Previews** panel (the Previews button of the Studio's toolbar at the bottom left, `Alt+P` or the command palette; a
-full-screen sheet on a phone, and `/previews` in a tab of its own; `GET /api/previews` is its data, `previews-gallery.mjs`) lists:
+full-screen sheet on a phone, and `/previews` in a tab of its own) shows the group `previews` of the core ([core.md](core.md)):
 
-- **Shared**: every port of the registry, with its name, the `<title>` of its page, the repository and branch (or worktree) of the
+- **Shared**: every shared port, with its name, the `<title>` of its page, the repository and branch (or worktree) of the
   program that listens on it, and **Open** / **Copy link** (the public address through the tunnel, the `*.localhost` one at home).
 - **Detected, not shared**: a port some program listens on (127.0.0.1 or every address) while it runs in a Git repository: a dev
-  server not shared yet, with **Share**, which shares it from the page (`POST /api/previews/<port>` runs `swarmbox-preview <port>`;
-  the Studio proxies registered ports only). It moves to Shared, reached at `<port>.<domain>`; a name is given from a terminal
-  (`swarmbox-preview <port> --name <name>`). The agents' own servers are left out: a port whose program is an agent of the box, one of
-  the box's services (Sysop, voice, local models, the Web Studio) or a language or MCP server an agent started. They are read from the
+  server not shared yet, with **Share**, which shares it from the page (the Studio takes a request to a shared port only). It moves to
+  Shared, reached at `<port>.<domain>`; a name is given from a terminal (`swarmbox preview share <port> --name <name>`). The agents' own
+  servers are left out: a port whose program is an agent of the box, a part of the box or of an addon, or a language or MCP server an agent started. They are read from the
   program and its parents in `/proc`, never from the port number; a dev server an agent starts (`npm run dev`) is listed, and a shared
   port is listed whatever owns it. The stub servers of SwarmBox's own test suite (a process whose environment holds
   `SWARMBOX_TEST_SUITE=1`, which `tests/run.sh` exports) are left out too, and never probed, so a probe never reaches a test's stub.
 
-**Remove** on a shared preview stops sharing it (`DELETE /api/previews/<port>`): at once when it is down, after a second click
+**Remove** on a shared preview stops sharing it: at once when it is down, after a second click
 (**Stop sharing?**) while it still answers. **Remove N offline**, beside the Shared heading when some are down, stops sharing every
-port nothing listens on (`POST /api/previews/prune`, which checks the ports again then). Both run `swarmbox-preview rm`, and Share
-`swarmbox-preview <port>`: the command is the one writer of the registry (under its lock), the page never writes it. Removing never
-stops the server itself.
+port nothing listens on (they are checked again then). Removing never stops the server itself.
 
 The health dot is checked every 5 seconds while the page is visible: green when the port answers HTTP (`GET /`), amber when it
 accepts but answers no HTTP within 1.5 s, red when nothing listens; its tooltip and a screen reader say it in words (up, listening, down).
@@ -97,14 +91,13 @@ changes it):
   `X-Frame-Options: SAMEORIGIN`), set before any route runs.
 - A preview: itself and the Studio. The proxy adds `Content-Security-Policy: frame-ancestors 'self' <the Studio's origins>` beside
   the app's own policy, which stays (a browser applies each one). The Studio's origins are, at home, `http://localhost:<web port>` and
-  `http://127.0.0.1:<web port>`; through the tunnel, the Studio's hosts that `swarmbox remote setup` wrote into `previews-host.json`.
-  With none told, no other origin.
+  `http://127.0.0.1:<web port>`; through the tunnel, the hosts of the Studio that
+  `swarmbox remote setup` told the box. With none told, no other origin.
 - A page of the proxy itself: for an address it refuses (a port or a name not shared, an unknown domain), the Studio's rule; for a
   shared port with nothing answering, or answering too slowly, the preview's rule, so its sentence (start the server, then reload)
   shows in the panel instead of the browser's broken-frame page.
 
-`GET /api/previews` says in `in_panel` whether the Studio, at the address it was reached at, is one of those origins. When it is not
-(the Studio through a tunnel host not in `previews-host.json`), Open opens a browser tab instead of a blank panel. A preview whose own
+The core lists those hosts (`hosts`). When the Studio is reached at another one, Open opens a browser tab instead of a blank panel. A preview whose own
 policy refuses every frame still stays blank in the panel: `↗` opens it. The toolbar's Previews
 button shows how many shared previews answer (polled every 30 s while the page is visible), also in its name for a screen reader.
 
@@ -141,9 +134,9 @@ never touch Cloudflare again. `swarmbox remote off` removes it with the Studio's
 like a preview (`3030.<domain>`, `port3030.<domain>`) is refused.
 
 It also tells the box: it writes the domain, and the Studio's own host, into `previews-host.json` in the box's state folder in the workspace (the
-Studio and `swarmbox-preview` read it beside their own list), so nothing is run inside the box; `remote off` removes it. The
+core reads it, and again when it changes), so nothing is run inside the box; `remote off` removes it. The
 Studio answers a preview name only for `localhost` and those domains (plus any added inside the box with
-`swarmbox-preview domain add <domain>`, for a tunnel set up by hand).
+`swarmbox preview domain add <domain>`, for a tunnel set up by hand).
 
 Limits:
 
@@ -162,7 +155,7 @@ boxes under one domain, SwarmBox Cloud) turns on the flat form for that host; th
 For a Studio host `S = <label>.<parent>` told to the box, the Studio also answers:
 
 - `<N>-<label>.<parent>`: port `N`, 1 to 65535 with no leading zero (`3030-mybox.example.com`);
-- `<name>-<label>.<parent>`: a name of `swarmbox-preview --name` (`hello-mybox.example.com`). The preview part is everything before the
+- `<name>-<label>.<parent>`: a name of `swarmbox preview share --name` (`hello-mybox.example.com`). The preview part is everything before the
   last `-<label>`, so a name may hold hyphens (`meu-site-mybox.example.com` is `meu-site`).
 
 The parent is compared exactly and so is the label after the last `-`: `3030-mybox.example.com.evil.org`, `3030-myboxx.example.com`
@@ -170,9 +163,9 @@ and `3030-mybox.other.example.com` are not previews of `mybox.example.com`. A ho
 port or name is refused (404, or 403 for the web port), never answered by the Studio. `S` itself is a Studio host: never a
 preview, and it may frame its previews in the Previews panel. The `Host` header decides (what the proxy in front sends);
 `X-Forwarded-Host` is never read. With several flat hosts of one parent, the longest label that fits wins. A name that ends in
-`-<label>` is refused by `swarmbox-preview`, so a nested name never hides behind a flat address.
+`-<label>` is refused, so a nested name never hides behind a flat address.
 
-With it on, `swarmbox-preview` and the Previews panel give the flat addresses first (`https://hello-mybox.example.com/`,
+With it on, `swarmbox preview` and the Previews panel give the flat addresses first (`https://hello-mybox.example.com/`,
 `https://3030-mybox.example.com/`), then the nested ones of the domains, then the local `http://3030.localhost:7681/`, which stays.
 
 It is told to the box either way, nothing being run inside it:
@@ -196,17 +189,17 @@ swarmbox config set previews.flat mybox.example.com
 swarmbox up
 # inside the box
 python3 -m http.server 3030 --bind 127.0.0.1 &
-swarmbox-preview 3030 --name hello     # https://hello-mybox.example.com/, https://3030-mybox.example.com/, ...
+swarmbox preview share 3030 --name hello   # https://hello-mybox.example.com/, https://3030-mybox.example.com/, ...
 curl -H 'Host: 3030-mybox.example.com' http://127.0.0.1:7681/     # the server on 3030
 curl -H 'Host: mybox.example.com' http://127.0.0.1:7681/          # the Studio
 ```
 
 ## What the Studio does
 
-A request whose `Host` is `<N>.<parent>` (or `port<N>.<parent>`) never reaches a route of the Studio (`preview-proxy.mjs`,
-checked first in `server.mjs`, for HTTP and websocket upgrades). It is proxied to `127.0.0.1:<N>` when `<N>` is registered and
+A request whose `Host` is `<N>.<parent>` never reaches a route of the Studio (`preview-proxy.mjs`,
+checked first in `server.mjs`, for HTTP and websocket upgrades). It is proxied to `127.0.0.1:<N>` when `<N>` is shared and
 `<parent>` is `localhost` or a listed domain; otherwise the page says what to run. The web port itself is never a preview, and
-an IPv4 address (`127.0.0.1:7681`) is the Studio, not port 127. A `Host` whose first label is a registered name goes to its
+an IPv4 address (`127.0.0.1:7681`) is the Studio, not port 127. A `Host` whose first label is the name of a shared port goes to its
 port the same way; any other name, the Studio's own hosts and the box's name are the Studio's.
 
 - The app sees `Host`, `Origin` and `Referer` as `127.0.0.1:<N>` (what Vite's `allowedHosts` and similar checks accept), the
@@ -218,10 +211,11 @@ port the same way; any other name, the Studio's own hosts and the box's name are
 - With the voice addon, its front sits on the web port and handles `/voice/*` itself, for every name: an app's own `/voice/...`
   paths do not reach it; it passes every other answer on untouched, frame headers included.
 
-The registry is `$XDG_STATE_HOME/swarmbox/previews.json` (`{"domains": [...], "ports": {"3030": {"name": ..., "added": ...}}}`;
-`previews-host.json` beside it: `{"domains": [...], "studio": ["web.example.com"], "flat": ["mybox.example.com"]}`),
-written under a lock by `swarmbox-preview` and read by the Studio when it changes.
+The core keeps what is shared (`$XDG_STATE_HOME/swarmbox/core/previews.json`) and is the only one that writes it. The host writes
+`$XDG_STATE_HOME/swarmbox/previews-host.json` (`{"domains": [...], "studio": ["web.example.com"], "flat": ["mybox.example.com"]}`). The Studio
+asks the core for the routes (`/v1/previews/routes`) and keeps them: it asks again when the core says that the group changed, and once
+for an address it does not know, which may have been shared a moment ago.
 
-Tests: `python3 tests/fast/test_previews.py` (proxy, wiring, command), `python3 tests/fast/test_previews_gallery.py` (the gallery),
+Tests: `tests/fast/test_core_previews.mjs` (what is shared, the servers found), `tests/fast/test_studio_previews.mjs` (the routes), `python3 tests/fast/test_previews.py` (the proxy),
 `python3 tests/fast/test_previews_page.py` (the page), `python3 tests/fast/test_cloudflare_setup.py` (the wildcard against a fake
 Cloudflare API).

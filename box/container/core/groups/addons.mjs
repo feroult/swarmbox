@@ -16,6 +16,10 @@ const xdg = (env, name, fallback) => path.join(env[name] && env[name].startsWith
 const there = (...p) => fs.existsSync(path.join(...p));
 const subdirs = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch (_) { return []; } };
 
+const levelsOf = (env) => [['image', env.SWARMBOX_IMAGE_ADDONS_DIR || '/usr/local/lib/swarmbox/addons'], ['user', path.join(xdg(env, 'XDG_CONFIG_HOME', '.config'), 'addons')]];
+/** Where the addons keep their Python packages. */
+export const addonDirs = (env) => levelsOf(env).flatMap(([, dir]) => subdirs(dir).map((name) => path.join(dir, name, 'lib'))).filter((d) => there(d));
+
 /** The addons the start of the box still brings: Map name -> queued | installing | failed. */
 export function waiting(env) {
   const rec = readJson(path.join(env.SB_RUN_DIR || '/tmp/swarmbox', 'addons.json'));
@@ -63,7 +67,7 @@ async function versionOf(command, env) {
 export async function addonsOf(env) {
   const home = env.HOME || '/';
   const baked = env.SWARMBOX_TEST_IMAGE_STATE || '/opt/swarmbox/addons';
-  const levels = [['image', env.SWARMBOX_IMAGE_ADDONS_DIR || '/usr/local/lib/swarmbox/addons'], ['user', path.join(xdg(env, 'XDG_CONFIG_HOME', '.config'), 'addons')]];
+  const levels = levelsOf(env);
   const found = new Map(); // the user's wins over the image's of the same name
   for (const [level, dir] of levels) {
     for (const name of subdirs(dir)) {

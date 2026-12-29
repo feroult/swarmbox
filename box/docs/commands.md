@@ -9,6 +9,7 @@ running box.
 | Group | What it does |
 |---|---|
 | `power` | may the box sleep, what keeps it awake, and what it must wake for ([power.md](power.md)) |
+| `preview` | share a server of the box, and the address to give for it ([previews.md](previews.md)) |
 
 `swarmbox help` lists the groups and `swarmbox GROUP --help` the actions of one. The other programs of the box still have a name of their
 own (`swarmbox-tabs`, `swarmbox-worktree`, ...).

@@ -136,10 +136,11 @@ console.log(JSON.stringify([
 
     def test_the_badge_polls_in_the_background_slows_down_without_input_and_a_503_keeps_it(self):
         got = run_node(self, FAKE + r"""
+globalThis.location = { hostname: 'localhost', port: '7681' };
 const badge = document.body.appendChild(new El('span'));
 badge.setAttribute('data-previews-up', '');
 let up = 2;
-globalThis.answer = () => ({ status: 200, body: { previews: Array.from({ length: up }, () => ({ shared: true, status: 'up' })) } });
+globalThis.answer = () => ({ status: 200, body: { group: 'previews', view: null, state: { domains: [], hosts: [], previews: Array.from({ length: up }, () => ({ shared: true, status: 'up', urls: { public: [], local: [] } })) } } });
 const dock = await import('./studio-dock.js');
 dock.initStudioDock();
 await wait();
@@ -158,12 +159,12 @@ await run(5 * 60000);
 console.log(JSON.stringify({ load, active: active.length, activeKinds: [...new Set(active)], quiet: quiet.length,
   input, asleepSent, badge: badge.textContent, toast: toast().text, hidden: taken() }));
 """)
-        self.assertEqual(got["load"], ["/api/previews fg"])
+        self.assertEqual(got["load"], ["/box/v1/previews fg"])
         self.assertEqual(got["active"], 10)                       # every 30 s for 5 minutes
-        self.assertEqual(got["activeKinds"], ["/api/previews bg"])
+        self.assertEqual(got["activeKinds"], ["/box/v1/previews bg"])
         self.assertEqual(got["quiet"], 10)                        # 30 s until 10 min without input (9), then every 5 minutes (1)
-        self.assertEqual(got["input"], ["/api/previews fg"])      # back from a quiet spell: read at once, a person's request
-        self.assertEqual(got["asleepSent"], ["/api/previews bg", "/api/previews bg"])
+        self.assertEqual(got["input"], ["/box/v1/previews fg"])      # back from a quiet spell: read at once, a person's request
+        self.assertEqual(got["asleepSent"], ["/box/v1/previews bg", "/box/v1/previews bg"])
         self.assertEqual(got["badge"], "2")
         self.assertEqual(got["toast"], "")
         self.assertEqual(got["hidden"], [])

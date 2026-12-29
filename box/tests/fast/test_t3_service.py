@@ -24,7 +24,10 @@ import http from 'node:http';
 import { accept } from '%s/container/api/ws.mjs';
 for (const [name, first] of [['core/box', { agents: [{ id: 'a', name: 'A', installed: true, views: ['chat'] }], journal: { head: 'x:0' } }], ['bots/bots', { bots: [], main: null, journal: { head: 'x:0' } }]]) {
   fs.mkdirSync(`${process.argv[2]}/${name.split('/')[0]}`, { recursive: true });
-  const s = http.createServer((req, res) => res.end(JSON.stringify(req.url === '/v1' ? first : { sessions: [], next: null })));
+  const s = http.createServer((req, res) => {
+    if (req.method === 'POST') req.on('data', (d) => { const { action, target, args } = JSON.parse(d); fs.appendFileSync(`${process.env.FAKE}/t3.txt`, `${req.url} ${action} ${target} ${args.name}\n`); });
+    res.end(JSON.stringify(req.url === '/v1' ? first : { sessions: [], next: null, result: { urls: { public: ['https://t3.example.com/'], local: [] } } }));
+  });
   s.on('upgrade', (req, sock) => accept(req, sock));
   s.listen(`${process.argv[2]}/${name}.sock`);
 }
@@ -49,7 +52,6 @@ class Service(unittest.TestCase):
         os.mkdir(bin_dir)
         self.program("t3", T3, self.dir)
         self.program("swarmbox-addon", '#!/bin/sh\n[ "$*" = "where t3 t3" ] && [ -x "$FAKE/t3" ] && printf "%s\\n" "$FAKE/t3"\n', bin_dir)
-        self.program("swarmbox-preview", '#!/bin/sh\necho "preview $*" >> "$FAKE/t3.txt"\n[ "$1" != url ] || echo https://t3.example.com/\n', bin_dir)
         self.env = dict(os.environ, HOME=self.dir, FAKE=self.dir, PATH=bin_dir + ":" + os.environ["PATH"], XDG_STATE_HOME=os.path.join(self.dir, "state"), SWARMBOX_TEST_LIB=os.path.join(ROOT, "container", "scripts"),
                         SWARMBOX_TEST_BLOCKS_DIR=os.path.join(ROOT, "container"), SWARMBOX_TEST_RUN_DIR=self.run_dir, SWARMBOX_TEST_T3_LOOK_MS="50")
         for k in ("SB_STATE_DIR", "T3CODE_HOME", "SWARMBOX_T3_PORT"):
@@ -133,7 +135,7 @@ class Service(unittest.TestCase):
     def test_pair_shares_the_port_and_gives_the_link(self):
         r = subprocess.run(["bash", self.cmd, "pair"], env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
         self.assertEqual((r.returncode, r.stdout), (0, "https://t3.example.com/pair#token=T\n"), r.stderr)
-        self.assertIn("preview 3773 --name t3\n", self.read("t3.txt"))
+        self.assertIn("/v1/previews/actions share 3773 t3\n", self.read("t3.txt"))
         self.assertRegex(self.read("t3.txt"), r"state/swarmbox/t3/home auth pairing create .*--base-url https://t3\.example\.com --json")
         os.unlink(self.t3)
         r = subprocess.run(["bash", self.cmd, "pair"], env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)

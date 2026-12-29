@@ -3,7 +3,7 @@
 
 A file (an absolute or relative path of an existing file, or file:///path) opens in the Web Studio's file viewer, at home and
 through the tunnel alike; with no Web Studio connected the absolute path is printed for the user to click. A server of the box
-is not a file: share its port with swarmbox-preview and open the address that prints.
+is not a file: share its port with `swarmbox preview share` and open the address it prints.
 
 Installed as /usr/local/bin/swarmbox-open, symlinked as /usr/local/bin/xdg-open,
 and set as $BROWSER so agents (Claude Code, Codex, OpenCode, Antigravity, gh,

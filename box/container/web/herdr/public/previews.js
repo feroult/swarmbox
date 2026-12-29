@@ -1,12 +1,12 @@
-// The previews gallery page (/previews, previews.html): the shared previews and the servers detected in the box, from
-// GET /api/previews (previews-gallery.mjs), polled while the page is visible. In the Studio's Previews panel (?embed=1,
-// page-panel.js) Open shows the preview in the panel itself when the Studio may frame it (in_panel), ↗ in a browser tab, and
-// Esc closes the panel.
+// The previews page (/previews, previews.html): the shared previews and the servers found in the box, from the group `previews` of
+// the core, polled while the page is visible. In the Studio's Previews panel (?embed=1, page-panel.js) Open shows the preview in the
+// panel itself when the Studio may frame it, ↗ in a browser tab, and Esc closes the panel.
 
 import { copyText, el } from './app/dom.js';
 import { applyI18n, errorText, has, t } from './app/i18n.js';
-import { hostFetch } from './app/box-host.js';
+import { actGroup, readGroup } from './app/box-api.js';
 import { initPageBox, pageRead } from './app/page-box.js';
+import { addressHere, previewsHere } from './app/previews-here.js';
 
 const POLL_MS = 5000;
 const EMBED = typeof document !== 'undefined' && document.body?.classList.contains('embed');
@@ -43,7 +43,7 @@ export async function syncTheme(
   } catch (_) {}
   return null;
 }
-// Whether the Studio may show a preview in its panel (GET /api/previews in_panel): else Open keeps its browser tab.
+// Whether the Studio may show a preview in its panel: else Open keeps its browser tab.
 let inPanel = false;
 let lastOk = 0;
 let lastErr = '';
@@ -59,13 +59,6 @@ function statusText(status) {
   return t(`previews.status_${status}`);
 }
 
-// At home the page is on localhost: the local address; through the tunnel, the public one.
-export function bestUrl(urls, hostname = location.hostname) {
-  const h = hostname;
-  const home = h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h.endsWith('.localhost');
-  return (home ? urls.local[0] : urls.public[0]) || urls.local[0] || '';
-}
-
 async function copy(text, btn) {
   await copyText(text);
   const was = btn.textContent;
@@ -73,7 +66,7 @@ async function copy(text, btn) {
   setTimeout(() => { btn.textContent = was; }, 1200);
 }
 
-// Stopping a share (DELETE /api/previews/<port>, POST /api/previews/prune: swarmbox-preview rm). A preview that still answers asks
+// Stopping a share. A preview that still answers asks
 // once more: the button turns into "Stop sharing?" for a few seconds, and stays so while it keeps the focus (the 5 s refresh keeps
 // the button itself); one that is down goes at once.
 const ARM_MS = 4000;
@@ -106,17 +99,13 @@ function disarmLater() {
   }, Math.max(50, armed.until - Date.now() + 50));
 }
 
-// One change of the registry at a time (POST shares, DELETE and prune stop sharing); `failed` words the error for the meta line.
-async function change(url, method, failed, vars = {}) {
+const by = (background) => (url, init) => pageRead(url, init, { background });
+
+// One change at a time; `failed` words the error for the meta line.
+async function change(action, port, failed, vars = {}) {
   busy = true;
   actionError = '';
-  try {
-    const r = await hostFetch(url, { method, cache: 'no-store' });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.ok) actionError = failureText(d, t(failed, vars));
-  } catch (_) {
-    actionError = t(failed, vars);
-  }
+  try { await actGroup('previews', action, port && String(port), {}, { by: by(false) }); } catch (err) { actionError = failureText(err.data, t(failed, vars)); }
   busy = false;
   armed = { port: 0, until: 0 };
   clearTimeout(armTimer);
@@ -141,7 +130,7 @@ function removeButton(p) {
       disarmLater();
       return;
     }
-    change(`/api/previews/${p.port}`, 'DELETE', 'previews.remove_failed', { port: p.port });
+    change('stop', p.port, 'previews.remove_failed', { port: p.port });
   });
   return b;
 }
@@ -166,14 +155,14 @@ export function card(p) {
     p.name ? el('span', { class: 'name' }, p.name) : null,
     el('span', { class: 'title', title: p.title || '' }, p.title || ''));
   const sub = el('div', { class: 'sub' }, el('span', { 'data-role': 'health' }, healthText(p)));
-  if (p.repo) {
-    sub.append(el('span', { title: p.repo.cwd || p.repo.root }, p.repo.name + (p.repo.branch ? ` @ ${p.repo.branch}` : '')));
-    if (p.repo.is_worktree) sub.append(el('span', { class: 'badge' }, t('previews.worktree')));
+  if (p.repository) {
+    sub.append(el('span', { title: p.repository.path }, p.repository.name + (p.repository.branch ? ` @ ${p.repository.branch}` : '')));
+    if (p.repository.worktree) sub.append(el('span', { class: 'badge' }, t('previews.worktree')));
   }
   if (p.command) sub.append(el('code', { class: 'cmd', title: p.command }, p.command));
   const actions = el('div', { class: 'actions' });
   if (p.shared) {
-    const url = bestUrl(p.urls);
+    const url = addressHere(p);
     const open = el('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener', 'data-act': 'open' }, t('previews.open'));
     if (EMBED && inPanel) {
       // A plain click opens it in the panel; a Ctrl/Cmd/Shift or middle click keeps the link's own browser tab.
@@ -192,9 +181,9 @@ export function card(p) {
     actions.append(el('button', { type: 'button', 'data-act': 'copy', onclick: (ev) => copy(url, ev.currentTarget) }, t('previews.copy_link')));
     actions.append(removeButton(p));
   } else {
-    // Share it here (swarmbox-preview <port>, run by the box): it moves to Shared, with its addresses, at the next refresh.
+    // It moves to Shared, with its addresses, at the next refresh.
     const share = el('button', { type: 'button', class: 'btn primary', 'data-act': 'share', title: t('previews.share_title', { port: p.port }),
-      onclick: () => change(`/api/previews/${p.port}`, 'POST', 'previews.share_failed', { port: p.port }) }, t('previews.share'));
+      onclick: () => change('share', p.port, 'previews.share_failed', { port: p.port }) }, t('previews.share'));
     if (busy) share.disabled = true;
     actions.append(share);
   }
@@ -270,8 +259,9 @@ function announce(text) {
   setTimeout(() => { live.textContent = text; }, 50);
 }
 
-function render(data) {
-  inPanel = Boolean(data.in_panel);
+function render(state) {
+  const data = previewsHere(state);
+  ({ inPanel } = data);
   const shared = data.previews.filter((p) => p.shared);
   const detected = data.previews.filter((p) => !p.shared);
   patchCards(document.getElementById('shared'), shared,
@@ -305,21 +295,13 @@ function tickMeta() {
 // leaves the list as it was, without an error
 async function poll({ background = false } = {}) {
   const was = lastErr;
-  let r = null;
   try {
-    r = await pageRead('/api/previews', { cache: 'no-store' }, { background });
-  } catch (_) { /* no answer: the connection card says so (page-box.js), and the list stays as it was */ }
-  if (r && r.status === 503 && background) return;
-  if (r && !r.ok) {
-    lastErr = failureText(await r.json().catch(() => ({})), t('previews.list_failed'));
-  } else if (r) {
-    try {
-      render(await r.json());
-      lastOk = Date.now();
-      lastErr = '';
-    } catch (_) {
-      lastErr = t('previews.list_failed');
-    }
+    render(await readGroup('previews', { background, by: by(background) }));
+    lastOk = Date.now();
+    lastErr = '';
+  } catch (err) {
+    // no answer: the connection card says so (page-box.js), and the list stays as it was
+    if (err.status && !(err.status === 503 && background)) lastErr = failureText(err.data, t('previews.list_failed'));
   }
   if (lastErr && lastErr !== was) announce(lastErr);
   tickMeta();
@@ -332,7 +314,7 @@ if (typeof document !== 'undefined' && document.getElementById?.('prune')) {
   window.addEventListener('storage', (ev) => {
     if (ev.key === 'swarmbox-herdr-theme' && ev.newValue) applyTheme(ev.newValue);
   });
-  document.getElementById('prune').addEventListener('click', () => change('/api/previews/prune', 'POST', 'previews.prune_failed'));
+  document.getElementById('prune').addEventListener('click', () => change('prune', null, 'previews.prune_failed'));
   if (EMBED) {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') window.parent.postMessage({ type: 'panel:close' }, location.origin);

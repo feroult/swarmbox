@@ -817,7 +817,7 @@ def box_previews_file(args):
 
 def tell_box(args, domain, previews, studio=None):
     """Adds (or removes) the preview domain where the box reads it (its state folder in the workspace: previews-host.json, its
-    domains merged with those of swarmbox-preview by the Web Studio), so no step is needed inside the box. With it goes the
+    domains beside those added in it), so no step is needed inside the box. With it goes the
     Studio's own host (studio), which no preview name may take: hello.<domain> is a preview, the Studio's name never is.
     Every other key of the file (flat: the flat Studio hosts, docs/previews.md) is kept as it was. Never fatal."""
     path = box_previews_file(args)
@@ -857,8 +857,8 @@ def tell_box(args, domain, previews, studio=None):
         else:
             changed("previews of %s in the box" % domain, "removed")
     except (OSError, ValueError, AttributeError) as e:
-        warn("could not tell the box about the previews (%s): inside it run `swarmbox-preview domain %s %s`"
-             % (e, "add" if previews else "rm", domain))
+        warn("could not tell the box about the previews (%s): inside it run `swarmbox preview domain %s %s`"
+             % (e, "add" if previews else "remove", domain))
 
 
 def resolve_mobile(args, domain, saved, existing):
@@ -963,7 +963,7 @@ def cmd_apply(args):
 
     say("\nSwarmBox web terminal → https://%s%s" % (host, "   (dry run: nothing is changed)" if api.dry_run else ""))
     if previews:
-        say("Previews             → https://<N>.%s (a port of the box registered with swarmbox-preview)" % domain)
+        say("Previews             → https://<N>.%s (a port of the box once `swarmbox preview share <N>` shares it)" % domain)
     say()
     try:
         zone, account = step_zone(api, domain)
@@ -1046,7 +1046,7 @@ def cmd_apply(args):
         say("\nDone. Open the URL:")
         say("  https://%s   (log in with the e-mail code; `swarmbox url` prints it again)" % host)
         if previews:
-            say("  https://<N>.%s       a server of the box, once `swarmbox-preview <N>` shares it" % domain)
+            say("  https://<N>.%s       a server of the box, once `swarmbox preview share <N>` shares it" % domain)
         if mobile:
             say("  In the SwarmBox app on your phone: Connect to a box, type %s, and sign in with the e-mail code" % host)
         if not os.environ.get("SWARMBOX_REMOTE_WRAPPED"):   # `swarmbox remote setup` says these itself, after its own offer
@@ -1252,7 +1252,7 @@ def add_options(p):
     p.add_argument("--verify-timeout", type=int, default=60, help=argparse.SUPPRESS)
     p.add_argument("--previews", action="store_true",
                    help="also route *.<domain> to the web port, behind the same login: 3030.<domain> is port 3030 of "
-                        "the box once swarmbox-preview registers it (remembered); "
+                        "the box once it is shared in it (remembered); "
                         + ("with off: take only the previews away" if WRAPPED else "with remove: remove only the previews"))
     p.add_argument("--no-previews", action="store_true", help="no previews, and do not ask (%s)" % ("setup" if WRAPPED else "apply"))
     p.add_argument("--mobile", action="store_true",

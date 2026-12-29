@@ -115,7 +115,8 @@ class BoxReport(unittest.TestCase):
         listener.listen(1)
         self.addCleanup(listener.close)
         up, down = listener.getsockname()[1], dead_port(self)
-        with open(os.path.join(self.state, "previews.json"), "w") as f:
+        os.makedirs(os.path.join(self.state, "core"), exist_ok=True)
+        with open(os.path.join(self.state, "core", "previews.json"), "w") as f:
             json.dump({"domains": [], "ports": {str(up): {}, str(down): {"name": "gone"}}}, f)
         with open(os.path.join(self.state, "health"), "w") as f:
             f.write("updating an addon failed\n")
@@ -125,7 +126,7 @@ class BoxReport(unittest.TestCase):
                     "swarmbox-usage": 'echo \'{"agents": [{"agent": "agy", "label": "Antigravity", "ok": false, "recent_sources": 2}]}\'; exit 1'})
         rc, checks = self.run_doctor()
         self.assertEqual(rc, 0, "warnings alone do not fail")
-        for name, fix in (("previews", "swarmbox-preview rm %d" % down), ("box health", "serve.log"),
+        for name, fix in (("previews", "swarmbox preview stop %d" % down), ("box health", "serve.log"),
                           ("addons", "doctor --fix"), ("worktrees", "remove-orphan /w/old"), ("agents", "addon install claude"), ("usage", "update the box")):
             self.assertEqual(checks[name]["status"], "warn", name)
             self.assertIn(fix, checks[name]["fix"], name)

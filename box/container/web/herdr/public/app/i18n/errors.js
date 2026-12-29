@@ -19,6 +19,11 @@ export const UNWORDED = {
   mcp_unavailable: "the last line swarmbox-mcp wrote shows",
   mcp_bad_url: 'the message says what is wrong with the address of the server',
   mcp_bad_query: 'the page searches only with 2 to 100 characters, so no person meets it',
+  // The previews page shares and stops a port of its own list, and says in its own words that it did not go (previews.js)
+  bad_port: 'the page sends a port it was given',
+  not_shared: 'only the command asks for the address of one port',
+  port_of_the_box: 'the page never offers it',
+  bad_domain: 'only the command changes the domains',
   // Settings > Browser sends only the choices it offers (routes-browser.mjs)
   bad_idle_minutes: 'Settings > Browser offers only whole minutes from its own list',
   bad_profile: 'Settings > Browser sends only fresh or kept',

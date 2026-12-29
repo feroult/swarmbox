@@ -2,15 +2,14 @@
 //
 //   http://3030.localhost:7681          (at home: browsers resolve *.localhost to the loopback)
 //   https://3030.example.com            (the tunnel: `swarmbox remote setup --previews` routes *.example.com to the web port)
-//   https://hello.example.com           (the name given with `swarmbox-preview 3030 --name hello`)
-//   https://port3030.example.com        (the first form, still answered so links already given keep working)
+//   https://hello.example.com           (the name given with `swarmbox preview share 3030 --name hello`)
 //   https://3030-mybox.example.com      (flat, opt-in: one wildcard level for a Studio at mybox.example.com)
 //   https://hello-mybox.example.com     (flat, by name)
 //
-// A request whose Host is <N>.<parent> or port<N>.<parent> never reaches a route of the Studio: it is proxied to 127.0.0.1:<N>
-// when the port is registered (swarmbox-preview N) and the parent is `localhost` or a domain the registry names, and refused
-// otherwise. A request whose first label is a registered name is proxied to its port; any other name is the Studio's, as are
-// the Studio's own hosts (the "studio" list of previews-host.json) and the box's name, which no preview can take. A preview is
+// A request whose Host is <N>.<parent> never reaches a route of the Studio: it is proxied to 127.0.0.1:<N>
+// when the port is shared and the parent is `localhost` or a domain of the previews, and refused otherwise. A request whose first
+// label is the name of a shared port is proxied to it; any other name is the Studio's, as are the hosts the pages of the box are
+// reached at, which no preview can take. A preview is
 // another origin than the Studio, so its scripts cannot call /api/* with the Studio's origin, nor open its websockets.
 //
 // Two paths of a served preview are the box's, not its app's, for the login that may stand in front of the box (Cloudflare Access, a
@@ -18,37 +17,22 @@
 //   /__swarmbox/frame                 a page that tells the Studio framing it that this address answers in a frame
 //   /__swarmbox/return?studio=<host>  back to the Studio at <host>, one that may frame this preview: the window came here to sign in
 //
-// The registry is $XDG_STATE_HOME/swarmbox/previews.json, written by swarmbox-preview and read here on change:
-//   {"domains": ["example.com"], "ports": {"3030": {"name": "hello", "added": 1764500000}}}
-// and, beside it, previews-host.json ({"domains": [...], "studio": ["web.example.com"]}), which `swarmbox remote setup` writes
-// from the host into the workspace: its domains count as well, so nothing is to be run inside the box.
+// What is shared, and under which names and domains, is the core's to say (preview-routes.mjs).
 //
-// Flat previews (opt-in): a Studio host S = <label>.<parent> in the "flat" list of previews-host.json, or in SWARMBOX_PREVIEWS_FLAT
-// (a comma list, the host setting previews.flat), also answers <N>-<label>.<parent> and <name>-<label>.<parent>: one level below
+// Flat previews (opt-in): a Studio host S = <label>.<parent> in the `flat` list of the routes also answers <N>-<label>.<parent> and <name>-<label>.<parent>: one level below
 // the parent, so one wildcard certificate (*.<parent>) covers the Studio and its previews. The preview part is what comes before
 // the last -<label>; the parent and the label are compared exactly. A flat host is a Studio host too (never a preview, and it may
 // frame its previews). A host of that shape whose preview part is not a registered port or name is refused, never the Studio's.
 
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
-import os from 'node:os';
-import path from 'node:path';
 import { STUDIO_FRAME } from './http-utils.mjs';
 
-const HOME = process.env.HOME || os.homedir() || '/home/agent';
-
-export function defaultRegistryPath(env = process.env) {
-  const xdg = env.XDG_STATE_HOME;
-  const base = typeof xdg === 'string' && xdg.startsWith('/') ? xdg.replace(/\/+$/, '') : path.join(HOME, '.local', 'state');
-  return path.join(base, 'swarmbox', 'previews.json');
-}
-
-const PORT_LABEL_RE = /^(?:port)?(\d{1,5})$/;
+const PORT_LABEL_RE = /^(\d{1,5})$/;
 const FLAT_PORT_RE = /^[1-9]\d{0,4}$/;
-// A name of a preview: what swarmbox-preview --name accepts (NAME_RE there), one DNS label that is not a port.
-export const NAME_LABEL_RE = /^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+// A name of a preview: one part of an address that is not a port.
+const NAME_LABEL_RE = /^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 
 function splitHost(hostHeader) {
   const raw = String(hostHeader || '').trim().toLowerCase();
@@ -60,8 +44,8 @@ function splitHost(hostHeader) {
   return { label: host.slice(0, dot), parent: host.slice(dot + 1), host };
 }
 
-// parsePreviewHost('3030.example.com:443') (or 'port3030.example.com') -> { port: 3030, parent: 'example.com',
-// host: '3030.example.com' }, else null. A name label (hello.example.com) is matched against the registry by match().
+// parsePreviewHost('3030.example.com:443') -> { port: 3030, parent: 'example.com', host: '3030.example.com' }, else null. A name
+// (hello.example.com) is matched against the routes by match().
 export function parsePreviewHost(hostHeader) {
   const h = splitHost(hostHeader);
   if (!h) return null;
@@ -72,25 +56,8 @@ export function parsePreviewHost(hostHeader) {
   return { port, parent: h.parent, host: h.host };
 }
 
-// The flat Studio hosts of a list (previews-host.json "flat", or SWARMBOX_PREVIEWS_FLAT split on commas): lowercase DNS names of
-// two labels or more, the first one a label that no preview form takes.
-const FLAT_HOST_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
-export function flatHosts(list) {
-  const out = [];
-  for (const raw of Array.isArray(list) ? list : []) {
-    if (typeof raw !== 'string') continue;
-    const h = raw.trim().toLowerCase().replace(/\.$/, '');
-    if (FLAT_HOST_RE.test(h) && !/^[\d.]+$/.test(h) && !out.includes(h)) out.push(h);
-  }
-  return out;
-}
-
-export function envFlatHosts(env = process.env) {
-  return flatHosts(String(env.SWARMBOX_PREVIEWS_FLAT || '').split(','));
-}
-
 // parseFlatHost('3030-mybox.example.com', reg) with mybox.example.com a flat Studio host -> { port: 3030, parent: 'example.com',
-// host, studio: 'mybox.example.com' }; 'hello-mybox.example.com' -> { port, name: 'hello', ... } when hello is registered, else
+// host, studio: 'mybox.example.com' }; 'hello-mybox.example.com' -> { port, name: 'hello', ... } when hello is shared, else
 // { name: 'hello', ... } with no port (a preview name nothing has: refused). null when the host is not of that shape: another parent
 // (3030-mybox.example.com.evil.org), another label (3030-myboxx.example.com), the Studio host itself (mybox.example.com).
 export function parseFlatHost(hostHeader, reg) {
@@ -108,73 +75,8 @@ export function parseFlatHost(hostHeader, reg) {
     const port = Number(part);
     if (port <= 65535) return { port, ...base };
   }
-  if (NAME_LABEL_RE.test(part) && !/^port\d+$/.test(part) && reg.names.has(part)) return { port: reg.names.get(part), name: part, ...base };
+  if (NAME_LABEL_RE.test(part) && reg.names.has(part)) return { port: reg.names.get(part), name: part, ...base };
   return { name: part, ...base };
-}
-
-function normalizeRegistry(data, hostData, envFlat = []) {
-  const domains = new Set(['localhost']);
-  const ports = new Map();
-  const names = new Map();
-  const studio = new Set();
-  const flat = new Map();   // a flat Studio host -> { label, parent }
-  for (const src of [data, hostData]) {
-    if (!src || typeof src !== 'object') continue;
-    for (const d of Array.isArray(src.domains) ? src.domains : []) {
-      if (typeof d === 'string' && /^[a-z0-9.-]+$/i.test(d)) domains.add(d.toLowerCase().replace(/\.$/, ''));
-    }
-  }
-  if (hostData && typeof hostData === 'object') {
-    for (const h of Array.isArray(hostData.studio) ? hostData.studio : []) {
-      if (typeof h === 'string') studio.add(h.toLowerCase().replace(/\.$/, ''));
-    }
-  }
-  for (const h of flatHosts([].concat(envFlat, hostData && typeof hostData === 'object' && Array.isArray(hostData.flat) ? hostData.flat : []))) {
-    const dot = h.indexOf('.');
-    flat.set(h, { label: h.slice(0, dot), parent: h.slice(dot + 1) });
-    studio.add(h);
-  }
-  if (data && typeof data === 'object') {
-    const p = data.ports && typeof data.ports === 'object' ? data.ports : {};
-    for (const [k, v] of Object.entries(p)) {
-      const n = Number(k);
-      if (!(Number.isInteger(n) && n >= 1 && n <= 65535)) continue;
-      const entry = v && typeof v === 'object' ? v : {};
-      ports.set(n, entry);
-      // A name of the first form (free text, "my app") is a label for the list only, never an address.
-      const name = typeof entry.name === 'string' ? entry.name : '';
-      if (NAME_LABEL_RE.test(name) && !/^port\d+$/.test(name) && !names.has(name)) names.set(name, n);
-    }
-  }
-  return { domains, ports, names, studio, flat };
-}
-
-function statKey(file) {
-  try {
-    const st = fs.statSync(file);
-    return `${st.mtimeMs}:${st.size}:${st.ino}`;
-  } catch (_) {
-    return 'missing';
-  }
-}
-
-function readJson(file, key) {
-  if (key === 'missing') return null;
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; }
-}
-
-export function createRegistryReader(file = defaultRegistryPath(), env = process.env) {
-  const hostFile = path.join(path.dirname(file), 'previews-host.json');
-  const envFlat = envFlatHosts(env);
-  let cache = { key: null, value: normalizeRegistry(null, null, envFlat) };
-  return function read() {
-    const k1 = statKey(file);
-    const k2 = statKey(hostFile);
-    const key = `${k1}|${k2}`;
-    if (key === cache.key) return cache.value;
-    cache = { key, value: normalizeRegistry(readJson(file, k1), readJson(hostFile, k2), envFlat) };
-    return cache.value;
-  };
 }
 
 const HOP_BY_HOP = new Set([
@@ -231,9 +133,8 @@ export function upstreamHeaders(req, match, { keepUpgrade = false } = {}) {
 // Who may frame what (the web server decides it for every answer it gives; nothing in front of it changes that):
 // - a page of the Studio: the Studio only (STUDIO_FRAME of http-utils.mjs, set by server.mjs on every answer of the Studio);
 // - a preview: itself and the Studio, whose Previews panel shows it (studioFrameOrigins). At home a preview is
-//   <name>.localhost:<web port>, so the Studio is localhost or 127.0.0.1 on that port; through the tunnel, the Studio's hosts that
-//   `swarmbox remote setup` wrote into previews-host.json. With none told, only the preview itself.
-const HOME_HOSTS = new Set(['localhost', '127.0.0.1']);
+//   <name>.localhost:<web port>, so the Studio is localhost or 127.0.0.1 on that port; through the tunnel, the hosts of
+//   the routes. With none told, only the preview itself.
 const HOST_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 
 function hostAndPort(hostHeader) {
@@ -248,13 +149,6 @@ export function studioFrameOrigins(hostHeader, match, reg) {
     return [`http://localhost${p}`, `http://127.0.0.1${p}`];
   }
   return [...(reg.studio || [])].filter((h) => HOST_RE.test(h)).slice(0, 8).map((h) => `https://${h}`);
-}
-
-// Whether the Studio, reached at `hostHeader`, is one of the origins its previews let frame them (the gallery opens a preview in
-// its panel then, else in a browser tab): at home, or at a Studio host of previews-host.json.
-export function studioMayFramePreviews(hostHeader, reg) {
-  const { host } = hostAndPort(hostHeader);
-  return HOME_HOSTS.has(host) || Boolean(reg.studio && reg.studio.has(host));
 }
 
 // The headers of a preview's answer: the app's own, with one more Content-Security-Policy beside the app's (a browser applies
@@ -352,62 +246,71 @@ function code(s) {
 export const CONNECT_TIMEOUT_MS = 10000;
 export const HEADER_TIMEOUT_MS = 60000;
 
-// createPreviewProxy({ reservedPorts }): { match(req), handleRequest(req, res, m), handleUpgrade(req, socket, head, m) }.
-// match() answers null for a request of the Studio, { ok: true, port, host } for a preview it serves, { ok: false, ... } for a
-// preview name it refuses (the Studio never answers it).
+// createPreviewProxy({ routes, reservedPorts }): { find(req), handleRequest(req, res, m), handleUpgrade(req, socket, head, m) }.
+// find() answers null for a request of the Studio, { ok: true, port, host } for a preview it serves, { ok: false, ... } for a
+// preview name it refuses (the Studio never answers it). `routes`: preview-routes.mjs.
 export function createPreviewProxy(options = {}) {
-  const readRegistry = options.readRegistry || createRegistryReader(options.registryFile);
+  const { routes } = options;
   const reserved = new Set((options.reservedPorts || []).map(Number));
   const connectTimeoutMs = options.connectTimeoutMs || CONNECT_TIMEOUT_MS;
   const headerTimeoutMs = options.headerTimeoutMs || HEADER_TIMEOUT_MS;
-  const boxName = String(options.boxName ?? process.env.SWARMBOX_NAME ?? '').toLowerCase();
 
-  // A name label is a preview only when it is registered, and never on a host of the Studio: anything else is the Studio's.
-  function matchName(hostHeader, reg) {
-    const h = splitHost(hostHeader);
-    if (!h || !reg.names.has(h.label) || h.label === boxName || reg.studio.has(h.host)) return null;
-    if (!reg.domains.has(h.parent)) return null;
+  // A name is a preview's only when its port is shared, and never on a host of the Studio: anything else is the Studio's.
+  function matchName(h, reg) {
+    if (!reg.names.has(h.label) || reg.studio.has(h.host) || !reg.domains.has(h.parent)) return null;
     return { port: reg.names.get(h.label), parent: h.parent, host: h.host, name: h.label };
   }
 
-  function match(req) {
-    if (!splitHost(req.headers.host)) return null;    // localhost:7681, 127.0.0.1:7681: the Studio, with no file read
-    const reg = readRegistry();
-    const flat = reg.flat && reg.flat.size ? parseFlatHost(req.headers.host, reg) : null;
+  function match(req, reg) {
+    const flat = parseFlatHost(req.headers.host, reg);
     if (flat) {
-      if (flat.name !== undefined && flat.port === undefined) return { ok: false, reason: 'name', ...flat };
+      if (flat.port === undefined) return { ok: false, reason: 'name', ...flat };
       if (reserved.has(flat.port)) return { ok: false, reason: 'reserved', ...flat };
-      if (!reg.ports.has(flat.port)) return { ok: false, reason: 'unregistered', ...flat };
+      if (!reg.ports.has(flat.port)) return { ok: false, reason: 'unshared', ...flat };
       return { ok: true, ...flat };
     }
-    const parsed = parsePreviewHost(req.headers.host) || matchName(req.headers.host, reg);
-    if (!parsed) return null;
-    if (reg.studio.has(parsed.host)) return null;
+    const parsed = parsePreviewHost(req.headers.host) || matchName(splitHost(req.headers.host), reg);
+    if (!parsed || reg.studio.has(parsed.host)) return null;
     if (!reg.domains.has(parsed.parent)) return { ok: false, reason: 'domain', ...parsed };
     if (reserved.has(parsed.port)) return { ok: false, reason: 'reserved', ...parsed };
-    if (!reg.ports.has(parsed.port)) return { ok: false, reason: 'unregistered', ...parsed };
+    if (!reg.ports.has(parsed.port)) return { ok: false, reason: 'unshared', ...parsed };
     return { ok: true, ...parsed };
   }
 
+  async function find(req) {
+    const h = splitHost(req.headers.host);
+    if (!h) return null;    // localhost:7681, 127.0.0.1:7681: the Studio
+    const reg = routes.now();
+    const m = match(req, reg);
+    // Not known: it may have been shared a moment ago. A name of a preview domain that nobody has is the Studio's only when it still is after that.
+    if (m ? m.ok || m.reason === 'reserved' : reg.studio.has(h.host) || (routes.known() && !reg.domains.has(h.parent))) return m;
+    await routes.read();
+    const again = match(req, routes.now());
+    return again && !again.ok && again.reason !== 'reserved' && !routes.known() ? { ...again, reason: 'starting' } : again;
+  }
+
   function refuse(res, m) {
+    if (m.reason === 'starting') {
+      return sendPage(res, 503, 'The box is starting', 'It does not know its previews yet. Reload in a moment.');
+    }
     if (m.reason === 'name') {
       return sendPage(res, 404, `${m.name} is not shared`,
-        `No port of the box is shared by the name ${code(m.name)}. Inside the box: ${code(`swarmbox-preview <port> --name ${m.name}`)}`);
+        `No port of the box is shared by the name ${code(m.name)}. Inside the box: ${code(`swarmbox preview share <port> --name ${m.name}`)}`);
     }
     if (m.reason === 'domain') {
       return sendPage(res, 404, 'Unknown preview domain',
-        `${code(m.parent)} is not a preview domain of this box. Inside the box: ${code(`swarmbox-preview domain add ${m.parent}`)}`);
+        `${code(m.parent)} is not a preview domain of this box. Inside the box: ${code(`swarmbox preview domain add ${m.parent}`)}`);
     }
     if (m.reason === 'reserved') {
       return sendPage(res, 403, 'Not a preview', `Port ${m.port} is the web port of the box itself and is never shared as a preview.`);
     }
     return sendPage(res, 404, `Port ${m.port} is not shared`,
-      `Nothing is shared on port ${m.port}. Inside the box: ${code(`swarmbox-preview ${m.port}`)} (the server must listen on ${code(`127.0.0.1:${m.port}`)}).`);
+      `Nothing is shared on port ${m.port}. Inside the box: ${code(`swarmbox preview share ${m.port}`)} (the server must listen on ${code(`127.0.0.1:${m.port}`)}).`);
   }
 
   function handleRequest(req, res, m) {
     if (!m.ok) return refuse(res, m);
-    if (req.url.startsWith('/__swarmbox/') && answerOwnPath(req, res, studioFrameOrigins(req.headers.host, m, readRegistry()))) return;
+    if (req.url.startsWith('/__swarmbox/') && answerOwnPath(req, res, studioFrameOrigins(req.headers.host, m, routes.now()))) return;
     const up = http.request({
       host: '127.0.0.1',
       port: m.port,
@@ -436,13 +339,13 @@ export function createPreviewProxy(options = {}) {
         headers[k] = k === 'location' ? rewriteLocation(v, m.port) : v;
       }
       res.writeHead(upRes.statusCode || 502, upRes.statusMessage,
-        withPreviewFrame(headers, studioFrameOrigins(req.headers.host, m, readRegistry())));
+        withPreviewFrame(headers, studioFrameOrigins(req.headers.host, m, routes.now())));
       upRes.pipe(res);
     });
     up.on('error', () => {
       clearTimeout(timer);
       if (answered || res.headersSent) { res.destroy(); return; }
-      const origins = studioFrameOrigins(req.headers.host, m, readRegistry());
+      const origins = studioFrameOrigins(req.headers.host, m, routes.now());
       if (slow) {
         return sendPage(res, 504, `Port ${m.port} answers too slowly`,
           `A server is listening on ${code(`127.0.0.1:${m.port}`)} inside the box, but it sent no answer within ${Math.round(headerTimeoutMs / 1000)} seconds. If it is still starting, wait for it and reload.`, origins);
@@ -486,5 +389,5 @@ export function createPreviewProxy(options = {}) {
     });
   }
 
-  return { match, handleRequest, handleUpgrade };
+  return { find, handleRequest, handleUpgrade };
 }

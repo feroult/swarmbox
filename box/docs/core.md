@@ -39,6 +39,7 @@ the box runs as one user, and an agent can open any socket.
 | `chats.mjs`, `tabs.mjs` | the two neighbours |
 | `shape.mjs` | the words of box-v1 |
 | `power.mjs`, `waits.mjs`, `cron.mjs`, `machine.mjs` | may the box sleep, what it must wake for, and what the machine says of itself ([power.md](power.md)) |
+| `ports.mjs` | who listens in the box, and which of those servers are the person's ([previews.md](previews.md)) |
 | `groups/` | the administration, the worktrees and the repositories: one file for each group, with how it is read, its views and its actions |
 | `jobs.mjs` | the long works, one at a time in each lane |
 | `settings.mjs` | the settings of the box: what each one is, and their one file |

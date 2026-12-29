@@ -1,6 +1,7 @@
 """The command of the box, `swarmbox GROUP ACTION` (container/cli): what all groups share, and the group `power` against the real core with no agent. An agent
 that gets its message, and Claude Code's own hooks, are in tests/e2e/power.sh."""
 import contextlib
+import http.server
 import io
 import json
 import os
@@ -8,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -84,7 +86,8 @@ class Hook(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
-class Power(unittest.TestCase):
+class Box(unittest.TestCase):
+    """The real core, of a box with no agent."""
     def setUp(self):
         d = tempfile.mkdtemp(prefix="swarmbox-test-command-")
         self.addCleanup(shutil.rmtree, d, True)
@@ -112,6 +115,37 @@ class Power(unittest.TestCase):
         rc, out, err = self.cli(*argv)
         self.assertEqual([rc, err], [0, ""], out)
         return json.loads(out) if "--json" in argv else out
+
+
+class Preview(Box):
+    def test_sharing_a_port_gives_the_address_and_stopping_takes_it_back(self):
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), type("Quiet", (http.server.BaseHTTPRequestHandler,), {"log_message": lambda *_: None}))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        port = str(server.server_port)
+        rc, out, err = self.cli("preview", "share", port, "--name", "Till")
+        self.assertEqual([rc, out.split(), "remote setup" in err, "nobody listens" in err], [0, ["http://till.localhost:7681/", "http://%s.localhost:7681/" % port], True, False])
+        self.assertEqual(self.ok("preview", "domain", "add", "example.com"), "example.com\n")
+        self.assertEqual(self.ok("preview", "url", port), "https://till.example.com/\n")
+        rc, out, err = self.cli("preview", "share", "9", "--json")
+        self.assertEqual([rc, json.loads(out)["port"], "nobody listens on 127.0.0.1:9 yet" in err], [0, 9, True])
+        self.assertEqual(contract.errors("group-state", {"group": "previews", "view": None, "state": self.ok("preview", "--json")}, "box-v1"), [])
+        self.assertEqual([line.split()[:3] for line in self.ok("preview", "list").splitlines() if line.split()[0] in ("9", port)], sorted([["9", "down", "https://9.example.com/"], [port, "up", "till"]], key=lambda x: int(x[0])))
+        self.assertEqual(self.ok("preview", "stop", "--down"), "no longer shared: 9\n")
+        rc, out, err = self.cli("preview", "stop", port, "9")
+        self.assertEqual([rc, out, "not shared: 9" in err], [1, "no longer shared: %s\n" % port, True])
+        self.assertEqual([self.ok("preview", "stop", "--all", "--json"), self.ok("preview", "domain", "remove", "example.com").split(":")[0]], [[], "no public domain"])
+
+    def test_a_refusal_is_the_core_s(self):
+        for argv, code in ((("share", "7681"), "port_of_the_box"), (("share", "x"), "bad_port"), (("share", "3030", "--name", "www"), "bad_name"), (("url", "3030"), "not_shared"), (("domain", "add"), "bad_domain")):
+            rc, out, _ = self.cli("preview", *argv, "--json")
+            self.assertEqual([rc, json.loads(out)["error"]["code"]], [1, code])
+        for argv in (("stop",), ("stop", "3030", "--all"), ("share",)):
+            self.assertEqual(self.cli("preview", *argv)[0], 2, argv)
+
+
+class Power(Box):
 
     def test_what_a_person_or_an_agent_asks(self):
         h = self.ok("power", "hold", "10m", "the", "demo", "--json")

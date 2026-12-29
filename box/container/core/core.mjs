@@ -81,7 +81,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     const o = asked.work ? asked : await groups.act(name, asked, { request, begin: beginFor(request) });
     return o && o.work ? { job: begun(name, asked, o, request), result: null } : { job: null, result: o || null };
   };
-  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
+  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, agentNames: async () => (await agents()).names, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
   journal.watchers.add((e) => {
     groups.heard(e);
     const [group] = e.type === 'job.ended' ? e.data.kind.split('.') : [];
@@ -123,7 +123,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       chats.get('agents', { timeout: 15000 }).then((o) => o.agents, () => []),
     ]);
     const of = new Map(chat.map((a) => [a.id, a]));
-    known = { at: now(), chat: of, list: list.map((a) => agentOf(a, of.get(a.id))) };
+    known = { at: now(), names: list.flatMap((a) => [a.id, a.cmd, ...(a.aliases || [])]).filter(Boolean), chat: of, list: list.map((a) => agentOf(a, of.get(a.id))) };
     return known;
   }
 

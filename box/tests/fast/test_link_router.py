@@ -24,10 +24,10 @@ window.navigator = {};
 const away = { origin: 'https://box.example.dev', href: 'https://box.example.dev/', hostname: 'box.example.dev', port: '' };
 const home = { origin: 'http://localhost:7681', href: 'http://localhost:7681/', hostname: 'localhost', port: '7681' };
 globalThis.location = away;
-const data = { in_panel: true, domains: ['example.dev'], previews: [
+const data = { hosts: ['box.example.dev'], domains: [{ name: 'example.dev', from: 'host' }], previews: [
   { port: 5173, name: 'app', shared: true, status: 'up',
     urls: { public: ['https://app.example.dev/', 'https://5173.example.dev/'], local: ['http://app.localhost:7681/'] } },
-  { port: 8000, name: '', shared: false, status: 'up', urls: { public: [], local: [] } },
+  { port: 8000, name: null, shared: false, status: 'up', urls: { public: [], local: [] } },
 ] };
 router.rememberPreviews(data);
 const route = (url, loc = away) => router.routeLink(url, { loc, installed: true });
@@ -103,7 +103,7 @@ console.log(JSON.stringify([route('/view?path=%2Fhome%2Fagent%2Fa%20b.md&line=3'
 
     def test_a_studio_that_may_not_frame_its_previews_leaves_them_outside(self):
         got = run(self, r"""
-router.rememberPreviews({ ...data, in_panel: false });
+router.rememberPreviews({ ...data, hosts: [] });
 console.log(JSON.stringify([route('https://app.example.dev/').to, route('http://localhost:5173/').to]));
 """)
         self.assertEqual(got, ["tab", "tab"])

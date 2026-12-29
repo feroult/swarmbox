@@ -61,7 +61,7 @@ def core(args, method, where, body=None, timeout=None):
         raise Failure(e.code, e.message)
 
 
-def act(args, group, name, target=None, timeout=None, **given):
+def act(args, group, name, target=None, /, *, timeout=None, **given):
     """An action of a group of the core: what it gives. What was not given is not sent."""
     given = {k: v for k, v in given.items() if v is not None}
     return core(args, "POST", "/%s/actions" % group, {"action": name, "target": target, "args": given}, timeout)["result"]

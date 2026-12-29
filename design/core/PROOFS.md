@@ -240,3 +240,21 @@ PASS an agent in a terminal gets its name from what it was asked, and the box sa
 
 Fast suite 263 files, 0 failed, 29 s. Slow suite in its container: 21 files, 169 tests, 0 failed. Image smoke test: 20 steps, 6 skipped (they need
 nested Podman in the box, which this machine cannot give).
+
+### 3.7 Previews
+
+`tests/e2e/previews.sh claude`: exit 0, ALL PASS. The first run failed: an address shared right after another one was refused was not found for a moment.
+The gateway now asks the core each time it does not know an address.
+
+```
+PASS a server found in a repository is listed; shared, the very next request at its name reaches it  948 ms
+PASS what the host says counts with nothing run in the box  50 ms
+PASS the core and the Studio fall: what is shared is there when they are back  1259 ms
+PASS claude shows a page by its notes: it shares the port and gives its address (https://55885-mybox.example.net/) 4851 ms
+PASS stopping the ports nobody listens on leaves the others  128 ms
+```
+
+`tests/e2e/t3.sh`: every step passes, the pairing link by its preview included, but one: "opencode: a thread begun in T3" got no answer in 120 s. The free
+model of OpenCode said "Free usage limit reached" when asked by hand right after; its five steps before it had passed. To be run again.
+
+Fast suite 264 files, 3552 tests, 0 failed, 28 s. Slow suite in its container: 21 files, 169 tests, 0 failed. Image smoke test: 20 steps, 6 skipped.
