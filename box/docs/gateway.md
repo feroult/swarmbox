@@ -46,7 +46,7 @@ swarmbox device revoke Pocket                    # no more: what it has open is 
 | `approve` | what a bot asks before it acts |
 | `files` | what is in the files of the box |
 | `terminals` | to type in a terminal, and to write to a session that is a plain shell |
-| `manage` | the rest: worktrees, previews, addons, settings, power |
+| `manage` | the rest: merging and removing worktrees (asking an agent to commit or to resolve is `talk`), previews, addons, settings, power |
 
 A new device has them all. What changes something under `manage`, and what a bot rates as a high risk, is asked of the person on the device each time (a face,
 a finger, its code): the box refuses it until the request says so. A call that is not known yet is `manage`, so a new API is closed until it is judged.
