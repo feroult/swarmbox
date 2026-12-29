@@ -1,0 +1,36 @@
+# The refactor, step by step
+
+What is done and what is left. Updated with every commit that closes a line; the order is that of section 4 of [arquitetura.html](arquitetura.html).
+A stage is closed only when its fast tests, its slow tests in nested Podman and its end-to-end run are green.
+
+## 1. The core
+- [ ] Chat engine: facts, `after_turn`, `if_idle`
+- [ ] `swarmbox-tabs watch`
+- [ ] `swarmbox-core`: journal, sessions, requests, conversations, WebSocket, `box-v1`
+- [ ] Service in the image: launcher, supervisor, Dockerfile
+- [ ] JavaScript test files in the runner; time budgets
+- [ ] Boundary guard with today's violations listed
+- [ ] End to end in nested Podman, with every agent
+
+## 2. Bots
+- [ ] `bots-v1`, the bots service, the Sysop as a definition
+- [ ] Studio and cockpit read it by the API only; `m-v1` and the old app leave
+
+## T3
+- [ ] The bridge on `box-v1` and `bots-v1`
+
+## 3. The core owns the box
+- [ ] Wakes, pins, merges, usage, jobs, administration, settings, sentinel, power
+- [ ] One command, `swarmbox`
+
+## The Sysop's model on the Chat engine
+- [ ] Closed profile per agent, the old engine leaves
+
+## 4. The edge
+- [ ] Gateway: port, identity, pairing, pushes, previews; voice returns text; Cloudflare setup
+
+## New app
+- [ ] On the API
+
+## 5. Clean-up
+- [ ] Terminals and cockpit through the core; one agent registry; folders; the bus leaves; the list of violations is empty
