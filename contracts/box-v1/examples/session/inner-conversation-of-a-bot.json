@@ -12,6 +12,7 @@
   "worktree": null,
   "owner": { "service": "bots", "id": "bot_01JF00SYS0" },
   "listed": false,
+  "kept": true,
   "asks": 0,
   "last_reply": null,
   "opened_by": { "client": "bots", "device": null, "actor": "bot_01JF00SYS0" },

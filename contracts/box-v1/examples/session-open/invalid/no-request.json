@@ -6,5 +6,8 @@
   "mode": null,
   "model": null,
   "title": null,
+  "resume": null,
+  "context": true,
+  "keep": true,
   "message": { "text": "Make total() refuse an empty list, with a test.", "images": [] }
 }

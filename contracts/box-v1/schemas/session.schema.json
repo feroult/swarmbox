@@ -18,6 +18,7 @@
     "worktree",
     "owner",
     "listed",
+    "kept",
     "asks",
     "last_reply",
     "opened_by",
@@ -35,8 +36,8 @@
     "agent": { "description": "null for a plain shell.", "anyOf": [{ "$ref": "common.schema.json#/$defs/agent_id" }, { "type": "null" }] },
     "view": { "description": "Where the conversation is now. A session is never in both.", "enum": ["chat", "terminal"] },
     "state": {
-      "description": "idle: it waits for the next message. waiting: it cannot go on without an answer (asks). failed: it cannot go on; problem says why. An agent whose process sleeps is idle.",
-      "enum": ["starting", "idle", "working", "waiting", "login_needed", "failed", "closed"]
+      "description": "idle: it waits for the next message. waiting: it cannot go on without an answer (asks). failed: it cannot go on; problem says why. An agent whose process sleeps is idle. parked: nothing of it runs, and its place, its name and its conversation are kept until `resume` or `close`.",
+      "enum": ["starting", "idle", "working", "waiting", "login_needed", "failed", "parked", "closed"]
     },
     "problem": {
       "description": "Set in failed only.",
@@ -88,6 +89,10 @@
     },
     "listed": {
       "description": "Whether a client shows it among the agents. Apart from owner: the inner conversation of a bot is not listed, an agent a bot opened for a person to follow is.",
+      "type": "boolean"
+    },
+    "kept": {
+      "description": "Whether it is there again after the box stopped: at work, or parked when the setting sessions.at_start says so (an agent). A terminal that is not kept ends with the box.",
       "type": "boolean"
     },
     "asks": { "description": "How many answers it waits for.", "type": "integer", "minimum": 0 },

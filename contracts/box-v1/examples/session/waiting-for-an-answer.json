@@ -12,6 +12,7 @@
   "worktree": { "id": "wt_01JG8Z4K80", "branch": "sb/wt-41c0", "base": "main" },
   "owner": null,
   "listed": true,
+  "kept": true,
   "asks": 1,
   "last_reply": null,
   "opened_by": { "client": "studio", "device": null, "actor": null },

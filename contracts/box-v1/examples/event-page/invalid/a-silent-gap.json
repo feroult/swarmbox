@@ -21,6 +21,7 @@
           "worktree": { "id": "wt_01JG8Z4K80", "branch": "sb/wt-41c0", "base": "main" },
           "owner": null,
           "listed": true,
+          "kept": true,
           "asks": 0,
           "last_reply": "Done: `total()` now refuses an empty list, and the test covers it.",
           "opened_by": { "client": "studio", "device": null, "actor": null },

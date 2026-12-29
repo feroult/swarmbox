@@ -49,6 +49,9 @@ The numbers of two journals (the box's and that of the bots) say nothing about e
 
 A list of sessions is a snapshot and then events: each event of a session carries the whole `session`, and the higher `revision` wins.
 
+**When the box stops.** A session that is `kept` is there again after it, with the same id: a chat goes on, a shell stands where it was, and an agent in a
+terminal goes on with its last conversation there, or stays `parked` when the setting `sessions.at_start` says so. One that was parked by hand stays parked. A message to a parked session is refused (`parked`).
+
 ## Administration
 
 What the box is made of, in groups that all work the same way: `GET` says how the group is, some have views that take a question, and an action

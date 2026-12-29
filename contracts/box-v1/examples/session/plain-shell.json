@@ -12,6 +12,7 @@
   "worktree": null,
   "owner": null,
   "listed": true,
+  "kept": true,
   "asks": 0,
   "last_reply": null,
   "opened_by": { "client": "cli", "device": null, "actor": null },
