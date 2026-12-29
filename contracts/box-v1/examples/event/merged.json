@@ -4,5 +4,5 @@
   "at": "2026-12-28T22:51:12Z",
   "session_id": "ses_01JG8Z4K7Q",
   "request_id": null,
-  "data": { "worktree": "wt_01JG8Z4K80", "into": "main", "commit": "9b1c0f6f0c2f4e6d8a7b5c3d1e0f9a8b7c6d5e4f" }
+  "data": { "worktree": "wt_01JG8Z4K80", "branch": "sb/calc", "into": "main", "commit": "9b1c0f6f0c2f4e6d8a7b5c3d1e0f9a8b7c6d5e4f" }
 }

@@ -163,9 +163,10 @@
         "properties": {
           "data": {
             "type": "object",
-            "required": ["worktree", "into", "commit"],
+            "required": ["worktree", "branch", "into", "commit"],
             "properties": {
               "worktree": { "$ref": "common.schema.json#/$defs/worktree_id" },
+              "branch": { "type": "string", "minLength": 1 },
               "into": { "type": "string", "minLength": 1 },
               "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
             },
@@ -180,12 +181,17 @@
         "properties": {
           "data": {
             "type": "object",
-            "required": ["worktree", "into", "reason", "files"],
+            "required": ["worktree", "branch", "into", "reason", "files", "message"],
             "properties": {
               "worktree": { "$ref": "common.schema.json#/$defs/worktree_id" },
+              "branch": { "type": "string" },
               "into": { "type": "string", "minLength": 1 },
-              "reason": { "enum": ["conflict", "checks", "error"] },
-              "files": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/place" } }
+              "reason": {
+                "description": "A merge that waited for its agent and will not be made. conflict: it still conflicts after the agent was asked; nothing: no commit; landed: it came in by the upstream; base_dirty: uncommitted changes in the base; closed: the agent is gone; expired: nothing was committed in an hour.",
+                "enum": ["conflict", "nothing", "landed", "base_dirty", "closed", "expired", "error"]
+              },
+              "files": { "description": "The ones in conflict.", "type": "array", "items": { "$ref": "common.schema.json#/$defs/place" } },
+              "message": { "description": "The reason in English.", "type": "string" }
             },
             "additionalProperties": false
           }

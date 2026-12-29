@@ -65,18 +65,27 @@ either is done at once (`result`, the state after it) or begins a job (`job`). `
 | `models` | `search?q=`, `files?repository=` | `add` (the file; `name`), `fetch`, `remove`, `tune`, `parameters`, `parameters_reset` (the model); `use` (`model`, `device`, `context`, `idle`, `vision`); `unload`; `headroom` (`mb`); `engine_update` (`version`), `engine_reset` (the engine) |
 | `mcp` | `registry?q=`, `probe?url=` | `add`, `edit` (the server; `config`, `secrets`); `enable`, `disable`, `remove`, `test`, `logout`; `secret` (`key`, `value`); `login` (`return_to`), `login_finish` (`state`, `code` or `error`) |
 | `browser` | `activity?since=` | `start`, `stop`; `mode` (`shared`, `isolated`); `settings` (`idle_minutes`, `profile`); `open_tab` (the address), `close_tab` (the tab) |
+| `worktrees` | `status?worktree=`, `diff?worktree=&file=` | `commit` (`session`; `then`: merge it after, with the options of `merge`), `resolve` (`session`), `cancel_merge`; `merge` (`squash`, `clean`, `verify`, `push`), `sync` (`rebase`), `remove` (`force`), `tidy` (the worktree, by its path or its `worktree_id`) |
+| `repositories` | `status?path=`, `check?path=` | `merge_all` (as `merge`), `verify` (`push`), `push`, `fix_push`, `commit`, `pull`, `undo_merge` (the main checkout) |
+| `folders` | `in?path=` | `create` (`git`), `used` (the folder) |
 | `box` | `updates`, `about` | `restart`, `reset`, `release`, `update`, `rebuild` (`from`, `no_cache`); `check`; `updates` (`auto`, `skip`) |
 | `settings` | | `set` (`revision`, `values`) |
 | `usage` | itself: `since`, `by`, `days`, `folder` | |
 
 A job goes on whoever looks, and is known for some time after it ended. When the box restarts under it, it ends as `failed`, `interrupted`, except
-those that restart the box, which end as done when it is back. `group.changed` says that a group is to be read again.
+those that restart the box, which end as done when it is back. `group.changed` says that a group is to be read again, after a job of it too.
 
 **Settings.** `settings` shows each setting of the box with its `type` (`toggle`, `choice`, `number`, `text`), its `value`, its `default`, where the value came
 `from` (`box`, `host`, `default`), what it takes (`choices`, `min`, `max`, `rule`, `empty`) and its `effect`: when a change counts (`now`, `next`: what starts
 after it, `chat`, `addons`, `voice`: that part starts again, `host`: only the host changes it). A write is all or nothing and carries the `revision` it read:
 one made over an older one is refused (`changed_meanwhile`), to be read again. `null` gives a setting back to the host. The answer has the `jobs` a change
 began and what did not start again (`failed`). The settings of a bot are the bot's (`bots-v1`).
+
+**Worktrees.** An agent makes the commits and resolves the conflicts (`commit` and `resolve` write to it); the box merges, syncs and removes. A merge that
+waits for its agent (`waiting`) is made once a turn of it ends with everything committed, after a restart of the box too, and is told as `worktree.merged` or
+`worktree.merge_failed`. What comes after a merge (`verify`, `push`) says in `after.by` who does it: `agent` (the one at work in the main checkout), `box`
+(a job) or `nobody` (the project says no check). `repositories/check` says who is at work where a new agent would start (`here`), and in the other checkouts of
+that repository (`beside`).
 
 A secret (a key, a code, the value of an MCP secret) can be written and never read.
 
@@ -101,8 +110,8 @@ Those of [../README.md](../README.md), and:
 
 ## Not here yet
 
-- Groups that come with the code that serves them: terminals (binary, a socket of their own), files, worktrees, previews, power.
+- Groups that come with the code that serves them: terminals (binary, a socket of their own), files, previews, power.
 - How a service opens a session for itself (`owner`) and says what the agent may do in it, from a closed profile to that of any agent of the
   box: `agent-v1`, inside the box only.
 - How a client learns that the Sysop is still preparing the context of a repository, and the bots themselves: `bots-v1`.
-- Some events have no source yet: those of worktrees, and `box.resumed`. They come with their groups.
+- `box.resumed` has no source yet. It comes with its group.

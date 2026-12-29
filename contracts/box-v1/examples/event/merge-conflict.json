@@ -4,5 +4,5 @@
   "at": "2026-12-28T22:52:30Z",
   "session_id": null,
   "request_id": null,
-  "data": { "worktree": "wt_01JG8Z4K80", "into": "main", "reason": "conflict", "files": [{ "root": "session", "path": "calc.py" }] }
+  "data": { "worktree": "wt_01JG8Z4K80", "branch": "sb/calc", "into": "main", "reason": "conflict", "files": [{ "root": "session", "path": "calc.py" }], "message": "sb/calc still conflicts with main" }
 }

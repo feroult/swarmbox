@@ -4,7 +4,7 @@
   "title": "A long work of the box",
   "description": "GET /v1/jobs/ID. It goes on whoever looks, and is known for some time after it ended. One at a time of those that write to the same place: another is refused with `job_busy` and the name of the one that runs.",
   "type": "object",
-  "required": ["id", "kind", "target", "state", "stoppable", "progress", "detail", "message", "problem", "result", "by", "request_id", "started_at", "ended_at"],
+  "required": ["id", "kind", "target", "state", "stoppable", "progress", "detail", "message", "problem", "result", "by", "request_id", "started_at", "ended_at", "ran_ms"],
   "properties": {
     "id": { "$ref": "common.schema.json#/$defs/job_id" },
     "kind": {
@@ -34,7 +34,8 @@
     "by": { "$ref": "common.schema.json#/$defs/author" },
     "request_id": { "$ref": "common.schema.json#/$defs/request_id" },
     "started_at": { "$ref": "common.schema.json#/$defs/timestamp" },
-    "ended_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] }
+    "ended_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "ran_ms": { "description": "How long it has run, or ran, by the clock of the box: the one of who looks may differ.", "type": "integer", "minimum": 0 }
   },
   "additionalProperties": false
 }

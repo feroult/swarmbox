@@ -21,7 +21,7 @@
         "fields": {
           "description": "The facts of a sentence a client words in its own language: which job is busy, which setting is wrong.",
           "type": "object",
-          "additionalProperties": { "type": ["string", "number", "boolean", "null"] }
+          "additionalProperties": { "anyOf": [{ "type": ["string", "number", "boolean", "null"] }, { "type": "array", "items": { "type": "string" } }] }
         }
       },
       "additionalProperties": false
