@@ -389,6 +389,23 @@ class TheChatPage(unittest.TestCase):
                              ["left", "right"] * 2)   # a title stands on the side of its column
             self.shot(page, "answered")
 
+    def test_typing_never_moves_the_conversation(self):
+        a = self.chat("many 40")
+        page = self.open()
+        self.ready(page, a)
+        self.says(page, "Answer 40:")
+        self.write(page, "one\ntwo\nthree\nfour\nfive")
+        page.wait_for(AT_END)
+        # a conversation whose height changes only while the text is measured is moved by Safari, and by Chromium when it is short: look at that moment
+        page.eval("(() => { const i = %s, s = %s, own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight'); window.__seen = [s.clientHeight];"
+                  " Object.defineProperty(i, 'scrollHeight', { get() { window.__seen.push(s.clientHeight); return own.get.call(i); } }); })()" % (INPUT, SCROLL))
+        for c in "abc":
+            page.send("Input.insertText", {"text": c})
+        seen = page.eval("window.__seen")
+        self.assertGreater(len(seen), 3)
+        self.assertEqual(len(set(seen)), 1, seen)
+        self.assertTrue(page.eval(AT_END))
+
     def test_a_slow_wheel_leaves_the_end_and_the_keys_move_the_conversation(self):
         a = self.chat("many 40")
         page = self.open()
