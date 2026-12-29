@@ -552,6 +552,7 @@
             "type": "object",
             "required": [
               "may_sleep",
+              "here",
               "quiet_since",
               "awake",
               "asked",
@@ -561,6 +562,10 @@
             "properties": {
               "may_sleep": {
                 "description": "Nothing keeps it awake, and that for as long as the grace says.",
+                "type": "boolean"
+              },
+              "here": {
+                "description": "Whether a person has the box before them: they did something in a client that is in the foreground, or typed in a terminal, in the last minutes. While they do, nobody needs to be told elsewhere.",
                 "type": "boolean"
               },
               "quiet_since": {

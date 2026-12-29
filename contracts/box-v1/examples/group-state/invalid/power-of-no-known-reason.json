@@ -3,6 +3,7 @@
   "view": null,
   "state": {
     "may_sleep": false,
+    "here": false,
     "quiet_since": null,
     "awake": [
       {
