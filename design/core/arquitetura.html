@@ -153,7 +153,7 @@ td:first-child{min-width:125px}.note{border:1px solid var(--line);background:var
 <ol><li><strong>Um campo <code>environment</code> em cada sessão</strong>, sempre com o valor "box".</li>
 <li><strong>Identificadores únicos no mundo</strong>, e não <code>c1</code>, <code>c2</code> por box.</li>
 <li><strong>Arquivo e porta são pedidos pela API a partir da sessão.</strong> Nenhum cliente abre o disco por conta própria, o que a regra de isolamento já exige.</li>
-<li><strong>Iniciar processo fica num lugar só do núcleo.</strong> É organização de código, não uma camada: sem interface de driver, sem plugin, sem configuração.</li>
+<li><strong>Iniciar processo fica num lugar só do núcleo.</strong> É organização de código, não uma camada: sem interface de driver, sem extensão, sem configuração.</li>
 <li><strong>Todo pedido diz quem o fez</strong>, o que a auditoria já exige. Permissão por ambiente não é feita agora.</li></ol>
 <p><strong>O que não se faz agora:</strong> driver, tela de ambientes, permissão por ambiente, vsock, proxy de logins. A interface do driver só é desenhada quando existir o segundo ambiente: com um só, ela sairia errada.</p>
 <p><strong>O que fica para quando for construído:</strong></p>
@@ -319,4 +319,23 @@ td:first-child{min-width:125px}.note{border:1px solid var(--line);background:var
 <li><strong>Um ponto único.</strong> Hoje <code>swarmbox-tabs</code> funciona sem nenhum serviço nosso. O núcleo precisa de supervisor, e <code>hc attach</code> continua como entrada de emergência.</li>
 <li><strong>Perfil restrito do Sysop.</strong> Um erro ali daria ao modelo um caminho sem aprovação. Se o perfil não puder ser aplicado por inteiro, o agente não inicia.</li>
 <li><strong>Congelar cedo demais.</strong> O formato das conversas ainda muda. <code>box-v1</code> começa como rascunho e só congela depois que o T3 o usar de verdade.</li></ul>
+
+<h2 id="testes">5. Como se testa</h2>
+<p>A pasta diz o que o teste precisa para rodar, como hoje: <code>fast</code> é o padrão, <code>slow</code> só recebe o que não dá para provar rápido. O runner é o mesmo.</p>
+<div class="tw"><table><tr><th>Nível</th><th>O que prova</th><th>Do que precisa</th><th>Onde</th></tr>
+<tr><td>1. Regras</td><td>Diário, estados, tradução para o contrato, pedido repetido, limites</td><td>Nada: entra dado, sai dado. Sem processo, disco nem relógio</td><td><code>fast</code>, a maioria</td></tr>
+<tr><td>2. Contrato</td><td>Tudo que um bloco responde vale no esquema, e todo exemplo inválido é recusado</td><td>Os esquemas e exemplos de <code>contracts/</code></td><td><code>fast</code></td></tr>
+<tr><td>3. Bloco</td><td>O processo de verdade: cair e voltar, dois pedidos ao mesmo tempo, cliente lento, vizinho fora do ar</td><td>O bloco real com os vizinhos falsos (agente e herdr-core)</td><td><code>fast</code>, poucos</td></tr>
+<tr><td>4. Real</td><td>O que um falso não prova: herdr-core, navegador, imagem, agentes e logins</td><td>Container e, em alguns, rede</td><td><code>slow</code>, só o essencial</td></tr></table></div>
+<ol>
+<li><strong>O lento se justifica.</strong> Cada teste do <code>slow</code> diz no topo por que não pode ser rápido, e a regra em que ele toca tem também um teste rápido.</li>
+<li><strong>O falso não mente.</strong> Os mesmos cenários rodam contra o vizinho falso no <code>fast</code> e contra o real no <code>slow</code>. Quando os dois divergem, corrige-se o falso.</li>
+<li><strong>A queda é provocada.</strong> O core é derrubado em cada ponto entre gravar e avisar. Depois de voltar: nenhum evento perdido, nenhum repetido, nenhuma mensagem dada duas vezes ao agente.</li>
+<li><strong>Nada espera um tempo fixo.</strong> O relógio é injetado, e o teste espera o efeito. Um teste que só falha em máquina carregada é um erro do teste.</li>
+<li><strong>Testa-se o comportamento, não o texto do código.</strong> A exceção são as guardas, como a de fronteira entre blocos.</li>
+<li><strong>O tempo tem teto, cobrado no CI:</strong> 2 s por arquivo rápido novo e 30 s para toda a suíte rápida, com 8 processos. Em 29/12/2026 ela levava de 46 a 50 s (265 arquivos, 3.481 testes). O teto da suíte passa a valer quando ela couber nele; até lá, não pode piorar.</li>
+<li><strong>O teste velho sai com o código velho.</strong> Antes de apagar, o comportamento que ainda vale ganha um teste no lugar novo. <code>regressions.md</code> continua valendo.</li>
+<li><strong>A suíte também é testada.</strong> No core, a mutação (<code>dev/mutate.py</code>) estraga o código de propósito: o que nenhum teste percebe ganha um teste ou uma explicação.</li></ol>
+<p><strong>O que muda na ferramenta:</strong> o runner passa a aceitar arquivos de teste em JavaScript, para o código em JavaScript. Um só processo <code>node</code> roda dezenas de casos, em vez de um Python que abre um <code>node</code> por teste. Os testes em Python continuam para o que é Python, shell ou processo inteiro.</p>
+<p><strong>O que se roda, e quando:</strong> <code>run.sh loop</code> a cada mudança (o que ela toca e as guardas), <code>run.sh commit</code> antes de cada commit de código e de cada envio, e o <code>slow</code> no container antes de fechar uma etapa.</p>
 </main></body></html>
