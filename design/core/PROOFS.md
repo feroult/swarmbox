@@ -258,3 +258,31 @@ PASS stopping the ports nobody listens on leaves the others  128 ms
 model of OpenCode said "Free usage limit reached" when asked by hand right after; its five steps before it had passed. To be run again.
 
 Fast suite 264 files, 3552 tests, 0 failed, 28 s. Slow suite in its container: 21 files, 169 tests, 0 failed. Image smoke test: 20 steps, 6 skipped.
+
+### 3.8 One command
+
+`tests/e2e/command.sh` with the Web Studio off, once with Codex and once with Claude: exit 0 both times, 6 steps each. With Claude:
+
+```
+PASS the Web Studio is off, and every group answers (25 groups) 8223 ms
+PASS a terminal of the box has one command, whoever opened it  4131 ms
+PASS a claude in a worktree of its own: prompted, waited for, committed, merged and cleaned, by the command alone  11501 ms
+PASS a claude works the box with the command, as its notes say  6076 ms
+PASS the box is administered by it: a setting, an MCP server, a preview, the browser, its key, a job  3109 ms
+PASS it says what is wrong the same way everywhere, by its exit code too  401 ms
+```
+
+The other harnesses, again on the same image. A first round ran six boxes at once and seven steps failed for lack of time; each harness was then run alone:
+
+| Harness | Result |
+|---|---|
+| `box_admin.sh` | 15 steps, ALL PASS |
+| `previews.sh codex` | 5 steps, ALL PASS |
+| `restart.sh`, six agents, two restarts | all pass but the two answers of OpenCode |
+| `bots_sysop.sh` | 11 steps: 10 pass; the other failed by a fault of the test: told to "say the word back", the model repeated the word before. The test now names its word |
+| `power.sh`, six agents, box frozen for 100 s | all pass but the two answers of OpenCode |
+
+OpenCode had used up its free allowance: asked by hand at the same hour it says "Free usage limit reached". Its sessions did come back; what is not proven in this
+round is its answer. The same steps passed with it in the earlier rounds of both harnesses, above.
+
+Fast suite 269 files, 3569 tests, 0 failed, 29.5 s. Slow suite in its container: 21 files, 169 tests, 0 failed, 151 s. Image smoke test: 20 steps, 6 skipped.

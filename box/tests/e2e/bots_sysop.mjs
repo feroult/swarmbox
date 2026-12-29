@@ -169,7 +169,7 @@ await step('the engine is killed in the middle of a turn: the turn ends and says
   assert.notEqual(t.state, 'done');
   assert.ok(t.problem || t.stopped_by, JSON.stringify(t));
   await until(async () => (await api.view()).bot.state === 'idle' && engine() !== was, 'it back', 60000);
-  assert.match((await over(await tell('Say the word back and do nothing else.'))).reply, /back/i);
+  assert.match((await over(await tell('Reply with the word banana and do nothing else.'))).reply, /banana/i);
   return `${t.state}, ${t.problem ? t.problem.code : t.stopped_by}`;
 });
 
