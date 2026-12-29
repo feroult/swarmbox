@@ -1,5 +1,5 @@
 // Shared SwarmBox × herdr-core runtime client, active-tab tracker, and facade
-// re-exporting themes, sysop store and pins/prefs helpers used by
+// re-exporting themes, what the Studio reads of a tab, used by
 // both server.mjs (Web UI) and cockpit.mjs (Terminal Cockpit).
 
 import fs from 'node:fs';
@@ -550,7 +550,7 @@ export class HerdrClient extends EventEmitter {
         (t.labels && t.labels['swarmbox.title']) || '',
         (t.labels && t.labels['swarmbox.title_source']) || '',
         (t.labels && t.labels['swarmbox.past_titles']) || '',
-        (t.labels && t.labels['swarmbox.pin_id']) || '',
+        (t.labels && t.labels['swarmbox.session']) || '',
         (t.labels && t.labels['swarmbox.worktree']) || '',
         (t.labels && t.labels['swarmbox.branch']) || '',
       ].join('\x1f'))
@@ -696,20 +696,12 @@ export {
   resolveDefaultAgent,
   cleanSessionTitle,
   defaultTitleForPath,
-  givenTabName,
   terminalCwd,
   detectTerminalAgent,
   detectLiveAgent,
   buildAgentArgv,
-  readPins,
-  writePins,
-  makePinId,
-  syncAutostart,
-  syncPinsFromTerminals,
-  buildPinsSnapshot,
   listInstalledAgents,
-  readSessionPrefs,
   readWorktreePrefs,
   runWorktreeCmd,
   publishTabEvent,
-} from './pins-store.mjs';
+} from './tab-facts.mjs';

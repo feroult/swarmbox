@@ -39,7 +39,7 @@ export function handleChatRoutes(req, res, url, pathname, { hc }) {
 
 /** The agent in a chat instead of a terminal (docs/chat-mode.md): the folder and the worktree were chosen as for a tab. */
 export async function createChat(body, { agent, cwd, requestedCwd, labels, createdWorktree }, { hc, worktrees, runWt }) {
-  delete labels['swarmbox.persist'];
+  delete labels['swarmbox.keep'];
   const own = Object.fromEntries(['mode', 'model', 'effort', 'resume_id', 'context', 'text', 'images'].filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
   if (own.resume_id) own.resume = own.resume_id;
   delete own.resume_id;

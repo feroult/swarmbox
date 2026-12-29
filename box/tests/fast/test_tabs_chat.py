@@ -129,7 +129,7 @@ class Chats(unittest.TestCase):
         res = json.loads(c.getresponse().read())
         c.close()
         term = self.ft.t(res["tab"])
-        self.assertEqual([term["labels"]["swarmbox.chat"], term["labels"]["swarmbox.persist"], term["cwd"]], [tab, "off", self.dir + "/work"])
+        self.assertEqual([term["labels"]["swarmbox.chat"], term["cwd"]], [tab, self.dir + "/work"])
         # a name the namer gave is still one it may change
         self.assertEqual([term["labels"]["swarmbox.title"], term["labels"]["swarmbox.title_source"]], ["Alpha", "auto"])
         self.assertRegex(term["argv"][-1], r"^SWARMBOX_WORKTREE_GUARD=0 \S+fake_agent\.mjs --resume s-\d+; exec /bin/bash -l$")

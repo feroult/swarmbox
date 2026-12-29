@@ -438,11 +438,10 @@ function connectEvents({ background = false } = {}) {
     if (msg.theme && THEMES[msg.theme] && msg.theme !== state.currentThemeKey) {
       applyTheme(msg.theme, false);
     }
-    if (Array.isArray(msg.pins)) state.pins = msg.pins;
+    if (Array.isArray(msg.parked)) state.parked = msg.parked;
     if (Array.isArray(msg.worktrees)) state.pendingWorktrees = msg.worktrees;
     if (msg.repo_statuses && typeof msg.repo_statuses === 'object') state.repoStatuses = msg.repo_statuses;
     if (msg.worktree_prefs && typeof msg.worktree_prefs === 'object') state.worktreePrefs = msg.worktree_prefs;
-    if (msg.session_prefs && typeof msg.session_prefs === 'object') state.sessionPrefs = msg.session_prefs;
     if (msg.summaries && typeof msg.summaries === 'object') state.summaries = msg.summaries;
     if (msg.sentinel && typeof msg.sentinel === 'object') state.sentinel = msg.sentinel;
     if (msg.stuck && typeof msg.stuck === 'object') state.stuck = msg.stuck;

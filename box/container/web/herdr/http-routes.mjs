@@ -25,7 +25,7 @@ import { handlePreviewsRoutes } from './previews-gallery.mjs';
 import { handleBotRoutes } from './routes-bot.mjs';
 import { handleSystemRoutes } from './routes-system.mjs';
 import { handleChatRoutes } from './routes-chat.mjs';
-import { handleTabAndPinRoutes } from './routes-tabs.mjs';
+import { handleTabRoutes } from './routes-tabs.mjs';
 
 export {
   checkSameOrigin,
@@ -65,7 +65,7 @@ export function createHttpHandler(ctx) {
       if (await handlePreviewsRoutes(req, res, pathname, ctx)) return;
       if (await handleBotRoutes(req, res, url, pathname, ctx)) return;
       if (await handleSystemRoutes(req, res, url, pathname, ctx)) return;
-      if (await handleTabAndPinRoutes(req, res, url, pathname, ctx)) return;
+      if (await handleTabRoutes(req, res, url, pathname, ctx)) return;
       if (handleChatRoutes(req, res, url, pathname, ctx)) return;
 
       // The usage page (/usage): the agents' tokens over time and per worktree, agent or model, from GET /box/v1/usage

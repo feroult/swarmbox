@@ -82,8 +82,7 @@ class DefaultRun(unittest.TestCase):
                  self.first("swarmbox-addon prepare"), self.first("podman system service"), self.first("hc server start"),
                  self.first("swarmbox-web run")]
         self.assertEqual(order, sorted(order), self.calls)
-        # with no terminal yet, step 9 opens the first one (a login shell)
-        self.assertIn("/bin/bash -l", self.calls[self.first("hc run")])
+        self.assertFalse([c for c in self.calls if c.startswith("hc run")], "the first shell is the core's to open")
 
     def test_the_serve_log_records_the_steps(self):
         for n in (1, 2, 3, 5, 6, "6b", 7, 8, 9, 10, 11):

@@ -25,7 +25,7 @@ brain -> tool calls (MCP) -> host policy -> swarmbox-tabs -> herdr-core tab     
 3. The goal reaches the brain with a compact, nonce-framed `[box state (workspace)]` snapshot (folders with their agents and live states,
    shells, parked sessions, installed agents) and, when the brain starts a new session, `[conversation so far]`. The brain can inspect
    further, act, check the settled screen, and end with `done`. The tools are served over MCP by `swarmbox-sysop mcp`, backed by
-   `swarmbox-state`, `swarmbox-tabs`, `swarmbox-worktree` and `swarmbox-pins`. The bus carries goals only; the brain never sees it.
+   `swarmbox-state`, `swarmbox-tabs` and `swarmbox-worktree`, and the core of the box. The bus carries goals only; the brain never sees it.
 4. Before an action is typed, the host rates it and decides what must happen ("Autonomy", below). The panel shows the goal, its steps, the
    countdown and the approval prompt.
 
@@ -212,7 +212,7 @@ schedule's row, "cut short by a restart". A stop on purpose (SIGTERM to the serv
 reason is in `serve.log`).
 
 **Agents a restart stopped.** Every 30 seconds the service saves the agents of the box and their state to `<state>/sysop/agents-last.json`.
-After a start it waits about 60 seconds for the tabs to settle (pinned tabs come back) and compares once. An agent that was working (or
+After a start it waits about 60 seconds for the tabs to settle (the core brings the agents back) and compares once. An agent that was working (or
 waiting on a dialog) and is now gone, or idle in a new session, was stopped by the restart: one `interrupted` system event names them, shown
 in the chat and in Events with **Ask Sysop to resume** (it fills the composer, never sends). After a sysop-only restart (the run folder's
 `box.id` tells it from a box restart), an agent whose tab is still there is not named. `SWARMBOX_SYSOP_AGENTS_SETTLE` changes the wait;
@@ -340,7 +340,7 @@ starts with it.
   docs (README, CLAUDE.md, AGENTS.md, CONTRIBUTING), its manifests and its last 15 commits: purpose, stack, layout, commands and conventions
   in at most 60 lines, under a header that says at which commit it was written and, when carried forward, how many files changed since.
   Nothing uncommitted is read.
-- **When it is written.** When the service starts, for the repositories you use (your agent pins, then the folders of the last 14 days, 5 at
+- **When it is written.** When the service starts, for the repositories you use (where your agents are, then the folders used last, 5 at
   most). Else the first time a session starts in a repository: its launcher waits for the model, about 10 s, with one line on the terminal
   (and the loader in the Web Studio, with **Start without it**); Enter starts at once without it, a failed call starts at once, and it
   never waits more than 30 s. A new commit gets the digest carried forward at once, with the list of files changed since; it is written

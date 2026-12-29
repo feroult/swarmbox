@@ -61,6 +61,6 @@ export function tabFacts(was, view, open, now, title = '') {
     open.ask = { id: 'tab', at: now };
     add('waiting', { ask: { ...open.ask, kind: 'permission', title } });
   }
-  if (!TURN.has(view.state) && open.turn) { open.turn = false; add('turn_ended', { outcome: view.state === 'failed' ? 'failed' : 'done' }); }
+  if (!TURN.has(view.state) && open.turn) { open.turn = false; add('turn_ended', { outcome: view.state === 'failed' ? 'failed' : view.state === 'parked' ? 'stopped' : 'done' }); }
   return out;
 }

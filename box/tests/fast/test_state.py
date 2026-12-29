@@ -72,15 +72,13 @@ class StateTests(unittest.TestCase):
                 "tab": "t3", "name": "shell", "dir": repo_a, "cmd": "bash", "active": False,
             },
         ]
-        pins = [
-            {"id": "pin-1", "title": "Billing fix", "agent": "claude", "cwd": repo_b, "resume": "continue"},
-        ]
+        parked = [{"id": "ses_1", "title": "Billing fix", "agent": "claude", "folder": {"root": "box", "path": repo_b[1:]}, "worktree": None}]
         worktrees = [
             {"id": "wt-1795", "path": wt_live, "repo_root": repo_a, "branch": "sb/wt-1795", "base": "main", "dirty": False, "can_merge": True},
             {"id": "wt-5f3e", "path": wt_pend, "repo_root": repo_a, "branch": "sb/wt-5f3e", "base": "main", "dirty": False, "can_merge": True},
         ]
 
-        ws = sb_state.build_workspace(env=self.env, tabs_list=tabs, pins_list=pins, worktrees_list=worktrees)
+        ws = sb_state.build_workspace(env=self.env, tabs_list=tabs, parked_list=parked, worktrees_list=worktrees)
         self.assertEqual(ws["active"], "t1")
         self.assertEqual(ws["installed_agents"], ["agy", "claude"])
 
@@ -109,9 +107,9 @@ class StateTests(unittest.TestCase):
         self.assertEqual(ws["shells"][0]["tab"], "t3")
         self.assertEqual(ws["shells"][0]["name"], "shop-api")
 
-        # Parked pin present
+        # The parked session
         self.assertEqual(len(ws["parked"]), 1)
-        self.assertEqual(ws["parked"][0]["id"], "pin-1")
+        self.assertEqual(ws["parked"][0]["id"], "ses_1")
         self.assertEqual(ws["parked"][0]["title"], "Billing fix")
 
     def test_an_agent_in_a_folder_without_git_is_in_a_folder_that_says_so_and_a_renamed_tab_lists_its_older_names(self):
@@ -123,7 +121,7 @@ class StateTests(unittest.TestCase):
             {"tab": "t2", "name": "claude", "dir": repo, "cmd": "claude"},
             {"tab": "t3", "name": "shell", "title": "logs", "past_titles": ["build"], "dir": notes, "cmd": "bash"},
         ]
-        ws = sb_state.build_workspace(env=self.env, tabs_list=tabs, pins_list=[], worktrees_list=[])
+        ws = sb_state.build_workspace(env=self.env, tabs_list=tabs, parked_list=[], worktrees_list=[])
         self.assertNotIn("repos", ws)
         by = {f["name"]: f for f in ws["folders"]}
         self.assertEqual((by["notes"]["git"], by["shop-api"]["git"]), (False, True))
@@ -175,7 +173,7 @@ class ProgressTests(unittest.TestCase):
         self.now_ms = int(time.time() * 1000)
 
     def agent(self, tabs):
-        ws = sb_state.build_workspace(env=self.env, tabs_list=tabs, pins_list=[], worktrees_list=[])
+        ws = sb_state.build_workspace(env=self.env, tabs_list=tabs, parked_list=[], worktrees_list=[])
         return {a["tab"]: a for f in ws["folders"] for a in f["agents"]}, {s["tab"]: s for s in ws.get("shells", [])}
 
     def stuck_tab(self, tab, msg="Editing app.py"):

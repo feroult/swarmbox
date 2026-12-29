@@ -48,7 +48,7 @@ def step_text(call):
         return "read tab %s" % tab if tab else "read a tab"
     if tool == "tab":
         act = one_line(a.get("action"), 16)
-        what = one_line(a.get("name") or a.get("title") or a.get("repo") or a.get("agent") or a.get("pin_id") or tab, 40)
+        what = one_line(a.get("name") or a.get("title") or a.get("repo") or a.get("agent") or a.get("session") or tab, 40)
         return "%s tab %s" % (act, what) if what else ("%s tab" % act if act else "tab")
     if tool == "worktree":
         act = one_line(a.get("action"), 16)

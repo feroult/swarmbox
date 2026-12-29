@@ -5,10 +5,10 @@
 // sends; the sysop, for the prompt its run types into an agent (it
 // types past the Studio, so it says so with POST /api/tabs/<t>/prompts). Only agent tabs are recorded, never a shell.
 //
-// A tab is its session's pin (the `swarmbox.pin_id` label) when it has one: the same session parked and woken, or brought back after a
+// A tab is its session (the `swarmbox.session` label) once the core has named it: the same session parked and woken, or brought back after a
 // restart, is a new terminal that goes on with the same conversation, and keeps its prompts. Else it is its address and its created_ms:
-// herdr-core may give an old address to a new terminal, and that one starts with no prompts. A pinned tab of an older store, kept by
-// its address, moves to its pin at its next prompt.
+// herdr-core may give an old address to a new terminal, and that one starts with no prompts. What was kept by
+// the address before the core named the tab goes on under its session.
 // Kept per tab: the newest MAX_PER_TAB, each clipped to MAX_CHARS; at most MAX_TABS tabs, the least recently prompted dropped first.
 // Saved to one JSON file (its folder made on the first write), a moment after a change; a missing or broken file is an empty store.
 import fs from 'node:fs';
@@ -28,7 +28,7 @@ export function clipPrompt(text) {
 }
 
 export function createPromptStore({ file = '', now = () => Date.now(), saveDelayMs = SAVE_DELAY_MS } = {}) {
-  // `pin:<id>` or the address -> { created: created_ms or 0 (0 for a pin), prompts: [{ text, at, src }], touched }
+  // the session or the address -> { created: created_ms or 0 (0 for a session), prompts: [{ text, at, src }], touched }
   const tabs = new Map();
   let timer = null;
 
@@ -66,9 +66,8 @@ export function createPromptStore({ file = '', now = () => Date.now(), saveDelay
     } catch (_) {}
   }
 
-  function pinOf(term) {
-    const pin = term && term.labels && term.labels['swarmbox.pin_id'];
-    return typeof pin === 'string' && pin ? `pin:${pin}` : '';
+  function sessionOf(term) {
+    return (term && term.labels && term.labels['swarmbox.session']) || '';
   }
 
   // The entry kept by the address of a live terminal ({ address, created_ms }), or null when it is of an older terminal there.
@@ -80,11 +79,11 @@ export function createPromptStore({ file = '', now = () => Date.now(), saveDelay
     return e;
   }
 
-  // The entry of a live terminal: its pin's, else the one kept by its address.
+  // The entry of a live terminal: its session's, else the one kept by its address.
   function entryOf(term) {
     if (!term || !term.address) return null;
-    const pin = pinOf(term);
-    return (pin && tabs.get(pin)) || byAddress(term);
+    const session = sessionOf(term);
+    return (session && tabs.get(session)) || byAddress(term);
   }
 
   // Record a prompt; false when there is nothing to keep. The same text as the newest one within 2 s is one send (a page and the
@@ -94,16 +93,16 @@ export function createPromptStore({ file = '', now = () => Date.now(), saveDelay
     const t = clipPrompt(text);
     if (!addr || !t) return false;
     const created = Number(term.created_ms) || 0;
-    const pin = pinOf(term);
+    const session = sessionOf(term);
     let e = entryOf(term);
-    if (pin && e && !tabs.has(pin)) {
+    if (session && e && !tabs.has(session)) {
       tabs.delete(addr);
       e.created = 0;
-      tabs.set(pin, e);
+      tabs.set(session, e);
     }
     if (!e) {
-      e = { created: pin ? 0 : created, prompts: [], touched: 0 };
-      tabs.set(pin || addr, e);
+      e = { created: session ? 0 : created, prompts: [], touched: 0 };
+      tabs.set(session || addr, e);
     }
     const at = now();
     const last = e.prompts[e.prompts.length - 1];

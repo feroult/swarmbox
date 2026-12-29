@@ -23,19 +23,18 @@ def run_node(test, body):
     return json.loads(r.stdout)
 
 
-# Two tabs (an agent in a worktree of shop-api, the active one, and a shell), a parked pin, a pin whose folder is gone.
+# Two tabs (an agent in a worktree of shop-api, the active one, and a shell), a parked session, one whose folder is gone.
 STATE = r"""
 import { state } from './state.js';
 state.terminals = [
   { address: 't1', name: 'shop-api', cwd: '/home/agent/shop-api', repo: { root: '/home/agent/shop-api', name: 'shop-api' },
-    labels: { 'swarmbox.worktree': '/w/shop-api-x', 'swarmbox.branch': 'sb/wt-x', 'swarmbox.base': 'main', 'swarmbox.pin_id': 'p1' } },
+    labels: { 'swarmbox.worktree': '/w/shop-api-x', 'swarmbox.branch': 'sb/wt-x', 'swarmbox.base': 'main' } },
   { address: 't2', name: 'shell-2', cwd: '/home/agent/notes', labels: {} },
 ];
 state.activeId = 't1';
-state.pins = [
-  { id: 'p1', auto: true, parked: false, title: 'shop-api', cwd: '/home/agent/shop-api' },
-  { id: 'p2', parked: true, title: 'docs-site', agent: 'shell', cwd: '/home/agent/docs-site' },
-  { id: 'p3', parked: true, missing_cwd: true, title: 'gone', cwd: '/home/agent/gone' },
+state.parked = [
+  { id: 'ses_2', title: 'docs-site', agent: 'shell', cwd: '/home/agent/docs-site' },
+  { id: 'ses_3', missing_cwd: true, title: 'gone', cwd: '/home/agent/gone' },
 ];
 """
 
@@ -83,12 +82,12 @@ const cmds = buildCommands([{ path: '/home/agent/shop-api', name: 'shop-api' }, 
 console.log(JSON.stringify(cmds.map((c) => ({ id: c.id, kind: c.kind, title: c.title, hint: c.hint || '' }))));
 """)
         ids = [c["id"] for c in got]
-        self.assertEqual(ids[:3], ["tab:t1", "tab:t2", "pin:p2"])
+        self.assertEqual(ids[:3], ["tab:t1", "tab:t2", "parked:ses_2"])
         self.assertEqual(got[0]["hint"], "Alt+1")
         self.assertIn("act:worktree-here", ids)
         self.assertIn("act:merge", ids)
         self.assertIn("act:park", ids)
-        self.assertNotIn("pin:p3", ids)
+        self.assertNotIn("parked:ses_3", ids)
         self.assertEqual(ids.count("repo:/home/agent/shop-api"), 1)
         self.assertIn("repo:/home/agent/blog", ids)
         self.assertIn("repo-wt:/home/agent/blog", ids)
@@ -216,14 +215,10 @@ const ok = await parkTab(process.env.ADDR);
 console.log(JSON.stringify({ ok, calls }));
 """.replace("process.env.ADDR", json.dumps(address)))
 
-    def test_a_pinned_tab_closes_with_park(self):
+    def test_a_tab_is_parked_by_its_close(self):
         got = self.park("t1")
         self.assertTrue(got["ok"])
         self.assertEqual(got["calls"], [["DELETE", "/api/tabs/t1?park=1", ""]])
-
-    def test_a_tab_without_a_pin_is_pinned_first(self):
-        got = self.park("t2")
-        self.assertEqual(got["calls"], [["POST", "/api/pins", '{"terminal":"t2"}'], ["DELETE", "/api/tabs/t2?park=1", ""]])
 
 
 if __name__ == "__main__":

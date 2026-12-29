@@ -16,7 +16,7 @@ import WORDS from './i18n/palette.js';
 import { tabDisplayName, tabAgentKind, pixelIconHtml, shortDisplayPath, ICO_BRANCH_SVG, ICO_FOLDER_SVG } from './icons.js';
 import { openPopover, closePopover, showTermToast, scrollWithin } from './ui-chrome.js';
 import { openNewAgentPopover } from './new-agent.js';
-import { openWorktreePopover, wakePin, terminalRepoGroupInfo } from './worktrees.js';
+import { openWorktreePopover, resumeSession, terminalRepoGroupInfo } from './worktrees.js';
 import { rankItems } from './palette-match.js';
 import { formatChord, formatShortcut } from './shortcuts.js';
 import { startTour } from './tour.js';
@@ -52,27 +52,13 @@ export function isPaletteKey(e) {
   return true;
 }
 
-// Close a tab and keep its session parked (DELETE ?park=1 turns an auto pin into a parked one); a tab without a pin is pinned
-// first. A tab whose pin is already manual parks on any close.
+// End the program of a tab and keep its session, parked until it is resumed or dismissed
 export async function parkTab(address) {
   const term = state.terminals.find((x) => x.address === address);
   if (!term) return false;
-  const pinId = term.labels && term.labels['swarmbox.pin_id'];
-  if (!pinId) {
-    const r = await boxFetch('/api/pins', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ terminal: address }),
-    }).catch(() => null);
-    if (!r || !r.ok) {
-      const d = r ? await r.json().catch(() => ({})) : {};
-      showTermToast(errorText(d, t('palette.park_failed')), 'error');
-      return false;
-    }
-  }
   const r = await boxFetch(`/api/tabs/${encodeURIComponent(address)}?park=1`, { method: 'DELETE' }).catch(() => null);
   if (!r || !r.ok) {
-    showTermToast(t('palette.park_failed'), 'error');
+    showTermToast(errorText(r ? await r.json().catch(() => null) : null, t('palette.park_failed')), 'error');
     return false;
   }
   showTermToast(t('palette.parked', { title: tabDisplayName(term) }));
@@ -125,16 +111,16 @@ export function buildCommands(projects = []) {
     });
   });
 
-  for (const pin of Array.isArray(state.pins) ? state.pins : []) {
-    if (!pin || !pin.parked || pin.missing_cwd) continue;
+  for (const s of state.parked) {
+    if (s.missing_cwd) continue;
     out.push({
-      id: `pin:${pin.id}`,
+      id: `parked:${s.id}`,
       kind: 'parked',
-      title: t('palette.wake', { title: pin.title || shortDisplayPath(pin.cwd) }),
-      sub: [agentLabel(pin.agent || 'shell'), pin.worktree && pin.worktree.branch, shortDisplayPath(pin.cwd)].filter(Boolean).join(' · '),
+      title: t('palette.wake', { title: s.title || shortDisplayPath(s.cwd) }),
+      sub: [agentLabel(s.agent || 'shell'), s.worktree && s.worktree.branch, shortDisplayPath(s.cwd)].filter(Boolean).join(' · '),
       keywords: keywords('kw_parked'),
-      icon: pixelIconHtml(pin.agent || 'shell'),
-      run: () => wakePin(pin.id),
+      icon: pixelIconHtml(s.agent || 'shell'),
+      run: () => resumeSession(s.id),
     });
   }
 

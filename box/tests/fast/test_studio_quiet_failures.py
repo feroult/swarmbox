@@ -162,20 +162,20 @@ console.log(JSON.stringify({ refused, offline: toast(), calls }));
         self.assertEqual(got["offline"], {"text": "Could not rename the session.", "tone": "error"})
         self.assertEqual(got["calls"], ["PATCH /api/tabs/a1", "PATCH /api/tabs/a1"])
 
-    def test_the_removed_pin_toast_only_after_the_delete_succeeds(self):
+    def test_a_parked_session_is_said_forgotten_only_after_the_core_closed_it(self):
         got = run_node(self, r"""
 const chrome = await import('./ui-chrome.js');
 globalThis.answer = () => (""" + REFUSED + r""");
-await chrome.unpinById('p1');
+await chrome.forgetSession('ses_1');
 const refused = toast();
 chrome.showTermToast('');
 globalThis.answer = () => ({ status: 200, body: { ok: true } });
-await chrome.unpinById('p1');
+await chrome.forgetSession('ses_1');
 console.log(JSON.stringify({ refused, removed: toast() }));
 """)
         self.assertEqual(got["refused"]["tone"], "error")
         self.assertIn("disk full", got["refused"]["text"])
-        self.assertEqual(got["removed"]["text"], "Removed pin")
+        self.assertEqual(got["removed"]["text"], "Session dismissed")
 
     def test_the_fallback_close_shows_a_failed_delete(self):
         got = run_node(self, r"""

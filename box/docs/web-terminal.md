@@ -197,7 +197,7 @@ page that needs to say that the box is away uses it, not words of its own.
 
 Settings › System › Box shows the image the box runs, where it came from, and what is pending. Its button restarts the box, applies
 settings changed on the host (a reset), or rebuilds the image from a checkout; ⋯ holds *Build from a checkout…* and *Back to the release*.
-Each ends the running sessions (the pinned tabs come back), so the first click arms it and the second runs it; the page reloads by itself
+Each ends the running sessions (the agents come back), so the first click arms it and the second runs it; the page reloads by itself
 when the box answers again. In a terminal of the box the same is `swarmbox-box status|restart|reset|release|rebuild [--from PATH]`. It
 needs the host's warden (`swarmbox warden on`, turned on by `swarmbox setup`; rebuilding needs `swarmbox warden on --dev`); without it the
 card shows the command to run on the host. Details: [warden-design.md](warden-design.md).

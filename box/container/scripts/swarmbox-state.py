@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -S
 """swarmbox-state: canonical read-only world model of a SwarmBox (CLI and library, Python stdlib only).
 
-Composes live terminals (swarmbox-tabs), parked sessions (swarmbox-pins), git worktrees (swarmbox-worktree),
+Composes live terminals (swarmbox-tabs), parked sessions (the core of the box), git worktrees (swarmbox-worktree),
 workspace git repositories, installed agents/addons, and box health/resources into one compact JSON snapshot
 matching the SwarmBox UI model: folders (a git one is a repo) -> agents & pending_worktrees, shells, parked, and system diagnostics.
 Schema 2: the key `repos` became `folders` (an agent in a folder without git is in it too, with git false; every folder says git).
@@ -24,6 +24,7 @@ for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox
         sys.path.insert(0, _d)
         break
 import swarmbox_agents  # noqa: E402  - the agent registry: which programs are agents (docs/addons.md)
+import swarmbox_core  # noqa: E402  - the core of the box: the sessions it keeps (docs/core.md)
 
 SCHEMA = 2
 SHELL_COMMANDS = ("bash", "sh", "zsh", "dash", "fish", "ksh", "ash", "-bash", "-sh", "-zsh")
@@ -279,7 +280,7 @@ def agent_progress(t, env, now_ms, threshold_ms, seen_ms=None, sentinel_stalled=
     return out
 
 
-def build_workspace(env=None, tabs_list=None, pins_list=None, worktrees_list=None):
+def build_workspace(env=None, tabs_list=None, parked_list=None, worktrees_list=None):
     """Build the compact workspace state: active, folders (with agents & pending_worktrees), shells, parked, installed_agents."""
     e = os.environ if env is None else env
     home = (e.get("HOME") or os.path.expanduser("~")).rstrip("/") or "/"
@@ -291,13 +292,11 @@ def build_workspace(env=None, tabs_list=None, pins_list=None, worktrees_list=Non
         if not isinstance(tabs_list, list):
             raise StateError("protocol", "swarmbox-tabs list did not return a list")
 
-    if pins_list is None:
-        pcmd = shlex.split(e.get("SWARMBOX_STATE_PINS_CMD") or "swarmbox-pins")
+    if parked_list is None:
         try:
-            raw_pins = _run_json_cmd(pcmd, ["list"], e, timeout=5.0)
-            pins_list = raw_pins if isinstance(raw_pins, list) else []
-        except StateError:
-            pins_list = []
+            parked_list = [s for s in swarmbox_core.Core(e, timeout=5.0).sessions() if s["state"] == "parked"]
+        except swarmbox_core.CoreError:
+            parked_list = []
 
     if worktrees_list is None:
         wcmd = shlex.split(e.get("SWARMBOX_STATE_WORKTREE_CMD") or e.get("SWARMBOX_SYSOP_WORKTREE_CMD") or "swarmbox-worktree")
@@ -324,7 +323,6 @@ def build_workspace(env=None, tabs_list=None, pins_list=None, worktrees_list=Non
     seen = (_sysop_json(e, "activity.json").get("activity") or {}) if tabs_list else {}
     sentinel_stalled = (_sysop_json(e, "sentinel.json").get("stalled") or {}) if tabs_list else {}
     active_tab = None
-    live_pin_ids = set()
     live_wt_paths = set()
     shells = []
 
@@ -335,8 +333,6 @@ def build_workspace(env=None, tabs_list=None, pins_list=None, worktrees_list=Non
         tid = t["tab"]
         if t.get("active"):
             active_tab = tid
-        if t.get("pin_id"):
-            live_pin_ids.add(str(t["pin_id"]))
         wt = t.get("worktree") if isinstance(t.get("worktree"), dict) else None
         if wt and wt.get("path"):
             live_wt_paths.add(_norm_real(wt["path"]))
@@ -419,31 +415,17 @@ def build_workspace(env=None, tabs_list=None, pins_list=None, worktrees_list=Non
             agent_row["branch"] = repo_branch
         grp["agents"].append(agent_row)
 
-    # 3. Parked sessions (pins not currently live)
+    # 3. Parked sessions
     parked = []
     parked_paths = set()
-    for p in pins_list:
-        if not isinstance(p, dict) or not p.get("id"):
-            continue
-        pid = str(p["id"])
-        if pid in live_pin_ids:
-            continue
-        cwd = str(p.get("cwd") or "")
-        pwt = p.get("worktree") if isinstance(p.get("worktree"), dict) else None
-        if pwt and pwt.get("path"):
-            parked_paths.add(_norm_real(pwt["path"]))
-        if cwd:
-            parked_paths.add(_norm_real(cwd))
-        row = {
-            "id": pid,
-            "title": str(p.get("title") or os.path.basename(cwd.rstrip("/")) or pid),
-            "agent": str(p.get("agent") or "shell"),
-            "cwd": _short_dir(cwd, home),
-        }
-        if p.get("resume"):
-            row["resume"] = str(p["resume"])
-        if pwt and pwt.get("branch"):
-            row["worktree"] = str(pwt["branch"])
+    for s in parked_list:
+        cwd = swarmbox_core.place_path(s["folder"], home)
+        parked_paths.add(_norm_real(cwd))
+        row = {"id": s["id"], "title": s["title"] or os.path.basename(cwd) or s["id"], "agent": s["agent"] or "shell", "cwd": _short_dir(cwd, home)}
+        if s["worktree"]:
+            row["worktree"] = s["worktree"]["branch"]
+            parked_paths |= {_norm_real(w["path"]) for w in worktrees_list if isinstance(w, dict) and w.get("path") and w.get("branch") == s["worktree"]["branch"]
+                             and _norm_real(cwd).startswith(_norm_real(w["path"]) + "/")}
         parked.append(row)
 
     # 4. Pending (detached) worktrees grouped under their repo

@@ -46,9 +46,11 @@ export const UNWORDED = {
 
 export default {
   'en-US': {
-    // Tabs and pins
+    // Tabs and sessions
     no_such_tab: 'That tab no longer exists.',
-    no_such_pin: 'That pinned session no longer exists.',
+    no_such_session: 'That session no longer exists.',
+    folder_gone: 'Its folder is gone.',
+    parked: 'This session is parked: wake it first.',
     bad_title: 'The title cannot be empty.',
     missing_cwd: 'The folder of this session no longer exists: {detail}',
     worktree_collision: 'Another agent is already using this folder.',
@@ -210,8 +212,6 @@ export default {
     engine_update_failed: 'The engine could not be updated: {detail}',
     engine_reset_failed: 'The engine could not be reset: {detail}',
 
-    // A settings file that cannot be read is never replaced (state-file.mjs)
-    state_damaged: 'This file is damaged, so it was not changed: {detail}',
     // The Browser page (routes-browser.mjs)
     browser_unavailable: 'The box browser is not answering.',
     browser_start_failed: 'The browser did not start.',
@@ -227,9 +227,11 @@ export default {
     browser_setting_failed: 'The browser setting was not saved.',
   },
   'pt-BR': {
-    // Tabs and pins
+    // Tabs and sessions
     no_such_tab: 'Essa aba não existe mais.',
-    no_such_pin: 'Essa sessão fixada não existe mais.',
+    no_such_session: 'Essa sessão não existe mais.',
+    folder_gone: 'A pasta dela sumiu.',
+    parked: 'Essa sessão está pausada: retome-a primeiro.',
     bad_title: 'O título não pode ficar vazio.',
     missing_cwd: 'A pasta desta sessão não existe mais: {detail}',
     worktree_collision: 'Outro agente já está usando esta pasta.',
@@ -391,8 +393,6 @@ export default {
     engine_update_failed: 'Não deu para atualizar o motor: {detail}',
     engine_reset_failed: 'Não deu para voltar ao motor fixado: {detail}',
 
-    // A settings file that cannot be read is never replaced (state-file.mjs)
-    state_damaged: 'Este arquivo está danificado, por isso não foi alterado: {detail}',
     // The Browser page (routes-browser.mjs)
     browser_unavailable: 'O browser da box não está respondendo.',
     browser_start_failed: 'O browser não iniciou.',

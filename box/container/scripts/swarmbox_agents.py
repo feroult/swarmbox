@@ -2,7 +2,7 @@
 
 An addon is a coding AGENT if and only if it has `agent/agent.conf` (docs/addons.md, "Agent addons"). This module reads those declarations
 from the two addon levels (the image's manifests and the user's), and is the only place in Python that knows which programs are agents:
-swarmbox-tabs, swarmbox-state, swarmbox-pins, swarmbox-worktree and the sysop ask it, never a list of their own. Its twin in Node is
+swarmbox-tabs, swarmbox-state, swarmbox-worktree and the sysop ask it, never a list of their own. Its twin in Node is
 container/web/herdr/agents.mjs; both are checked against the same vectors (tests/support/fixtures/agents/cases.json).
 
 THE FILE FORMAT of agent.conf is a small subset of shell assignments that a parser reads without running anything:

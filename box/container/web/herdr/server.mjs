@@ -39,8 +39,9 @@ import {
   tuiTimings,
 } from './pty-bridge.mjs';
 import { createSizeLog } from './size-log.mjs';
-import { act, group } from './blocks.mjs';
+import { act, actOn, group, sessions } from './blocks.mjs';
 import { CoreLink } from './core-link.mjs';
+import { createSessionsView } from './sessions-view.mjs';
 import { createWorktreesView } from './worktrees-view.mjs';
 import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
@@ -119,16 +120,20 @@ export function createGateway(options = {}) {
   setActiveTabLog(sizeLog);
   const ptyBridge = createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog, recordPrompt });
 
+  const box = options.core || { group, act, sessions, actOn };
+  const labels = (address) => { const t = hc.terminals.get(address); return t ? t.labels || {} : null; };
+  const sessionsView = createSessionsView({ core: { sessions: box.sessions, act: box.actOn }, labels, show: () => { if (eventClients.size) hub.broadcast(hub.buildSnapshot({ type: 'sessions' })); } });
   const worktrees = createWorktreesView({
-    core: options.core || { group, act },
+    core: box,
+    parked: sessionsView.parked,
     eventClients,
     broadcast: (payload) => hub.broadcast(payload),
     buildSnapshot: (extra) => hub.buildSnapshot(extra),
   });
   const coreLink = options.hc ? null : new CoreLink({
-    types: ['worktree.merged', 'worktree.merge_failed', 'job.started', 'job.ended', 'group.changed'],
-    told: (e) => worktrees.told(e, hc.listSnapshot()),
-    lost: () => { worktrees.refresh(); worktrees.refreshRepositories(hc.listSnapshot()); },
+    types: ['session.opened', 'session.changed', 'session.turn_ended', 'session.closed', 'worktree.merged', 'worktree.merge_failed', 'job.started', 'job.ended', 'group.changed'],
+    told: (e) => { if (e.session_id && e.data.session) sessionsView.told(e); worktrees.told(e, hc.listSnapshot()); },
+    lost: () => { sessionsView.refresh(); worktrees.refresh(); worktrees.refreshRepositories(hc.listSnapshot()); },
   });
   if (coreLink) coreLink.start();
   // What swarmbox-power reads: a client in the foreground, a preview visited (power-presence.mjs, docs/power.md)
@@ -138,6 +143,7 @@ export function createGateway(options = {}) {
     hc,
     eventClients,
     worktrees,
+    sessions: sessionsView,
     ptyBridge,
     options: {
       ...options,
@@ -153,7 +159,7 @@ export function createGateway(options = {}) {
   const reservedPorts = [7681, ...(options.reservedPorts || [])];
   // The previews gallery (/previews, /api/previews: previews-gallery.mjs)
   const previewsGallery = options.previewsGallery || createPreviewsGallery({ registryFile: options.previewRegistry, reservedPorts });
-  const httpHandler = createHttpHandler({ hc, hub, worktrees, ptyBridge, runWt, previewsGallery });
+  const httpHandler = createHttpHandler({ hc, hub, worktrees, sessions: sessionsView, ptyBridge, runWt, previewsGallery });
   // Previews (<N>.localhost, <N>.<domain>, <name>.<domain>): a port of the box by its own name, checked before any route of the Studio
   const previews = options.previews || createPreviewProxy({ registryFile: options.previewRegistry, reservedPorts });
   const server = http.createServer((req, res) => {

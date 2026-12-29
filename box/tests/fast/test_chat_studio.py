@@ -32,7 +32,14 @@ const gw = createGateway({ hc, chats: link, promptsFile: '', layoutFile: '', sys
 }, core: {
   group: async (name) => ({ worktrees: [], repositories: [], here: [], beside: [] }),
   act: async (name, action, dir) => { if (action !== 'used') opened.push(`${action} ${dir}`); return { result: { removed: true } }; },
+  sessions: async () => [],
+  actOn: async (id) => { await link.post(id.slice(4), 'close'); return { session: { id, state: 'closed', revision: 1 } }; },
 } });
+// the core names each chat it sees
+const named = new Set();
+const name = ({ terminals }) => { for (const { address: a, kind } of terminals) if (kind === 'chat' && !named.has(a)) { named.add(a); link.post(a, 'labels', { labels: { 'swarmbox.session': `ses_${a}` } }).catch(() => named.delete(a)); } };
+hc.on('hc-event', name);
+hc.on('snapshot', (terminals) => name({ terminals }));
 await new Promise((ok) => gw.server.listen(0, '127.0.0.1', ok));
 const base = `http://127.0.0.1:${gw.server.address().port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -111,8 +118,8 @@ class Studio(unittest.TestCase):
         assert.equal(last().active, id);
         assert.equal(last().prompts[id].text, 'hello there');
         assert.match(last().replies[id].text, /You said: hello there/);
-        // its engine keeps it: no pin
-        assert.deepEqual(last().pins, []);
+        // one that is open is not parked
+        assert.deepEqual(last().parked, []);
 
         assert.equal((await api('PATCH', `/api/tabs/${id}`, { title: 'Backend' })).status, 200);
         await until(() => row(id).labels['swarmbox.title'] === 'Backend' && row(id).labels['swarmbox.past_titles'] === '["The api"]');

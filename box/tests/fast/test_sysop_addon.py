@@ -64,10 +64,10 @@ class Manifest(unittest.TestCase):
         for name in os.listdir(os.path.join(ss.LIB, "swarmbox_sysop")):
             if name.endswith(".py"):
                 for m in re.finditer(r"(?m)^\s*(?:from|import)\s+([A-Za-z_][A-Za-z0-9_]*)", rd(os.path.join(ss.LIB, "swarmbox_sysop", name))):
-                    # swarmbox_agents: the box's own agent registry (container/scripts), itself stdlib only (checked below)
-                    if m.group(1) not in std and m.group(1) not in ("swarmbox_sysop", "swarmbox_agents"):
+                    # the box's own agent registry and its client of the core (container/scripts), themselves stdlib only (checked below)
+                    if m.group(1) not in std and m.group(1) not in ("swarmbox_sysop", "swarmbox_agents", "swarmbox_core"):
                         bad.append((name, m.group(1)))
-        for name in ("swarmbox_agents.py", "swarmbox_settings.py"):
+        for name in ("swarmbox_agents.py", "swarmbox_settings.py", "swarmbox_core.py"):
             for node in ast.walk(ast.parse(rd(os.path.join(ROOT, "container", "scripts", name)))):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
                 bad += [(name, n) for n in names if n.split(".")[0] not in std | {"swarmbox_settings"}]

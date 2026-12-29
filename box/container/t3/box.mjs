@@ -193,7 +193,7 @@ export class BoxSide extends EventEmitter {
   async open({ model, folder, text, images }) {
     folder ||= this.home;
     const place = `${folder}/`.startsWith(`${this.home}/`) ? { root: 'home', path: folder.slice(this.home.length + 1) } : { root: 'box', path: folder.slice(1) };
-    const r = await this.api.ask('/v1/sessions', { agent: model, view: 'chat', folder: place, worktree: null, mode: null, model: null, title: null, message: { text, images } });
+    const r = await this.api.ask('/v1/sessions', { agent: model, view: 'chat', folder: place, worktree: null, mode: null, model: null, title: null, resume: null, context: true, keep: true, message: { text, images } });
     this.row(r.session);
     const t = this.talks.get(r.session.id);
     this.follow(t);

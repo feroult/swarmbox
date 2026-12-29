@@ -213,7 +213,7 @@ class SysopLabels(unittest.TestCase):
     def test_every_tool_has_words_in_both_languages(self):
         calls = [("box_state", {}), ("box_state", {"section": "system"}), ("read_tab", {"tab": "t1"}), ("read_file", {"path": "/var/log/x"}),
                  ("read_agent_activity", {"tab": "t1"}), ("box_info", {})]
-        calls += [("tab", {"action": a, "tab": "t1", "name": "api", "title": "API", "pin_id": "p1"}) for a in ("open", "focus", "rename", "close", "wake")]
+        calls += [("tab", {"action": a, "tab": "t1", "name": "api", "title": "API", "session": "ses_1"}) for a in ("open", "focus", "rename", "close", "wake")]
         calls += [("worktree", {"action": "merge", "target": "t1"}), ("run", {"command": "pytest\x1b[2J\n-q"}), ("input", {"text": "{Esc}"}),
                   ("wait", {"until": "ok"}), ("say", {"text": "hi"}), ("done", {"summary": "ok"}), ("schedule", {"action": "create"}),
                   ("trigger", {"action": "create", "tab": "t1"}), ("note", {"action": "write", "name": "n", "text": "secret"}),

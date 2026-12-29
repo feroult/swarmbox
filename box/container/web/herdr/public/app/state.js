@@ -149,11 +149,10 @@ export const state = {
   sysopOwnRunning: false, // the goal that runs is the user's own, not a timer run: the composer's Stop and Esc follow only this
   terminals: [],
   chatOn: false,          // the box's Chat is on and its engine answers (docs/chat-mode.md)
-  pins: [],
+  parked: [],
   pendingWorktrees: [],
   repoStatuses: {},
   worktreePrefs: { mode: 'ask', copy_env: true },
-  sessionPrefs: { boot_mode: 'autostart' },
   language: { ui: 'auto', agent: 'auto', detected: null, resolved: null, supported: ['en-US', 'pt-BR'] },
   installedAgents: [],
   agentReg: { list: [], byId: new Map(), byName: new Map(), shellNames: new Set() },

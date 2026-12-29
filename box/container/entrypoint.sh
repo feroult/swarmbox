@@ -9,9 +9,8 @@
 #   addon     forwards to swarmbox-addon
 #   bus       forwards to swarmbox-bus (the bus broker's command line)
 #   tabs      forwards to swarmbox-tabs (the tabs of the box: list, active, screen, send)
-#   pins      forwards to swarmbox-pins (the pinned sessions)
 #   worktree  forwards to swarmbox-worktree (the git worktrees of the box)
-#   state     forwards to swarmbox-state (the read-only world model: tabs, pins, worktrees)
+#   state     forwards to swarmbox-state (the read-only world model: tabs, parked sessions, worktrees)
 #   doctor    forwards to swarmbox-doctor (the pass / warn / fail report)
 #   usage     forwards to swarmbox-usage (the tokens the agents spent, and their cost at API prices)
 #   power     forwards to swarmbox-power (may the box sleep now: what a host that suspends its VM asks)
@@ -788,7 +787,7 @@ case "${1:-}" in
     serve)
         serve
         ;;
-    attach|install|pubkey|addon|bus|tabs|pins|worktree|state|doctor|usage|power|mcp|disk)
+    attach|install|pubkey|addon|bus|tabs|worktree|state|doctor|usage|power|mcp|disk)
         sub=$1
         shift
         case "$sub" in
@@ -798,7 +797,6 @@ case "${1:-}" in
             addon) forward swarmbox-addon "$@" ;;
             bus) forward swarmbox-bus "$@" ;;
             tabs) forward swarmbox-tabs "$@" ;;
-            pins) forward swarmbox-pins "$@" ;;
             worktree) forward swarmbox-worktree "$@" ;;
             state) forward swarmbox-state "$@" ;;
             doctor) forward swarmbox-doctor "$@" ;;

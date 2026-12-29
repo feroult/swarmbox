@@ -1,4 +1,4 @@
-"""Fast tests for cleanSessionTitle (container/web/herdr/pins-store.mjs): the one cleaner of every tab title.
+"""Fast tests for cleanSessionTitle (container/web/herdr/tab-facts.mjs): the one cleaner of every tab title.
 
 A title shows what it says: no bidi override that reverses it, no zero-width character hiding in it, NFC, and a 60-grapheme cap
 that never splits an emoji, a flag or an accented letter. A title that cleans to nothing is refused with bad_title.
@@ -30,7 +30,7 @@ class SessionTitleTest(unittest.TestCase):
 const { cleanSessionTitle } = await import(%s);
 const inputs = %s;
 process.stdout.write(JSON.stringify(inputs.map((t) => cleanSessionTitle(t))));
-""" % (json.dumps("file://" + os.path.join(HERDR, "pins-store.mjs")), json.dumps(list(titles)))
+""" % (json.dumps("file://" + os.path.join(HERDR, "tab-facts.mjs")), json.dumps(list(titles)))
         p = run_node(js)
         self.assertEqual(p.returncode, 0, p.stderr)
         return json.loads(p.stdout)

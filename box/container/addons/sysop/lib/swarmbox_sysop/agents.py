@@ -11,6 +11,7 @@ for _d in (os.path.normpath(os.path.join(_HERE, "..", "..", "..", "..", "scripts
         break
 
 import swarmbox_agents as registry  # noqa: E402,F401
+import swarmbox_core as core  # noqa: E402,F401  - box-v1, for a program in Python
 
 
 def _has_role(a, role):

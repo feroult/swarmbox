@@ -200,7 +200,7 @@ section 9 keeps that wait off the agent's path.
   a worktree git knows that lost its record in `.meta` gets it back (so the Studio's worktree list shows it again, with merge
   and remove), and a folder git does not know as a worktree is an *orphan* (what a removal left). A project in an orphan is
   marked `orphan` and cannot be trusted; *Remove folder* (`swarmbox-worktree remove-orphan`)
-  deletes that folder, an orphan one only, and its pins.
+  deletes that folder, an orphan one only.
 - The sysop does not rate `swarmbox-stack trust` or `direnv allow` as risky actions; it rates setting `BASH_ENV` (a hook
   variable).
 

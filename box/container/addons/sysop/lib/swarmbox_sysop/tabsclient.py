@@ -1,11 +1,12 @@
-"""The sysop's use of the box capabilities: `swarmbox-tabs`, `swarmbox-state`, `swarmbox-worktree`, and `swarmbox-pins`
-(all run as child commands with JSON output, never imported by path from host files).
+"""The sysop's use of the box capabilities: `swarmbox-tabs`, `swarmbox-state`, and `swarmbox-worktree`
+(all run as child commands with JSON output, never imported by path from host files), and the core of the box (its parked sessions).
 
   box_state(section)           -> {"schema": 2, "active", "folders": [...], "shells": [...], "parked": [...], ...}
   list_tabs()                  -> [{"tab": "t3", "label": "1:api", "index", "name", "dir", "cmd", "pane", "panes", "active"}]
   screen(tab, lines=None)      -> {"tab", "pane", "text", "cursor", "alternate", "in_mode", "mode", "size", "lines"}
   send(tab, run=T | input=T)   -> {"ok": true, "tab", "pane", "submitted"} (+ "verified" for a text submitted to an agent)
-  open_tab(...) / focus_tab / rename_tab / close_tab / wake_pin / worktree
+  open_tab(...) / focus_tab / rename_tab / close_tab / worktree
+  parked()                     -> the parked sessions (box-v1); resume(session) -> the tab it is again
   record_prompt(tab, text)     -> bool: tells the Web Studio a prompt was typed into an agent tab (its last-prompt bar), over loopback HTTP
 
 A failure is TabsError(code, msg), with the command's {"err", "msg"} or tabs_unavailable / tabs_timeout / tabs_protocol.
@@ -20,13 +21,14 @@ import sys
 import urllib.parse
 import urllib.request
 
+from .agents import core
+
 READ_TIMEOUT = 20.0        # list, screen, state: hc calls have a timeout of 5 s each inside the command
 SEND_TIMEOUT = 120.0       # send: the lock wait (30 s), the pauses between keys and the check that the text left the input box
 MAX_OUT = 4 << 20
 ENV_CMD = "SWARMBOX_SYSOP_TABS_CMD"
 ENV_STATE_CMD = "SWARMBOX_SYSOP_STATE_CMD"
 ENV_WORKTREE_CMD = "SWARMBOX_SYSOP_WORKTREE_CMD"
-ENV_PINS_CMD = "SWARMBOX_SYSOP_PINS_CMD"
 ENV_STUDIO_URL = "SWARMBOX_SYSOP_STUDIO_URL"     # the Web Studio's base URL (tests); else http://127.0.0.1:<SWARMBOX_WEB_PORT or 7681>
 STUDIO_TIMEOUT = 2.0
 
@@ -162,7 +164,7 @@ class Tabs:
         except (OSError, ValueError):
             return False
 
-    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None, pin_id=None):
+    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None):
         args = ["open"]
         if name:
             args += ["--name", str(name)]
@@ -172,8 +174,6 @@ class Tabs:
             args += ["--agent", str(agent)]
         if title:
             args += ["--title", str(title)]
-        if pin_id:
-            args += ["--pin-id", str(pin_id)]
         if worktree:
             args += ["--worktree"]
         return self.call(args)
@@ -181,13 +181,22 @@ class Tabs:
     def rename_tab(self, tab, title, source="auto"):
         return self.call(["rename", str(tab), str(title), "--source", str(source)])
 
-    def list_pins(self):
-        pcmd = shlex.split(self.env.get(ENV_PINS_CMD) or "swarmbox-pins")
+    def _core(self):
+        return core.Core(self.env, client="sysop", timeout=self.read_timeout)
+
+    def parked(self):
         try:
-            res = self._run_json(pcmd + ["list"], timeout=5.0, label="swarmbox-pins")
-            return res if isinstance(res, list) else []
-        except TabsError:
-            return []
+            return [s for s in self._core().sessions() if s["state"] == "parked"]
+        except core.CoreError as e:
+            raise TabsError(e.code, e.message)
+
+    def resume(self, session):
+        """A parked session at work again: the row of its tab, or {}."""
+        try:
+            self._core().act(session, "resume")
+        except core.CoreError as e:
+            raise TabsError(e.code, e.message)
+        return next((r for r in self.list_tabs() if r.get("session") == session), {})
 
     def worktree(self, action, path=None, clean=False, force=False):
         wt_cmd = shlex.split(self.env.get(ENV_WORKTREE_CMD) or "swarmbox-worktree")

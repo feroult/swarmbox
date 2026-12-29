@@ -1,6 +1,6 @@
 # Git Worktrees for Multi-Agent Isolation (Design)
 
-Status: **built**, beside [pins-design.md](pins-design.md).
+Status: **built**, beside [sessions-design.md](sessions-design.md).
 
 ## 1. Purpose & Philosophy
 
@@ -28,15 +28,15 @@ Two settings of the box (Settings, no host reset required):
 - `worktrees.when`: `"ask"` (default) | `"auto"` | `"off"`
 - `worktrees.copy_env`: `true` (default) | `false`
 
-When opening a new agent tab in a Git repo, waking a `PARKED` pin whose saved `cwd` points to a Git repo, or launching an agent (any agent of the registry: `agy`, `claude`, `opencode`, ...) manually inside an interactive shell:
-1. Check whether **another live terminal** is already running on the same Git working tree. (`PARKED` pins do **not** count as collisions.)
+When opening a new agent tab in a Git repo, resuming a parked session whose folder is in a Git repo, or launching an agent (any agent of the registry: `agy`, `claude`, `opencode`, ...) manually inside an interactive shell:
+1. Check whether **another live terminal** is already running on the same Git working tree. (parked sessions do **not** count as collisions.)
 2. **No collision:** opens directly in that directory with zero prompts.
 3. **Collision detected:**
    - **`ask` (default):** in Web Studio, the unified **New agent** popover inspects the folder upfront (`repositories/check` of the [core](core.md)), highlights the active collision inline, and pre-selects **`New worktree`** (toggleable to **`Same folder`** via click or `W`) so its one button (`Start <agent> in a new worktree`, or Enter) launches with no second popup — and when no collision exists in a Git repo, the same inline toggle lets users opt into a new worktree proactively. (Waking a colliding `PARKED` pin uses a compact 2-button popover, and in an interactive shell `swarmbox-worktree guard` prompts `[W] New worktree / [S] Same folder / [C] Cancel`, switches `cwd` to the new worktree, and labels the terminal tab so the topbar Merge button appears immediately.)
    - **`auto`:** immediately creates the isolated worktree and shows a non-blocking status toast (or one-line shell notice).
    - **`off`:** opens directly in the same folder without prompting.
 
-When a `PARKED` pin collides and the user chooses **New worktree**, the new isolated worktree starts a fresh agent session (since `--continue` keys on directory path) while leaving the original folder untouched.
+When a parked session collides and the user chooses **New worktree**, the new isolated worktree starts a fresh agent session (since `--continue` keys on directory path) while leaving the original folder untouched.
 
 ---
 
@@ -58,15 +58,15 @@ The prompts these buttons type are in the box's language for agents: [web-termin
 
 ---
 
-## 5. Lifecycle, Cleanup & Pin Symmetry
+## 5. Lifecycle, Cleanup
 
 | Tab state on close (`✕`) | Behavior |
 | :--- | :--- |
-| **Manual pin** (`swarmbox pins add`, no `auto`) | Becomes **`PARKED`** in the sidebar; worktree and branch stay intact until the pin is removed. |
-| **Automatic pin or none, clean & 0 commits ahead** | The `auto` pin is removed with the tab, then the worktree and its empty `sb/wt-*` branch are removed (zero clutter, zero popup). |
-| **Automatic pin or none, dirty or commits ahead** | In Web Studio, `✕` first opens the worktree popover in closing mode: commit, merge (always cleaning up), or **`Close & keep worktree`**; Esc cancels. A kept worktree closes the tab without deleting anything and surfaces under **`Pending worktrees (N)`** in the sidebar with 1-click **Reopen** or **Remove**. |
+| **Clean, 0 commits ahead** | The worktree and its empty `sb/wt-*` branch are removed with the last session in it (zero clutter, zero popup). |
+| **Dirty or commits ahead** | In Web Studio, `✕` first opens the worktree popover in closing mode: commit, merge (always cleaning up), or **`Close & keep worktree`**; Esc cancels. A kept worktree closes the tab without deleting anything and surfaces under **`Pending worktrees (N)`** in the sidebar with 1-click **Reopen** or **Remove**. |
+| **Parked** (instead of closed) | The worktree and its branch stay, held by the parked session until it is dismissed. |
 
-Every agent tab has an automatic pin while it is open (see [pins-design.md](pins-design.md)), so the last two rows are the usual case; a worktree tab open when the box stops comes back on boot or as `PARKED`.
+A worktree tab open when the box stops comes back at its start, or parked ([sessions-design.md](sessions-design.md)).
 
 **Cleanup assistant.** `swarmbox-worktree cleanup [REPO_DIR] [--days N] [--yes] [--table]` sweeps what the rows above leave behind. It lists every managed worktree with its size on disk and marks one for removal when it is **merged** (its `HEAD` is already in its base) or **idle** (no commit, checkout or reset for `N` days, 14 by default) and nothing holds it: no uncommitted or untracked change, no open tab (agent or shell) inside it, no pin (open or `PARKED`), and not the current directory. If `swarmbox-tabs` cannot list the tabs, every worktree is held. Local `sb/*` branches that no worktree checks out and that are already in the base are listed too. It is a dry run unless `--yes` is given. A merged worktree goes with its `sb/*` branch. An idle unmerged worktree goes but keeps its branch, so no commit is lost. `git worktree remove` runs without `--force`, so a worktree that changed after the scan is refused, not discarded.
 
@@ -111,5 +111,5 @@ Besides `create`, `status`, `merge`, `remove`, `cleanup`, `repo-status`, `fetch`
 | `push DIR [--stream]` | pushes the current branch to its upstream (or `origin`); `--stream` passes Git's progress and the pre-push hook's output as they come |
 | `undo-merge DIR` | undoes the last merge SwarmBox made in that repository, only while `HEAD` has not moved and the tree is clean |
 | `scan` | every folder under the worktree root: the worktrees Git knows (one without a record gets one back) and the orphans it does not |
-| `remove-orphan PATH` | deletes one orphan folder found by `scan`, and the pins on it |
+| `remove-orphan PATH` | deletes one orphan folder found by `scan` |
 

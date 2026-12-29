@@ -987,6 +987,25 @@ class TestCommand(Base):
             rc, out, _ = self.cli_inproc("send", "t1", "--run", "-", stdin=data)
             self.assertEqual((rc, out["err"]), (2, "bad_body"), data)
 
+    def test_open_goes_on_with_the_last_conversation_and_without_the_context_when_asked(self):
+        def words(*more):
+            self.assertEqual(self.cli_inproc("open", "--agent", "claude", "--label", "swarmbox.title=The till", *more)[0], 0)
+            return self.ft.calls("run")[-1][1]
+        plain, again = words(), words("--resume", "--no-context")
+        self.assertEqual([a[a.index("--name") + 1] for a in (plain, again)], ["the-till", "the-till-2"], "a name of its own")
+        self.assertNotIn("--continue", plain[-1])
+        self.assertIn("--continue", again[-1])
+        self.assertNotEqual(again[-1].replace("--continue ", ""), plain[-1], "the context is a word of the command too")
+
+    def test_watch_says_what_a_terminal_lost_with_the_box(self):
+        self.ft.term("t8", "till", labels={"swarmbox.agent": "claude", "swarmbox.keep": "off", "swarmbox.context": "off"}, argv=["/bin/sh"], reason="stopped_by_restart")
+        self.ft.term("t9", "by-hand", labels={}, argv=["/bin/bash", "-l"], foreground={"name": "claude", "argv": ["claude"]})
+        self.ft.save()
+        rows = {r["tab"]: r for r in self.cli_inproc("watch", "--once")[1]["tabs"]}
+        pick = lambda tab: {k: rows[tab].get(k) for k in ("empty", "bare", "typed", "keep", "context", "agent")}
+        self.assertEqual(pick("t8"), {"empty": True, "bare": True, "typed": None, "keep": False, "context": False, "agent": "claude"})
+        self.assertEqual(pick("t9"), {"empty": None, "bare": None, "typed": True, "keep": None, "context": None, "agent": "claude"})
+
     def test_open_focus_close(self):
         rc, out, _ = self.cli_inproc("open", "--name", "api", "--agent", "antigravity", "--cwd", self.ft.dir, "--focus")
         self.assertEqual((rc, out), (0, {"ok": True, "tab": "t3", "name": "api", "agent": "agy"}))
@@ -1125,7 +1144,7 @@ const agent = (address, title, msg) => ({ address, name: 'claude', state: 'live'
   status: { app: 'claude-code', state: 'working', progress: 10, msg } });
 const shell = (address, name) => ({ address, name, state: 'live', cwd: '/w', labels: {}, status: { state: 'working', msg: 'make' } });
 state.terminals = [agent('t1', 'api', 'reading'), shell('t2', 'build'), agent('t3', 'docs', 'idle soon')];
-state.pins = [];
+state.parked = [];
 state.activeId = 't1';
 const rows = () => Object.fromEntries(root.querySelectorAll('[data-row-for]').map((r) => [`${r.dataset.place}:${r.dataset.rowFor}`, r]));
 const same = (a, b) => Object.keys(a).length > 0 && Object.keys(a).every((k) => a[k] === b[k]) && Object.keys(a).length === Object.keys(b).length;

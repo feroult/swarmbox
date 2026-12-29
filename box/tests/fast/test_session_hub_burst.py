@@ -38,7 +38,7 @@ const hc = new FakeHc();
 const sent = [];
 const page = { readyState: 1, send: (raw) => sent.push(JSON.parse(raw)) };
 const worktrees = { closing: new Set(), pending: () => [], repositories: () => ({}), refresh() {}, refreshRepositories() {}, told() {}, used() {} };
-const hub = createSessionHub({ hc, eventClients: new Set([page]), worktrees, options: { sysopPollMs: 600000, liveFallbackMs: 600000 } });
+const hub = createSessionHub({ hc, eventClients: new Set([page]), worktrees, sessions: { parked: () => [] }, options: { sysopPollMs: 600000, liveFallbackMs: 600000 } });
 // one hc event: tab addr's status moves to n, and its turn ends (a turn is always told to the bus)
 const tick = (addr, n) => {
   const t = terminals.find((x) => x.address === addr);

@@ -1,6 +1,6 @@
 // The worktrees and the repositories of the box as the Studio shows them beside its tabs: a copy of what the core says (its groups `worktrees` and
 // `repositories`), read again when something happened and, while a page is open, every few seconds, for what is done in a terminal tells nobody.
-import { readPins, terminalCwd } from './hc-client.mjs';
+import { terminalCwd } from './hc-client.mjs';
 import { enrichTerminalsWithRepo, normRealPath, resolveGitRepoInfo } from './repo-discovery.mjs';
 
 /** Without what moves with the clock, or is only drawn when a person opens it: a page is told when something changed. */
@@ -12,7 +12,7 @@ function shown(st) {
 const plain = (p) => String(p || '').replace(/\/+$/, '');
 
 /** `core`: { group(name, view), act(group, action, target, args) } (blocks.mjs). */
-export function createWorktreesView({ core, eventClients, broadcast, buildSnapshot }) {
+export function createWorktreesView({ core, parked = () => [], eventClients, broadcast, buildSnapshot }) {
   let worktrees = [];
   let reading = null;
   let looking = null;
@@ -34,12 +34,12 @@ export function createWorktreesView({ core, eventClients, broadcast, buildSnapsh
       return reading;
     },
 
-    /** The state of each repository a tab, a pin or a worktree is of. */
-    refreshRepositories(terminals, pins = readPins()) {
+    /** The state of each repository a tab, a parked session or a worktree is of. */
+    refreshRepositories(terminals) {
       if (looking) return looking;
       const roots = new Set();
       for (const t of enrichTerminalsWithRepo(terminals)) if (t.repo) roots.add(plain(t.repo.root));
-      for (const p of pins) { const r = (p.worktree && p.worktree.repo) || (resolveGitRepoInfo(p.cwd) || {}).root; if (r) roots.add(plain(r)); }
+      for (const p of parked()) { const r = (resolveGitRepoInfo(p.cwd) || {}).root; if (r) roots.add(plain(r)); }
       for (const w of worktrees) if (w.repo_root) roots.add(plain(w.repo_root));
       looking = Promise.all([...roots].map(async (root) => {
         try { return shown(await core.group('repositories', `status?path=${encodeURIComponent(root)}`)); } catch (_) { return repositories.has(root) ? [root, repositories.get(root)] : null; }
@@ -54,12 +54,13 @@ export function createWorktreesView({ core, eventClients, broadcast, buildSnapsh
 
     repositories: () => Object.fromEntries(repositories),
 
-    /** Those with no tab and no pin: closed, and kept for what they hold. */
-    pending(terminals, pins) {
+    /** Those with no tab and no parked session: closed, and kept for what they hold. */
+    pending(terminals) {
       const held = new Set(closing);
+      const kept = new Set(parked().map((p) => p.worktree && p.worktree.id));
       for (const t of terminals || []) held.add(normRealPath((t.labels && t.labels['swarmbox.worktree']) || terminalCwd(t)));
-      for (const p of pins || []) held.add(normRealPath((p.worktree && p.worktree.path) || p.cwd));
-      return worktrees.filter((w) => !held.has(normRealPath(w.path)));
+      for (const p of parked()) held.add(normRealPath(p.cwd));
+      return worktrees.filter((w) => !kept.has(w.worktree) && !held.has(normRealPath(w.path)));
     },
 
     /** Who else is where an agent would start (the core's `repositories/check`). */

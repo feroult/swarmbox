@@ -1,4 +1,4 @@
-// HTTP routes for tabs (/api/tabs*) and pinned sessions (/api/pins*).
+// HTTP routes for tabs (/api/tabs*) and for a parked session that comes back as one (/api/sessions/ID/resume).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,23 +6,17 @@ import { getAgent } from './agents.mjs';
 import {
   HOME,
   buildAgentArgv,
-  buildPinsSnapshot,
   cleanSessionTitle,
   defaultTitleForPath,
   detectTerminalAgent,
   isHiddenTerminal,
   listInstalledAgents,
-  makePinId,
   normalizeAgentName,
   readActiveTab,
-  readPins,
-  readSessionPrefs,
   readWorktreePrefs,
   resolveDefaultAgent,
-  terminalCwd,
   uniqueTabName,
   writeActiveTab,
-  writePins,
 } from './hc-client.mjs';
 import { botsOf } from './bots-link.mjs';
 import { chatsOf } from './chat-link.mjs';
@@ -62,13 +56,6 @@ export function nextPastTitles(raw, oldTitle, newTitle) {
 async function collisionAt(cwd, worktrees) {
   const o = await worktrees.check(cwd).catch(() => null); // the core is starting again: a tab does not wait for it
   return o && o.here.length ? o : null;
-}
-
-async function closeTerminal(hc, tid) {
-  await hc.call('terminal.keep', { terminal: tid, keep: false }).catch(() => {});
-  await hc.call('terminal.kill', { terminal: tid }).catch(() => {});
-  hc.call('terminal.rm', { terminal: tid }).catch(() => {});
-  hc.terminals.delete(tid);
 }
 
 /** An agent (the one asked for, the default one, else a shell) in a worktree that has no tab. */
@@ -117,7 +104,7 @@ export async function createTabSession(body, { hc, hub, worktrees, runWt }) {
 
   const labels = {};
   if (agentKind && agentKind !== 'shell') labels['swarmbox.agent'] = agentKind;
-  if (preset === 'agent' && body.persist === false) labels['swarmbox.persist'] = 'off';
+  if (preset === 'agent' && body.persist === false) labels['swarmbox.keep'] = 'off';
   let createdWorktree = null;
   const requestedCwd = cwd;
 
@@ -157,44 +144,11 @@ export async function createTabSession(body, { hc, hub, worktrees, runWt }) {
     labels['swarmbox.title_source'] = body.title_source === 'auto' ? 'auto' : 'user';
   }
 
-  // Option 1: auto-persist open agent sessions so they survive restarts/resets automatically
-  // according to the global boot_mode setting (autostart by default; closing with X removes them).
-  let autoPin = null;
   const asChat = preset === 'agent' && body.view === 'chat';
   if (asChat) return createChat(body, { agent: agentKind, cwd, requestedCwd, labels, createdWorktree }, { hc, worktrees, runWt });
-  if (preset === 'agent' && body.persist !== false) {
-    const curPins = readPins();
-    const pinId = makePinId(curPins);
-    const nowSec = Math.floor(Date.now() / 1000);
-    const sprefs = readSessionPrefs();
-    const title = customTitle || defaultTitleForPath(cwd, agentKind);
-    autoPin = {
-      id: pinId,
-      title,
-      title_source: customTitle ? (body.title_source === 'auto' ? 'auto' : 'user') : '',
-      agent: agentKind,
-      cwd,
-      resume: body.resume === 'fresh' ? 'fresh' : 'continue',
-      autostart: sprefs.boot_mode === 'autostart',
-      auto: true,
-      created_at: nowSec,
-      updated_at: nowSec,
-    };
-    // Unticked "Repository context" in the New agent box: a restart of this pin starts without it too
-    if (body.context === false) autoPin.context = false;
-    if (createdWorktree) {
-      autoPin.worktree = {
-        path: createdWorktree.path,
-        branch: createdWorktree.branch || '',
-        base: createdWorktree.base || '',
-        repo: createdWorktree.repo_root || '',
-      };
-    }
-    labels['swarmbox.pin_id'] = pinId;
-    if (!labels['swarmbox.title']) labels['swarmbox.title'] = title;
-    curPins.push(autoPin);
-    writePins(curPins);
-  }
+  // Unticked "Repository context" in the New agent box: the agent comes back without it too
+  if (preset === 'agent' && body.context === false) labels['swarmbox.context'] = 'off';
+  if (preset === 'agent' && !customTitle) labels['swarmbox.title'] = defaultTitleForPath(cwd, agentKind);
 
   const name = uniqueTabName(body.name || customTitle, prefix, [...hc.terminals.values(), ...namesOnTheirWay]);
   const reserved = { name };
@@ -225,7 +179,6 @@ export async function createTabSession(body, { hc, hub, worktrees, runWt }) {
   hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
   const resp = { ...(createdTerm || {}), terminal: createdTerm };
   if (createdWorktree) resp.worktree = createdWorktree;
-  if (autoPin) resp.pin = autoPin;
   return { status: 201, body: resp };
 }
 
@@ -243,58 +196,35 @@ export async function renameTabSession(termId, body, { hc, hub }) {
   const t = hc.terminals.get(termId);
   if (t) {
     t.labels = { ...(t.labels || {}), ...labels };
-    const pinId = t.labels['swarmbox.pin_id'];
-    if (pinId) {
-      const pins = readPins();
-      const pin = pins.find((p) => p.id === pinId);
-      if (pin) {
-        pin.title = title;
-        pin.title_source = source;
-        pin.updated_at = Math.floor(Date.now() / 1000);
-        writePins(pins);
-      }
-    }
   }
   hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
   return { status: 200, body: { ok: true, terminal: termId, title, title_source: source } };
 }
 
-/** Shared deterministic tab close handler of DELETE /api/tabs/:id.
- *  park: an auto pin is kept as a manual one, so the session is parked (with its worktree) instead of forgotten. */
-export async function closeTabSession(termId, { dropPin = false, park = false } = {}, { hc, hub, worktrees, runWt }) {
-  const t = hc.terminals.get(termId);
-  const lbls = (t && t.labels) || {};
-  const pinId = lbls['swarmbox.pin_id'] || '';
-  const wtPath = lbls['swarmbox.worktree'] || '';
-  let pinKept = false;
-  if (pinId) {
-    const pins = readPins();
-    const existingPin = pins.find((p) => p.id === pinId);
-    if (existingPin && existingPin.auto && park && !dropPin) {
-      delete existingPin.auto;
-      existingPin.autostart = false;
-      existingPin.updated_at = Math.floor(Date.now() / 1000);
-      writePins(pins);
-      pinKept = true;
-    } else if (existingPin && (existingPin.auto || dropPin)) {
-      writePins(pins.filter((p) => p.id !== pinId));
-    } else if (existingPin) {
-      pinKept = true;
-    }
+/** DELETE /api/tabs/:id: the core closes the session of the tab, or parks it (`park`). An empty worktree goes with the last session in it. */
+export async function closeTabSession(termId, { park = false } = {}, { hc, hub, worktrees, sessions }) {
+  const { 'swarmbox.chat': chat, 'swarmbox.worktree': wtPath = '' } = (hc.terminals.get(termId) || {}).labels || {};
+  if (chat && !park) { // the terminal a chat is open in: the chat goes on without it
+    await hc.call('terminal.keep', { terminal: termId, keep: false }).catch(() => {});
+    await hc.call('terminal.kill', { terminal: termId });
+    return { status: 200, body: { ok: true, parked: false, auto_cleaned_worktree: false } };
   }
+  const id = await sessions.of(termId);
+  if (id === null) return { status: 404, body: NO_SUCH_TAB };
+  if (!id) return AWAY;
   const wtHold = wtPath ? normRealPath(wtPath) : '';
   if (wtHold) worktrees.closing.add(wtHold);
-  let autoCleaned = false;
+  let gone = false;
   try {
-    await closeTerminal(hc, termId);
-    // one with nothing in it goes with its tab, when no parked pin holds it
-    if (!pinKept && wtPath) autoCleaned = await worktrees.tidy(wtPath).catch(() => false);
+    await sessions.act(id, park ? 'park' : 'close').catch((err) => { if (err.code !== 'not_found') throw err; });
+    hc.terminals.delete(termId);
+    if (wtPath && !park) gone = await worktrees.tidy(wtPath).catch(() => false);
   } finally {
     if (wtHold) worktrees.closing.delete(wtHold);
   }
   worktrees.refresh();
   hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
-  return { status: 200, body: { ok: true, pinned: pinKept, auto_cleaned_worktree: autoCleaned } };
+  return { status: 200, body: { ok: true, parked: park, auto_cleaned_worktree: gone } };
 }
 
 /** Shared deterministic interrupt handler of POST /api/tabs/:id/interrupt. */
@@ -303,93 +233,30 @@ export async function interruptTabSession(termId, { hc }) {
   return { status: 200, body: r };
 }
 
-/** Shared deterministic parked-pin wake handler of POST /api/pins/:id/wake. */
-export async function wakePinSession(pinId, body, { hc, hub, worktrees, runWt }) {
-  const pins = readPins();
-  const pin = pins.find((p) => p.id === pinId);
-  if (!pin) return { status: 404, body: { error: 'no_such_pin', message: 'pin not found' } };
-  const liveTerms = hc.listSnapshot();
-  const already = liveTerms.find((t) => t.labels && t.labels['swarmbox.pin_id'] === pinId);
-  if (already) {
-    writeActiveTab(already.address, { by: 'studio', reason: 'wake' });
-    return { status: 200, body: { ok: true, terminal: already, already_live: true } };
-  }
-  let cwd = pin.cwd || HOME;
-  if (!fs.existsSync(cwd)) {
-    return { status: 409, body: { error: 'missing_cwd', message: `directory no longer exists: ${cwd}` } };
-  }
-  const worktreeChoice = String((body && body.worktree_choice) || '').trim().toLowerCase();
-  const when = settingOf('worktrees.when', 'ask');
-  let resumeMode = pin.resume || 'continue';
-  let createdWorktree = null;
-  const labels = {
-    'swarmbox.pin_id': pin.id,
-    'swarmbox.title': pin.title || defaultTitleForPath(cwd, pin.agent),
-    'swarmbox.agent': pin.agent || 'shell',
-  };
-  if (pin.title_source) labels['swarmbox.title_source'] = pin.title_source;
-  if (pin.worktree && pin.worktree.path) {
-    labels['swarmbox.worktree'] = pin.worktree.path;
-    if (pin.worktree.branch) labels['swarmbox.branch'] = pin.worktree.branch;
-    if (pin.worktree.base) labels['swarmbox.base'] = pin.worktree.base;
-    if (pin.worktree.repo) labels['swarmbox.repo'] = pin.worktree.repo;
-  }
-
-  if (pin.agent && pin.agent !== 'shell' && worktreeChoice !== 'same') {
-    const collision = await collisionAt(cwd, worktrees);
-    if (worktreeChoice === 'new' || (collision && when === 'auto')) {
-      try {
-        const wtRes = await runWt(['create', cwd]);
-        cwd = wtRes.start_path || wtRes.path;   // a pin of a part of the repository restarts in that part
-        createdWorktree = wtRes;
-        // A brand-new worktree path has no prior conversation for --continue
-        resumeMode = 'fresh';
-        // Open as an isolated tab without overwriting the pin's original binding
-        delete labels['swarmbox.pin_id'];
-        labels['swarmbox.worktree'] = wtRes.path;
-        labels['swarmbox.branch'] = wtRes.branch;
-        labels['swarmbox.base'] = wtRes.base;
-        labels['swarmbox.repo'] = wtRes.repo_root;
-      } catch (err) {
-        return { status: 409, body: { error: err.code || 'worktree_failed', message: err.message } };
-      }
-    } else if (collision && when === 'ask') {
-      return {
-        status: 409,
-        body: {
-          error: 'worktree_collision',
-          message: `${collision.repository.name} already has an active agent on ${collision.branch}`,
-          pin_id: pin.id,
-          cwd,
-          collision,
-        },
-      };
+/** POST /api/sessions/:id/resume: a parked session as a tab again. `worktree_choice`: 'new' leaves it parked and starts its agent anew in a worktree of its own. */
+export async function resumeSession(id, body, { hc, hub, worktrees, sessions, runWt }) {
+  const s = sessions.parked().find((x) => x.id === id);
+  if (!s && !sessions.get(id)) return { status: 404, body: { error: 'no_such_session', message: 'no such session' } };
+  const choice = String((body && body.worktree_choice) || '').trim().toLowerCase();
+  if (s && s.agent !== 'shell' && choice !== 'same') {
+    const when = settingOf('worktrees.when', 'ask');
+    const collision = s.missing_cwd ? null : await collisionAt(s.cwd, worktrees);
+    if (choice === 'new' || (collision && when === 'auto')) return createTabSession({ preset: 'agent', agent: s.agent, cwd: s.cwd, worktree_choice: 'new', title: s.title }, { hc, hub, worktrees, runWt });
+    if (collision && when === 'ask') {
+      return { status: 409, body: { error: 'worktree_collision', message: `${collision.repository.name} already has an active agent on ${collision.branch}`, session: id, cwd: s.cwd, collision } };
     }
   }
-
-  const argv = buildAgentArgv(pin.agent || 'shell', resumeMode, process.env, { context: pin.context !== false });
-  const name = uniqueTabName(pin.title, pin.agent || 'pin', Array.from(hc.terminals.values()));
-  const created = await hc.call('terminal.run', {
-    argv,
-    name,
-    cwd,
-    keep: true,
-    no_parent: true,
-    labels,
-  });
-  const createdTerm = (created && created.terminal) || created;
-  const addr = createdTerm && createdTerm.address;
-  if (addr) {
-    writeActiveTab(addr, { by: 'studio', reason: 'wake' });
-    hc.terminals.set(addr, createdTerm);
-  }
-  if (createdWorktree) worktrees.refresh();
+  await sessions.act(id, 'resume');
+  const there = () => hc.listSnapshot().find((t) => t.labels && t.labels['swarmbox.session'] === id);
+  for (const until = Date.now() + 5000; !there() && Date.now() < until;) { await hc.refreshTerminals(); if (!there()) await new Promise((ok) => { setTimeout(ok, 50); }); }
+  const terminal = there();
+  if (!terminal) return AWAY;
+  writeActiveTab(terminal.address, { by: 'studio', reason: 'resume' });
   hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
-  const resp = { ...(createdTerm || {}), terminal: createdTerm };
-  if (createdWorktree) resp.worktree = createdWorktree;
-  return { status: 201, body: resp };
+  return { status: 200, body: { terminal } };
 }
 
+const AWAY = { status: 503, body: { error: 'unavailable', message: 'the core of the box does not answer' } };
 const NO_SUCH_TAB = { error: 'no_such_tab', message: 'tab not found' };
 
 // The refusal herdr-core gives a call on a terminal it does not have, or that has ended (swarmbox-tabs.py reads it the same way).
@@ -398,21 +265,19 @@ function isNoSuchTerminal(err) {
   return kind === 'not_found' || kind === 'finished' || /\bno terminal\b|has finished/i.test(String((err && err.message) || ''));
 }
 
-export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, worktrees, runWt }) {
+export async function handleTabRoutes(req, res, url, pathname, { hc, hub, worktrees, sessions, runWt }) {
   if (pathname === '/api/tabs' && req.method === 'GET') {
     const resList = await hc.call('terminal.list', { all: false });
     const rawTerminals = [...(resList.terminals || []).filter((t) => t.state === 'live' && !isHiddenTerminal(t)), ...chatsOf(hc).rows()];
     const terminals = enrichTerminalsWithRepo(rawTerminals);
-    const pins = buildPinsSnapshot(rawTerminals);
     sendJson(res, 200, {
       terminals,
       active: readActiveTab(),
       sysop: botsOf(hc).panel(rawTerminals),
       theme: hub.getTheme(),
-      pins,
-      worktrees: worktrees.pending(rawTerminals, pins),
+      parked: sessions.parked(),
+      worktrees: worktrees.pending(rawTerminals),
       worktree_prefs: readWorktreePrefs(),
-      session_prefs: readSessionPrefs(),
       installed_agents: listInstalledAgents(),
       home: HOME,
     });
@@ -469,9 +334,8 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
       }
 
       if (!action && req.method === 'DELETE') {
-        const dropPin = url.searchParams.get('drop_pin') === '1';
         const park = url.searchParams.get('park') === '1';
-        const out = await closeTabSession(termId, { dropPin, park }, { hc, hub, worktrees, runWt });
+        const out = await closeTabSession(termId, { park }, { hc, hub, worktrees, sessions });
         sendJson(res, out.status, out.body);
         return true;
       }
@@ -572,162 +436,11 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
     }
   }
 
-  // -------------------------------------------------------------------------
-  // Pinned Sessions API (/api/pins)
-  // -------------------------------------------------------------------------
-  if (pathname === '/api/pins' && req.method === 'GET') {
-    const pins = buildPinsSnapshot(hc.listSnapshot());
-    sendJson(res, 200, { pins });
+  const back = /^\/api\/sessions\/(ses_[0-9A-Z]+)\/resume$/.exec(pathname);
+  if (back && req.method === 'POST') {
+    const out = await resumeSession(back[1], await readBody(req), { hc, hub, worktrees, sessions, runWt });
+    sendJson(res, out.status, out.body);
     return true;
-  }
-
-  if (pathname === '/api/pins' && req.method === 'POST') {
-    const body = await readBody(req);
-    const pins = readPins();
-    const nowSec = Math.floor(Date.now() / 1000);
-    if (body.terminal) {
-      const tid = String(body.terminal);
-      const t = hc.terminals.get(tid);
-      if (!t) { sendJson(res, 404, NO_SUCH_TAB); return true; }
-      const lbls = t.labels || {};
-      const existingId = lbls['swarmbox.pin_id'];
-      if (existingId) {
-        const existing = pins.find((p) => p.id === existingId);
-        if (existing) { sendJson(res, 200, { ok: true, pin: existing, pins: buildPinsSnapshot(hc.listSnapshot()) }); return true; }
-      }
-      const cwd = terminalCwd(t);
-      const agent = detectTerminalAgent(t) || 'shell';
-      const title = cleanSessionTitle(body.title || lbls['swarmbox.title']) || defaultTitleForPath(cwd, agent);
-      const titleSource = body.title ? 'user' : (lbls['swarmbox.title_source'] || '');
-      const pinId = makePinId(pins);
-      const rec = {
-        id: pinId,
-        title,
-        title_source: titleSource,
-        agent,
-        cwd,
-        resume: body.resume === 'fresh' ? 'fresh' : 'continue',
-        autostart: Boolean(body.autostart),
-        created_at: nowSec,
-        updated_at: nowSec,
-      };
-      if (lbls['swarmbox.worktree']) {
-        rec.worktree = {
-          path: String(lbls['swarmbox.worktree']),
-          branch: String(lbls['swarmbox.branch'] || ''),
-          base: String(lbls['swarmbox.base'] || ''),
-          repo: String(lbls['swarmbox.repo'] || ''),
-        };
-      } else {
-        try {
-          const inf = await runWt(['inspect', cwd]);
-          if (inf && inf.is_git && inf.is_worktree) {
-            rec.worktree = {
-              path: inf.worktree_path,
-              branch: inf.branch || '',
-              base: inf.base || '',
-              repo: inf.repo_root || '',
-            };
-          }
-        } catch (_) {}
-      }
-      pins.push(rec);
-      writePins(pins);
-      const newLabels = {
-        'swarmbox.pin_id': pinId,
-        'swarmbox.title': title,
-        'swarmbox.agent': agent,
-      };
-      if (titleSource) newLabels['swarmbox.title_source'] = titleSource;
-      if (rec.worktree) {
-        newLabels['swarmbox.worktree'] = rec.worktree.path;
-        if (rec.worktree.branch) newLabels['swarmbox.branch'] = rec.worktree.branch;
-        if (rec.worktree.base) newLabels['swarmbox.base'] = rec.worktree.base;
-        if (rec.worktree.repo) newLabels['swarmbox.repo'] = rec.worktree.repo;
-      }
-      await hc.call('terminal.label', { terminal: tid, labels: newLabels });
-      t.labels = { ...(t.labels || {}), ...newLabels };
-      hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
-      sendJson(res, 201, { ok: true, pin: rec, pins: buildPinsSnapshot(hc.listSnapshot()) });
-      return true;
-    }
-    const cwd = typeof body.cwd === 'string' && body.cwd.startsWith('/') ? body.cwd : HOME;
-    // an agent is stored by its id; yolo as the default agent it runs (a pin keeps its agent), or as yolo when the box has none
-    const agent = normalizeAgentName(body.agent) || (body.agent === 'yolo' ? resolveDefaultAgent() || 'yolo' : 'shell');
-    const title = cleanSessionTitle(body.title) || defaultTitleForPath(cwd, agent);
-    const rec = {
-      id: makePinId(pins),
-      title,
-      title_source: body.title ? 'user' : '',
-      agent,
-      cwd,
-      resume: body.resume === 'fresh' ? 'fresh' : 'continue',
-      autostart: Boolean(body.autostart),
-      created_at: nowSec,
-      updated_at: nowSec,
-    };
-    pins.push(rec);
-    writePins(pins);
-    hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
-    sendJson(res, 201, { ok: true, pin: rec, pins: buildPinsSnapshot(hc.listSnapshot()) });
-    return true;
-  }
-
-  const pinMatch = pathname.match(/^\/api\/pins\/([^/]+)(?:\/(wake))?$/);
-  if (pinMatch) {
-    const pinId = decodeURIComponent(pinMatch[1]);
-    const pinAction = pinMatch[2];
-
-    if (!pinAction && req.method === 'PATCH') {
-      const body = await readBody(req);
-      const pins = readPins();
-      const pin = pins.find((p) => p.id === pinId);
-      if (!pin) { sendJson(res, 404, { error: 'no_such_pin', message: 'pin not found' }); return true; }
-      if (body.title !== undefined) {
-        const clean = cleanSessionTitle(body.title);
-        if (!clean) { sendJson(res, 400, { error: 'bad_title', message: 'title cannot be empty' }); return true; }
-        pin.title = clean;
-        pin.title_source = body.title_source === 'auto' ? 'auto' : 'user';
-      }
-      if (body.autostart !== undefined) pin.autostart = Boolean(body.autostart);
-      if (body.resume === 'continue' || body.resume === 'fresh') pin.resume = body.resume;
-      pin.updated_at = Math.floor(Date.now() / 1000);
-      writePins(pins);
-      // Sync title to any live terminal bound to this pin
-      for (const t of hc.listSnapshot()) {
-        if (t.labels && t.labels['swarmbox.pin_id'] === pinId && body.title !== undefined) {
-          const upd = { 'swarmbox.title': pin.title, 'swarmbox.title_source': pin.title_source || 'user' };
-          hc.call('terminal.label', { terminal: t.address, labels: upd }).catch(() => {});
-          t.labels = { ...t.labels, ...upd };
-        }
-      }
-      hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
-      sendJson(res, 200, { ok: true, pin, pins: buildPinsSnapshot(hc.listSnapshot()) });
-      return true;
-    }
-
-    if (!pinAction && req.method === 'DELETE') {
-      const pins = readPins();
-      const kept = pins.filter((p) => p.id !== pinId);
-      if (kept.length === pins.length) { sendJson(res, 404, { error: 'no_such_pin', message: 'pin not found' }); return true; }
-      writePins(kept);
-      for (const t of hc.listSnapshot()) {
-        if (t.labels && t.labels['swarmbox.pin_id'] === pinId) {
-          hc.call('terminal.label', { terminal: t.address, labels: { 'swarmbox.pin_id': '' } }).catch(() => {});
-          delete t.labels['swarmbox.pin_id'];
-        }
-      }
-      hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
-      sendJson(res, 200, { ok: true, pins: buildPinsSnapshot(hc.listSnapshot()) });
-      return true;
-    }
-
-    if (pinAction === 'wake' && req.method === 'POST') {
-      const body = await readBody(req);
-      const out = await wakePinSession(pinId, body, { hc, hub, worktrees, runWt });
-      sendJson(res, out.status, out.body);
-      return true;
-    }
   }
 
   return false;

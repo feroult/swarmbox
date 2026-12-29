@@ -77,7 +77,7 @@ export function actWords(act, live = false) {
       const verb = a.action || '';
       if (verb === 'open') return say(a.worktree && !live ? 'tab_open_worktree' : 'tab_open', { name: a.name || a.agent || a.repo || 'shell' });
       if (verb === 'focus' || verb === 'rename' || verb === 'close') return say(tab ? `tab_${verb}` : `tab_${verb}_any`);
-      if (verb === 'wake') return say('tab_wake', { name: a.pin_id || a.name || '' });
+      if (verb === 'wake') return say('tab_wake', { name: a.session || a.name || '' });
       return say('tab_other');
     }
     case 'worktree': return say(a.target || tab ? 'worktree' : 'worktree_any', { action: a.action || 'status', target: a.target || tab });
@@ -2536,7 +2536,7 @@ export function renderSysop(rawSysop) {
     } else if (running) {
       // the step under way says its target (the tab it runs in, the worktree it merges), read from the step, not from its words
       const act = activeTurn ? (liveActs.get(activeTurn.id) || activeTurn.live_act) : null;
-      const target = act && act.args ? String(act.args.tab || act.args.target || act.args.name || act.args.pin_id || '') : '';
+      const target = act && act.args ? String(act.args.tab || act.args.target || act.args.name || act.args.session || '') : '';
       const onStep = act && (liveAction === actWords(act, true) || liveAction === liveActionOf(activeTurn));
       const shortAct = (onStep && target) || liveAction.replace(/…$/, '');
       dom.mobileSysopTextEl.textContent = elapsed >= 1 ? `${name} · ${shortAct} · ${fmtDur(elapsed)}` : `${name} · ${shortAct}`;

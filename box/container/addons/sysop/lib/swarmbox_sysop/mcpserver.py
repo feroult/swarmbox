@@ -360,7 +360,7 @@ class Server:
                      "name": ("string", "for open: optional short tab name"),
                      "worktree": ("boolean", "for open: true to isolate in a new git worktree"),
                      "title": ("string", "for rename: concise display title (2-4 words)"),
-                     "pin_id": ("string", "for wake: parked session id or title from box_state")}),
+                     "session": ("string", "for wake: parked session id or title from box_state")}),
             "worktree": (self.t_worktree, "Inspect, cleanly merge, or remove a git worktree (action: status | merge | remove). Target can be a live tab or a pending worktree id/branch/path.",
                          {"action": ("string!", "status (read-only), merge (clean merge into base), or remove"),
                           "target": ("string", "live tab id/name OR pending worktree id/branch/path; default: active tab"),
@@ -810,23 +810,19 @@ class Server:
             return "closed %s (%s)" % (tab.get("label", tab["tab"]), tab["tab"])
 
         if action == "wake":
-            pin_ref = self.arg(args, "pin_id", "string", True).strip()
-            pins = self.tabs.list_pins()
-            hit = [p for p in pins if p.get("id") == pin_ref] or [p for p in pins if str(p.get("title") or "").lower() == pin_ref.lower()]
+            ref = self.arg(args, "session", "string", True).strip()
+            parked = self.tabs_call(self.tabs.parked)
+            hit = [s for s in parked if s["id"] == ref] or [s for s in parked if s["title"].lower() == ref.lower()]
             if not hit:
-                raise ToolError("error: no_such_pin: no parked session %r" % pin_ref)
-            pin = hit[0]
-            agent = str(pin.get("agent") or "shell")
-            cwd = str(pin.get("cwd") or "") or None
-            title = str(pin.get("title") or "") or None
-            what = "wake parked session %s (%s%s)" % (title or pin["id"], agent, ", in " + cwd if cwd else "")
+                raise ToolError("error: no_such_session: no parked session %r" % ref)
+            s = hit[0]
+            agent, title = s["agent"] or "shell", s["title"] or s["id"]
             verdict = policy.Verdict(level="low", block=False, reasons=["wakes parked session running " + agent])
             route = self.policy.route(verdict)
             self.last_verdict = verdict.as_dict()
-            self.gate("wake_pin", {"tab": "new", "label": title or pin["id"]}, what, verdict, route)
-            res = self.tabs_call(self.tabs.open_tab, name=title, cwd=cwd, agent=agent, title=title, pin_id=pin["id"])
-            return "woke %s as tab %s (agent=%s, in the background)" % (
-                title or pin["id"], res.get("tab") or "?", res.get("agent") or agent)
+            self.gate("wake_session", {"tab": "new", "label": title}, "wake parked session %s (%s)" % (title, agent), verdict, route)
+            res = self.tabs_call(self.tabs.resume, s["id"])
+            return "woke %s as tab %s (agent=%s, in the background)" % (title, res.get("tab") or "?", agent)
 
         # action == "open"
         name = self.arg(args, "name", "string")

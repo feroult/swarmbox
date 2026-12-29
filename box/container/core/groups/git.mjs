@@ -23,9 +23,13 @@ export function gitOf(box) {
   const place = (v) => { const p = line(v, PATHS); return path.isAbsolute(p) ? path.resolve(p) : refuse(400, 'bad_path', 'give an absolute path'); };
 
   const shown = ({ session, tab, title, agent, state }) => ({ session, tab, title, agent, state });
-  const agents = () => box.people.list().map((p) => ({ ...p, path: real(p.path) }));
+  const everyone = () => box.people.list().map((p) => ({ ...p, path: real(p.path) }));
+  const agents = () => everyone().filter((p) => p.state !== 'parked');
+  const at = (all, dir) => { const root = real(dir); return all.filter((p) => inside(p.path, root)); };
   /** Those at work in a folder; in a main checkout, not those of its worktrees elsewhere. */
-  const within = (dir) => { const at = real(dir); return agents().filter((p) => inside(p.path, at)); };
+  const within = (dir) => at(agents(), dir);
+  /** And those parked there. */
+  const around = (dir) => at(everyone(), dir);
   const onMain = (root) => { const at = real(root); return agents().filter((p) => { const r = repoOf(p.path); return r && !r.worktree && real(r.root) === at; }); };
   /** The one that is asked: `args.session` when it is one of them, else one that is free, the last to have changed first. */
   function chosen(list, want) {
@@ -33,5 +37,5 @@ export function gitOf(box) {
     const free = (p) => (p.state === 'idle' ? 0 : p.state === 'working' ? 1 : 2);
     return [...list].sort((a, b) => free(a) - free(b) || (a.changed_at < b.changed_at ? 1 : -1))[0] || null;
   }
-  return { git, place, shown, agents, within, onMain, chosen };
+  return { git, place, shown, agents, within, around, onMain, chosen };
 }

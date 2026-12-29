@@ -212,6 +212,32 @@ describe('worktrees', { concurrency: 8 }, () => {
     assert.equal(w.tabs.rows.length, 0);
   });
 
+  test('an empty worktree goes with the last session in it: not while one is parked there, never with work in it', async (t) => {
+    const w = await world(t);
+    const [a, b] = [await w.agent('empty'), await w.agent('work')];
+    w.write(b.path, 'two\n');
+    const act = (s, action) => w.api.act(s.session, 'actions', ask({ action }));
+    await act(a, 'park');
+    assert.deepEqual(await w.act('worktrees', 'tidy', a.path), { removed: false });
+    const { worktrees } = await w.api.group('worktrees');
+    assert.deepEqual(worktrees.find((x) => x.path === a.path).agents.map((x) => x.state), ['parked']);
+    assert.equal((await w.api.refuses('worktrees', 'commit', a.path)).code, 'no_agent_here');
+    assert.deepEqual((await w.api.group(`repositories/check?path=${a.path}`)).here, []);
+    await act(a, 'close');
+    await act(b, 'close');
+    await until(() => !fs.existsSync(a.path), 'the empty one to go');
+    assert.deepEqual(await w.act('worktrees', 'tidy', b.path), { removed: false });
+    assert.deepEqual(await w.act('worktrees', 'tidy', a.path), { removed: true });
+  });
+
+  test('a session parked in a worktree goes when the worktree is removed', async (t) => {
+    const w = await world(t);
+    const a = await w.agent('calc');
+    await w.api.act(a.session, 'actions', ask({ action: 'park' }));
+    await w.act('worktrees', 'remove', a.path);
+    assert.deepEqual((await w.api.get('/v1/sessions')).sessions, []);
+  });
+
   test('all that is ready is merged; the rest is left with its reason, and nothing is tried after a failure', async (t) => {
     const w = await world(t);
     const file = (dir, name) => { fs.writeFileSync(path.join(dir, name), name); git(dir, 'add', '.'); git(dir, 'commit', '-qm', name); };

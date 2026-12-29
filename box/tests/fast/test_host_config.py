@@ -94,7 +94,7 @@ def real_listing():
     The helper writes only these: its support folder `host` in the data folder (with `host.new.*`/`host.old` next to it), the
     `config` files of the config folder (one per box), and the top level of the state folder (`notices`, the `flags.*`/`cid.*`/
     `err.*` files and the locks of `up`). Those are walked or stat'ed. Every other entry is listed by name only (a new file is
-    still seen), and is not walked: the live box writes there while the suite runs (pins.json, recent-dirs.json, logs, the sysop
+    still seen), and is not walked: the live box writes there while the suite runs (recent-dirs.json, logs, the sysop
     goals, the git worktrees of the development checkouts), and comparing its sizes and times made the guard race with it.
     """
     home = os.path.expanduser("~")

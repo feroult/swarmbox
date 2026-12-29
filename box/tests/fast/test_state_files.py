@@ -1,17 +1,13 @@
-"""The settings files of the box survive damage, races and upgrades (web/herdr/state-file.mjs and its users; swarmbox-pins,
-swarmbox-worktree's pins, swarmbox-preview's registry; the sysop audit log written by the Web Studio).
+"""The settings files of the box survive damage, races and upgrades (web/herdr/state-file.mjs and its users; swarmbox-preview's registry).
 
 - a damaged file (not JSON, or a newer schema) is never replaced: a write is refused with a sentence that names it, and the file
   stays byte for byte as it was;
 - a rewrite keeps the keys it does not know, of the file and of each entry;
-- pins.json has one lock (pins.json.lock, an flock) for its three writers;
 - a write that fails leaves no temporary file, and the theme says it was not saved;
-- the Studio's audit lines rotate as the sysop's own (audit.py).
 
 Real programs: the modules under node and the scripts under python3, with HOME and XDG_* in a mktemp folder.
 Run with: python3 -W error tests/fast/test_state_files.py
 """
-import importlib.util
 import json
 import os
 import shutil
@@ -28,24 +24,14 @@ from helpers import ROOT, isolated_child_env  # noqa: E402
 
 HERDR = os.path.join(ROOT, "container", "web", "herdr")
 SCRIPTS = os.path.join(ROOT, "container", "scripts")
-PINS_CLI = os.path.join(SCRIPTS, "swarmbox-pins.py")
-WORKTREE_CLI = os.path.join(SCRIPTS, "swarmbox-worktree.py")
 PREVIEW_CLI = os.path.join(SCRIPTS, "swarmbox-preview.py")
-DAMAGED = b'{"pins": [ {"id": "p_1"'          # a write cut short
 
 
 def mod(name):
     return json.dumps("file://" + os.path.join(HERDR, name))
 
 
-def load_script(path, name):
-    spec = importlib.util.spec_from_file_location(name, path)
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
-
-
-@unittest.skipUnless(shutil.which("node") and shutil.which("flock"), "node and flock needed")
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-state.")
@@ -94,26 +80,6 @@ class Base(unittest.TestCase):
 
 
 class DamagedFilesAreNeverReplaced(Base):
-    def test_pins_json_for_its_three_writers_and_a_newer_schema(self):
-        f = os.path.join(self.config, "pins.json")
-        self.put(f, DAMAGED)
-        said = self.node_refusal("import { writePins } from %s;\nwritePins([{ id: 'p_2', cwd: '/' }]);" % mod("pins-store.mjs"))
-        self.assert_refused(f, said, DAMAGED)
-        r = self.py(PINS_CLI, "add", "--cwd", self.tmp)
-        self.assertEqual(json.loads(r.stdout)["err"], "state_damaged")
-        self.assert_refused(f, json.loads(r.stdout)["msg"], DAMAGED)
-        listed = self.py(PINS_CLI, "list")
-        self.assertIn("this file is damaged: %s" % f, listed.stdout, "reading says so instead of listing no pins")
-        wt = load_script(WORKTREE_CLI, "swarmbox_worktree_damaged")
-        wt._purge_pins_for_worktree(self.tmp, env=self.env)
-        self.assertEqual(self.raw(f), DAMAGED)
-
-        newer = (json.dumps({"schema": 2, "pins": [{"id": "p_1", "cwd": "/"}]}) + "\n").encode()
-        self.put(f, newer)
-        said = self.node_refusal("import { writePins } from %s;\nwritePins([]);" % mod("pins-store.mjs"))
-        self.assertIn("written by a newer version of SwarmBox: %s" % f, said)
-        self.assertEqual(self.raw(f), newer)
-
     def test_previews_registry(self):
         f = os.path.join(self.state, "previews.json")
         self.put(f, b'{"ports": {"3000": ')
@@ -126,19 +92,6 @@ class DamagedFilesAreNeverReplaced(Base):
 class UnknownKeysAreKept(Base):
     FUTURE = {"from_the_future": [1, 2]}
 
-    def test_pins_json_through_each_writer(self):
-        f = os.path.join(self.config, "pins.json")
-        gone = os.path.join(self.tmp, "wt-gone")
-        self.put(f, dict(self.FUTURE, schema=1, pins=[dict(self.FUTURE, id="p_1", cwd=self.tmp, agent="shell"),
-                                                      {"id": "p_wt", "cwd": gone}, "not a pin"]))
-        self.node("import { syncAutostart } from %s;\nsyncAutostart();" % mod("pins-store.mjs"))
-        self.assertEqual(self.py(PINS_CLI, "update", "p_1", "--title", "kept").returncode, 0)
-        load_script(WORKTREE_CLI, "swarmbox_worktree_keys")._purge_pins_for_worktree(gone, env=self.env)
-        d = self.doc(f)
-        self.assertEqual(d["from_the_future"], [1, 2])
-        self.assertEqual([p["id"] if isinstance(p, dict) else p for p in d["pins"]], ["p_1", "not a pin"])
-        self.assertEqual((d["pins"][0]["from_the_future"], d["pins"][0]["title"], d["pins"][0]["autostart"]), ([1, 2], "kept", True))
-
     def test_previews_registry(self):
         f = os.path.join(self.state, "previews.json")
         self.put(f, dict(self.FUTURE, domains=["a.example"], ports={"3000": dict(self.FUTURE, name="app"), "x": {"odd": 1}}))
@@ -147,35 +100,6 @@ class UnknownKeysAreKept(Base):
         self.assertEqual(d["from_the_future"], [1, 2])
         self.assertEqual(d["ports"]["3000"]["from_the_future"], [1, 2])
         self.assertEqual(sorted(d["ports"]), ["3000", "3001", "x"])
-
-
-class OneLockForPins(Base):
-    def test_three_writers_in_parallel_keep_every_pin(self):
-        n = 200
-        f = os.path.join(self.config, "pins.json")
-        doomed = [os.path.join(self.tmp, "wt-%d" % i) for i in range(n)]
-        self.put(f, {"schema": 1, "pins": [{"id": "p_wt%d" % i, "cwd": d} for i, d in enumerate(doomed)]})
-        node = subprocess.Popen(["node", "--input-type=module", "-e",
-                                 "import { updatePins } from %s;\n"
-                                 "for (let i = 0; i < %d; i++) updatePins((pins) => { pins.push({ id: `p_node${i}`, cwd: '/' }); });"
-                                 % (mod("pins-store.mjs"), n)], env=self.env, stderr=subprocess.PIPE, text=True)
-        pins_py = subprocess.Popen([sys.executable, "-c",
-                                    "import importlib.util, sys\n"
-                                    "s = importlib.util.spec_from_file_location('p', sys.argv[1]); m = importlib.util.module_from_spec(s)\n"
-                                    "s.loader.exec_module(m)\n"
-                                    "for i in range(%d): m.add_pin('/', pin_id='p_py%%d' %% i)\n" % n, PINS_CLI],
-                                   env=self.env, stderr=subprocess.PIPE, text=True)
-        wt_py = subprocess.Popen([sys.executable, "-c",
-                                  "import importlib.util, sys\n"
-                                  "s = importlib.util.spec_from_file_location('w', sys.argv[1]); m = importlib.util.module_from_spec(s)\n"
-                                  "s.loader.exec_module(m)\n"
-                                  "for d in sys.argv[2:]: m._purge_pins_for_worktree(d)\n", WORKTREE_CLI] + doomed,
-                                 env=self.env, stderr=subprocess.PIPE, text=True)
-        for p in (node, pins_py, wt_py):
-            _, err = p.communicate(timeout=300)
-            self.assertEqual(p.returncode, 0, err)
-        ids = [p["id"] for p in self.doc(f)["pins"]]
-        self.assertEqual(sorted(ids), sorted(["p_node%d" % i for i in range(n)] + ["p_py%d" % i for i in range(n)]))
 
 
 class AtomicWrites(Base):
@@ -188,22 +112,22 @@ class AtomicWrites(Base):
             self.addCleanup(os.chmod, d, 0o700)
         r = self.node("""
           import { writeActiveTab } from %s;
-          import { writePins } from %s;
+          import { writeJsonAtomic } from %s;
           writeActiveTab('w1:t1');
           let said = '';
-          try { writePins([{ id: 'p_1', cwd: '/' }]); } catch (e) { said = e.code; }
-          console.log(said);""" % (mod("hc-client.mjs"), mod("pins-store.mjs")))
+          try { writeJsonAtomic(%s, {}); } catch (e) { said = e.code; }
+          console.log(said);""" % (mod("hc-client.mjs"), mod("state-file.mjs"), json.dumps(os.path.join(self.config, "prompts.json"))))
         self.assertEqual(r.stdout.strip(), "EACCES", "what was not saved says so")
         self.assertEqual(os.listdir(self.config), [])
         self.assertEqual(os.listdir(self.env["SB_RUN_DIR"]), [])
 
     def test_a_failed_rename_removes_its_temporary_file(self):
-        target = os.path.join(self.config, "pins.json")
+        target = os.path.join(self.config, "prompts.json")
         os.makedirs(os.path.join(target, "in-the-way"))
         said = self.node_refusal("import { writeJsonAtomic } from %s;\nwriteJsonAtomic(%s, {}, { fsync: true });"
                                  % (mod("state-file.mjs"), json.dumps(target)))
         self.assertNotEqual(said, "written")
-        self.assertEqual(sorted(os.listdir(self.config)), ["pins.json"])
+        self.assertEqual(sorted(os.listdir(self.config)), ["prompts.json"])
 
 
 if __name__ == "__main__":

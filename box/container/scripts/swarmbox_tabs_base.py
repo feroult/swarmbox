@@ -65,7 +65,7 @@ class TabsBackend:
         return None
 
     def tab_labels(self, tab):
-        """Optional labels dict for `tab` (e.g. swarmbox.title, swarmbox.pin_id, swarmbox.worktree)."""
+        """Optional labels dict for `tab` (e.g. swarmbox.title, swarmbox.worktree)."""
         return {}
 
     def tab_requests(self, tab):
@@ -79,6 +79,10 @@ class TabsBackend:
     def tab_foreground(self, tab):
         """Optional: the name of the program in the foreground of `tab` right now, when the backend already knows it, or None."""
         return None
+
+    def tab_agent(self, tab):
+        """Optional: the agent that runs in `tab` right now, by what the program says or is, or ''."""
+        return ""
 
     def tab_more(self, tab):
         """What `watch` adds to the row of `tab`."""

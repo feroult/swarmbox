@@ -60,7 +60,7 @@ container's own filesystem, which a `reset` discards.
 ```
 host:~/swarmbox/                       # the workspace = /home/agent in the box (`swarmbox config set WORKSPACE DIR`)
 ├── .ssh/, .claude/, my-project/ ...   # the box's SSH key, Claude Code's login, your projects
-├── .config/swarmbox/                  # you edit: user-level addon manifests, mcp/<name>/config.json, settings.json, pins.json
+├── .config/swarmbox/                  # you edit: user-level addon manifests, mcp/<name>/config.json, settings.json
 ├── .local/share/swarmbox/             # installed: addons/<name>/..., shims/, index, worktrees/
 ├── .local/state/swarmbox/             # logs (serve.log, bus.log, podman-service.log, web-terminal.log, chat.log, core.log, bots.log, t3.log), health, core/ (core.md), bots/ (bots.md), t3/ (t3.md), podman.sock
 └── .local/share/containers/           # empty here: the nested Podman storage is a volume
@@ -88,7 +88,7 @@ connection goes through the short link `host:~/.local/state/swarmbox/<name>.sock
 
 The script's own words win and are reserved: `version`, `config`, `env`, `fingerprint`, `up`, `reset`, `stop`, `restart`, `warden`,
 `url`, `doctor`, `update`, `remote`, `power`, `help`, `--help`, `-h` (and the internal `create-flags`, `connection`, `setup`); `addon
-prefetch` and `addon status` also run on the host. `pubkey`, `addon`, `bus`, `tabs`, `pins`, `worktree`, `state`, `usage` and
+prefetch` and `addon status` also run on the host. `pubkey`, `addon`, `bus`, `tabs`, `worktree`, `state`, `usage` and
 `mcp` go to `swarmbox-entrypoint` in the box as they are; `attach` and any other first word run `up` and then `podman exec` into the box
 (`-t` only when stdin and stdout are terminals). A program of the box with a reserved name runs as `swarmbox attach <name>`.
 
@@ -103,7 +103,7 @@ prefetch` and `addon status` also run on the host. `pubkey`, `addon`, `bus`, `ta
 | `config get\|set\|unset\|list\|path`, `env add\|rm\|list` | the host configuration (section 9); variables passed into the box (section 10) |
 | `addon ...` | the addons (section 8); `prefetch` and `status` on the host |
 | `bus`, `tabs` | the message bus and the tabs (section 6) |
-| `pubkey`, `pins`, `worktree`, `state` | the git SSH key; pinned sessions ([pins-design.md](pins-design.md)); worktrees ([worktrees-design.md](worktrees-design.md)); a JSON model of the box |
+| `pubkey`, `worktree`, `state` | the git SSH key; worktrees ([worktrees-design.md](worktrees-design.md)); a JSON model of the box |
 | `usage`, `mcp`, `power` | tokens and cost ([usage.md](usage.md)); MCP servers ([mcp.md](mcp.md)); may the box sleep ([power.md](power.md)) |
 | `remote setup\|status\|off\|token` | remote access through Cloudflare ([cloudflare.md](cloudflare.md)) |
 

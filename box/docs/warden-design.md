@@ -19,7 +19,7 @@ Goals:
 
 1. **One button that fits the moment**: *Update and restart* (a newer release is out, 2.1), *Restart*, *Recreate the box* (when
    the fingerprint of the running box differs from the config) or *Rebuild from `main@abc1234`* (a box built from a checkout). The page reconnects by itself and the agent tabs come
-   back (pins, [pins-design.md](pins-design.md)).
+   back ([sessions-design.md](sessions-design.md)).
 2. **No sudo, nothing to babysit**: on Linux and WSL with systemd, `swarmbox setup` enables the warden for the user, and nothing
    runs while it is idle.
 3. **No new power for the box**: the box can only ask for what it could already do to itself (end itself, be recreated from the

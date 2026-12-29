@@ -92,7 +92,7 @@ let terminals = Array.from({ length: 100 }, (_, i) => ({
 class FakeHc extends EventEmitter { listSnapshot() { return terminals; } async call() { return {}; } }
 const hc = new FakeHc();
 const worktrees = { closing: new Set(), pending: () => [], repositories: () => ({}), refresh() {}, refreshRepositories() {}, told() {}, used() {} };
-const hub = createSessionHub({ hc, worktrees, options: { sysopPollMs: 600000, liveFallbackMs: 600000 } });
+const hub = createSessionHub({ hc, worktrees, sessions: { parked: () => [] }, options: { sysopPollMs: 600000, liveFallbackMs: 600000 } });
 hc.emit('snapshot');
 for (const t of terminals) hc.emit('hc-event', { event: { type: 'status', terminal: t.address } });
 const before = hub.tabMemory();

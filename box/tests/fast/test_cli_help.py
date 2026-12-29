@@ -1,7 +1,7 @@
 """The in-box commands (container/scripts/swarmbox-*) answer --help, -h, help and an unknown option the same way.
 
 The convention: `--help`, `-h` and `help` print the help on stdout and exit 0; an unknown command or option prints one line and
-"try: <cmd> --help" on stderr and exits 2. The commands whose contract is JSON on stdout (swarmbox-tabs, -worktree, -pins, -state)
+"try: <cmd> --help" on stderr and exits 2. The commands whose contract is JSON on stdout (swarmbox-tabs, -worktree, -state)
 print their {"err": "usage", ...} there instead, still with exit 2; swarmbox-addon's usage error is 64, the code the host's
 `swarmbox addon` shares (test_addon_manifest). Each command runs once per word, with a temporary HOME and no box; the commands with
 subcommands also run `<cmd> <sub> --help` for every subcommand their help lists. The wording rule is checked here too: no "(s)" or
@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SCRIPTS = os.path.join(ROOT, "container", "scripts")
 HOST_FILES = (os.path.join(ROOT, "container", "host", "swarmbox-host"), os.path.join(ROOT, "cloudflare-setup.py"))
 
-JSON_ERRORS = {"swarmbox-tabs.py", "swarmbox-worktree.py", "swarmbox-pins.py", "swarmbox-state.py"}
+JSON_ERRORS = {"swarmbox-tabs.py", "swarmbox-worktree.py", "swarmbox-state.py"}
 # not covered here, each for its reason
 OTHERS = {
     "swarmbox-doctor.py": "its command line is being reworked with its log checks",
@@ -31,7 +31,7 @@ OTHERS = {
 }
 USAGE_64 = {"swarmbox-addon.sh"}
 # the commands whose subcommands are checked too
-WITH_SUBCOMMANDS = ("swarmbox-addon.sh", "swarmbox-pins.py", "swarmbox-tabs.py", "swarmbox-stack.py",
+WITH_SUBCOMMANDS = ("swarmbox-addon.sh", "swarmbox-tabs.py", "swarmbox-stack.py",
                     "swarmbox-bus.py", "swarmbox-box.py", "swarmbox-podman.py", "swarmbox-power.py", "swarmbox-disk.py")
 WORDS = ("--help", "-h", "help", "--bogus")
 # a plural written as word(s) or word(es); code such as len(s) and the http(s) of a URL are not plurals

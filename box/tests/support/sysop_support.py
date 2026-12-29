@@ -321,9 +321,8 @@ class FakeTabs:
                     if sec == "system":
                         return st_mod.build_system(env=self.env)
                     tabs_list = self.list_tabs()
-                    pins = None if self.env.get("SWARMBOX_STATE_PINS_CMD") else []
                     wts = None if (self.env.get("SWARMBOX_STATE_WORKTREE_CMD") or self.env.get(tabsclient.ENV_WORKTREE_CMD)) else []
-                    res = st_mod.build_workspace(env=self.env, tabs_list=tabs_list, pins_list=pins, worktrees_list=wts)
+                    res = st_mod.build_workspace(env=self.env, tabs_list=tabs_list, parked_list=[], worktrees_list=wts)
                     if sec == "all":
                         sys_part = st_mod.build_system(env=self.env)
                         res["system"] = {k: v for k, v in sys_part.items() if k != "schema"}

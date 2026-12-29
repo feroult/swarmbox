@@ -11,7 +11,7 @@ that another session of the box already read.
           folder, the file name and the bus, nothing of the sysop. When the folder exists (autocontext is on) and the file does not, it
           publishes `prepare` on tab.events and waits for the carry-forward (instant) or, the first time in a repository, for the
           model (it says so on the terminal, Enter skips); then it publishes `session` (the file it passed, or none), which the sysop
-          records for the panel. When the service starts it also prepares the repositories the user works in (pins, recent folders).
+          records for the panel. When the service starts it also prepares the repositories the user works in (its sessions, recent folders).
 
 THE FILES, in <SB_STATE_DIR>/sysop/digests (0700; files 0600):
   <commit>.md          what an agent reads: a short header, the digest, and the files changed since the digest was written, if any
@@ -55,7 +55,7 @@ import threading
 import time
 
 from . import brain_adapter, busclient
-from .agents import pick, registry
+from .agents import core, pick, registry
 from .autoname import append_system_event
 
 TOPIC = "tab.events"
@@ -69,8 +69,7 @@ MAX_FILES = 300              # <commit>.md files kept (the oldest go first)
 MAX_SESSIONS = 100           # sessions/<tab> records kept
 MAX_LISTED = 60              # changed files listed in a carried <commit>.md
 TAB_RE = re.compile(r"^[A-Za-z0-9_.:@-]{1,64}$")
-PREFETCH_MAX = 5             # repositories the service prepares when it starts (pins, then recent folders)
-PREFETCH_RECENT_S = 14 * 86400.0   # a recent folder older than this is not prepared
+PREFETCH_MAX = 5             # repositories the service prepares when it starts (where its sessions are, then the recent folders)
 GIT_TIMEOUT = 10.0
 CALL_TIMEOUT = 120.0
 MAX_INPUT = 80000            # characters of input to the model
@@ -504,29 +503,17 @@ def refresh(repo, store, generator=default_generator, clock=time.time, failures=
     return what if got == "backoff" and what else got
 
 
-def known_dirs(env=None, clock=time.time):
-    """The folders the user works in, newest first: the agent pins (pins.json of the Web Studio) and the recent folders (recent-dirs.json,
-    PREFETCH_RECENT_S at most). Missing or unreadable files give nothing."""
+def known_dirs(env=None):
+    """The folders the user works in, as the core of the box says: those its agents are in, then those used last. None of them when it does not answer."""
     e = os.environ if env is None else env
     home = e.get("HOME") or os.path.expanduser("~")
-    xc, xs = e.get("XDG_CONFIG_HOME", ""), e.get("XDG_STATE_HOME", "")
-    config = os.path.join(xc if xc.startswith("/") else os.path.join(home, ".config"), "swarmbox")
-    state = e.get("SB_STATE_DIR") or os.path.join(xs if xs.startswith("/") else os.path.join(home, ".local", "state"), "swarmbox")
-    found = []
-    pins = _read_json(os.path.join(config, "pins.json")).get("pins")
-    for p in sorted((p for p in (pins or []) if isinstance(p, dict)), key=lambda p: -float(p.get("updated_at") or 0)):
-        if str(p.get("agent") or "") and str(p.get("cwd") or "").startswith("/"):
-            found.append(p["cwd"])
-    now = float(clock())
-    recent = _read_json(os.path.join(state, "recent-dirs.json")).get("dirs")
-    for r in sorted((r for r in (recent or []) if isinstance(r, dict)), key=lambda r: -float(r.get("ts") or 0)):
-        if str(r.get("path") or "").startswith("/") and now - float(r.get("ts") or 0) < PREFETCH_RECENT_S:
-            found.append(r["path"])
-    out = []
-    for d in found:
-        if d not in out and os.path.isdir(d):
-            out.append(d)
-    return out
+    box = core.Core(e, client="sysop", timeout=10.0)
+    try:
+        sessions = sorted((s for s in box.sessions() if s["agent"]), key=lambda s: s["changed_at"], reverse=True)
+        found = [core.place_path(s["folder"], home) for s in sessions] + [f["path"] for f in box.call("GET", "/folders")["state"]["recent"]]
+    except core.CoreError:
+        return []
+    return [d for d in dict.fromkeys(found) if os.path.isdir(d)]
 
 
 def emit(events_file, phase, repo, clock=time.time, tab="", agent="", **fields):

@@ -12,7 +12,7 @@ export const CONTRACT = contractOf('box-v1');
 export const CORE = blockOf('core');
 export const valid = validOf(CONTRACT);
 
-export const opening = (more = {}) => ask({ agent: 'demo', view: 'chat', folder: { root: 'home', path: '' }, worktree: null, mode: null, model: null, title: null, message: null, ...more });
+export const opening = (more = {}) => ask({ agent: 'demo', view: 'chat', folder: { root: 'home', path: '' }, worktree: null, mode: null, model: null, title: null, resume: null, context: true, keep: true, message: null, ...more });
 export const say = (text, more = {}) => ask({ content: { text, images: [] }, when: 'now', ...more });
 export const answering = (askId, option, more = {}) => ask({ ask_id: askId, option, answers: null, note: null, ...more });
 export const doing = (action, more = {}) => ask({ action, ...more });
@@ -88,7 +88,8 @@ export function fakeTabs() {
         const labels = Object.fromEntries(args.flatMap((a, i) => (a === '--label' ? [args[i + 1].split(/=(.*)/s).slice(0, 2)] : [])));
         const wt = labels['swarmbox.worktree'];
         const row = t.row({
-          dir: of('--cwd'), agent: of('--agent'), title: of('--title'), session: labels['swarmbox.session'], chat: labels['swarmbox.chat'],
+          dir: of('--cwd'), agent: of('--agent'), title: of('--title') || labels['swarmbox.title'], session: labels['swarmbox.session'], chat: labels['swarmbox.chat'],
+          ...(labels['swarmbox.keep'] === 'off' ? { keep: false } : {}), ...(args.includes('--no-context') ? { context: false } : {}),
           ...(wt ? { worktree: { path: wt, branch: labels['swarmbox.branch'], base: labels['swarmbox.base'] } } : {}),
         });
         return { ok: true, tab: row.tab };
@@ -96,6 +97,7 @@ export function fakeTabs() {
       const row = t.rows.find((r) => r.tab === tab);
       if (!row) throw Object.assign(new Error(`no tab ${tab}`), { code: 'no_such_tab' });
       if (cmd === 'close') t.rows = t.rows.filter((r) => r !== row);
+      if (cmd === 'label') for (const l of args.slice(2)) { const [k, v] = l.split(/=(.*)/s); const f = k.replace('swarmbox.', ''); if (f === 'keep') row.keep = v !== 'off'; else row[f] = v; }
       if (cmd === 'rename') row.title = args[2];
       if (cmd === 'send' && args.includes('--run') && row.status?.state === 'working' && !args.includes('--queue')) throw Object.assign(new Error('busy'), { code: 'busy_tab' });
       return { ok: true };
@@ -129,7 +131,7 @@ export async function serve(t, dir, { env = {}, listening, ...options } = {}) {
   for (const d of [home, run]) fs.mkdirSync(d, { recursive: true });
   const all = { PATH: process.env.PATH, HOME: home, SB_RUN_DIR: run, XDG_STATE_HOME: path.join(dir, 'state'), SWARMBOX_IMAGE_ADDONS_DIR: path.join(dir, 'image'), SWARMBOX_TEST_IMAGE_STATE: path.join(dir, 'baked'), ...env, SWARMBOX_NAME: 'swarmbox-test-core' };
   const lines = [];
-  const core = createCore({ env: all, log: (l) => lines.push(l), ...options });
+  const core = createCore({ env: all, firstShell: false, log: (l) => lines.push(l), ...options });
   const server = createServer(core, { check: checker(path.join(CORE, 'contract')), listening, log: (l) => lines.push(l) });
   const sock = path.join(run, `core-${randomBytes(3).toString('hex')}.sock`);
   await new Promise((ok) => { server.listen(sock, ok); });

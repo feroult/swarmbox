@@ -1051,10 +1051,13 @@ class TabTools(Rig):
         self.assertEqual(self.events("decision")[-1]["kind"], "open_tab")
 
     def test_wake_opens_the_parked_session_in_the_background_and_never_focuses(self):
-        self.srv.tabs.list_pins = lambda: [{"id": "p7", "title": "api", "agent": "claude", "cwd": "/work"}]
-        self.assertIn("in the background", self.ok("tab", action="wake", pin_id="p7"))
-        self.assertEqual([op for op, _ in self.tabs.ops], ["open"], "no focus call")
-        self.assertNotIn("--focus", self.tabs.ops[0][1])
+        self.srv.tabs.parked = lambda: [{"id": "ses_7", "title": "Api", "agent": "claude"}]
+        woken = []
+        self.srv.tabs.resume = lambda s: woken.append(s) or {"tab": "t9"}
+        self.assertIn("woke Api as tab t9 (agent=claude, in the background)", self.ok("tab", action="wake", session="ses_7"))
+        self.ok("tab", action="wake", session="api")
+        self.assertEqual([woken, self.tabs.ops], [["ses_7", "ses_7"], []])
+        self.assertIn("no_such_session", self.fail("tab", action="wake", session="other"))
 
     def test_open_tab_waits_for_the_user_under_confirm_all(self):
         self.autonomy = "confirm-all"

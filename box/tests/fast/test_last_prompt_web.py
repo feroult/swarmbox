@@ -55,23 +55,23 @@ saved.add(t1, 'salvo em disco');
 saved.flush();
 out.mode = (fs.statSync(file).mode & 0o777).toString(8);
 out.reloaded = createPromptStore({ file }).list(t1).map((p) => p.text);
-// a pinned session: woken in a new terminal (another address, another created_ms), it keeps its prompts, saved under its pin
-const pinned = createPromptStore({ file: `${dir}/state/pinned.json`, now, saveDelayMs: 0 });
-const before = { address: 'p1', created_ms: 10, labels: { 'swarmbox.pin_id': 'p_abc' } };
-pinned.add(before, 'antes de estacionar');
-const woken = { address: 'p7', created_ms: 70, labels: { 'swarmbox.pin_id': 'p_abc' } };
-pinned.add(woken, 'depois de acordar');
-pinned.flush();
-const reread = createPromptStore({ file: `${dir}/state/pinned.json` });
+// a session: resumed in a new terminal (another address, another created_ms), it keeps its prompts, saved under its name in the core
+const kept = createPromptStore({ file: `${dir}/state/kept.json`, now, saveDelayMs: 0 });
+const before = { address: 'p1', created_ms: 10, labels: { 'swarmbox.session': 'ses_abc' } };
+kept.add(before, 'antes de estacionar');
+const woken = { address: 'p7', created_ms: 70, labels: { 'swarmbox.session': 'ses_abc' } };
+kept.add(woken, 'depois de acordar');
+kept.flush();
+const reread = createPromptStore({ file: `${dir}/state/kept.json` });
 out.woken = { list: reread.list(woken).map((p) => p.text), last: reread.lastByTab([woken]).p7 && reread.lastByTab([woken]).p7.n,
   oldAddress: reread.list({ address: 'p1', created_ms: 10 }).length };
-// a pinned tab of an older store, kept by its address, moves to its pin at its next prompt
+// a tab the core had not named yet, kept by its address, moves to its session at its next prompt
 const older = createPromptStore({ now });
 older.add({ address: 'q1', created_ms: 3 }, 'guardado pelo endereço');
-const q = { address: 'q1', created_ms: 3, labels: { 'swarmbox.pin_id': 'p_q' } };
+const q = { address: 'q1', created_ms: 3, labels: { 'swarmbox.session': 'ses_q' } };
 out.migrated = { seen: older.list(q).map((p) => p.text) };
-older.add(q, 'já pelo pin');
-out.migrated.after = older.list({ address: 'q9', created_ms: 9, labels: { 'swarmbox.pin_id': 'p_q' } }).map((p) => p.text);
+older.add(q, 'já pela sessão');
+out.migrated.after = older.list({ address: 'q9', created_ms: 9, labels: { 'swarmbox.session': 'ses_q' } }).map((p) => p.text);
 out.migrated.size = older.size();
 fs.writeFileSync(`${dir}/broken.json`, '{not json');
 out.broken = createPromptStore({ file: `${dir}/broken.json` }).size();
@@ -186,12 +186,12 @@ class PromptStoreTest(unittest.TestCase):
         self.assertEqual(self.out["otherTerminal"], [])
         self.assertEqual(self.out["afterReuse"], ["novo terminal no mesmo endereço"])
 
-    def test_a_pinned_session_keeps_its_prompts_in_a_new_terminal(self):
+    def test_a_kept_session_keeps_its_prompts_in_a_new_terminal(self):
         self.assertEqual(self.out["woken"], {"list": ["antes de estacionar", "depois de acordar"], "last": 2, "oldAddress": 0})
 
-    def test_a_pinned_tab_kept_by_its_address_moves_to_its_pin(self):
+    def test_a_tab_kept_by_its_address_moves_to_its_session(self):
         self.assertEqual(self.out["migrated"], {"seen": ["guardado pelo endereço"],
-                                                "after": ["guardado pelo endereço", "já pelo pin"], "size": 1})
+                                                "after": ["guardado pelo endereço", "já pela sessão"], "size": 1})
 
     def test_an_unknown_source_is_a_terminal_one(self):
         self.assertEqual(self.out["badSrc"], "terminal")

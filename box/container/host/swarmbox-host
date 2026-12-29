@@ -4780,7 +4780,7 @@ attach_main() {
     a_t=-i
     if [ -t 0 ] && [ -t 1 ]; then a_t=-it; fi
     case ${1-} in
-        pubkey|addon|bus|tabs|pins|worktree|state|usage|mcp) exec podman exec "$a_t" -e TERM -e COLORTERM "$a_name" swarmbox-entrypoint "$@" ;;
+        pubkey|addon|bus|tabs|worktree|state|usage|mcp) exec podman exec "$a_t" -e TERM -e COLORTERM "$a_name" swarmbox-entrypoint "$@" ;;
         attach) shift ;;
     esac
     exec podman exec "$a_t" -e TERM -e COLORTERM "$a_name" swarmbox-entrypoint attach "$@"

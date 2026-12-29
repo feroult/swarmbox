@@ -28,7 +28,7 @@ reconnects, both wait in the same queue and go when it opens (so a prompt the ag
 the terminal is shown offline the keys are dropped, so nothing is captured (the bar never shows a prompt the agent did not get). The
 prompts live on the server, never in the browser: a page opened anywhere shows the same ones. The server (`prompt-store.mjs`, through
 `session-hub.mjs recordPrompt`) keeps them for an agent tab only: the newest 20 of each tab, saved to
-`$XDG_STATE_HOME/swarmbox/prompts.json`. A tab is its session's pin (`swarmbox.pin_id`) when it has one: the same session parked and
+`$XDG_STATE_HOME/swarmbox/prompts.json`. A tab is its session (the label `swarmbox.session`) once the core has named it: the same session parked and
 woken, or brought back after a restart, is a new terminal that goes on with the same conversation and keeps its prompts. Else it is
 its address and its `created_ms` (herdr-core may give an old address to a new terminal, which starts with none). Every snapshot
 carries the newest of each live tab (`prompts`), a `prompts` message goes to every page at once, and GET `/api/tabs/<t>/prompts`

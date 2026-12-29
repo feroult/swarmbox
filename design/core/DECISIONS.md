@@ -78,3 +78,13 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 72 | A job says how long it has run by the clock of the box (`ran_ms`) | the page subtracts dates | the clock of a phone may differ |
 | 73 | A new tab opens also while the core is starting again, without the check of who is there | refuse until it is back | a second of the core must not hold a person |
 | 74 | What a push prints is not in what every page hears, only in the job | send it to all | 16 kB a second to every device that looks at the list |
+| 75 | There are no pins: a session of the core is kept over a restart, and may be parked | keep the pins as a second list beside the sessions | two lists of one thing drift; the pin was the session's memory |
+| 76 | Who was at work when the box stopped comes back; who was parked by hand stays parked | the setting decides for all | parking is a decision of the person, a restart is not |
+| 77 | A shell is not opened again after a restart; an agent is | open an empty shell in the same folder | nothing of the shell is left, and an empty one is noise |
+| 78 | A shell where an agent was typed is that agent's session from then on | only what was opened as an agent | the person typed it to work with it, and loses it otherwise |
+| 79 | A chat cannot be parked (`unsupported`) | park closes its agent and keeps the text | the engine already ends an idle agent by itself and keeps the chat |
+| 80 | A message to a parked session is refused | wake it and deliver | waking opens an agent where another may be at work; the client asks |
+| 81 | The core opens the first shell of an empty box, once in its life; closing it leaves the box empty | the start script; again whenever it is empty | one place decides, and it works with the Web Studio off |
+| 82 | A session whose worktree is gone is over at the next start; one whose common folder is gone stays parked and says why | the same for both | a worktree is removed on purpose, a folder may only be moved for a while |
+| 83 | The cleaner of worktrees is told which folders are held | it asks the core | what the core runs never asks the core: no circle |
+| 84 | The Sysop wakes by the session's id or name, through the core | keep a command for it | programs with an API use the API |

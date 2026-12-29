@@ -1,29 +1,16 @@
-// Resident event hub & session keeper: auto-pinning agent sessions, bus tab events,
-// snapshot broadcasting, and the turns of the bot as they are written (/ws/events).
+// Resident event hub: bus tab events, snapshot broadcasting, and the turns of the bot as they are written (/ws/events).
 
 import { createHash } from 'node:crypto';
 import {
   HOME,
-  buildPinsSnapshot,
-  cleanSessionTitle,
-  defaultTitleForPath,
-  detectLiveAgent,
   activeTab,
-  givenTabName,
   detectTerminalAgent,
-  isHiddenTerminal,
   listInstalledAgents,
-  makePinId,
   publishTabEvent,
-  readPins,
   readSavedTheme,
   readSentinel,
-  readSessionPrefs,
   readWorktreePrefs,
-  syncAutostart,
-  syncPinsFromTerminals,
   terminalCwd,
-  writePins,
 } from './hc-client.mjs';
 import { enrichTerminalsWithRepo } from './repo-discovery.mjs';
 import { statusSeen, stuckOf, stuckThresholdMs, transcriptMtimeMs } from './agents.mjs';
@@ -50,7 +37,7 @@ export function stuckTerminals(terms, now = Date.now(), env = process.env, mtime
 
 const withAgent = (t) => ({ ...t, agent: detectTerminalAgent(t) || (t.labels && t.labels['swarmbox.agent']) || '' });
 
-export function createSessionHub({ hc, eventClients = new Set(), worktrees, ptyBridge, options = {} }) {
+export function createSessionHub({ hc, eventClients = new Set(), worktrees, sessions, ptyBridge, options = {} }) {
   let currentTheme = readSavedTheme();
   let lastBroadcastHash = '';
   let lastSentHash = '';
@@ -93,10 +80,9 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, ptyB
     const rawTerminals = hc.listSnapshot();
     const terminals = enrichTerminalsWithRepo(rawTerminals);
     const sysop = botsOf(hc).panel(rawTerminals);
-    const pins = buildPinsSnapshot(rawTerminals);
-    const pending = worktrees.pending(rawTerminals, pins);
+    const parked = sessions.parked();
+    const pending = worktrees.pending(rawTerminals);
     const worktree_prefs = readWorktreePrefs();
-    const session_prefs = readSessionPrefs();
     const installed_agents = listInstalledAgents();
     const repo_statuses = worktrees.repositories();
     // The bot's line about each tab and the sentinel's state (dialogs, stalled, pulses).
@@ -120,11 +106,10 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, ptyB
       ...activeTab(),
       sysop,
       theme: currentTheme,
-      pins,
+      parked,
       worktrees: pending,
       repo_statuses,
       worktree_prefs,
-      session_prefs,
       installed_agents,
       chat: chatsOf(hc).up,
       summaries,
@@ -240,83 +225,14 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, ptyB
     }
   }
 
-  // Every agent session persists until its tab is closed, however it was started: an agent typed into a
-  // shell tab (the usual way into a folder without a repo), a cockpit or Sysop tab, a worktree opened from
-  // its badge. The first time a terminal without a pin is seen running a known agent it gets an `auto` pin,
-  // exactly like an agent tab opened with POST /api/tabs. `swarmbox.persist=off` (persist: false) opts out.
-  const autoPinPending = new Set();
-  // the agent terminal t would be pinned as, or '' (pinned, opted out, a pin on its way, not an agent)
-  function autoPinAgentOf(t) {
-    // a chat needs no pin: its engine keeps it until it is closed
-    if (!t || !t.address || t.kind === 'chat' || (t.state && t.state !== 'live') || isHiddenTerminal(t)) return '';
-    const lbls = t.labels || {};
-    if (lbls['swarmbox.pin_id'] || lbls['swarmbox.persist'] === 'off' || autoPinPending.has(t.address)) return '';
-    return detectLiveAgent(t) || '';
-  }
-  function autoPinAgentTerminals(terms) {
-    let pins = null;
-    const added = [];
-    for (const t of terms || []) {
-      const agent = autoPinAgentOf(t);
-      if (!agent) continue;
-      const lbls = t.labels || {};
-      if (!pins) pins = readPins();
-      const cwd = terminalCwd(t);
-      const nowSec = Math.floor(Date.now() / 1000);
-      const labelTitle = cleanSessionTitle(lbls['swarmbox.title']);
-      const labelSource = lbls['swarmbox.title_source'] === 'user' || lbls['swarmbox.title_source'] === 'auto' ? lbls['swarmbox.title_source'] : '';
-      // a tab opened with a name keeps it as its title (one name everywhere), else its folder's
-      const given = labelTitle ? '' : givenTabName(t, agent);
-      const rec = {
-        id: makePinId(pins),
-        title: labelTitle || given || defaultTitleForPath(cwd, agent),
-        title_source: labelTitle ? labelSource : (given ? 'user' : ''),
-        agent,
-        cwd,
-        resume: 'continue',
-        autostart: readSessionPrefs().boot_mode === 'autostart',
-        auto: true,
-        created_at: nowSec,
-        updated_at: nowSec,
-      };
-      if (lbls['swarmbox.worktree']) {
-        rec.worktree = {
-          path: String(lbls['swarmbox.worktree']),
-          branch: String(lbls['swarmbox.branch'] || ''),
-          base: String(lbls['swarmbox.base'] || ''),
-          repo: String(lbls['swarmbox.repo'] || ''),
-        };
-      }
-      pins.push(rec);
-      added.push({ term: t, rec });
-    }
-    if (added.length === 0) return false;
-    try { writePins(pins); } catch (_) { return false; }
-    for (const { term, rec } of added) {
-      const newLabels = { 'swarmbox.pin_id': rec.id, 'swarmbox.agent': rec.agent };
-      if (!(term.labels && term.labels['swarmbox.title'])) newLabels['swarmbox.title'] = rec.title;
-      term.labels = { ...(term.labels || {}), ...newLabels };
-      autoPinPending.add(term.address);
-      hc.call('terminal.label', { terminal: term.address, labels: newLabels })
-        .catch(() => {
-          // The label did not stick: drop the pin so the next snapshot can try again instead of leaving an orphan.
-          try { writePins(readPins().filter((p) => p.id !== rec.id)); } catch (_) {}
-          if (term.labels) delete term.labels['swarmbox.pin_id'];
-        })
-        .finally(() => autoPinPending.delete(term.address));
-    }
-    return true;
-  }
-
   function snapshotHash(snap) {
     const payload = JSON.stringify({
       sysop: snap.sysop,
       theme: snap.theme,
       active: snap.active,
-      pins: snap.pins,
+      parked: snap.parked,
       worktrees: snap.worktrees,
       repo_statuses: snap.repo_statuses,
-      session_prefs: snap.session_prefs,
       chat: snap.chat,
       summaries: snap.summaries,
       stack_loading: snap.stack_loading,
@@ -343,8 +259,6 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, ptyB
 
   hc.on('snapshot', () => {
     const terms = hc.listSnapshot();
-    autoPinAgentTerminals(terms);
-    syncPinsFromTerminals(terms);
     emitBusTabEvents(null, terms);
     sendSnapshot(buildSnapshot({ type: 'snapshot' }));
   });
@@ -363,9 +277,6 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, ptyB
     const event = burstEvent;
     burstEvent = null;
     burstStart = 0;
-    const terms = hc.listSnapshot();
-    autoPinAgentTerminals(terms);
-    syncPinsFromTerminals(terms);
     const snap = buildSnapshot({ type: 'event', event });
     if (sentHash(snap) === lastSentHash) return;
     sendSnapshot(snap);
@@ -384,13 +295,6 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, ptyB
       ptyBridge.onSizeEvent(event);
     }
     const terms = hc.listSnapshot();
-    // a terminal seen running an agent for the first time is pinned before its bus event, so that event carries the pin's title
-    // as it always did; every other pin check waits for the burst's end
-    if (!event || !event.terminal) autoPinAgentTerminals(terms);
-    else {
-      const t = terms.find((x) => x && x.address === event.terminal);
-      if (t && autoPinAgentOf(t)) autoPinAgentTerminals([t]);
-    }
     emitBusTabEvents(event, terms);
     queueBurst(event);
   });
@@ -399,7 +303,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, ptyB
   // Every 4th tick (~2.4s) when a browser is open, also refresh live foreground cwd/metadata.
   let pollTick = 0;
   const sysopTimer = setInterval(() => {
-    if (followSettings()) { chatsOf(hc).refresh(); syncAutostart(); } // the Chat comes or goes
+    if (followSettings()) { chatsOf(hc).refresh(); } // the Chat comes or goes
     const diskTheme = readSavedTheme();
     const themeChanged = diskTheme !== currentTheme;
     if (themeChanged) currentTheme = diskTheme;

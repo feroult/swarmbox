@@ -1,4 +1,4 @@
-"""runWorktreeCmd (pins-store.mjs) reads the whole JSON report of swarmbox-worktree.
+"""runWorktreeCmd (tab-facts.mjs) reads the whole JSON report of swarmbox-worktree.
 
 `diff` keeps up to 256 KiB of diff, and JSON escaping makes its report longer than that: a report cut at its start used to parse
 as nothing, and /api/worktrees/diff answered 200 with `null` (the View diff button then showed an error). A fake worktree program
@@ -16,7 +16,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-PINS_STORE = os.path.join(ROOT, "container", "web", "herdr", "pins-store.mjs")
+FACTS = os.path.join(ROOT, "container", "web", "herdr", "tab-facts.mjs")
 
 FAKE_WT = r"""#!/usr/bin/env python3
 import json, sys
@@ -29,7 +29,7 @@ else:
 
 SCRIPT = """
 import assert from 'node:assert/strict';
-const { runWorktreeCmd } = await import(process.env.PINS_STORE);
+const { runWorktreeCmd } = await import(process.env.FACTS);
 const d = await runWorktreeCmd(['diff', '/x']);
 assert.equal(d.ok, true);
 assert.equal(d.diff.length, 300000);
@@ -57,7 +57,7 @@ class WorktreeCmdOutput(unittest.TestCase):
             "XDG_STATE_HOME": os.path.join(tmp, ".local", "state"),
             "SB_RUN_DIR": os.path.join(tmp, "run"),
             "SWARMBOX_TEST_WORKTREE_BIN": fake,
-            "PINS_STORE": PINS_STORE,
+            "FACTS": FACTS,
         }
         p = subprocess.run(["node", script], env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))

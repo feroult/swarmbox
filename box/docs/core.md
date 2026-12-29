@@ -34,6 +34,7 @@ the box runs as one user, and an agent can open any socket.
 | `api.mjs`, `contract/` | the addresses; what a request must look like: copies of the contract's schemas, compared by a test |
 | `core.mjs` | what can be asked, done with the blocks below it |
 | `sessions.mjs`, `facts.mjs` | the open sessions and the events of each change |
+| `kept.mjs` | the sessions over a restart of the box: parked, brought back ([sessions-design.md](sessions-design.md)) |
 | `talk.mjs` | a conversation, folded once for all who follow it |
 | `chats.mjs`, `tabs.mjs` | the two neighbours |
 | `shape.mjs` | the words of box-v1 |

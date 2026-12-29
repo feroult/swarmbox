@@ -2,7 +2,7 @@
 
 A prompt the agent gets is one the server keeps, and one it never gets is not shown: typed while the tab's PTY socket reconnects, the
 keys wait for the socket and so does the prompt; typed while the terminal is offline, the keys are dropped and so is the prompt. A page
-opened later shows the server's newest prompt, and a session parked and woken (a new terminal, the same pin) keeps its prompts.
+opened later shows the server's newest prompt, and a session parked and resumed (a new terminal) keeps its prompts.
 
 The stack (tests/support/studio_support.py) shares nothing with the box it runs in. The agent tab runs a fake `claude` that reads lines
 at a `❯ ` prompt and answers `ok: <line>`. The page wraps WebSocket so the test can close the tab's PTY socket, and send its reconnects
@@ -120,8 +120,8 @@ class TheLastPromptKeepsWhatTheAgentGot(unittest.TestCase):
         later = self.open_page()
         later.wait_for("%s === 'pedido normal'" % BAR, 5, "the prompt in a new page")
         self.api("DELETE", "/api/tabs/%s?park=1" % self.addr)
-        woke = self.api("POST", "/api/pins/%s/wake" % self.tab["pin"]["id"], {"worktree_choice": "same"})
-        addr = (woke.get("terminal") or woke)["address"]
+        parked = [s for s in self.api("GET", "/box/v1/sessions")["sessions"] if s["state"] == "parked"]
+        addr = self.api("POST", "/api/sessions/%s/resume" % parked[0]["id"], {"worktree_choice": "same"})["terminal"]["address"]
         self.assertNotEqual(addr, self.addr)
         self.assertEqual(self.prompts(addr), ["pedido normal"])
 

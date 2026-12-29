@@ -4,7 +4,7 @@
   "title": "Open a session",
   "description": "POST /v1/sessions. Answered as soon as the session exists: it never waits for the Sysop, a model or the agent.",
   "type": "object",
-  "required": ["request", "agent", "view", "folder", "worktree", "mode", "model", "title", "message"],
+  "required": ["request", "agent", "view", "folder", "worktree", "mode", "model", "title", "resume", "context", "keep", "message"],
   "properties": {
     "request": { "$ref": "common.schema.json#/$defs/request" },
     "agent": {
@@ -31,6 +31,12 @@
     },
     "model": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
     "title": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 120 }, { "type": "null" }] },
+    "resume": {
+      "description": "last: the agent goes on with its last conversation in that folder, or begins one when there is none (a terminal). null: a new conversation.",
+      "enum": ["last", null]
+    },
+    "context": { "description": "Whether the agent begins with what the box knows about the repository.", "type": "boolean" },
+    "keep": { "description": "See `kept` in session.schema.json.", "type": "boolean" },
     "message": {
       "description": "The first message, sent when the agent can listen.",
       "anyOf": [{ "$ref": "message.schema.json#/$defs/content" }, { "type": "null" }]

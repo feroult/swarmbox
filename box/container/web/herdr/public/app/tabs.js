@@ -50,7 +50,7 @@ import {
   openRenamePopover,
   startInlineRename,
   commitInlineRename,
-  unpinById,
+  forgetSession,
   showTermToast,
   scrollWithin,
   openItemsMenu,
@@ -98,7 +98,7 @@ import {
   placeOf,
   shownPushJob,
   shownCheckJob,
-  wakePin,
+  resumeSession,
 } from './worktrees.js';
 import { readGroup } from './box-api.js';
 
@@ -376,7 +376,7 @@ function onRowsKeydown(e) {
   scrollWithin(scope, to);
 }
 
-// a row is marked once for the list code above: which tab (or parked pin) it stands for and in which list
+// a row is marked once for the list code above: which tab (or parked session) it stands for and in which list
 function markRow(row, rowFor, place) {
   row.dataset.rowFor = rowFor;
   row.dataset.place = place;
@@ -1506,7 +1506,7 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
   return row;
 }
 
-export function renderMobileSessions(repoGroups, shellTerms, parkedPins, { attnItems: mAttn = [], attnInfo: mInfo = new Map(), tideAt = tideNow() } = {}) {
+export function renderMobileSessions(repoGroups, shellTerms, parked, { attnItems: mAttn = [], attnInfo: mInfo = new Map(), tideAt = tideNow() } = {}) {
   if (!dom.sessionsSheetBodyEl) return;
   dom.sessionsSheetBodyEl.innerHTML = '';
 
@@ -1645,24 +1645,24 @@ export function renderMobileSessions(repoGroups, shellTerms, parkedPins, { attnI
     }
   }
 
-  if (parkedPins.length > 0) {
+  if (parked.length > 0) {
     const groupEl = document.createElement('div');
     groupEl.className = 'ms-group';
     const headEl = document.createElement('div');
     headEl.className = 'ms-group-head';
     const titleEl = document.createElement('div');
     titleEl.className = 'ms-group-title';
-    titleEl.textContent = tr('page.pinned_parked');
+    titleEl.textContent = tr('page.parked');
     headEl.appendChild(titleEl);
     groupEl.appendChild(headEl);
 
-    for (const pin of parkedPins) {
-      const pKind = isAgentId(pin.agent) ? pin.agent : 'shell';
+    for (const s of parked) {
+      const pKind = isAgentId(s.agent) ? s.agent : 'shell';
       const row = document.createElement('div');
       row.className = 'ms-row is-parked';
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', 'false');
-      markRow(row, `pin:${pin.id}`, 'sheet');
+      markRow(row, `parked:${s.id}`, 'sheet');
       applyAgentColor(row, pKind);
 
       const ico = document.createElement('div');
@@ -1675,14 +1675,14 @@ export function renderMobileSessions(repoGroups, shellTerms, parkedPins, { attnI
       top.className = 'ms-top';
       const titleTxt = document.createElement('span');
       titleTxt.className = 'ms-title';
-      titleTxt.textContent = pin.title || shortDisplayPath(pin.cwd) || tr('tabs.pinned');
+      titleTxt.textContent = s.title || shortDisplayPath(s.cwd) || tr('tabs.session');
       top.appendChild(titleTxt);
 
       const sub = document.createElement('div');
       sub.className = 'ms-sub';
       const wakePill = document.createElement('span');
       wakePill.className = 'ms-wake-pill';
-      wakePill.textContent = pin.missing_cwd ? tr('tabs.missing_dir') : `${tr('tabs.state_parked')} · ▶ ${tr('tabs.wake')}`;
+      wakePill.textContent = s.missing_cwd ? tr('tabs.missing_dir') : `${tr('tabs.state_parked')} · ▶ ${tr('tabs.wake')}`;
       sub.appendChild(wakePill);
       info.append(top, sub);
 
@@ -1693,19 +1693,19 @@ export function renderMobileSessions(repoGroups, shellTerms, parkedPins, { attnI
       dismissBtn.className = 'ms-act-btn ms-close-btn';
       dismissBtn.dataset.rowClose = '1';
       dismissBtn.title = tr('tabs.dismiss_saved');
-      dismissBtn.setAttribute('aria-label', tr('tabs.dismiss_named', { name: pin.title || tr('tabs.session') }));
+      dismissBtn.setAttribute('aria-label', tr('tabs.dismiss_named', { name: s.title || tr('tabs.session') }));
       dismissBtn.textContent = '✕';
       dismissBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        unpinById(pin.id);
+        forgetSession(s.id);
       });
       acts.appendChild(dismissBtn);
 
       row.append(ico, info, acts);
       row.addEventListener('click', (e) => {
         if (e.target && e.target.closest('button')) return;
-        if (!pin.missing_cwd) {
-          wakePin(pin.id);
+        if (!s.missing_cwd) {
+          resumeSession(s.id);
           if (typeof actions.setMobileSessions === 'function') actions.setMobileSessions(false);
         }
       });
@@ -1878,7 +1878,7 @@ export function openMobileSessionSheet() {
     );
   }
   addItem(tr('chrome.menu_rename'), () => openRenamePopover(active.address));
-  if (typeof actions.parkTab === 'function' && active.kind !== 'chat') { // a chat is kept without a pin
+  if (typeof actions.parkTab === 'function' && active.kind !== 'chat') { // a chat has nothing to park
     addItem(tr('palette.park', { title: label }), () => actions.parkTab(active.address));
   }
   addItem(tr('chrome.menu_close_tab'), () => requestCloseTab(active.address), { danger: true });
@@ -1920,14 +1920,14 @@ function onStatusTick(t, fn) {
 }
 const statusKeyOf = (t) => JSON.stringify([t.status && t.status.msg, t.status && t.status.progress, tabSubtitle(t)]);
 
-// The key of what a full render draws: the tabs, their order, titles, kinds, states, pins and the rest of the lists. The active tab
+// The key of what a full render draws: the tabs, their order, titles, kinds, states, parked sessions and the rest of the lists. The active tab
 // (patched: its marker and the bar above the terminal) and each tab's message and progress (patched: statusPatchers) are not in it.
 export function tabsRenderKey() {
   return JSON.stringify({
     editingTabId: state.editingTabId,
     mobileSessionsFilter: state.mobileSessionsFilter,
     ctx: typeof actions.getLastCtxTabsKey === 'function' ? actions.getLastCtxTabsKey() : '',
-    pins: state.pins,
+    parked: state.parked,
     pendingWorktrees: state.pendingWorktrees,
     repoStatuses: state.repoStatuses,
     summaries: state.summaries,
@@ -1973,7 +1973,7 @@ function tideKey() {
 }
 let lastTideKey = '';
 
-// A redraw of the session lists. Only a change of the tabs, their order, titles, kinds, states or pins (tabsRenderKey) rebuilds them;
+// A redraw of the session lists. Only a change of the tabs, their order, titles, kinds, states or parked sessions (tabsRenderKey) rebuilds them;
 // a status tick or another active tab (a switch forces a render) patches the rows in place, so they keep their nodes and the focus.
 export function renderTabs(force = false) {
   noteSeen(state.activeId);
@@ -2014,8 +2014,6 @@ export function renderTabs(force = false) {
   const repoGroups = [];
   const repoGroupMap = new Map();
   const shellTerms = [];
-  const pinsById = new Map();
-  for (const p of Array.isArray(state.pins) ? state.pins : []) if (p && p.id && !pinsById.has(p.id)) pinsById.set(p.id, p);
   // the tabs in the user's order (sidebar-order.js): the agents group by group and card by card, then the shells; Alt+1..9 follow it
   const ordered = orderTabs(state.terminals, state.layout, (t) => Boolean(tabAgentKind(t)));
   state.visualOrder = ordered.map((t) => t.address);
@@ -2104,8 +2102,6 @@ export function renderTabs(force = false) {
 
       const cRight = document.createElement('div');
       cRight.className = 'agent-card-right';
-      const pinId = t.labels && t.labels['swarmbox.pin_id'];
-      const pinObj = pinId ? pinsById.get(pinId) || null : null;
       const cIdx = document.createElement('span');
       cIdx.className = 'agent-card-idx';
       cIdx.textContent = idx < 9 ? tr('tabs.tab_n', { n: idx + 1 }) : '';
@@ -2126,7 +2122,7 @@ export function renderTabs(force = false) {
       const cClose = document.createElement('button');
       cClose.type = 'button';
       cClose.className = 'agent-card-close';
-      cClose.title = (pinObj && !pinObj.auto) ? tr('tabs.close_tab_pin') : tr('tabs.close_tab');
+      cClose.title = tr('tabs.close_tab');
       cClose.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
       cClose.innerHTML = ICO_MB_X_SVG;
       wireCloseBtn(cClose, t, label, 'card', card);
@@ -2532,22 +2528,22 @@ export function renderTabs(force = false) {
   if (dom.tabCountEl) dom.tabCountEl.textContent = String(shellCount);
 
   // 4. Parked Pinned Sessions (desktop sidebar + mobile tab strip)
-  const parkedPins = (Array.isArray(state.pins) ? state.pins : []).filter((p) => p && p.parked);
+  const { parked } = state;
   if (dom.sidebarParkedSectionEl && dom.sidebarParkedEl) {
-    dom.sidebarParkedSectionEl.classList.toggle('hidden', parkedPins.length === 0);
-    if (dom.parkedCountEl) dom.parkedCountEl.textContent = String(parkedPins.length);
+    dom.sidebarParkedSectionEl.classList.toggle('hidden', parked.length === 0);
+    if (dom.parkedCountEl) dom.parkedCountEl.textContent = String(parked.length);
     dom.sidebarParkedEl.innerHTML = '';
-    for (const pin of parkedPins) {
-      const pKind = isAgentId(pin.agent) ? pin.agent : 'shell';
+    for (const s of parked) {
+      const pKind = isAgentId(s.agent) ? s.agent : 'shell';
       const card = document.createElement('div');
       card.className = 'agent-card is-parked';
       card.setAttribute('role', 'button');
-      markRow(card, `pin:${pin.id}`, 'card');
+      markRow(card, `parked:${s.id}`, 'card');
       card.dataset.agent = pKind;
       applyAgentColor(card, pKind);
-      card.title = pin.missing_cwd
-        ? tr('tabs.dir_missing', { path: pin.cwd })
-        : tr('tabs.click_to_wake', { title: pin.title, agent: pin.agent || 'shell', resume: pin.resume || 'continue' });
+      card.title = s.missing_cwd
+        ? tr('tabs.dir_missing', { path: s.cwd })
+        : tr('tabs.click_to_wake', { title: s.title, agent: s.agent || 'shell' });
 
       const main = document.createElement('div');
       main.className = 'agent-card-main';
@@ -2560,7 +2556,7 @@ export function renderTabs(force = false) {
       top.className = 'agent-card-top';
       const badge = document.createElement('span');
       badge.className = 'agent-state-box';
-      badge.textContent = pin.missing_cwd ? tr('tabs.state_missing') : tr('tabs.state_parked');
+      badge.textContent = s.missing_cwd ? tr('tabs.state_missing') : tr('tabs.state_parked');
       const right = document.createElement('div');
       right.className = 'agent-card-right';
       const dismissBtn = document.createElement('button');
@@ -2568,34 +2564,34 @@ export function renderTabs(force = false) {
       dismissBtn.className = 'agent-card-close';
       dismissBtn.dataset.rowClose = '1';
       dismissBtn.title = tr('tabs.dismiss_saved');
-      dismissBtn.setAttribute('aria-label', tr('tabs.dismiss_named', { name: pin.title || tr('tabs.session') }));
+      dismissBtn.setAttribute('aria-label', tr('tabs.dismiss_named', { name: s.title || tr('tabs.session') }));
       dismissBtn.textContent = '✕';
-      dismissBtn.addEventListener('click', (e) => { e.stopPropagation(); unpinById(pin.id); });
+      dismissBtn.addEventListener('click', (e) => { e.stopPropagation(); forgetSession(s.id); });
       right.append(dismissBtn);
       top.append(badge, right);
 
       const nm = document.createElement('div');
       nm.className = 'agent-card-name';
-      nm.textContent = pin.title || shortDisplayPath(pin.cwd) || tr('tabs.pinned');
+      nm.textContent = s.title || shortDisplayPath(s.cwd) || tr('tabs.session');
       const msg = document.createElement('div');
       msg.className = 'agent-card-msg';
-      msg.textContent = pin.worktree && pin.worktree.branch
-        ? `${shortDisplayPath(pin.cwd)} · ${pin.worktree.branch}`
-        : shortDisplayPath(pin.cwd);
+      msg.textContent = s.worktree && s.worktree.branch
+        ? `${shortDisplayPath(s.cwd)} · ${s.worktree.branch}`
+        : shortDisplayPath(s.cwd);
       info.append(top, nm, msg);
       main.append(stage, info);
 
       const foot = document.createElement('div');
       foot.className = 'agent-card-foot';
       const fl = document.createElement('span');
-      fl.textContent = `${agentLabel(pKind)} · ${pin.resume === 'fresh' ? 'fresh' : '--continue'}`;
+      fl.textContent = agentLabel(pKind);
       const wake = document.createElement('span');
-      wake.className = `wake-pill${pin.missing_cwd ? ' is-missing' : ''}`;
-      wake.textContent = pin.missing_cwd ? tr('tabs.missing_dir') : `▶ ${tr('tabs.wake')}`;
+      wake.className = `wake-pill${s.missing_cwd ? ' is-missing' : ''}`;
+      wake.textContent = s.missing_cwd ? tr('tabs.missing_dir') : `▶ ${tr('tabs.wake')}`;
       foot.append(fl, wake);
       card.append(main, foot);
 
-      card.addEventListener('click', () => { if (!pin.missing_cwd) wakePin(pin.id); });
+      card.addEventListener('click', () => { if (!s.missing_cwd) resumeSession(s.id); });
       dom.sidebarParkedEl.appendChild(card);
     }
   }
@@ -2876,11 +2872,11 @@ export function renderTabs(force = false) {
   // Mobile Drawer (Tide/Focus/All + Inbox) + Menu Button Attention Dot
   renderSwitcherCount();
   busyPill(dom.mobileSessionsBusyEl, busy);
-  renderMobileSessions(repoGroups, shellTerms, parkedPins, { attnItems: lastAttention, attnInfo, tideAt });
+  renderMobileSessions(repoGroups, shellTerms, parked, { attnItems: lastAttention, attnInfo, tideAt });
   if (drawerOpen()) slideFrom(dom.sessionsSheetBodyEl, drawerSlide);
   else if (drawerSlide && drawerSlide.size) drawerBefore = drawerSlide;
 
-  renderActiveStrip(parkedPins);
+  renderActiveStrip(parked);
 
   if (dom.stageEmptyEl) {
     if (state.terminals.length > 0) {
@@ -2894,51 +2890,51 @@ export function renderTabs(force = false) {
       card.className = 'stage-empty-card';
       const title = document.createElement('div');
       title.className = 'stage-empty-title';
-      title.textContent = parkedPins.length > 0 ? tr('tabs.sessions_parked') : tr('tabs.empty_sessions');
+      title.textContent = parked.length > 0 ? tr('tabs.sessions_parked') : tr('tabs.empty_sessions');
       const sub = document.createElement('div');
       sub.className = 'stage-empty-sub';
-      sub.textContent = parkedPins.length > 0
+      sub.textContent = parked.length > 0
         ? tr('tabs.empty_parked_sub')
         : tr('tabs.empty_sub');
       card.append(title, sub);
-      if (parkedPins.length > 0) {
+      if (parked.length > 0) {
         const list = document.createElement('div');
         list.className = 'stage-empty-list';
-        for (const pin of parkedPins) {
-          const pKind = isAgentId(pin.agent) ? pin.agent : 'shell';
+        for (const s of parked) {
+          const pKind = isAgentId(s.agent) ? s.agent : 'shell';
           const row = document.createElement('button');
           row.type = 'button';
-          row.className = 'stage-empty-pin';
+          row.className = 'stage-empty-parked';
           // a place and a key, so the focus comes back to it after a redraw (focusKey/restoreFocus)
-          row.dataset.rowFor = `pin:${pin.id}`;
+          row.dataset.rowFor = `parked:${s.id}`;
           row.dataset.place = 'stage';
-          // a pin whose folder is gone can't wake: it stays focusable and says why, on screen and to a screen reader
-          if (pin.missing_cwd) row.setAttribute('aria-disabled', 'true');
+          // a session whose folder is gone can't wake: it stays focusable and says why, on screen and to a screen reader
+          if (s.missing_cwd) row.setAttribute('aria-disabled', 'true');
           const left = document.createElement('span');
-          left.className = 'stage-empty-pin-left';
+          left.className = 'stage-empty-parked-left';
           const meta = document.createElement('span');
-          meta.className = 'stage-empty-pin-meta';
+          meta.className = 'stage-empty-parked-meta';
           const nm = document.createElement('span');
-          nm.className = 'stage-empty-pin-name';
-          nm.textContent = pin.title || shortDisplayPath(pin.cwd) || tr('tabs.pinned');
+          nm.className = 'stage-empty-parked-name';
+          nm.textContent = s.title || shortDisplayPath(s.cwd) || tr('tabs.session');
           const pt = document.createElement('span');
-          pt.className = 'stage-empty-pin-path';
-          pt.textContent = `${agentLabel(pKind)} · ${shortDisplayPath(pin.cwd)}`;
+          pt.className = 'stage-empty-parked-path';
+          pt.textContent = `${agentLabel(pKind)} · ${shortDisplayPath(s.cwd)}`;
           meta.append(nm, pt);
-          if (pin.missing_cwd) {
+          if (s.missing_cwd) {
             const why = document.createElement('span');
-            why.className = 'stage-empty-pin-why';
-            why.id = `stage-pin-why-${stageWhySeq += 1}`;
-            why.textContent = tr('tabs.pin_missing_why', { path: shortDisplayPath(pin.cwd) });
+            why.className = 'stage-empty-parked-why';
+            why.id = `stage-parked-why-${stageWhySeq += 1}`;
+            why.textContent = tr('tabs.parked_missing_why', { path: shortDisplayPath(s.cwd) });
             meta.appendChild(why);
             row.setAttribute('aria-describedby', why.id);
           }
           left.append(makeMiniPixelIcon(pKind), meta);
           const pill = document.createElement('span');
-          pill.className = `wake-pill${pin.missing_cwd ? ' is-missing' : ''}`;
-          pill.textContent = pin.missing_cwd ? tr('tabs.missing_dir') : `▶ ${tr('tabs.wake')}`;
+          pill.className = `wake-pill${s.missing_cwd ? ' is-missing' : ''}`;
+          pill.textContent = s.missing_cwd ? tr('tabs.missing_dir') : `▶ ${tr('tabs.wake')}`;
           row.append(left, pill);
-          row.addEventListener('click', () => { if (!pin.missing_cwd) wakePin(pin.id); });
+          row.addEventListener('click', () => { if (!s.missing_cwd) resumeSession(s.id); });
           list.appendChild(row);
         }
         card.appendChild(list);
@@ -2967,7 +2963,7 @@ export function renderTabs(force = false) {
 
   if (dom.statusbarSummaryEl) {
     const parts = [tr('tabs.n_tabs', { n: state.terminals.length }), tr('tabs.n_agents', { n: agentCount })];
-    if (parkedPins.length > 0) parts.push(tr('tabs.parked', { n: parkedPins.length }));
+    if (parked.length > 0) parts.push(tr('tabs.parked', { n: parked.length }));
     if (busyText) parts.push(busyText);
     dom.statusbarSummaryEl.textContent = parts.join(' · ');
   }
@@ -2989,7 +2985,7 @@ function renderSwitcherCount() {
 }
 
 // The bar above the terminal (and the mobile 2-line session header): the active tab's name, agent, subtitle, state and worktree
-function renderActiveStrip(parkedPins) {
+function renderActiveStrip(parked) {
   const active = state.terminals.find((t) => t.address === state.activeId);
   const termCtxSepEl = document.querySelector('.term-ctx-sep');
   if (dom.btnInterruptEl) {
@@ -3066,12 +3062,12 @@ function renderActiveStrip(parkedPins) {
       dom.termCtxStateEl.title = aCs ? aCs.agentTitle : '';
     }
   } else {
-    const hasParked = parkedPins.length > 0;
+    const hasParked = parked.length > 0;
     if (dom.activeDotEl) dom.activeDotEl.dataset.state = 'idle';
     if (dom.activeNameEl) dom.activeNameEl.textContent = hasParked ? tr('tabs.sessions_parked') : tr('tabs.no_active_tab');
     if (dom.mobileActiveStateEl) {
       dom.mobileActiveStateEl.dataset.state = 'idle';
-      dom.mobileActiveStateEl.textContent = hasParked ? tr('tabs.parked', { n: parkedPins.length }) : tr('chrome.st_idle');
+      dom.mobileActiveStateEl.textContent = hasParked ? tr('tabs.parked', { n: parked.length }) : tr('chrome.st_idle');
     }
     if (dom.mobileSessionSepEl) dom.mobileSessionSepEl.classList.add('hidden');
     if (dom.mobileActiveWtEl) dom.mobileActiveWtEl.classList.add('hidden');
@@ -3082,7 +3078,7 @@ function renderActiveStrip(parkedPins) {
     if (typeof actions.renderTopbarCtx === 'function') actions.renderTopbarCtx(null);
     if (termCtxSepEl) termCtxSepEl.classList.toggle('hidden', !hasParked);
     if (dom.activeStatusEl) {
-      dom.activeStatusEl.textContent = hasParked ? tr('tabs.parked', { n: parkedPins.length }) : '';
+      dom.activeStatusEl.textContent = hasParked ? tr('tabs.parked', { n: parked.length }) : '';
       dom.activeStatusEl.classList.toggle('hidden', !hasParked);
     }
     if (dom.termCtxIconEl) dom.termCtxIconEl.innerHTML = pixelIconHtml('shell');
@@ -3113,7 +3109,7 @@ function patchTabs(force) {
     for (const scope of [dom.sidebarAgentsEl, dom.sidebarTabsEl, dom.topbarTabsEl, dom.sessionsSheetBodyEl]) {
       if (!scope) continue;
       for (const row of scope.querySelectorAll('[data-row-for]')) {
-        if (row.dataset.rowFor.startsWith('pin:')) continue;
+        if (row.dataset.rowFor.startsWith('parked:')) continue;
         const on = row.dataset.rowFor === state.activeId;
         row.classList.toggle('active', on);
         row.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -3122,7 +3118,7 @@ function patchTabs(force) {
     renderSwitcherCount();
     syncRowStops();
   }
-  renderActiveStrip((Array.isArray(state.pins) ? state.pins : []).filter((p) => p && p.parked));
+  renderActiveStrip(state.parked);
   announceSwitch();
 }
 

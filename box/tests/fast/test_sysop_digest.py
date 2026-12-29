@@ -19,6 +19,7 @@ import termios
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -508,17 +509,16 @@ class EventsTest(Base):
             self.git("add", "-A", cwd=d)
             self.git("commit", "-q", "-m", "first", cwd=d)
             others.append(d)
-        home = os.path.join(self.tmp, "home")
-        now = self.clock()
-        write(os.path.join(home, ".config", "swarmbox", "pins.json"), json.dumps({"pins": [
-            {"agent": "claude", "cwd": others[0], "updated_at": now - 100},
-            {"agent": "claude", "cwd": self.repo, "updated_at": now - 10},
-            {"agent": "", "cwd": others[1], "updated_at": now}]}))
-        write(os.path.join(home, ".local", "state", "swarmbox", "recent-dirs.json"), json.dumps({"dirs": [
-            {"path": others[1], "ts": now - 5}, {"path": os.path.join(self.tmp, "gone"), "ts": now},
-            {"path": self.tmp, "ts": now - digest.PREFETCH_RECENT_S - 1}]}))
-        dirs = digest.known_dirs({"HOME": home}, clock=self.clock)
-        self.assertEqual(dirs, [self.repo, others[0], others[1]], "pins newest first (agents only), then recent folders that exist")
+        def box(method, where):
+            at = lambda d: {"root": "box", "path": d[1:]}
+            if where == "/folders":
+                return {"state": {"recent": [{"path": others[1]}, {"path": self.repo}, {"path": os.path.join(self.tmp, "gone")}]}}
+            return {"next": None, "sessions": [{"agent": "claude", "folder": at(others[0]), "changed_at": 5}, {"agent": None, "folder": at(self.tmp), "changed_at": 9},
+                                               {"agent": "claude", "folder": at(self.repo), "changed_at": 8}]}
+        with mock.patch.object(digest.core.Core, "call", lambda _, method, where, *a, **k: box(method, where)):
+            dirs = digest.known_dirs({})
+        self.assertEqual(dirs, [self.repo, others[0], others[1]], "where its agents are, newest first, then the recent folders that exist")
+        self.assertEqual(digest.known_dirs({"SB_RUN_DIR": self.tmp}), [], "no core, nothing to prepare")
         ac = self.ac()
         self.assertEqual(ac.prefetch(dirs, limit=2), 2)
         self.assertEqual([v[1] for v in ac._queue.values()], ["prefetch", "prefetch"])

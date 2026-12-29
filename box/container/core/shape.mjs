@@ -37,7 +37,7 @@ export function chatView(chat, was, { home, row, stuck }) {
     title: text(chat.title), folder: placeOf(chat.cwd, { home }),
     worktree: worktreeOf({ worktree: labels['swarmbox.worktree'], branch: labels['swarmbox.branch'], base: labels['swarmbox.base'] }),
     asks: inTerminal ? (state === 'waiting' ? 1 : 0) : (chat.asks || []).length,
-    last_reply: busy ? (was ? was.last_reply : null) : start(text(chat.last), 280) || null, // it still grows: the list gets it when the turn ends
+    kept: true, last_reply: busy ? (was ? was.last_reply : null) : start(text(chat.last), 280) || null, // it still grows: the list gets it when the turn ends
   };
 }
 
@@ -48,9 +48,12 @@ export function tabView(row, { home }) {
     problem: state === 'failed' ? { code: 'agent_error', message: text(row.status.msg) || 'the agent stopped with an error' } : null,
     stuck_since: row.stuck ? time(row.stuck.since_ms) : null,
     title: text(row.title || row.name), folder: placeOf(row.dir, { home }), worktree: worktreeOf(row.worktree ? { ...row.worktree, worktree: row.worktree.path } : {}),
-    asks: state === 'waiting' ? 1 : 0, last_reply: null,
+    asks: state === 'waiting' ? 1 : 0, last_reply: null, kept: row.keep !== false,
   };
 }
+
+/** A terminal whose program ended while its session stays. */
+export const parkedView = ({ agent, view, title, folder, worktree, last_reply, kept }) => ({ agent, view, state: 'parked', problem: null, stuck_since: null, title, folder, worktree, asks: 0, last_reply, kept });
 
 // ---- an agent
 

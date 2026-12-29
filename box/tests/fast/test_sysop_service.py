@@ -67,7 +67,7 @@ class _InProcessTabs:
         args = ["send", tab, "--run" if run is not None else "--input", "-"] + (["--queue"] if run is not None else [])
         return self._call(args, stdin=text + "\n")
 
-    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None, pin_id=None):
+    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None):
         args = ["open"]
         if name:
             args += ["--name", str(name)]
@@ -77,8 +77,6 @@ class _InProcessTabs:
             args += ["--agent", str(agent)]
         if title:
             args += ["--title", str(title)]
-        if pin_id:
-            args += ["--pin-id", str(pin_id)]
         if worktree:
             args += ["--worktree"]
         return self._call(args)

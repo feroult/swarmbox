@@ -263,16 +263,7 @@ class MergeAndRemove(WorktreeCase):
         with open(app, "w", encoding="utf-8") as f:
             f.write(app_text)
 
-        # Seed a pin for this worktree and an unrelated pin to verify merge --clean purges only the removed worktree's pin
-        pins_file = os.path.join(wt.config_dir(self.env), "pins.json")
-        os.makedirs(os.path.dirname(pins_file), exist_ok=True)
-        with open(pins_file, "w", encoding="utf-8") as f:
-            json.dump({"schema": 1, "pins": [
-                {"id": "p-wt", "cwd": wt_path, "auto": True, "worktree": {"path": wt_path, "branch": created["branch"]}},
-                {"id": "p-main", "cwd": self.repo, "auto": False},
-            ]}, f)
-
-        # Clean merge with --clean removes worktree, branch, and its pin
+        # Clean merge with --clean removes worktree and branch
         m = wt.merge_worktree(wt_path, clean=True, env=self.env)
         self.assertTrue(m["ok"])
         self.assertEqual(m["strategy"], "fast-forward")
@@ -280,9 +271,6 @@ class MergeAndRemove(WorktreeCase):
         self.assertFalse(os.path.exists(wt_path))
         self.assertTrue(os.path.isfile(os.path.join(self.repo, "feature.py")))
         self.assertEqual(wt.list_worktrees(env=self.env), [])
-        with open(pins_file, encoding="utf-8") as f:
-            remaining_pins = json.load(f)["pins"]
-        self.assertEqual([p["id"] for p in remaining_pins], ["p-main"])
 
     def test_in_memory_conflict_detection_leaves_main_repo_clean(self):
         created = wt.create_worktree(self.repo, env=self.env)
@@ -476,12 +464,10 @@ class Cleanup(WorktreeCase):
         self.assertEqual(held(), (["cannot tell which tabs are open (swarmbox-tabs failed)"], []))
         self._tabs([])
 
-        os.makedirs(wt.config_dir(self.env), exist_ok=True)
-        pins = os.path.join(wt.config_dir(self.env), "pins.json")
-        with open(pins, "w", encoding="utf-8") as f:
-            json.dump({"pins": [{"id": "p_1", "cwd": made["path"]}]}, f)
-        self.assertEqual(held(), (["a pinned session"], []))
-        os.unlink(pins)
+        # the core of the box says where its sessions are, the parked ones too
+        self.env["SWARMBOX_WORKTREES_HELD"] = "/somewhere\n" + made["path"]
+        self.assertEqual(held(), (["a session"], []))
+        del self.env["SWARMBOX_WORKTREES_HELD"]
 
         self.assertEqual(held(cwd=made["path"]), (["the current directory"], []))
         self.assertTrue(os.path.isdir(made["path"]))

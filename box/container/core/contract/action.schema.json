@@ -8,14 +8,14 @@
   "properties": {
     "request": { "$ref": "common.schema.json#/$defs/request" },
     "action": {
-      "description": "stop ends the turn, not the session. unqueue takes back a message that was not given to the agent yet.",
-      "enum": ["stop", "close", "to_terminal", "to_chat", "unqueue"]
+      "description": "stop ends the turn, not the session. park ends the program of a terminal and keeps the session, also over a restart of the box; resume brings it back where it was. unqueue takes back a message that was not given to the agent yet.",
+      "enum": ["stop", "close", "park", "resume", "to_terminal", "to_chat", "unqueue"]
     },
     "message_id": { "description": "With unqueue only.", "$ref": "common.schema.json#/$defs/message_id" }
   },
   "additionalProperties": false,
   "oneOf": [
     { "required": ["message_id"], "properties": { "action": { "const": "unqueue" } } },
-    { "not": { "required": ["message_id"] }, "properties": { "action": { "enum": ["stop", "close", "to_terminal", "to_chat"] } } }
+    { "not": { "required": ["message_id"] }, "properties": { "action": { "enum": ["stop", "close", "park", "resume", "to_terminal", "to_chat"] } } }
   ]
 }

@@ -57,7 +57,7 @@ export default {
     box_release: 'Back to the release',
     box_confirm: 'Confirm: sessions end',
     box_more: 'More box actions',
-    box_sessions_note: 'Running sessions end; the pinned tabs come back.',
+    box_sessions_note: 'Running sessions end; the agents come back.',
     box_from_open: 'Build from a checkout…',
     box_dev_off: 'Rebuilding from a checkout is a dev option of the warden, and it is off. To turn it on, run `swarmbox warden on --dev` on the host.',
     box_from_label: 'Path of a SwarmBox checkout in the box',
@@ -137,7 +137,7 @@ export default {
     box_desc_from: 'Dev: builds the image from a SwarmBox checkout in the box.',
     box_auto_check_title: 'Automatic update checks',
     box_auto_check_desc: 'Check for newer SwarmBox releases every 6 hours.',
-    box_confirm_note: 'Press again to confirm: running sessions end, the pinned tabs come back.',
+    box_confirm_note: 'Press again to confirm: running sessions end, the agents come back.',
 
     // shared words
     copied: '✓ Copied',
@@ -1145,7 +1145,7 @@ export default {
     box_release: 'Voltar para a imagem publicada',
     box_confirm: 'Confirmar: as sessões terminam',
     box_more: 'Mais ações da box',
-    box_sessions_note: 'As sessões em execução terminam; as abas fixadas voltam.',
+    box_sessions_note: 'As sessões em execução terminam; os agentes voltam.',
     box_from_open: 'Construir de um checkout…',
     box_dev_off: 'Reconstruir a partir de um checkout é uma opção dev do warden, e ela está desligada. Para ligar, rode `swarmbox warden on --dev` no host.',
     box_from_label: 'Caminho de um checkout do SwarmBox na box',
@@ -1225,7 +1225,7 @@ export default {
     box_desc_from: 'Dev: constrói a imagem a partir de um checkout do SwarmBox na box.',
     box_auto_check_title: 'Verificação automática de atualizações',
     box_auto_check_desc: 'Procura versões mais novas do SwarmBox a cada 6 horas.',
-    box_confirm_note: 'Clique de novo para confirmar: as sessões em execução terminam, as abas fixadas voltam.',
+    box_confirm_note: 'Clique de novo para confirmar: as sessões em execução terminam, os agentes voltam.',
 
     copied: '✓ Copiado',
     saved: '✓ Salvo',

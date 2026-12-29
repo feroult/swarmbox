@@ -19,7 +19,7 @@ user turned it on there (`swarmbox warden on`).
                                             hand it to the host, and switch the box to it; a dev
                                             option, on only after `swarmbox warden on --dev` on the host
 
-The running sessions end on restart, reset, release, update and rebuild, and the pinned tabs come back. A rebuild builds while the box keeps
+The running sessions end on restart, reset, release, update and rebuild, and the agents that were at work come back. A rebuild builds while the box keeps
 running; only the switch takes it down. When the box does not come up on the new image, the warden puts it back on the old one.
 
 Exit codes: 0 ok (for restart, reset, release, update and rebuild, also when the connection drops after the warden accepted: the box is going

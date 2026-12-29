@@ -99,8 +99,8 @@ A chat is a tab with the address `cN`. Nothing that uses tabs learned what a cha
 
 What differs, on purpose:
 
-- **No pin.** The engine keeps a chat until it is closed, through a restart and a reset of the box.
-- **A chat in a terminal is its tab.** The chat leaves the list, its tab carries `swarmbox.chat=cN` and is not pinned (`swarmbox.persist=off`), and the
+- **Never parked.** The engine keeps a chat until it is closed, through a restart and a reset of the box.
+- **A chat in a terminal is its tab.** The chat leaves the list, its tab carries `swarmbox.chat=cN`, and the
   chat's address leads to the tab.
 - **An engine that does not answer hides the chats, never the terminals.**
 - `<run>/tabs/cN.session.json` names its conversation, where the status line writes it for a tab. The stuck detector uses the time of its last message.

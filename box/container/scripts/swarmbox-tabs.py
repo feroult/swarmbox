@@ -9,9 +9,11 @@ command line and, at the same time, the library the addons can import by path. N
                                                          else 10). Read only: nothing is done to them (docs/stuck-detector.md)
   swarmbox-tabs watch [--once]                           {"at": MS, "tabs": [the rows of `list`]} now and again at every change, one line each,
                                                          until its input ends (--once: one line). A terminal's row also has created_ms, argv
-                                                         (its program in the foreground), session and chat (the labels swarmbox.session and
-                                                         swarmbox.chat). passed: the states the agents went through since the
-                                                         line before, in order. at grows: the line with the higher one is the newer
+                                                         (its program in the foreground), chat (the label swarmbox.chat), keep and
+                                                         context when they are off, empty (its program ended with herdr-core: nothing
+                                                         runs in it yet) and bare (a shell stands where its agent was). passed: the
+                                                         states the agents went through since the line before, in order. at grows: the
+                                                         line with the higher one is the newer
   swarmbox-tabs screen TAB [--lines N]                   the text on the tab now (JSON object, see below)
   swarmbox-tabs requests TAB                             the user's last messages in a chat, oldest first, the secrets removed
   swarmbox-tabs send TAB (--run TEXT | --input TEXT) [--queue] [--slash]
@@ -21,10 +23,12 @@ command line and, at the same time, the library the addons can import by path. N
                                                          the tab is busy; --slash allows a first character "/" or "!" for an agent.
   swarmbox-tabs answer TAB TEXT                          answer the request that is open in a chat: the number of an option, its words, or
                                                          (a question) words of your own; one line per question, several numbers as 1,3
-  swarmbox-tabs open [--name NAME] [--cwd DIR] [--agent AGENT] [--chat] [--focus]
+  swarmbox-tabs open [--name NAME] [--cwd DIR] [--agent AGENT] [--chat] [--resume] [--no-context] [--focus]
                                                          open a tab: a login shell, or an agent (or yolo: the default one). It opens in the
                                                          background (the active tab stays); --focus makes it the active tab, for a user action.
-                                                         --chat opens the agent in a chat instead of a terminal (docs/chat-mode.md)
+                                                         --chat opens the agent in a chat instead of a terminal (docs/chat-mode.md);
+                                                         --resume goes on with its last conversation there, --no-context starts it
+                                                         without what the box knows about the repository
   swarmbox-tabs focus TAB                                make TAB the active tab
   swarmbox-tabs close TAB                                end the program of TAB and remove the tab
   swarmbox-tabs redact                                   the text on stdin with the secrets removed, as a screen is: {"text": ...}
@@ -45,7 +49,7 @@ Tabs.  A tab is a live terminal of herdr-core. The address is its terminal addre
 tabs is the error ambiguous_tab that lists the candidates. Terminals labelled swarmbox.role=sysop (HIDDEN_HERDR_ROLES) are never listed and
 never a target. The active tab is the one named in <run folder>/herdr-active-tab (written by whoever opens or focuses a tab: the web
 studio, the cockpit, `open --focus` and `focus` here), or the first tab when that file names none of them.
-  list:    one object per tab: tab "t3" (the address), label "1:name", index, name, dir, cmd, pane (the address again), panes, active (true
+  list:    one object per tab: tab "t3" (the address), session (its name in the core, docs/core.md), label "1:name", index, name, dir, cmd, pane (the address again), panes, active (true
            for exactly one), and status when the program reported one (OSC 7501: state, progress, msg, app)
   screen:  {"tab", "pane", "text", "cursor", "alternate", "in_mode", "mode", "size", "lines"}; text is made from the text of the terminal:
            the last `lines` lines, the secrets removed (on whole lines, whatever the colours), then the markers written and a line longer
@@ -956,8 +960,17 @@ class HerdrBackend(TabsBackend):
         fg = meta.get("foreground")
         argv = fg.get("argv") if isinstance(fg, dict) else None
         out = {"created_ms": int(meta.get("created_ms") or 0), "argv": [str(a) for a in argv] if isinstance(argv, list) else []}
-        out.update({k: str(lbls["swarmbox." + k]) for k in ("session", "chat") if lbls.get("swarmbox." + k)})
+        if lbls.get("swarmbox.chat"):
+            out["chat"] = str(lbls["swarmbox.chat"])
+        out.update({k: False for k in ("keep", "context") if lbls.get("swarmbox." + k) == "off"})
+        if meta.get("reason") == "stopped_by_restart":
+            out["empty"] = True
+        if lbls.get("swarmbox.agent") and len(meta.get("argv") or []) <= 2 and not swarmbox_agents.detect(meta, live=True):
+            out["bare"] = True
         return out
+
+    def tab_agent(self, tab):
+        return swarmbox_agents.detect(self._meta.get(tab.id), live=True)
 
     def doorbell(self):
         """The process whose output says that something changed."""
@@ -1013,7 +1026,7 @@ class HerdrBackend(TabsBackend):
         except OSError:
             pass
 
-    def open_tab(self, name=None, cwd=None, agent=None, labels=None, focus=False, args=None, ask=False):
+    def open_tab(self, name=None, cwd=None, agent=None, labels=None, focus=False, args=None, ask=False, resume=False, context=True):
         # --keep like every other terminal the box opens (mux/herdr.sh): an agent that exits leaves a shell in its place
         words = ["run", "--bg", "--keep", "--no-parent", "--json"]
         if name:
@@ -1025,10 +1038,10 @@ class HerdrBackend(TabsBackend):
                 if k and v is not None and str(v) != "":
                     words += ["--label", "%s=%s" % (k, v)]
         if agent and agent != "shell":
-            # An interactive shell (-i), as the Web Studio and the pins start an agent: `exec` and a non-interactive shell would run the
+            # An interactive shell (-i), as the Web Studio starts an agent: `exec` and a non-interactive shell would run the
             # program itself and skip the agent's shell function (auto-approve, the box MCP servers). The worktree guard is off, as there:
             # the caller chose the folder. When the agent exits, a login shell takes its place.
-            words += ["--"] + swarmbox_agents.build_argv(agent, "fresh", args=args, ask=ask)
+            words += ["--"] + swarmbox_agents.build_argv(agent, "continue" if resume else "fresh", context=context, args=args, ask=ask)
         else:
             words += ["--", "bash", "-l"]
         res = self.hc(*words)
@@ -1142,11 +1155,14 @@ class Tabs:
             past = past_titles(lbls.get(PAST_TITLES))
             if past:
                 row["past_titles"] = past
-            if lbls.get("swarmbox.agent") and str(lbls["swarmbox.agent"]).lower() != "shell":
-                row["agent"] = str(lbls["swarmbox.agent"]).lower()[:24]
-            if lbls.get("swarmbox.pin_id"):
-                row["pin_id"] = str(lbls["swarmbox.pin_id"])
-                row["pinned"] = True
+            agent = str(lbls.get("swarmbox.agent") or "").lower()
+            typed = "" if agent and agent != "shell" else self.backend.tab_agent(t)      # into a shell
+            if lbls.get("swarmbox.session"):
+                row["session"] = str(lbls["swarmbox.session"])
+            if typed:
+                row["typed"] = True
+            if typed or agent not in ("", "shell"):
+                row["agent"] = (typed or agent)[:24]
             if lbls.get("swarmbox.worktree"):
                 row["worktree"] = {
                     "path": str(lbls["swarmbox.worktree"]),
@@ -1251,15 +1267,6 @@ class Tabs:
                 self.backend.set_labels(t, {PAST_TITLES: json.dumps(past, ensure_ascii=False) if past else ""})
             except TabsError:
                 pass        # a backend without labels keeps the new title, only not the old one
-        pin_id = lbls.get("swarmbox.pin_id")
-        if pin_id:
-            try:
-                cmd = self._sibling_bin("swarmbox-pins", "swarmbox-pins.py") + [
-                    "update", str(pin_id), "--title", clean, "--title-source", src,
-                ]
-                subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5.0)
-            except (OSError, subprocess.TimeoutExpired):
-                pass
         return {"ok": True, "tab": t.id, "title": clean, "old_title": old_title, "source": src}
 
     def label_tab(self, tab, labels):
@@ -1275,8 +1282,8 @@ class Tabs:
         self.backend.set_labels(t, clean)
         return {"ok": True, "tab": t.id, "labels": clean}
 
-    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None, pin_id=None, focus=False, chat=False, args=None, ask=False,
-                 more_labels=None):
+    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None, focus=False, chat=False, args=None, ask=False,
+                 more_labels=None, resume=False, context=True):
         """Only a user action changes the active tab: the tab opens in the background unless focus is asked."""
         ag = (agent or "shell").strip().lower()
         if ag == "yolo":
@@ -1327,11 +1334,9 @@ class Tabs:
             if clean_t:
                 labels["swarmbox.title"] = clean_t
                 labels["swarmbox.title_source"] = "user"
-        if pin_id:
-            clean_pid = str(pin_id).strip()[:64]
-            if clean_pid:
-                labels["swarmbox.pin_id"] = clean_pid
         labels.update({k: v for k, v in (more_labels or {}).items() if k not in labels})
+        if not clean_name and not chat:
+            clean_name = self._free_name(labels.get("swarmbox.title") or ag)
         if chat:
             if ag == "shell" or args is not None or ask:
                 raise usage_error("--chat takes an agent, without --agent-args or --ask")
@@ -1343,7 +1348,9 @@ class Tabs:
             tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, labels=labels, focus=focus, args=args, ask=ask)
         elif ag != "shell" or labels:
             labels["swarmbox.agent"] = ag
-            tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, labels=labels, focus=focus)
+            if not context:
+                labels["swarmbox.context"] = "off"
+            tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, labels=labels, focus=focus, resume=resume, context=context)
         else:
             tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, focus=focus)
         res = {"ok": True, "tab": tid, "name": clean_name or ag, "agent": ag}
@@ -1353,6 +1360,13 @@ class Tabs:
             res["title"] = labels["swarmbox.title"]
         return res
 
+    def _free_name(self, words):
+        """A name of a terminal (`hc run --name`) no other has, from the words a person sees."""
+        base = re.sub(r"[^a-z0-9_-]+", "-", words.lower()).strip("-")[:28].strip("-") or "tab"
+        base = "tab-" + base if re.fullmatch(r"t\d+", base) else base
+        used = {t.name.lower() for t in self._windows()}
+        return base if base not in used else next(n for n in ("%s-%d" % (base, i) for i in range(2, len(used) + 3)) if n not in used)
+
     def focus_tab(self, tab):
         t = self.resolve(tab)
         self.backend.focus_tab(t)
@@ -1360,21 +1374,6 @@ class Tabs:
 
     def close_tab(self, tab):
         t = self.resolve(tab)
-        lbls = self.backend.tab_labels(t) or {}
-        pin_id = str(lbls.get("swarmbox.pin_id") or "").strip()
-        if pin_id:
-            try:
-                pcmd = self._sibling_bin("swarmbox-pins", "swarmbox-pins.py")
-                r = subprocess.run(pcmd + ["list"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5.0)
-                if r.returncode == 0 and r.stdout.strip():
-                    pins = json.loads(r.stdout)
-                    if isinstance(pins, list):
-                        for p in pins:
-                            if isinstance(p, dict) and p.get("id") == pin_id and p.get("auto"):
-                                subprocess.run(pcmd + ["rm", pin_id], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5.0)
-                                break
-            except (OSError, ValueError, subprocess.TimeoutExpired):
-                pass
         self.backend.close_tab(t)
         return {"ok": True, "tab": t.id, "label": t.label}
 
@@ -1792,7 +1791,8 @@ def run(argv, tabs=None):
     if cmd == "open":
         # --agent-args, --ask and --label are the chat engine's: the terminal of a conversation (chat/tabs.mjs)
         more, a = _take_labels(a)
-        opts, rest = parse_args(a, ("--name", "--cwd", "--agent", "--title", "--pin-id", "--agent-args"), ("--worktree", "--focus", "--chat", "--ask"))
+        opts, rest = parse_args(a, ("--name", "--cwd", "--agent", "--title", "--agent-args"),
+                                ("--worktree", "--focus", "--chat", "--ask", "--resume", "--no-context"))
         try:
             args = json.loads(opts["--agent-args"]) if "--agent-args" in opts else None
         except ValueError:
@@ -1800,10 +1800,11 @@ def run(argv, tabs=None):
         if args is not None and not (isinstance(args, list) and all(isinstance(x, str) for x in args)):
             raise usage_error("--agent-args takes a JSON list of words")
         if rest:
-            raise usage_error("usage: open [--name NAME] [--cwd DIR] [--agent AGENT] [--title TITLE] [--pin-id ID] [--worktree] [--chat] [--focus]")
+            raise usage_error("usage: open [--name NAME] [--cwd DIR] [--agent AGENT] [--title TITLE] [--worktree] [--chat] [--resume] [--no-context] [--focus]")
         return tabs.open_tab(name=opts.get("--name"), cwd=opts.get("--cwd"), agent=opts.get("--agent"),
-                             worktree="--worktree" in opts, title=opts.get("--title"), pin_id=opts.get("--pin-id"), focus="--focus" in opts,
-                             chat="--chat" in opts, args=args, ask="--ask" in opts, more_labels=more)
+                             worktree="--worktree" in opts, title=opts.get("--title"), focus="--focus" in opts,
+                             chat="--chat" in opts, args=args, ask="--ask" in opts, more_labels=more, resume="--resume" in opts,
+                             context="--no-context" not in opts)
     if cmd == "answer":
         _, rest = parse_args(a, (), ())
         if len(rest) != 2 or not rest[1].strip():

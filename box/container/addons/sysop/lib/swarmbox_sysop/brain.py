@@ -64,8 +64,8 @@ AUTO = "auto"   # the default: the brain of the agent that agents.pick chooses
 
 
 TABS_ENV = ("HOME", "PATH", "SB_TABS_BIN", "SB_TABS_BACKEND", "SB_TABS_HC_BIN", "HC_SESSION",
-            "SWARMBOX_SYSOP_TABS_CMD", "SWARMBOX_SYSOP_STATE_CMD", "SWARMBOX_SYSOP_WORKTREE_CMD", "SWARMBOX_SYSOP_PINS_CMD",
-            "SWARMBOX_STATE_TABS_CMD", "SWARMBOX_STATE_PINS_CMD", "SWARMBOX_STATE_WORKTREE_CMD")
+            "SWARMBOX_SYSOP_TABS_CMD", "SWARMBOX_SYSOP_STATE_CMD", "SWARMBOX_SYSOP_WORKTREE_CMD",
+            "SWARMBOX_STATE_TABS_CMD", "SWARMBOX_STATE_WORKTREE_CMD")
 PLACEHOLDERS = ("mcp_config", "model", "system_prompt", "system_prompt_file", "max_turns", "goal_dir", "agent_dir")
 _TOKEN = re.compile(r"\{\{|\}\}|\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)

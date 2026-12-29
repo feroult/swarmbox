@@ -556,7 +556,7 @@ class HerdrShellBackendTest(unittest.TestCase):
             e.update(extra)
         return e
 
-    def test_serve_init_seeds_config_once_and_creates_initial_tab(self):
+    def test_serve_init_seeds_config_once_and_opens_nothing(self):
         mux_dir = os.path.join(ROOT, "container", "scripts", "mux")
         script = (
             'log() { :; }; warn() { echo "WARN:$*" >&2; }; have() { command -v "$1" >/dev/null 2>&1; }; '
@@ -576,8 +576,7 @@ class HerdrShellBackendTest(unittest.TestCase):
         with open(self.state_file, encoding="utf-8") as f:
             st = json.load(f)
         self.assertFalse(st["down"])
-        self.assertEqual(len(st["terminals"]), 1)
-        self.assertEqual(st["terminals"][0]["name"], "shell")
+        self.assertEqual(st["terminals"], [], "the first shell is the core's to open")
 
         # User edits are preserved on subsequent runs
         with open(core_cfg, "w", encoding="utf-8") as f:
@@ -1720,18 +1719,14 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.startsWith('/box/')) return { ok: true, json: async () => ({ state: wt }) };
   return { ok: true, json: async () => ({}) };
 };
-const wtTab = (address, pin) => ({ address, labels: { 'swarmbox.worktree': '/w', 'swarmbox.branch': 'sb/wt-1', ...(pin ? { 'swarmbox.pin_id': pin } : {}) } });
-state.terminals = [{ address: 'plain', labels: {} }, wtTab('wt'), wtTab('manual', 'p1')];
-state.pins = [{ id: 'p1', auto: false }];
+const wtTab = (address) => ({ address, labels: { 'swarmbox.worktree': '/w', 'swarmbox.branch': 'sb/wt-1' } });
+state.terminals = [{ address: 'plain', labels: {} }, wtTab('wt')];
 const base = { path: '/w', branch: 'sb/wt-1', base: 'main', ahead: 0, behind: 0, dirty: false, can_merge: true };
 
-// Not a worktree, or a manual pin: closes at once
-for (const id of ['plain', 'manual']) {
-  calls = []; shown = null;
-  await requestCloseTab(id);
-  assert.deepEqual(calls, [`DELETE /api/tabs/${id}`]);
-  assert.equal(shown, null);
-}
+// Not a worktree: closes at once
+await requestCloseTab('plain');
+assert.deepEqual(calls, ['DELETE /api/tabs/plain']);
+assert.equal(shown, null);
 
 // Empty clean worktree: closes at once (the server removes it)
 wt = { ...base }; calls = []; shown = null;

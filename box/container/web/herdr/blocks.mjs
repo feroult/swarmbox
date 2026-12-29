@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { INSTANCE } from './box-actions.mjs';
-import { SECURITY_HEADERS, checkSameOrigin, sendJson } from './http-utils.mjs';
+import { ApiError, SECURITY_HEADERS, checkSameOrigin, sendJson } from './http-utils.mjs';
 
 const BLOCKS = { box: ['core', 'box.sock'], bots: ['bots', 'bots.sock'] };
 export const socketOf = (block, env = process.env) => path.join(env.SB_RUN_DIR || env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox', ...BLOCKS[block]);
@@ -33,7 +33,7 @@ const LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const request = (client) => ({ id: `req_${[...randomBytes(16)].map((b) => LETTERS[b & 31]).join('')}`, author: { client, device: null, actor: null } });
 
 /** A refusal of the core, or its silence (`unavailable`). */
-export class CoreRefusal extends Error { constructor(status, { code, message }) { super(message); Object.assign(this, { status, code }); } }
+export class CoreRefusal extends ApiError { constructor(status, { code, message }) { super(status, code, message); } }
 
 /** The core, asked by this server or by the cockpit: the body of its answer. */
 export function core(method, where, body, { client = 'studio', ms = 30000 } = {}) {
@@ -65,3 +65,15 @@ export async function choose(values, options) {
     try { return await act('settings', 'set', null, { revision, values }, options); } catch (err) { if (err.code !== 'changed_meanwhile' || !left) throw err; }
   }
 }
+
+/** The sessions of the box, and what is done to one. */
+export async function sessions() {
+  const all = [];
+  for (let page = null; ;) {
+    const o = await core('GET', `/v1/sessions${page ? `?page=${encodeURIComponent(page)}` : ''}`);
+    all.push(...o.sessions);
+    page = o.next;
+    if (!page) return all;
+  }
+}
+export const actOn = (id, action) => core('POST', `/v1/sessions/${id}/actions`, { action });

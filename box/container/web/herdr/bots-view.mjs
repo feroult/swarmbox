@@ -27,7 +27,7 @@ export function didWords({ name, args: a }) {
         case 'focus': return `switched to ${tab || 'a tab'}`;
         case 'rename': return `renamed ${tab || 'tab'} → ${a.title || ''}`;
         case 'close': return `closed tab ${tab}`.trim();
-        case 'wake': return `woke ${a.pin_id || 'session'}`;
+        case 'wake': return `woke ${a.session || 'session'}`;
         default: return `tab ${a.action || ''}`.trim();
       }
     case 'worktree': return `worktree ${a.action || 'status'}${a.target || tab ? ` on ${a.target || tab}` : ''}`;

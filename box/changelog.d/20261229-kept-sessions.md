@@ -1,0 +1,4 @@
+- Changed: sessions come back after a restart of the box also with the Web Studio off, under the same id, for every client: the core of the box keeps them.
+- Changed: a session can be parked and resumed by every client of the box, and one parked by hand stays parked over a restart.
+- Changed: a session opened with "goes on with the last conversation" does so in a terminal too.
+- Removed: `swarmbox pins` and `swarmbox-pins`, the file `pins.json` and the addresses `/api/pins`: `/box/v1/sessions` takes their place.

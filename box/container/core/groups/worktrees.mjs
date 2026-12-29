@@ -3,6 +3,7 @@
 //
 // "Commit and merge" waits for its agent: once a turn ends with everything committed, the box merges. What waits is on disk
 // (`merges.json`), so it is done after a restart too, once.
+import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, writeJson } from '../../api/files.mjs';
 import { idOf } from '../../api/ids.mjs';
@@ -17,7 +18,7 @@ const OPTIONS = ['squash', 'clean', 'verify', 'push'];
 export const nameOf = (dir) => idOf('wt', dir);
 
 export default (box) => {
-  const { git, place, shown, within, chosen } = gitOf(box);
+  const { git, place, shown, within, around, chosen } = gitOf(box);
   const file = path.join(box.stateDir, 'merges.json');
   const waiting = new Map(((readJson(file) || {}).waiting || []).map((w) => [w.path, w]));
   const looking = new Set();
@@ -32,16 +33,16 @@ export default (box) => {
     return ((await list()).find((w) => nameOf(w.path) === target) || refuse(404, 'not_a_worktree', 'no such worktree')).path;
   }
   const waits = (dir) => { const w = waiting.get(real(dir)); return w ? { since: w.since, resolving: w.resolving, options: w.options } : null; };
-  const view = (w) => ({ ...w, worktree: nameOf(w.path), agents: within(w.path).map(shown), waiting: waits(w.path) });
+  const view = (w) => ({ ...w, worktree: nameOf(w.path), agents: around(w.path).map(shown), waiting: waits(w.path) });
   const status = async (dir) => view(await git(['status', dir]));
 
   /** Whoever is in a worktree that went away has nowhere to be. */
   async function leave(people, request) {
-    for (const p of people) await box.people.close(p.session, request).catch((err) => box.log(`${p.tab} did not close: ${err.message}`));
+    for (const p of people) await box.people.close(p.session, request).catch((err) => box.log(`${p.session} did not close: ${err.message}`));
   }
 
   async function merge(dir, options, { request, begin, again = false, session = null }) {
-    const people = within(dir);
+    const people = around(dir);
     const id = nameOf(real(dir));
     let r;
     try { r = await git(['merge', dir, ...(options.squash ? ['--squash'] : []), ...(options.clean ? ['--clean'] : [])], { ms: 180000 }); } catch (err) {
@@ -119,6 +120,22 @@ export default (box) => {
     return { agent: shown(who), waiting: waits(dir) };
   }
 
+  const tidying = new Map();
+  /** A worktree nobody is in, nobody comes back to and with nothing in it goes; any other stays. True when it is gone. */
+  function tidy(dir) {
+    if (tidying.has(dir)) return tidying.get(dir);
+    const p = (async () => {
+      if (around(dir).length) return false;
+      if (!fs.existsSync(dir)) return true;
+      const st = await git(['status', dir]).catch(() => null);
+      if (!st || !st.managed || !st.empty || st.base_missing || around(dir).length) return false;
+      await git(['remove', dir]);
+      return true;
+    })().finally(() => tidying.delete(dir));
+    tidying.set(dir, p);
+    return p;
+  }
+
   return {
     async read() { return { worktrees: (await list()).map(view) }; },
     views: {
@@ -139,7 +156,7 @@ export default (box) => {
       sync: async (target, { rebase }) => git(['sync', await find(target), ...(rebase === true ? ['--rebase'] : [])], { ms: 180000 }),
       async remove(target, { force }, { request, again }) {
         const dir = await find(target);
-        const people = within(dir);
+        const people = around(dir);
         let r;
         try { r = await git(['remove', dir, ...(force === true ? ['--force'] : [])]); } catch (err) { if (!again || err.code !== 'not_a_worktree') throw err; r = { ok: true, path: dir }; }
         waiting.delete(real(dir));
@@ -147,15 +164,7 @@ export default (box) => {
         await leave(people, request);
         return r;
       },
-      /** A worktree nobody is in and with nothing in it goes; any other stays. */
-      async tidy(target) {
-        const dir = await find(target);
-        if (within(dir).length) return { removed: false };
-        const st = await git(['status', dir]).catch(() => null);
-        if (!st || !st.managed || !st.empty || st.base_missing || box.pinned(dir)) return { removed: false };
-        await git(['remove', dir]);
-        return { removed: true };
-      },
+      async tidy(target) { return { removed: await tidy(await find(target)) }; },
     },
     list,
     merge,
@@ -169,6 +178,7 @@ export default (box) => {
           box.told({ type: 'worktree.merge_failed', session_id: w.session, request_id: w.request.id, data: { worktree: nameOf(w.path), branch: w.branch, into: w.base, reason: 'closed', files: [], message: 'its agent was closed' } });
         } else if (e.type === 'session.turn_ended') look(w);
       }
+      if (e.type === 'session.closed' && e.data.session.worktree) find(e.data.session.worktree.id).then(tidy).catch(() => {});
       if (/^session\.(opened|closed|turn_ended)$/.test(e.type) && (e.data.session.worktree || waiting.size)) box.changed('worktrees');
     },
     /** What ended while the core was away. */

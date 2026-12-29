@@ -13,6 +13,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import contract  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "container", "scripts"))
+import swarmbox_core  # noqa: E402
 from api_support import AUTHOR, Unix, launcher  # noqa: E402
 from chat_support import chat_world  # noqa: E402
 from helpers import ROOT  # noqa: E402
@@ -110,13 +112,28 @@ class Service(unittest.TestCase):
         self.assertTrue(wait_until(lambda: self.get("/sessions/" + sid)["state"] == state, 15), "never %s: %s" % (state, self.get("/sessions/" + sid)))
         return self.get("/sessions/" + sid, "session")
 
+    def test_a_program_in_python_asks_the_core(self):
+        box = swarmbox_core.Core({"SB_RUN_DIR": self.env["SB_RUN_DIR"]}, client="test")
+        wait_until(box.sessions)
+        sid = self.change("/sessions", agent="demo", view="chat", folder={"root": "box", "path": self.dir[1:] + "/work"}, worktree=None, mode=None, model=None,
+                          title="The api", resume=None, context=True, keep=True, message=None)["session"]["id"]
+        found = {s["id"]: s for s in box.sessions()}[sid]
+        self.assertEqual([found["title"], swarmbox_core.place_path(found["folder"], "/nowhere")], ["The api", self.dir + "/work"])
+        with self.assertRaises(swarmbox_core.CoreError) as no:
+            box.act(sid, "park")          # a chat is kept as it is
+        self.assertEqual([no.exception.code, no.exception.status < 500], ["unsupported", True])
+        self.assertEqual(box.act(sid, "close")["state"], "closed")
+        with self.assertRaises(swarmbox_core.CoreError) as gone:
+            swarmbox_core.Core({"SB_RUN_DIR": self.dir + "/nothing"}).sessions()
+        self.assertEqual(gone.exception.code, "unavailable")
+
     def test_everything_a_client_does_with_no_studio(self):
         hello = self.get("", "hello")
         self.assertIn("chat", {a["id"]: a for a in hello["agents"]}["demo"]["views"])
         shell = wait_until(lambda: self.get("/sessions", "session-list")["sessions"])[0]
         self.assertEqual([shell["agent"], shell["view"], shell["title"]], [None, "terminal", "shell"])
         r = self.change("/sessions", agent="demo", view="chat", folder={"root": "box", "path": self.dir[1:] + "/work"}, worktree=None, mode="default", model=None,
-                        title="The api", message={"text": "hello there", "images": []})
+                        title="The api", resume=None, context=True, keep=True, message={"text": "hello there", "images": []})
         sid = r["session"]["id"]
         self.assertIn("hello there", wait_until(lambda: self.until(sid, "idle")["last_reply"]))
         # the same session in the agent's own terminal, and back
@@ -126,7 +143,7 @@ class Service(unittest.TestCase):
         self.change("/sessions/%s/messages" % sid, content={"text": "again", "images": []}, when="now")
         self.assertTrue(wait_until(lambda: "again" in (self.get("/sessions/" + sid)["last_reply"] or ""), 15))
         # a terminal of its own, and its state from the program in it
-        t = self.change("/sessions", agent="demo", view="terminal", folder={"root": "home", "path": ""}, worktree=None, mode=None, model=None, title=None, message=None)["session"]
+        t = self.change("/sessions", agent="demo", view="terminal", folder={"root": "home", "path": ""}, worktree=None, mode=None, model=None, title=None, resume=None, context=True, keep=True, message=None)["session"]
         self.ft.load()
         row = next(x for x in self.ft.state["terminals"] if x["labels"].get("swarmbox.session") == t["id"])
         row.update(reported=True, status={"state": "working", "app": "demo"})

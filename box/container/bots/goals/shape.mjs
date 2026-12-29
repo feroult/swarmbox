@@ -23,7 +23,7 @@ export function fieldsOf(o, most = 12) {
 
 // what of an argument a client may show, and how much
 const ARGS = {
-  action: 16, tab: 24, section: 16, name: 24, agent: 24, repo: 24, title: 48, pin_id: 24, target: 24, command: 180, text: 120, until: 40, path: 120, when: 16, id: 24, level: 12, seconds: 8,
+  action: 16, tab: 24, section: 16, name: 24, agent: 24, repo: 24, title: 48, session: 24, target: 24, command: 180, text: 120, until: 40, path: 120, when: 16, id: 24, level: 12, seconds: 8,
 };
 export const NOTICE = 500;
 

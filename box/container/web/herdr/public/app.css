@@ -7144,7 +7144,7 @@ a.spop-link-btn { text-decoration: none; }
   flex-direction: column;
   gap: 7px;
 }
-.stage-empty-pin {
+.stage-empty-parked {
   appearance: none;
   width: 100%;
   display: flex;
@@ -7159,33 +7159,33 @@ a.spop-link-btn { text-decoration: none; }
   cursor: pointer;
   text-align: left;
 }
-.stage-empty-pin:hover:not([aria-disabled="true"]) {
+.stage-empty-parked:hover:not([aria-disabled="true"]) {
   border-color: var(--accent);
 }
-/* a pin whose folder is gone: still focusable, so its reason (.stage-empty-pin-why) is read; dimmed, not faded below AA */
-.stage-empty-pin[aria-disabled="true"] {
+/* a session whose folder is gone: still focusable, so its reason (.stage-empty-parked-why) is read; dimmed, not faded below AA */
+.stage-empty-parked[aria-disabled="true"] {
   border-color: var(--border);
   background: transparent;
   cursor: not-allowed;
 }
-.stage-empty-pin-why {
+.stage-empty-parked-why {
   font-size: calc(11px * var(--ui, 1));
   line-height: 1.4;
   color: var(--warn);
   white-space: normal;
 }
-.stage-empty-pin-left {
+.stage-empty-parked-left {
   display: flex;
   align-items: center;
   gap: 9px;
   min-width: 0;
 }
-.stage-empty-pin-meta {
+.stage-empty-parked-meta {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.stage-empty-pin-name {
+.stage-empty-parked-name {
   font-family: var(--mono);
   font-size: calc(12px * var(--ui, 1));
   font-weight: 700;
@@ -7194,7 +7194,7 @@ a.spop-link-btn { text-decoration: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.stage-empty-pin-path {
+.stage-empty-parked-path {
   font-family: var(--mono);
   font-size: calc(10.5px * var(--ui, 1));
   color: var(--text-dim);

@@ -17,7 +17,7 @@ from helpers import ROOT  # noqa: E402
 HERDR = os.path.join(ROOT, "container", "web", "herdr")
 HARNESS = r"""
 const S = await import(process.env.STATUS_MJS);
-const P = await import(process.env.PINS_MJS);
+const P = await import(process.env.FACTS_MJS);
 const states = Object.fromEntries(S.installStates(process.env));
 const listed = P.listInstalledAgents(process.env).map((a) => [a.id, a.install || null]);
 process.stdout.write(JSON.stringify({ states, listed }));
@@ -48,7 +48,7 @@ class InstallStates(unittest.TestCase):
                "SWARMBOX_TEST_USER_ADDONS": os.path.join(self.tmp, "user-addons"), "SWARMBOX_TEST_IMAGE_STATE": self.state,
                "XDG_CONFIG_HOME": os.path.join(home, ".config"), "SWARMBOX_WITH": "claude,codex,opencode,antigravity,sysop",
                "SWARMBOX_AGENT": "claude",
-               "STATUS_MJS": os.path.join(HERDR, "addons-status.mjs"), "PINS_MJS": os.path.join(HERDR, "pins-store.mjs")}
+               "STATUS_MJS": os.path.join(HERDR, "addons-status.mjs"), "FACTS_MJS": os.path.join(HERDR, "tab-facts.mjs")}
         p = subprocess.run(["node", "--input-type=module", "-e", HARNESS], env=env, capture_output=True, text=True, timeout=60,
                            cwd=self.tmp)
         self.assertEqual(p.returncode, 0, p.stderr)

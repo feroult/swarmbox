@@ -8,7 +8,8 @@ export default (box) => ({
   actions: {
     clean(target) {
       if (!TARGETS.includes(target)) refuse(400, 'bad_storage_target', `one of: ${TARGETS.join(', ')}`);
-      return { target, work: box.work('swarmbox-disk', ['clean', target], { code: 'storage_clean_failed' }) };
+      const held = box.people.list().map((p) => p.path).join('\n'); // a parked session has no tab that says where it is
+      return { target, work: box.work('swarmbox-disk', ['clean', target], { code: 'storage_clean_failed', env: { ...box.env, SWARMBOX_WORKTREES_HELD: held } }) };
     },
   },
 });

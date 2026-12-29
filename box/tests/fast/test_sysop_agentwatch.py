@@ -11,15 +11,15 @@ import sysop_support as ss  # noqa: E402
 from swarmbox_sysop import agentwatch, ipc, service  # noqa: E402
 
 
-def row(tab, name, state, pin=""):
+def row(tab, name, state, session=""):
     r = {"tab": tab, "name": name, "agent": "claude", "status": {"state": state, "app": "claude-code"}}
-    if pin:
-        r["pin_id"] = pin
+    if session:
+        r["session"] = session
     return r
 
 
-BEFORE = [row("t1", "g02", "working", pin="p_a"), row("t2", "g03", "working"), row("t3", "g14", "blocked", pin="p_c"),
-          row("t4", "docs", "idle", pin="p_d"), {"tab": "t5", "name": "shell", "cmd": "bash"}]
+BEFORE = [row("t1", "g02", "working", session="p_a"), row("t2", "g03", "working"), row("t3", "g14", "blocked", session="p_c"),
+          row("t4", "docs", "idle", session="p_d"), {"tab": "t5", "name": "shell", "cmd": "bash"}]
 
 
 class FakeTabs:
@@ -58,8 +58,8 @@ class AgentWatchTest(unittest.TestCase):
     def test_a_box_restart_names_the_agents_it_stopped_once(self):
         self.start(BEFORE)
         self.restart_box()
-        # g02's pinned tab came back fresh (idle), g03 is gone, g14 came back and works again, docs was idle before
-        after = [row("t9", "g02", "idle", pin="p_a"), row("t8", "g14", "working", pin="p_c"), row("t7", "docs", "idle", pin="p_d")]
+        # g02 came back in another tab, fresh (idle), g03 is gone, g14 came back and works again, docs was idle before
+        after = [row("t9", "g02", "idle", session="p_a"), row("t8", "g14", "working", session="p_c"), row("t7", "docs", "idle", session="p_d")]
         self.start(after)
         self.start(after)                                    # a second start says nothing again
         evs = self.events()
@@ -72,7 +72,7 @@ class AgentWatchTest(unittest.TestCase):
     def test_a_tab_that_lived_through_a_sysop_restart_is_not_named(self):
         self.start(BEFORE)
         # the box ran on: g02 ended its turn by itself, g14 still waits, g03's tab closed
-        self.start([row("t1", "g02", "done", pin="p_a"), row("t3", "g14", "blocked", pin="p_c")])
+        self.start([row("t1", "g02", "done", session="p_a"), row("t3", "g14", "blocked", session="p_c")])
         evs = self.events()
         self.assertEqual([a["name"] for a in evs[0]["agents"]], ["g03"])
         self.assertFalse(evs[0]["box"])

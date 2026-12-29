@@ -9,15 +9,16 @@ import path from 'node:path';
 import { readJson, writeJson } from '../api/files.mjs';
 import { eventsOf, shows, tabFacts } from './facts.mjs';
 import { SESSION, messageOf, newId } from '../api/ids.mjs';
-import { askId, chatView, tabView } from './shape.mjs';
+import { askId, chatView, parkedView, tabView } from './shape.mjs';
+import { labelsFor } from './kept.mjs';
 import { text, time } from '../api/words.mjs';
 
 const BOX = { id: 'box', kind: 'box' };
 const SENT_MS = 15000; // a turn of a terminal that begins this soon after a message was typed is that message's
 
 export class Sessions {
-  constructor({ dir, journal, requests, chats, tabs, home, now = Date.now, log = () => {} }) {
-    Object.assign(this, { file: path.join(dir, 'sessions.json'), journal, requests, chats, tabs, home, now, log, byId: new Map(), byAddress: new Map(), queue: Promise.resolve(), waiting: new Map(), tabsAt: 0, coming: new Map() });
+  constructor({ dir, journal, requests, chats, tabs, home, boxRun = '', now = Date.now, log = () => {} }) {
+    Object.assign(this, { file: path.join(dir, 'sessions.json'), journal, requests, chats, tabs, home, boxRun, now, log, byId: new Map(), byAddress: new Map(), queue: Promise.resolve(), waiting: new Map(), tabsAt: 0, coming: new Map(), after: () => {} });
     this.load();
     journal.beforeTrim = () => this.save();
     requests.open = (id) => this.byId.has(id);
@@ -28,6 +29,7 @@ export class Sessions {
   load() {
     const was = readJson(this.file) || {};
     this.since = was.since || this.now();
+    this.run = was.run; // of the box, when the terminals were last seen
     for (const r of was.sessions || []) this.keep({ ...r });
     // what was written after that snapshot
     const from = was.journal === this.journal.id ? was.n : 0;
@@ -41,8 +43,8 @@ export class Sessions {
   }
 
   save() {
-    const sessions = [...this.byId.values()].map(({ address, fact, open, session }) => ({ address, fact, open, session }));
-    writeJson(this.file, { since: this.since, journal: this.journal.id, n: this.journal.head, sessions });
+    const sessions = [...this.byId.values()].map(({ address, fact, open, spot, due, session }) => ({ address, fact, open, spot, due, session }));
+    writeJson(this.file, { since: this.since, run: this.run, journal: this.journal.id, n: this.journal.head, sessions });
   }
 
   keep(r) { this.byId.set(r.session.id, r); this.byAddress.set(r.address, r); }
@@ -119,6 +121,10 @@ export class Sessions {
     const view = chatView(chat, r.session, this.seen(r));
     this.tell(r, view, [...got.facts, ...(chat.place === 'terminal' ? this.factsOfTab(r, view) : [])]);
     r.fact = chat.fact || r.fact;
+    if (!(chat.labels || {})['swarmbox.session'] && !r.named) { // made past the core: it says its session from now on
+      r.named = true;
+      this.chats.post(`chats/${address}/labels`, { labels: { 'swarmbox.session': r.session.id } }).catch((err) => { r.named = false; this.log(`${address} has no name of its session: ${err.message}`); });
+    }
   }
 
   factsOfTab(r, view) { return tabFacts(r.session, view, r.open, this.now(), text(((r.row || {}).status || {}).msg)); }
@@ -134,6 +140,20 @@ export class Sessions {
 
   // ---- the terminals
 
+  move(r, address) {
+    if (this.byAddress.get(r.address) === r) this.byAddress.delete(r.address);
+    r.address = address;
+    this.byAddress.set(address, r);
+  }
+
+  /** Its program is over, or about to be, and the session stays. */
+  park(r, due = false) {
+    const { state } = r.session;
+    this.move(r, `parked ${r.session.id}`);
+    Object.assign(r, { row: null, due });
+    if (state !== 'parked') { const view = parkedView(r.session); this.tell(r, view, tabFacts(r.session, view, r.open, this.now())); }
+  }
+
   /**
    * `passed`: the states the agents went through since the last list, in order; only who follows the terminals has them. A list taken by the way
    * (`Tabs.now`) says what there is, and leaves the state of a known one to them: told by both, a turn would begin twice.
@@ -142,6 +162,9 @@ export class Sessions {
     if (at < this.tabsAt && !passed) return; // taken before one that is already here
     const old = at < this.tabsAt;
     if (!old) this.tabsAt = at;
+    const first = !old && this.run !== this.boxRun; // the box started: what ran in the terminals is over
+    const leave = [];
+    const names = [];
     const there = new Set();
     const inTab = new Map();
     const stuck = new Map();
@@ -153,6 +176,7 @@ export class Sessions {
     };
     for (const row of tabs) {
       if (row.kind === 'chat') { if (row.stuck) stuck.set(row.tab, row.stuck); continue; }
+      if (row.chat && !this.byAddress.has(row.chat) && row.empty) continue; // its engine brings it back as a chat
       if (row.chat && this.byAddress.has(row.chat)) { inTab.set(row.chat, row); continue; } // the terminal of a chat is that chat
       const address = `${row.tab}@${row.created_ms || 0}`;
       there.add(address);
@@ -160,12 +184,32 @@ export class Sessions {
       if (!r) {
         if (old) continue;
         const claimed = this.labelled(row.session);
-        r = this.made(address, claimed && !claimed.r ? claimed.id : null, row.created_ms);
+        const known = claimed && claimed.r;
+        if (known && known.session.state === 'parked') {
+          if (known.leaving === row.tab) continue;
+          if (row.empty) { leave.push(row.tab); continue; }
+          this.move(known, address);
+          known.due = false;
+          r = known;
+        } else r = this.made(address, claimed && !known ? claimed.id : null, row.created_ms);
       }
+      const over = row.empty || (first && row.bare);
+      if (over && (row.agent || row.keep === false)) {
+        if (!r.session) this.tell(r, tabView(row, { home: this.home }), []);
+        leave.push(row.tab);
+        r.leaving = row.tab;
+        if (row.keep === false) this.close(r); else this.park(r, true);
+        continue;
+      }
+      r.spot = { worktree: row.worktree, context: row.context, source: row.title_source, past: row.past_titles, keep: row.keep };
       for (const now of steps(r, row)) {
         r.row = now;
         const view = tabView(now, { home: this.home });
         this.tell(r, view, this.factsOfTab(r, view));
+      }
+      if (!old && !row.chat && !r.closing && r.named !== (row.agent || '') && (!row.session || row.typed)) {
+        r.named = row.agent || '';
+        names.push([row.tab, labelsFor(row, r.session.id, { home: this.home })]);
       }
     }
     for (const r of [...this.byAddress.values()]) {
@@ -179,8 +223,16 @@ export class Sessions {
           const view = chatView(r.told, r.session, this.seen(r));
           this.tell(r, view, r.told.place === 'terminal' ? this.factsOfTab(r, view) : []);
         }
-      } else if (!old && !there.has(r.address) && !r.moving) this.close(r);
+      } else if (r.session.state === 'parked') { if (first && !r.session.kept) this.close(r); } else if (!old && !there.has(r.address) && !r.moving) {
+        if (first && r.session.kept) this.park(r, true); else this.close(r);
+      }
     }
+    if (old) return;
+    this.run = this.boxRun;
+    for (const [tab, labels] of names) this.tabs.run(['label', tab, ...Object.entries(labels).map(([k, v]) => `${k}=${v}`)]).catch((err) => this.log(`${tab} has no name of its session: ${err.message}`));
+    if (first) this.save();
+    if (first || leave.length || !this.looked) this.after({ leave, first });
+    this.looked = true;
   }
 
   // ---- the events
@@ -218,8 +270,8 @@ export class Sessions {
   }
 
   write(r, event, fact) {
-    const { address, open } = r;
-    this.journal.add(event, { address, fact, open });
+    const { address, open, spot, due } = r;
+    this.journal.add(event, { address, fact, open, spot, due });
     r.fact = fact;
     r.session = event.data.session;
     this.keep(r);

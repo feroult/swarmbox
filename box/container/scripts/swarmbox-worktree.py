@@ -25,7 +25,7 @@ so multiple coding agents can work concurrently on the same repository without c
   swarmbox-worktree guard [DIR] [--agent NAME] [--exclude TAB] [--shell]
 
 cleanup lists the managed worktrees that are merged or idle for N days (default 14) and held by nothing (no uncommitted change,
-open tab, pin or current directory), with their size, and the sb/* branches merged with no worktree; it removes them only with
+session, open tab or current directory), with their size, and the sb/* branches merged with no worktree; it removes them only with
 --yes (dry run by default). --table prints a table in place of JSON.
 
 Output: JSON on stdout (recap --text prints a one-screen text instead). Failures print {"err": CODE, "msg": TEXT} and exit non-zero
@@ -235,72 +235,6 @@ def _delete_meta(root, wt_path):
             os.unlink(meta["_meta_file"])
         except OSError:
             pass
-
-
-def _purge_pins_for_worktree(wt_path, env=None):
-    """Remove any pins in pins.json whose cwd or worktree.path points to wt_path. Under pins.json.lock (an flock, the lock of
-    swarmbox-pins and of the Web Studio), keeping every other key and entry; a damaged pins.json, or one of a newer schema, is left
-    as it is."""
-    import fcntl
-    if not wt_path:
-        return
-    pfile = os.path.join(config_dir(env), "pins.json")
-    if not os.path.exists(pfile):
-        return
-    try:
-        lock = open(pfile + ".lock", "a")
-    except OSError:
-        return
-    with lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            with open(pfile, encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError):
-            return
-        if not isinstance(data, dict) or not isinstance(data.get("pins"), list):
-            return
-        schema = data.get("schema", 1)
-        if not isinstance(schema, int) or isinstance(schema, bool) or schema > 1:
-            return
-        raw_target = str(wt_path).rstrip("/")
-        real_target = _real(wt_path).rstrip("/")
-        kept = []
-        changed = False
-        for pin in data["pins"]:
-            if not isinstance(pin, dict):
-                kept.append(pin)
-                continue
-            wt = pin.get("worktree") if isinstance(pin.get("worktree"), dict) else {}
-            candidates = [pin.get("cwd"), wt.get("path")]
-            matched = False
-            for c in candidates:
-                if not c or not isinstance(c, str):
-                    continue
-                cr = c.rstrip("/")
-                if cr == raw_target or cr == real_target or _real(c).rstrip("/") == real_target:
-                    matched = True
-                    break
-            if matched:
-                changed = True
-            else:
-                kept.append(pin)
-        if not changed:
-            return
-        tmp = "%s.tmp.%d.%s" % (pfile, os.getpid(), secrets.token_hex(2))
-        try:
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({**data, "pins": kept}, f, indent=2, ensure_ascii=False)
-                f.write("\n")
-                f.flush()
-                os.fsync(f.fileno())
-            os.chmod(tmp, 0o600)
-            os.replace(tmp, pfile)
-        except OSError:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
 
 
 def _repo_meta_path(root, repo_root):
@@ -1189,13 +1123,12 @@ def _rmtree_writable(path):
 
 
 def remove_orphan(target_path, env=None):
-    """Delete an orphan folder of the worktree root (one scan_worktrees calls an orphan, nothing else) and the pins on it."""
+    """Delete an orphan folder of the worktree root (one scan_worktrees calls an orphan, nothing else)."""
     rd = _real(target_path)
     if rd not in scan_worktrees(env)["orphans"]:
         raise WorktreeError("not_an_orphan", "not an orphan folder of the worktree root: %s" % target_path)
     _rmtree_writable(rd)
     _delete_meta(worktree_root(env), rd)
-    _purge_pins_for_worktree(rd, env=env)
     return {"ok": True, "path": rd}
 
 
@@ -2163,14 +2096,13 @@ def _sweep_usage(env=None):
 
 def remove_worktree(target_path, force=False, keep_branch=False, env=None):
     """Remove a worktree safely; refuses dirty or unmerged worktrees unless force=True. git forgets the worktrees whose folder is
-    gone first (worktree prune): one deleted by hand loses its record and pins, and its branch stays."""
+    gone first (worktree prune): one deleted by hand loses its record, and its branch stays."""
     root = worktree_root(env)
     meta = _load_all_meta(root).get(_real(target_path))
     if meta and meta.get("repo_root") and os.path.isdir(meta["repo_root"]):
         _git(meta["repo_root"], "worktree", "prune", check=False)
         if not os.path.isdir(_real(target_path)):
             _delete_meta(root, target_path)
-            _purge_pins_for_worktree(_real(target_path), env=env)
             return {"ok": True, "path": _real(target_path), "repo_root": meta["repo_root"], "branch": meta.get("branch", ""),
                     "branch_deleted": False, "pruned": True}
     st = status_worktree(target_path, env=env)
@@ -2195,7 +2127,6 @@ def remove_worktree(target_path, force=False, keep_branch=False, env=None):
     _git(repo_root, *args)
     _git(repo_root, "worktree", "prune", check=False)
     _delete_meta(root, wt_path)
-    _purge_pins_for_worktree(wt_path, env=env)
 
     branch_deleted = False
     if branch and not keep_branch and (branch.startswith("sb/") or force):
@@ -2325,19 +2256,10 @@ def _open_tabs(env=None):
     return out
 
 
-def _pinned_paths(env=None):
-    """Real paths of every pin's cwd and worktree (an open session or a PARKED one)."""
-    try:
-        with open(os.path.join(config_dir(env), "pins.json"), encoding="utf-8") as f:
-            pins = json.load(f).get("pins")
-    except (OSError, ValueError, AttributeError):
-        return []
-    out = []
-    for p in pins if isinstance(pins, list) else []:
-        if isinstance(p, dict):
-            wt = p.get("worktree") if isinstance(p.get("worktree"), dict) else {}
-            out += [_real(c) for c in (p.get("cwd"), wt.get("path")) if isinstance(c, str) and c.startswith("/")]
-    return out
+def _held_paths(env=None):
+    """The folders of the box's sessions, the parked ones too: who runs this for the core says them (a line each)."""
+    e = os.environ if env is None else env
+    return [_real(p) for p in (e.get("SWARMBOX_WORKTREES_HELD") or "").split("\n") if p.startswith("/")]
 
 
 def _is_ancestor(repo_root, commit, base_ref):
@@ -2365,8 +2287,8 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
     """The managed worktrees (and the sb/* branches left without one) that can go, and why the others stay.
 
     A worktree is a candidate when it is merged (its HEAD is in its base: nothing would be lost) or stale (no commit, checkout or
-    reset for `days` days), and nothing holds it: no uncommitted or untracked change, no open tab (agent or shell) in it, no pin
-    (an open or PARKED session), not the current directory. A merged one goes with its sb/* branch; a stale unmerged one goes
+    reset for `days` days), and nothing holds it: no uncommitted or untracked change, no open tab (agent or shell) in it, no session of the
+    box (SWARMBOX_WORKTREES_HELD: a parked one has no tab), not the current directory. A merged one goes with its sb/* branch; a stale unmerged one goes
     with its branch kept, so no commit is lost. A local sb/* branch that no worktree checks out and that is in the base is a
     candidate too. Nothing is removed unless apply=True (the CLI's --yes)."""
     if days is None or days < 0:
@@ -2380,7 +2302,7 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
         inf = inspect_dir(repo_filter, env=env)
         filter_real = inf.get("repo_root") if inf.get("is_git") else _real(repo_filter)
     tabs = _open_tabs(env)
-    pins = _pinned_paths(env)
+    sessions = _held_paths(env)
     items, repos = [], {}
     metas = sorted(_load_all_meta(root).items(), key=lambda kv: kv[1].get("created_at", 0))
     # git forgets the worktrees whose folder was deleted by hand (their record goes too): their merged branch is offered below
@@ -2415,8 +2337,8 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
             for tid, name, agent, d in tabs:
                 if _is_under(d, wt_path):
                     held.append("an open %s tab (%s)" % (agent or "shell", name))
-        if any(_is_under(p, wt_path) for p in pins):
-            held.append("a pinned session")
+        if any(_is_under(p, wt_path) for p in sessions):
+            held.append("a session")
         if _is_under(here, wt_path):
             held.append("the current directory")
         if not merged and not branch:
@@ -2459,7 +2381,6 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
                 _git(it["repo_root"], "worktree", "remove", it["path"])  # no --force: git refuses a worktree changed since the scan
                 _git(it["repo_root"], "worktree", "prune", check=False)
                 _delete_meta(root, it["path"])
-                _purge_pins_for_worktree(it["path"], env=env)
                 if it["branch"] and not it["keeps_branch"]:
                     _git(it["repo_root"], "branch", "-D", it["branch"], check=False)
             out["removed"].append({"kind": it["kind"], "path": it["path"], "branch": it["branch"]})

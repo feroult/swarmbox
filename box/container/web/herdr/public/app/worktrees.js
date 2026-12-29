@@ -1,4 +1,4 @@
-// Git worktree status, repo grouping, collision/worktree/pending/repo popovers, merge/verify/push actions, and pin wake.
+// Git worktree status, repo grouping, collision/worktree/pending/repo popovers, merge/verify/push actions, and a parked session at work again.
 
 import { actGroup, api, readGroup } from './box-api.js';
 import { boxFetch } from './box-call.js';
@@ -126,24 +126,24 @@ export function openCollisionPopover(ctx) {
   btnWt.innerHTML = `<span style="display:inline-flex;align-items:center;gap:7px">${ICO_BRANCH_SVG}<span>${esc(t('worktrees.new_worktree'))}</span></span><span class="spop-hint">Enter ↵</span>`;
   btnWt.addEventListener('click', () => {
     closePopover();
-    if (ctx.kind === 'pin') wakePin(ctx.pinId, 'new');
+    if (ctx.kind === 'parked') resumeSession(ctx.session, 'new');
     else if (typeof actions.spawnTab === 'function') actions.spawnTab(ctx.preset || 'agent', { cwd: ctx.cwd, agent: ctx.agent, worktree_choice: 'new', context: ctx.context, view: ctx.view });
   });
 
   const meta = document.createElement('div');
   meta.className = 'spop-meta';
   const isolated = t('worktrees.isolated_branch', { branch: col.branch || 'HEAD' });
-  meta.textContent = ctx.kind === 'pin'
+  meta.textContent = ctx.kind === 'parked'
     ? `${isolated} · ${t('worktrees.starts_fresh')}`
     : `${isolated}${state.worktreePrefs.copy_env ? ` · ${t('worktrees.copies_env')}` : ''}`;
 
   const btnSame = document.createElement('button');
   btnSame.type = 'button';
   btnSame.className = 'spop-btn secondary';
-  btnSame.innerHTML = `<span>${esc(t('worktrees.same_folder'))}</span><span class="spop-hint">${ctx.kind === 'pin' ? '--continue' : esc(t('worktrees.hint_share'))}</span>`;
+  btnSame.innerHTML = `<span>${esc(t('worktrees.same_folder'))}</span><span class="spop-hint">${ctx.kind === 'parked' ? esc(t('worktrees.goes_on')) : esc(t('worktrees.hint_share'))}</span>`;
   btnSame.addEventListener('click', () => {
     closePopover();
-    if (ctx.kind === 'pin') wakePin(ctx.pinId, 'same');
+    if (ctx.kind === 'parked') resumeSession(ctx.session, 'same');
     else if (typeof actions.spawnTab === 'function') actions.spawnTab(ctx.preset || 'agent', { cwd: ctx.cwd, agent: ctx.agent, worktree_choice: 'same', context: ctx.context, view: ctx.view });
   });
 
@@ -488,9 +488,6 @@ export async function requestCloseTab(termId, opts = {}) {
   const close = () => (typeof opts.arm === 'function' && opts.arm() ? null : deleteTab(termId));
   const term = state.terminals.find((x) => x.address === termId);
   if (!term || !term.labels || !term.labels['swarmbox.worktree']) return close();
-  const pinId = term.labels['swarmbox.pin_id'];
-  const pin = pinId ? (state.pins || []).find((p) => p.id === pinId) : null;
-  if (pin && !pin.auto) return close(); // a manual pin parks and keeps its worktree
   let st = null;
   try { st = await readGroup('worktrees', { view: 'status', query: { worktree: placeOf(term) } }); } catch (_) {}
   if (!st || (!st.dirty && !(st.ahead > 0))) return close();
@@ -1634,16 +1631,17 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
   state.gitPopRefresh = { sig, run: (r) => openRepoWorktreesPopover(group, { refresh: r }) };
 }
 
-export async function wakePin(pinId, worktreeChoice = '') {
+/** A parked session at work again. */
+export async function resumeSession(id, worktreeChoice = '') {
   const body = worktreeChoice ? { worktree_choice: worktreeChoice } : {};
-  const r = await boxFetch(`/api/pins/${encodeURIComponent(pinId)}/wake`, {
+  const r = await boxFetch(`/api/sessions/${id}/resume`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   const data = await r.json().catch(() => ({}));
   if (r.status === 409 && data.error === 'worktree_collision') {
-    openCollisionPopover({ kind: 'pin', pinId, collision: data.collision });
+    openCollisionPopover({ kind: 'parked', session: id, collision: data.collision });
     return;
   }
   if (!r.ok) {

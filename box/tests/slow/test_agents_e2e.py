@@ -3,10 +3,10 @@
 A box from the image (skipped unless SWARMBOX_IMAGE_BUILD=1; SWARMBOX_IMAGE_TAG reuses an image), with a user-level addon `robo` that is
 only an addon folder with agent/agent.conf: a small program that reports its state with OSC 7501 (app=robo-cli), draws on the alternate
 screen and logs its arguments. Through the Web Studio's own API (inside the box: curl to 127.0.0.1:7681) and the box's commands:
-the registry sees it, the shell function adds its words, New agent starts it and pins it, the box detects it (gateway, swarmbox-tabs,
+the registry sees it, the shell function adds its words, New agent starts it, the box detects it (gateway, swarmbox-tabs,
 swarmbox-state), a second agent in the same repository is isolated in a worktree, a prompt is verified by the state it reports, its
 reserved prefix is refused, the Allow / Cancel card refuses to guess its keys, a restart resumes it (and a resume that fails at once starts
-fresh), and closing a tab cleans its pin and its worktree.
+fresh), and closing a tab cleans its worktree.
 
 Run with: SWARMBOX_IMAGE_BUILD=1 SWARMBOX_IMAGE_TAG=swarmbox-test-... python3 tests/slow/test_agents_e2e.py
 """
@@ -129,11 +129,10 @@ class DeclaredAgentInABox(unittest.TestCase):
         robo = [a for a in reg["agents"] if a["id"] == "robo"][0]
         self.assertEqual((robo["label"], robo["color"], robo["installed"], robo["icon_svg"]), ("Robo Agent", "#ff8800", True, ""))
 
-        # New agent: started, pinned, detected everywhere
+        # New agent: started, detected everywhere
         t = self.api("POST", "/api/tabs", {"preset": "agent", "agent": "robo-cli", "cwd": "/home/agent/proj"})
         addr = t["address"]
         self.assertEqual(t["labels"]["swarmbox.agent"], "robo")
-        self.assertEqual(t["pin"]["agent"], "robo")
         row = wait_for(lambda: (self.tabs().get(addr) or {}).get("status") and self.tabs().get(addr), 30)
         self.assertEqual(row["status"]["app"], "robo-cli")
         self.assertEqual(self.sh("swarmbox-agents resolve %s" % row["cmd"]), "robo")
@@ -156,21 +155,24 @@ class DeclaredAgentInABox(unittest.TestCase):
                     "-d '{\"decision\":\"deny\"}' http://127.0.0.1:7681/api/tabs/%s/answer" % addr)
         self.assertEqual(r, "409")
 
-        # closing the second tab removes its pin and its empty worktree
+        # closing the second tab removes its empty worktree
         closed = self.api("DELETE", "/api/tabs/%s" % t2["address"])
         self.assertTrue(closed.get("auto_cleaned_worktree"), closed)
 
-        # a restart resumes the pinned agent in its folder
+        # a restart brings the agent back in its folder
         podman("stop", "-t", "10", self.name, timeout=60)
         podman("start", self.name, timeout=60)
         self.assertTrue(self.ready())
         self.assertTrue(wait_for(lambda: any(l.endswith("cwd=/home/agent/proj args=--yes --continue") for l in self.argv_log()), 60),
                         self.argv_log())
 
-        # a pin in a folder without a session: the resume fails at once and a fresh one starts
+        # parked and resumed in a folder without a session: the resume fails at once and a fresh one starts
         os.makedirs(os.path.join(self.ws, "fresh"), exist_ok=True)
-        pin = self.api("POST", "/api/pins", {"cwd": "/home/agent/fresh", "agent": "robo", "title": "fresh"})["pin"]
-        self.api("POST", "/api/pins/%s/wake" % pin["id"], {})
+        t = self.api("POST", "/api/tabs", {"preset": "agent", "agent": "robo", "cwd": "/home/agent/fresh"})
+        self.assertTrue(wait_for(lambda: any("cwd=/home/agent/fresh" in l for l in self.argv_log()), 30))
+        sid = wait_for(lambda: (self.tabs().get(t["address"]) or {}).get("session"), 20)
+        self.assertTrue(self.api("DELETE", "/api/tabs/%s?park=1" % t["address"])["parked"])
+        self.api("POST", "/api/sessions/%s/resume" % sid, {})
         self.assertTrue(wait_for(lambda: [l for l in self.argv_log() if "cwd=/home/agent/fresh" in l][-2:] and
                                  [l.split("args=")[1] for l in self.argv_log() if "cwd=/home/agent/fresh" in l][-2:] == ["--yes --continue", "--yes"],
                                  30), self.argv_log())

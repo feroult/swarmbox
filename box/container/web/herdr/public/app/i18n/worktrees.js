@@ -14,6 +14,7 @@ export default {
     starts_fresh: 'starts fresh session',
     copies_env: 'copies root .env',
     same_folder: 'Same folder',
+    goes_on: 'goes on',
     hint_share: 'share',
     mode_label: 'Mode:',
     change_in_settings: 'Change in Settings',
@@ -222,8 +223,8 @@ export default {
     inspect_title: 'Inspect commits & diff for {branch}',
     parked_branch: '{branch} · parked',
 
-    // Pins
-    wake_failed: 'Could not wake pinned session',
+    // Parked sessions
+    wake_failed: 'Could not wake the parked session',
     opened_in_worktree: 'Opened in worktree {branch}',
 
     // States and refusals the box sends as codes (status merge_block, error codes, the hand-off without a verifier)
@@ -271,6 +272,7 @@ export default {
     starts_fresh: 'começa uma sessão nova',
     copies_env: 'copia o .env da raiz',
     same_folder: 'Mesma pasta',
+    goes_on: 'continua',
     hint_share: 'compartilhar',
     mode_label: 'Modo:',
     change_in_settings: 'Mudar nas Configurações',
@@ -479,8 +481,8 @@ export default {
     inspect_title: 'Inspecionar commits e diff de {branch}',
     parked_branch: '{branch} · pausada',
 
-    // Pins
-    wake_failed: 'Não deu para acordar a sessão fixada',
+    // Parked sessions
+    wake_failed: 'Não deu para retomar a sessão pausada',
     opened_in_worktree: 'Aberto na worktree {branch}',
 
     // States and refusals the box sends as codes (status merge_block, error codes, the hand-off without a verifier)

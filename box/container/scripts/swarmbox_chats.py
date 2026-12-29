@@ -265,7 +265,7 @@ def _by_tab(name):
 
 
 # focus_tab is not here: the box has one active tab, of either kind, and the terminals' backend keeps it
-for _name in ("kind", "capture_screen", "capture_plain_rows", "tab_app", "tab_state", "tab_status", "tab_status_ms", "tab_labels", "tab_requests", "tab_foreground", "tab_more",
+for _name in ("kind", "capture_screen", "capture_plain_rows", "tab_app", "tab_state", "tab_status", "tab_status_ms", "tab_labels", "tab_requests", "tab_foreground", "tab_agent", "tab_more",
               "set_labels", "rename_tab", "close_tab", "deliver", "answer"):
     setattr(Beside, _name, _by_tab(_name))
 

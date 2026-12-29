@@ -8,7 +8,7 @@ import { createWorktreesView } from '../../container/web/herdr/worktrees-view.mj
 const wt = (p, more = {}) => ({ path: p, repo_root: '/r/a', branch: `sb/${path.basename(p)}`, ...more });
 
 function world({ looks = 1 } = {}) {
-  const w = { worktrees: [], repositories: {}, asked: [], sent: [], away: false };
+  const w = { parked: [], worktrees: [], repositories: {}, asked: [], sent: [], away: false };
   const core = {
     async group(name, view = '') {
       if (w.away) throw new Error('away');
@@ -20,7 +20,7 @@ function world({ looks = 1 } = {}) {
     },
     async act(name, action, target) { w.asked.push(`${action} ${target}`); return { result: { removed: true } }; },
   };
-  w.view = createWorktreesView({ core, eventClients: new Set(Array(looks).fill({})), broadcast: (m) => w.sent.push(m), buildSnapshot: (x) => x });
+  w.view = createWorktreesView({ core, parked: () => w.parked, eventClients: new Set(Array(looks).fill({})), broadcast: (m) => w.sent.push(m), buildSnapshot: (x) => x });
   return w;
 }
 
@@ -34,22 +34,24 @@ test('a page is told of the worktrees when they are others, and of none while th
   await w.view.refresh();
   w.view.closing.add('/w/4'); // being closed: it would show for a moment
   const terminals = [{ address: 't1', labels: { 'swarmbox.worktree': '/w/1' } }];
-  assert.deepEqual(w.view.pending(terminals, [{ worktree: { path: '/w/2' } }]).map((x) => x.path), ['/w/3']);
+  w.parked = [{ cwd: '/w/2', worktree: null }];
+  assert.deepEqual(w.view.pending(terminals).map((x) => x.path), ['/w/3']);
   w.away = false;
   assert.equal(await w.view.tidy('/w/3'), true);
-  assert.deepEqual(w.view.pending(terminals, []).map((x) => x.path), ['/w/2']);
+  w.parked = [];
+  assert.deepEqual(w.view.pending(terminals).map((x) => x.path), ['/w/2']);
 });
 
 test('the repositories in use are kept, those no longer in use go, and one that fails keeps what was known', async () => {
   const w = world();
   w.repositories = { '/r/a': { branch: 'main' }, '/r/b': { branch: 'dev' } };
-  const pin = (repo) => ({ worktree: { repo } });
-  await w.view.refreshRepositories([], [pin('/r/a'), pin('/r/b/')]);
+  const look = async (...roots) => { w.worktrees = roots.map((r, i) => wt(`/w/${i}`, { repo_root: r })); await w.view.refresh(); await w.view.refreshRepositories([]); };
+  await look('/r/a', '/r/b/');
   assert.deepEqual(Object.keys(w.view.repositories()), ['/r/a', '/r/b']);
   delete w.repositories['/r/b'];
-  await w.view.refreshRepositories([], [pin('/r/b')]);
+  await look('/r/b');
   assert.deepEqual(w.view.repositories(), { '/r/b': { repo_root: '/r/b', branch: 'dev' } });
-  await w.view.refreshRepositories([], []);
+  await look();
   assert.deepEqual(w.view.repositories(), {});
 });
 
@@ -57,7 +59,10 @@ test('a job that only goes on is not told again, and what it prints stays in the
   const w = world();
   const job = { id: 'job_1', kind: 'repositories.push', state: 'running', ran_ms: 10, progress: 'a', detail: { phase: 'hook', output: 'x' } };
   w.repositories = { '/r/a': { job } };
-  const look = () => w.view.refreshRepositories([], [{ worktree: { repo: '/r/a' } }]);
+  w.worktrees = [wt('/w/1')];
+  await w.view.refresh();
+  w.sent.length = 0;
+  const look = () => w.view.refreshRepositories([]);
   await look();
   Object.assign(job, { ran_ms: 900, progress: 'b', detail: { phase: 'hook', output: 'xy' } });
   await look();

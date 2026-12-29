@@ -1,5 +1,6 @@
 // Shared UI chrome: terminal toasts, open-url toast, popovers, inline/popover rename, and card context menu.
 
+import { api } from './box-api.js';
 import { boxFetch } from './box-call.js';
 import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, ICO_PENCIL_SVG, tabDisplayName, shortDisplayPath } from './icons.js';
@@ -355,10 +356,9 @@ async function toastFailure(r, fallbackKey) {
   showTermToast(errorText(d, t(fallbackKey)), 'error', 6000);
 }
 
-export async function unpinById(pinId) {
-  const r = await boxFetch(`/api/pins/${encodeURIComponent(pinId)}`, { method: 'DELETE' }).catch(() => null);
-  if (r && r.ok) showTermToast(t('chrome.removed_pin'));
-  else await toastFailure(r, 'chrome.unpin_failed');
+/** A parked session is let go. */
+export async function forgetSession(id) {
+  try { await api('POST', `/box/v1/sessions/${id}/actions`, { action: 'close' }); showTermToast(t('chrome.session_forgotten')); } catch (err) { showTermToast(err.message || t('chrome.forget_failed'), 'error', 6000); }
 }
 
 let openCardMenuEl = null;

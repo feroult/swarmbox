@@ -52,7 +52,7 @@ they are in the git history.
   summaries and sessions.
 - [stacks-design.md](stacks-design.md): why stacks are Nix, how they load, trust and updates.
 - [warden-design.md](warden-design.md): restart, update and rebuild from inside the box, through the warden on the host.
-- [pins-design.md](pins-design.md): sessions that survive a restart, and automatic tab names.
+- [sessions-design.md](sessions-design.md): sessions that survive a restart, and automatic tab names.
 - [worktrees-design.md](worktrees-design.md): one git worktree per agent.
 
 ## Releasing
