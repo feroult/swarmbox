@@ -122,7 +122,7 @@ const USAGE_BY = new Set(['worktree', 'agent', 'model', 'session']);
 export const USAGE_SWEEP_MS = 3600e3;
 export { USAGE_BIN };
 
-// The run of `swarmbox-usage --json --timeline` behind /api/usage and the mobile API's /usage (mobile-reads.mjs), its arguments
+// The run of `swarmbox-usage --json --timeline` behind /api/usage /usage (mobile-reads.mjs), its arguments
 // already checked: the timeline per agent whatever the rows are grouped by (the panel draws its columns per agent and lists the
 // worktrees), and the whole report, however long (all time with its hourly timeline passes the 256 KiB tail of an ordinary command).
 // The result of runCommandEnv: code 127 when the box has no swarmbox-usage.
@@ -141,7 +141,7 @@ function sendOpError(res, e) {
   return true;
 }
 
-/** A goal for the sysop, as the Studio sends it (also the mobile API's): `terminal` first becomes the active tab. */
+/** A goal for the sysop, as the Studio sends it: `terminal` first becomes the active tab. */
 export function runSysopGoal(text, source, terminal = '', clientId = '', session = '') {
   if (terminal) writeActiveTab(terminal, { by: 'studio', reason: 'goal' });
   const args = ['goal', '--source', source];
@@ -182,12 +182,12 @@ export function runSysopAutomation(id, action, by = 'user') {
   return runCommand(SYSOP_BIN, ['automation', action, ...(by === 'phone' ? ['--by', 'phone'] : []), id]);
 }
 
-/** Remove the sysop's note `name`, as the Studio does it (also the mobile API's). */
+/** Remove the sysop's note `name`, as the Studio does it. */
 export function runSysopNoteRemove(name) {
   return runCommand(SYSOP_BIN, ['notes', 'rm', name]);
 }
 
-export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mobile, runWt = runWorktreeCmd }) {
+export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, runWt = runWorktreeCmd }) {
   // Health & state
   if (pathname === '/api/health' && req.method === 'GET') {
     const snap = hub.buildSnapshot();
@@ -729,15 +729,11 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const approvalId = /^[A-Za-z0-9._:-]{1,128}$/.test(rawId) ? rawId : '';
     const rawSess = body && typeof body.session === 'string' ? body.session.trim().toLowerCase() : '';
     const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : '';
-    const pendingId = approvalId || hub.buildSnapshot()?.sysop?.pending?.id || '';
     const args = ['approve'];
     if (approvalId) args.push('--id', approvalId);
     if (session && session !== 'default') args.push('--session', session);
     args.push('--by', 'web');
     const r = await runCommand(SYSOP_BIN, args);
-    if (r.ok && pendingId) {
-      mobile?.attention?.revokeNotification('approval', pendingId, { state: 'allowed', decided_by: 'web' });
-    }
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
     if (!r.ok) {
       const msg = r.stderr || r.stdout || 'nothing waiting';
@@ -755,15 +751,11 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const approvalId = /^[A-Za-z0-9._:-]{1,128}$/.test(rawId) ? rawId : '';
     const rawSess = body && typeof body.session === 'string' ? body.session.trim().toLowerCase() : '';
     const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : '';
-    const pendingId = approvalId || hub.buildSnapshot()?.sysop?.pending?.id || '';
     const args = ['veto'];
     if (approvalId) args.push('--id', approvalId);
     if (session && session !== 'default') args.push('--session', session);
     args.push('--by', 'web');
     const r = await runCommand(SYSOP_BIN, args);
-    if (r.ok && pendingId) {
-      mobile?.attention?.revokeNotification('approval', pendingId, { state: 'cancelled', decided_by: 'web' });
-    }
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
     if (!r.ok) {
       const msg = r.stderr || r.stdout || 'nothing waiting';

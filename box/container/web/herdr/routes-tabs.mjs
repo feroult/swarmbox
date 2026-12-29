@@ -60,7 +60,7 @@ export function nextPastTitles(raw, oldTitle, newTitle) {
 // The names of the tabs being created, not in the list yet: two launches at once must not take the same one
 const namesOnTheirWay = new Set();
 
-/** Shared deterministic tab/agent creation handler used by both POST /api/tabs and POST /m/v1/agents. */
+/** Shared deterministic tab/agent creation handler of POST /api/tabs. */
 export async function createTabSession(body, { hc, hub, worktreeHub, runWt }) {
   const preset = String(body.preset || 'shell');
   let cwd = typeof body.cwd === 'string' && body.cwd.startsWith('/') ? body.cwd : HOME;
@@ -197,7 +197,7 @@ export async function createTabSession(body, { hc, hub, worktreeHub, runWt }) {
   return { status: 201, body: resp };
 }
 
-/** Shared deterministic tab rename handler used by both PATCH /api/tabs/:id and POST /m/v1/agents/:id/rename. */
+/** Shared deterministic tab rename handler of PATCH /api/tabs/:id. */
 export async function renameTabSession(termId, body, { hc, hub }) {
   const title = cleanSessionTitle(body.title);
   if (!title) return { status: 400, body: { error: 'bad_title', message: 'title cannot be empty' } };
@@ -227,7 +227,7 @@ export async function renameTabSession(termId, body, { hc, hub }) {
   return { status: 200, body: { ok: true, terminal: termId, title, title_source: source } };
 }
 
-/** Shared deterministic tab close handler used by both DELETE /api/tabs/:id and POST /m/v1/agents/:id/close.
+/** Shared deterministic tab close handler of DELETE /api/tabs/:id.
  *  park: an auto pin is kept as a manual one, so the session is parked (with its worktree) instead of forgotten. */
 export async function closeTabSession(termId, { dropPin = false, park = false } = {}, { hc, hub, worktreeHub, runWt }) {
   const t = hc.terminals.get(termId);
@@ -275,13 +275,13 @@ export async function closeTabSession(termId, { dropPin = false, park = false } 
   return { status: 200, body: { ok: true, pinned: pinKept, auto_cleaned_worktree: autoCleaned } };
 }
 
-/** Shared deterministic interrupt handler used by both POST /api/tabs/:id/interrupt and POST /m/v1/agents/:id/interrupt. */
+/** Shared deterministic interrupt handler of POST /api/tabs/:id/interrupt. */
 export async function interruptTabSession(termId, { hc }) {
   const r = await hc.call('terminal.interrupt', { terminal: termId, timeout: 2 });
   return { status: 200, body: r };
 }
 
-/** Shared deterministic parked-pin wake handler used by both POST /api/pins/:id/wake and POST /m/v1/parked/:pin_id/wake. */
+/** Shared deterministic parked-pin wake handler of POST /api/pins/:id/wake. */
 export async function wakePinSession(pinId, body, { hc, hub, worktreeHub, runWt }) {
   const pins = readPins();
   const pin = pins.find((p) => p.id === pinId);

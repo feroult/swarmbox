@@ -31,7 +31,6 @@ ROUTING = [
     (["addon", "list"], ["addon", "list"]),
     (["bus", "pub", "goal", "a b"], ["bus", "pub", "goal", "a b"]),
     (["tabs", "send", "work", "ls"], ["tabs", "send", "work", "ls"]),
-    (["mobile", "pair"], ["mobile", "pair"]),
     (["usage", "--since", "7d"], ["usage", "--since", "7d"]),
     (["worktree", "recap", "--text"], ["worktree", "recap", "--text"]),
     (["frobnicate", "up"], ["attach", "frobnicate", "up"]),     # only the FIRST word decides: a host word later on is an argument

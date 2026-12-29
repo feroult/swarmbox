@@ -149,7 +149,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     return replyReader.links(address, hc.listSnapshot().filter((t) => t.state === 'live').map(withAgent).filter((t) => t.agent));
   }
 
-  // A prompt the user sent to a tab (`src`: terminal, studio, mobile or sysop): kept for an agent tab only, and the newest of each tab goes to
+  // A prompt the user sent to a tab (`src`: terminal, studio or sysop): kept for an agent tab only, and the newest of each tab goes to
   // every page at once. False when nothing was kept (no such tab, a shell, the same text again).
   function recordPrompt(termId, text, src = 'terminal') {
     if (!promptStore) return false;
@@ -178,10 +178,6 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     const raw = JSON.stringify(payload);
     for (const ws of eventClients) {
       if (ws.readyState === 1) ws.send(raw);
-    }
-    // The mobile side's journal follows the same changes (routes-mobile.mjs); it never breaks a broadcast.
-    if (options.onBroadcast) {
-      try { options.onBroadcast(payload); } catch (_) {}
     }
   }
 
@@ -414,8 +410,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     const diskTheme = readSavedTheme();
     const themeChanged = diskTheme !== currentTheme;
     if (themeChanged) currentTheme = diskTheme;
-    // Polled while someone looks: a Studio page, or a phone on /m/v1/events/ws (options.watching).
-    if (eventClients.size === 0 && !(options.watching && options.watching())) return;
+    if (eventClients.size === 0) return; // polled while someone looks
     pollTick = (pollTick + 1) % 8;
     if (pollTick % 4 === 0 && typeof hc.refreshTerminals === 'function') {
       hc.refreshTerminals();
@@ -425,9 +420,6 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       worktreeHub.refreshAllRepoStatuses(hc.listSnapshot(), readPins());
     }
     const snap = buildSnapshot({ type: themeChanged ? 'theme' : 'sysop' });
-    if (options.onPulse && snap.sentinel && snap.sentinel.pulses) {
-      try { options.onPulse(snap.sentinel.pulses); } catch (_) {}
-    }
     const h = snapshotHash(snap);
     if (h !== lastBroadcastHash) sendSnapshot(snap);
   }, pollMs);

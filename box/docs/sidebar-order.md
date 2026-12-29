@@ -195,7 +195,4 @@ An agent without `REPLY` (OpenCode keeps its conversations in SQLite, others in 
 
 ## Not yet
 
-The native phone app (`/m/v1`) does not get this order. Its snapshot lists the agents in tab order (the order the terminals were
-made, their `index`), and the folders in the order their first agent comes in that list (`container/web/herdr/mobile-dto.mjs`),
-although the contract describes `folders` as in the Studio's group order (`contracts/m-v1/schemas/snapshot.schema.json`). The
-Terminal Cockpit lists the tabs in the order they were made.
+The Terminal Cockpit lists the tabs in the order they were made.

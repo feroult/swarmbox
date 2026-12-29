@@ -1,5 +1,5 @@
 """container/web/herdr/new-folder.mjs through node, on a temp tree: the folder a New folder makes for a new agent (the Studio's
-POST /api/dirs and the app's POST /m/v1/agents with new_folder): made with the folders on its way, git init in it when asked,
+POST /api/dirs): made with the folders on its way, git init in it when asked,
 all or nothing, and a folder already there refused and left alone.
 
 One node process answers every case; each test reads its own part. A `git` that fails is a script first on PATH.

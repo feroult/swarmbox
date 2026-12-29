@@ -88,7 +88,7 @@ connection goes through the short link `host:~/.local/state/swarmbox/<name>.sock
 
 The script's own words win and are reserved: `version`, `config`, `env`, `fingerprint`, `up`, `reset`, `stop`, `restart`, `warden`,
 `url`, `doctor`, `update`, `remote`, `power`, `help`, `--help`, `-h` (and the internal `create-flags`, `connection`, `setup`); `addon
-prefetch` and `addon status` also run on the host. `pubkey`, `addon`, `bus`, `tabs`, `pins`, `worktree`, `state`, `mobile`, `usage` and
+prefetch` and `addon status` also run on the host. `pubkey`, `addon`, `bus`, `tabs`, `pins`, `worktree`, `state`, `usage` and
 `mcp` go to `swarmbox-entrypoint` in the box as they are; `attach` and any other first word run `up` and then `podman exec` into the box
 (`-t` only when stdin and stdout are terminals). A program of the box with a reserved name runs as `swarmbox attach <name>`.
 
@@ -104,7 +104,7 @@ prefetch` and `addon status` also run on the host. `pubkey`, `addon`, `bus`, `ta
 | `addon ...` | the addons (section 8); `prefetch` and `status` on the host |
 | `bus`, `tabs` | the message bus and the tabs (section 6) |
 | `pubkey`, `pins`, `worktree`, `state` | the git SSH key; pinned sessions ([pins-design.md](pins-design.md)); worktrees ([worktrees-design.md](worktrees-design.md)); a JSON model of the box |
-| `mobile`, `usage`, `mcp`, `power` | paired phones; tokens and cost ([usage.md](usage.md)); MCP servers ([mcp.md](mcp.md)); may the box sleep ([power.md](power.md)) |
+| `usage`, `mcp`, `power` | tokens and cost ([usage.md](usage.md)); MCP servers ([mcp.md](mcp.md)); may the box sleep ([power.md](power.md)) |
 | `remote setup\|status\|off\|token` | remote access through Cloudflare ([cloudflare.md](cloudflare.md)) |
 
 Inside the box: the agent shims (`claude`, `agy`, ...), `yolo` (the default agent), `swarmbox-web restart`, `swarmbox-addon`,
@@ -318,7 +318,6 @@ default. The file is never sourced. `NAME` comes only from `SWARMBOX_NAME`. The 
 | `voice.web` | `1` | `0` keeps the voice front off (no microphone); `SWARMBOX_VOICE_WEB` |
 | `voice.topic` | `goal` | the bus topic the voice addon publishes to; `SWARMBOX_VOICE_TOPIC` |
 | `previews.flat` | empty | the Studio's own hosts whose previews are flat (`3030-mybox.example.com`, [previews.md](previews.md)); `SWARMBOX_PREVIEWS_FLAT` |
-| `mobile.enabled` | `1` | `0` turns the mobile API `/m/v1` off; `SWARMBOX_MOBILE_ENABLED` |
 | `chat.enabled` | `0` | `1` shows the Chat in the Web Studio ([chat-mode.md](chat-mode.md)); its engine runs always; `SWARMBOX_CHAT_ENABLED` |
 | `chat.keep_days` | `30` | days the box keeps its log of a closed chat, 0 (deleted when closed) to 3650; the agent's own history is not touched; `SWARMBOX_CHAT_KEEP_DAYS` |
 | `sysop.brain` | `auto` | the sysop's brain: `auto`, an agent's name or a command template ([sysop.md](sysop.md)); `SWARMBOX_SYSOP_BRAIN` |
@@ -326,7 +325,7 @@ default. The file is never sourced. `NAME` comes only from `SWARMBOX_NAME`. The 
 | `sysop.autonomy` | `full-auto` | `full-auto`, `auto`, `confirm-risky` or `confirm-all`; `SWARMBOX_SYSOP_AUTONOMY` |
 | `sysop.autoname` | `1` | name the tabs from the user's requests, never over a manual rename; `SWARMBOX_SYSOP_AUTONAME` |
 | `sysop.autocontext` | `1` | a digest of each repository per commit for the agents that declare `CONTEXT_ARGS`; `SWARMBOX_SYSOP_AUTOCONTEXT` |
-| `sysop.summaries` | `auto` | tab summaries for the app: `auto` (while a phone watches), `on`, `off`; `SWARMBOX_SYSOP_SUMMARIES` |
+| `sysop.summaries` | `auto` | tab summaries: `auto` (while somebody watches), `on`, `off`; `SWARMBOX_SYSOP_SUMMARIES` |
 | `sysop.countdown` | `4` | seconds an action waits for a veto, 0 to 30; `SWARMBOX_SYSOP_COUNTDOWN` |
 | `sysop.max_steps` | `0` | tool calls of one goal: `0` (unlimited) or 1 to 500; `SWARMBOX_SYSOP_MAX_STEPS` |
 | `sysop.max_seconds` | `0` | seconds of one goal: `0` (unlimited) or 10 to 3600; `SWARMBOX_SYSOP_MAX_SECONDS` |
@@ -362,7 +361,7 @@ what reads it (a change of what the programs read, the box's value over the host
 
 | Keys | Where the box keeps them | Applied by |
 |---|---|---|
-| `sysop.autonomy`, `brain`, `model`, `countdown`, `autoname`, `autocontext` | `<state>/sysop/config.json` (also the phone's) | the sysop itself, from its next goal |
+| `sysop.autonomy`, `brain`, `model`, `countdown`, `autoname`, `autocontext` | `<state>/sysop/config.json` (chosen in Settings › Sysop) | the sysop itself, from its next goal |
 | `sysop.max_steps`, `max_seconds`, `topic`, `group` | `$XDG_CONFIG_HOME/swarmbox/box-settings.json` | the sysop starting again (its watcher ends, `prepare.sh` starts both) |
 | `voice.*` | the same | `swarmbox-web restart` (the Studio and the voice front; the page reconnects); a Whisper model the box lacks is downloaded first |
 | `AGENT`, `YOLO`, `TZ`, `BROWSER_URL` | the same | the Studio's own environment at once, the shells and agents opened after it |

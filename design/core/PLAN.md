@@ -4,13 +4,14 @@ What is done and what is left. Updated with every commit that closes a line; the
 A stage is closed only when its fast tests, its slow tests in nested Podman and its end-to-end run are green.
 
 ## 1. The core
-- [ ] Chat engine: facts, `after_turn`, `if_idle`
-- [ ] `swarmbox-tabs watch`
-- [ ] `swarmbox-core`: journal, sessions, requests, conversations, WebSocket, `box-v1`
-- [ ] Service in the image: launcher, supervisor, Dockerfile
-- [ ] JavaScript test files in the runner; time budgets
-- [ ] Boundary guard with today's violations listed
-- [ ] End to end in nested Podman, with every agent
+- [x] Chat engine: facts, `after_turn`, `if_idle`
+- [x] `swarmbox-tabs watch`
+- [x] `swarmbox-core`: journal, sessions, requests, conversations, WebSocket, `box-v1`
+- [x] Service in the image: launcher, supervisor, Dockerfile
+- [x] JavaScript test files in the runner; time budgets
+- [x] Boundary guard with today's violations listed
+- [x] End to end in nested Podman, with every agent ([PROOFS.md](PROOFS.md))
+- [ ] Slow suite in its container; mutation of the core
 
 ## 2. Bots
 - [ ] `bots-v1`, the bots service, the Sysop as a definition

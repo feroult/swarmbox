@@ -1,7 +1,6 @@
-// The box's administration, as the Studio's Settings and the mobile API's box.admin both run it (routes-system.mjs /api/stacks,
-// /api/packages, /api/addons, /api/models; mobile-admin.mjs /m/v1/stacks, /packages, /addons, /models): the same commands
-// (swarmbox-stack, swarmbox-addon, swarmbox-models), the same checks and the same jobs (jobs.mjs), here once. A refusal is an
-// OpError with the Studio's code, which each side puts in its own error body.
+// The box's administration, as Settings runs it (routes-system.mjs /api/stacks, /api/packages, /api/addons, /api/models): the
+// commands (swarmbox-stack, swarmbox-addon, swarmbox-models), their checks and their jobs (jobs.mjs), here once. A refusal is an
+// OpError with the Studio's code.
 
 import fs from 'node:fs';
 import path from 'node:path';

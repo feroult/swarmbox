@@ -1,4 +1,4 @@
-"""The phone's sysop setting: <state>/sysop/config.json, written by the Web Studio's writeSysopConfig (PATCH /m/v1/sysop/config) and read
+"""What was chosen for the sysop: <state>/sysop/config.json, written by the Web Studio's writeSysopConfig and read
 by the sysop service at the start of each goal (swarmbox_sysop/config.py file_autonomy). Its autonomy wins over SWARMBOX_SYSOP_AUTONOMY;
 a damaged file is said once and ignored; the service alone writes status.json, with the level it uses.
 

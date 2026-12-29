@@ -9,7 +9,7 @@ Runs as a background thread of `swarmbox-sysop serve` with ZERO dependency on We
     every PROBE_INTERVAL seconds ONLY for working or STATUS=none tabs, suppressing interactive TUIs and never
     using `terminal.attach`.
   - Persists current `{schema, updated, dialogs, stalled, pulses}` atomically to `<SB_RUN_DIR>/sysop/sentinel.json`
-    (mode 0600) so `sysop-store.mjs` projects them to Web Studio and `/m/v1` v1.6.
+    (mode 0600) so `sysop-store.mjs` projects them to Web Studio.
 """
 import ctypes
 import hashlib

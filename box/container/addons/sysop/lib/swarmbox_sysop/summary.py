@@ -9,7 +9,7 @@ summary; `start` (the user sent a request) only makes the current one stale, whi
 
 Gates (3.5), cheapest first, each skip one `summary <tab>: skip on <trigger>, <why>` line in the service log:
   1. sysop.summaries: off never; on always; auto (the default) only while a phone watches the box, that is while
-     <SB_RUN_DIR>/mobile/watching.json says {"until": E} with E later than now (the gateway renews it every 20 s). Events that come while
+     <SB_RUN_DIR>/sysop/watching.json says {"until": E} with E later than now (the gateway renews it every 20 s). Events that come while
      nobody watches are remembered, not summarized; when watching starts, the tabs that changed since their last summary are queued once
      (trigger `catchup`), the blocked and failed ones first.
   2. never the sysop's own tab (it is not in `swarmbox-tabs list`), and never a plain shell with no requests and < MIN_SCREEN_CHARS on screen.
@@ -155,51 +155,12 @@ def iso(t):
 
 
 def read_watching(path, now):
-    """True while a presence file says {"until": E} (or per-client {"web": E, "mobile": E} / {"clients": {...}}) with E > `now`."""
+    """True while the presence file says {"until": E} with E > `now`."""
     d = ipc.read_json(path)
-    if not isinstance(d, dict):
-        return False
-    now_f = float(now)
     try:
-        if d.get("until") is not None and float(d.get("until")) > now_f:
-            return True
+        return isinstance(d, dict) and float(d.get("until")) > float(now)
     except (TypeError, ValueError):
-        pass
-    for key in ("web", "mobile", "studio"):
-        if d.get(key) is not None:
-            try:
-                if float(d[key]) > now_f:
-                    return True
-            except (TypeError, ValueError):
-                pass
-    clients = d.get("clients")
-    if isinstance(clients, dict):
-        for val in clients.values():
-            try:
-                if float(val) > now_f:
-                    return True
-            except (TypeError, ValueError):
-                pass
-    return False
-
-
-def watching_paths(paths):
-    """All client presence files that keep `sysop.summaries=auto` active: Mobile + Web Studio unified presence."""
-    out = []
-    w = getattr(paths, "watching", None)
-    if w:
-        out.append(w)
-        run_root = os.path.dirname(os.path.dirname(w))
-        for sub in ("sysop", "web"):
-            cand = os.path.join(run_root, sub, "watching.json")
-            if cand not in out:
-                out.append(cand)
-    run_dir = getattr(paths, "run", None)
-    if run_dir:
-        cand = os.path.join(run_dir, "watching.json")
-        if cand not in out:
-            out.append(cand)
-    return out
+        return False
 
 
 def load(path):
@@ -333,13 +294,13 @@ class Summarizer:
     # ---------------------------------------------------------------- gate 1
 
     def watching(self, now=None):
-        """Gate 1: may summaries be made now (sysop.summaries, and with auto any client — Web Studio or Mobile — watching)."""
+        """Gate 1: may summaries be made now (sysop.summaries, and with auto somebody watching)."""
         if self.setting == "off":
             return False
         if self.setting == "on":
             return True
         ts = self.clock() if now is None else now
-        return any(read_watching(p, ts) for p in watching_paths(self.paths))
+        return read_watching(self.paths.watching, ts)
 
     def _nobody(self):
         return "sysop.summaries is off" if self.setting == "off" else "nobody watches (sysop.summaries auto)"

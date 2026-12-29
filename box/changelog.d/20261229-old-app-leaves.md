@@ -1,0 +1,1 @@
+- Removed: the first phone app, its `/m/v1` API, `swarmbox mobile` and the `mobile.enabled` setting. A new app takes their place, on the API that every client of the box uses.

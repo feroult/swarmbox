@@ -2,11 +2,10 @@
 
 Status: built for Linux and WSL with systemd: `swarmbox restart`, `swarmbox warden on|off|status|serve`, `swarmbox update --local`
 (`container/host/swarmbox-host`), `swarmbox-box` (`container/scripts/swarmbox-box.py`), the `/api/box` routes and the Box card of
-Settings › System, the check for a newer release and the `update` verb (2.1). The app can restart the box (`POST /m/v1/box/restart`,
-11); it has no status document yet. macOS is not supported (3). `swarmbox setup` turns the warden on where it can run, and `load`
+Settings › System, the check for a newer release and the `update` verb (2.1). macOS is not supported (3). `swarmbox setup` turns the warden on where it can run, and `load`
 (the rebuild) is a dev option, off until `swarmbox warden on --dev` (4.4).
 
-From inside the box, the user (in the Web Studio, the app or a shell) can restart the box, apply pending settings (a reset), update
+From inside the box, the user (in the Web Studio or a shell) can restart the box, apply pending settings (a reset), update
 to the newest release, build the box's image from a checkout and switch to it, and go back to the published image. A small host program, the **warden**, does
 the host's part. The box cannot do it alone: its PID 1 dies with it, and it has no access to the host's Podman, by design (the
 nested Podman is the box's own). Handing it the host's Podman socket would give every agent the host, so it is not an option.
@@ -70,8 +69,6 @@ Non-goals:
 
 In the box: `swarmbox-box status|check|restart|reset|update|rebuild [--from PATH]|release` (exit codes in 4.4). The sysop may *propose* one as
 a pending action (Allow / Cancel), for example after a creation setting changed. It never runs one without Allow.
-
-The app can ask for a restart (`POST /m/v1/box/restart`, section 11); the rest of the card is not in its contract yet.
 
 ### 2.1 Knowing there is a newer release, and updating
 
@@ -418,6 +415,4 @@ the card; the rebuild with the laundering and `swarmbox update --local`) are don
 `test_box_cli.py`, `test_box_web.py`; the socket tests run the real `swarmbox-box` against `warden serve` under
 `systemd-socket-activate`.
 
-Step 5, the app's contract, is partly done: `POST /m/v1/box/restart` (capability `box.admin`,
-`contracts/m-v1/schemas/box-restart-request.schema.json`, served by `container/web/herdr/mobile-admin.mjs`). The status document
-and the other verbs are not in the contract yet.
+Step 5, the same verbs for every client, comes with box-v1's administration.

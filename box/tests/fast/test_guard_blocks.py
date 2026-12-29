@@ -50,6 +50,7 @@ KNOWN = {
     ("container/web/herdr/cockpit.mjs", "speaks to the multiplexer"),
     ("container/web/herdr/hc-client.mjs", "speaks to the multiplexer"),
     ("container/web/herdr/server.mjs", "speaks to the multiplexer"),
+    ("container/web/herdr/studio-watching.mjs", "opens the files of sysop"),
     ("container/web/herdr/sysop-store.mjs", "opens the files of sysop"),
 }
 

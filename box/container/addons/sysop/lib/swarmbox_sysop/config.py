@@ -14,10 +14,10 @@ in brackets. APPROVAL_TIMEOUT and MAX_GOALS are not `swarmbox config` keys: only
   SWARMBOX_SYSOP_GROUP             the group the sysop subscribes with (default sysop; same characters): sysops of one group share the goals, one gets each
   SWARMBOX_SYSOP_MODEL             model name for the brain (default auto: the MODEL of the brain's agent, sonnet for Claude Code)
   SWARMBOX_SYSOP_AUTONOMY          full-auto (default) | auto | confirm-risky | confirm-all, see policy.py. The default only: the `autonomy` of
-                                   <state>/sysop/config.json (the phone's setting), when valid, wins at each goal (file_autonomy)
+                                   <state>/sysop/config.json (what was chosen in the box), when valid, wins at each goal (file_autonomy)
 
-<state>/sysop/config.json (the Web Studio's writeSysopConfig: the phone's PATCH /m/v1/sysop/config) also holds brain, model, countdown,
-autoname, autocontext and summaries the app chose; each valid one wins over its variable (file_settings, with_file): brain, model and
+<state>/sysop/config.json (what was chosen in Settings › Sysop) also holds brain, model, countdown,
+autoname, autocontext and summaries; each valid one wins over its variable (file_settings, with_file): brain, model and
 countdown from the next goal, autoname, autocontext and summaries as soon as the service sees the file change.
   SWARMBOX_SYSOP_AUTONAME          1 (default): name the tabs from what is asked in them (autoname.py, with `serve --dock`) | 0: leave them
                                    [load() also takes true and false]
@@ -133,7 +133,7 @@ def load(env):
     return Config(**v)
 
 
-# The keys of config.json that win over their variables (file_settings): the app's sysop settings (m-v1 1.14)
+# The keys of config.json that win over their variables (file_settings): the app's sysop settings
 FILE_KEYS = ("autonomy", "brain", "model", "countdown", "autoname", "autocontext", "summaries")
 BRAIN_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")

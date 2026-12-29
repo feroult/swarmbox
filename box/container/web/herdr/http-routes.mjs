@@ -22,7 +22,6 @@ import { withActions } from './box-actions.mjs';
 import { handleBoxRoutes } from './routes-box.mjs';
 import { handleBrowserRoutes } from './routes-browser.mjs';
 import { handleMcpRoutes } from './routes-mcp.mjs';
-import { isMobilePath } from './studio-watching.mjs';
 import { handlePreviewsRoutes } from './previews-gallery.mjs';
 import { handleSystemRoutes } from './routes-system.mjs';
 import { handleChatRoutes } from './routes-chat.mjs';
@@ -61,17 +60,6 @@ export function createHttpHandler(ctx) {
       const vendorFile = VENDOR_ASSETS.get(pathname);
       if (vendorFile) return serveFile(res, vendorFile, true);
 
-      // The mobile API, its own rules (routes-mobile.mjs). Chosen on the raw path, before any decoding: whatever is under /m/
-      // is the mobile side's or nothing, so a path that would decode elsewhere (/m/v1/%2e%2e/api/...) never reaches a route.
-      if (isMobilePath(req.url)) {
-        if (typeof ctx.handleMobile === 'function') {
-          if (await ctx.handleMobile(req, res, url, pathname, ctx)) return;
-        } else if (ctx.mobile) {
-          const { handleMobileRoutes } = await import('./routes-mobile.mjs');
-          if (await handleMobileRoutes(req, res, url, pathname, ctx)) return;
-        }
-        return sendNotFound(req, res); // as a missing file: a box with the mobile side shut looks like one without it
-      }
       if (await handleBoxRoutes(req, res, url, pathname)) return;
       if (await handleMcpRoutes(req, res, url, pathname)) return;
       if (await handleBrowserRoutes(req, res, url, pathname)) return;

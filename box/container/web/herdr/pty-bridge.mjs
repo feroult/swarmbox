@@ -477,7 +477,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
     return { ok: true, typed: true };
   }
 
-  // The app's full-screen terminal (mobile /m/v1 PUT /agents/{id}/size): a device with no socket that owns the PTY
+  // A full-screen terminal of another client (the terminal channel of box-v1, to come): a device with no socket that owns the PTY
   // like a Studio window typed in. Its own attach stream carries its size to herdr-core (focused: the size applied);
   // held for SIZE_HOLD_MS, renewed by the next hold, given back by releaseSize (or the hold running out): the stream
   // closes and herdr-core applies a remaining one's size. A Studio window joins at the phone's size until typed in.
@@ -580,7 +580,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
     }
   }
 
-  // The app's live terminal (mobile WS /m/v1/agents/{id}/terminal/ws, m-v1 1.13): a watcher of what a holder's stream
+  // The live terminal of that client: a watcher of what a holder's stream
   // paints. It attaches nothing (the hold's stream is the one), so it never sizes the PTY; each hold starts it with a
   // replay (the headless xterm's history and screen as one repaint) and then the live bytes, in order.
   const watchers = new Map(); // `${termId}\n${holder}` -> Set of { onReplay, onData, onSize, live, pending }

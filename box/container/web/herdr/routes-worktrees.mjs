@@ -23,7 +23,7 @@ import {
 import { readBody, resolveWorktreeTarget, sendJson, worktreeErrorBody } from './http-utils.mjs';
 import { NewFolderError, makeNewFolder } from './new-folder.mjs';
 
-/** Shared deterministic worktree merge handler used by both POST /api/worktrees/merge and POST /m/v1/worktrees/:id/merge. */
+/** Shared deterministic worktree merge handler of POST /api/worktrees/merge. */
 export async function mergeWorktreeByPath(wtPath, opts = {}, { hc, hub, worktreeHub, runWt }) {
   const { squash = false, clean = false, verify = false, push = false, tid = '', terminal: t = null } = opts;
   const args = ['merge', wtPath];

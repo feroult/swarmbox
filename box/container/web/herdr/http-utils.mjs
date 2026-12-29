@@ -91,8 +91,8 @@ export function studioPageCsp(hostHeader) {
 }
 
 // The answer to a path nothing serves. A browser that navigates (Accept: text/html) gets a small page in the Studio's colours with
-// a way back, in the Studio's language; an API caller gets what it parses: JSON under /api/, plain text under /m/ (the mobile
-// side's shut answer must look exactly like a missing file, routes-mobile.mjs) and for anything that does not ask for HTML.
+// a way back, in the Studio's language; an API caller gets what it parses: JSON under /api/, plain text for anything that does not ask for
+// HTML.
 const NOT_FOUND_WORDS = {
   'en-US': { title: 'Page not found', text: 'Nothing here answers to', back: 'Back to the Web Studio' },
   'pt-BR': { title: 'Página não encontrada', text: 'Nada aqui responde por', back: 'Voltar ao Web Studio' },
@@ -139,15 +139,13 @@ a:focus-visible{outline:2px solid #f5c2e7;outline-offset:3px}
 `;
 }
 
-// Chosen on the raw path, before any decoding or dot-segment folding (as routes-mobile.mjs's isMobilePath): /m/v1/%2e%2e/api/x is
-// a /m/ path, so it gets the missing-file answer, never the API's.
+// Chosen on the raw path, before any decoding or dot-segment folding.
 export function sendNotFound(req, res) {
   const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'no-store' };
   const pathname = String(req.url || '/').split('?')[0];
   const api = pathname.startsWith('/api/') || pathname === '/api';
-  const mobile = /^\/m(\/|$)/i.test(pathname); // the test of isMobilePath (routes-mobile.mjs imports this file, not the other way)
   if (api) return sendJson(res, 404, { error: 'not_found', message: 'no such route' });
-  if (!mobile && /\btext\/html\b/i.test(String(req.headers.accept || ''))) {
+  if (/\btext\/html\b/i.test(String(req.headers.accept || ''))) {
     const body = notFoundPage(pathname, notFoundLocale(req));
     res.writeHead(404, { ...headers, 'Content-Security-Policy': NOT_FOUND_CSP, 'Content-Type': 'text/html; charset=utf-8',
       'Content-Length': Buffer.byteLength(body) });

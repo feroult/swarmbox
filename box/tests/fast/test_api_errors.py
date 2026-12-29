@@ -112,7 +112,7 @@ class ApiErrors(unittest.TestCase):
                 self.assertNotIn(self.web, body["message"], "a 500 names no path of the box")
             statuses.setdefault(code, set()).add(status)
         for name in sorted(os.listdir(SERVER_DIR)):
-            if name.endswith(".mjs") and not name.startswith(("routes-mobile", "mobile-")):  # /m/ has its own contract
+            if name.endswith(".mjs"):
                 with open(os.path.join(SERVER_DIR, name), encoding="utf-8") as f:
                     for status, code in LITERAL.findall(f.read()):
                         statuses.setdefault(code, set()).add(int(status))

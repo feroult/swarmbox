@@ -440,7 +440,7 @@ def session_prefs_file(env=None):
 
 
 def box_default_agent(env=None):
-    """The box's own choice of default agent (Settings > This box in the app, m-v1 1.12): `default_agent` in session-prefs.json,
+    """The box's own choice of default agent (Settings > This box ): `default_agent` in session-prefs.json,
     honoured while it names an installed agent; '' otherwise (then the host's AGENT decides). The twin of agents.mjs boxDefaultAgent."""
     env = os.environ if env is None else env
     try:

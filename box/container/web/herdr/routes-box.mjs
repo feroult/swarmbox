@@ -36,7 +36,7 @@ function tail(r) {
   return String(r.stderr || r.stdout || '').trim().split('\n').filter(Boolean).slice(-6).join('\n');
 }
 
-// startBoxJob(verb, args): `swarmbox-box ARGS` as the job of the box (the Studio's Settings > System > Box and the mobile API's
+// startBoxJob(verb, args): `swarmbox-box ARGS` as the job of the box (the Studio's Settings > System > Box
 // POST /box/restart): it starts at once and answers before the warden acts, so the page or the app sees the drop and comes back.
 export function startBoxJob(verb, args = [verb]) {
   return startJob(BOX_JOB, verb, async (progress) => {

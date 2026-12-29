@@ -94,16 +94,6 @@ class Base(unittest.TestCase):
 
 
 class DamagedFilesAreNeverReplaced(Base):
-    def test_devices_json(self):
-        mobile = os.path.join(self.state, "mobile")
-        f = os.path.join(mobile, "devices.json")
-        self.put(f, b'{"schema": 1, "devices": [{"device_id": "d_1"')
-        said = self.node_refusal("""
-          import { createMobileStore } from %s;
-          const s = createMobileStore({ dir: %s });
-          s.addDevice({ name: 'p', platform: 'ios', publicKey: 'k', scopes: [] });""" % (mod("mobile-store.mjs"), json.dumps(mobile)))
-        self.assert_refused(f, said, self.raw(f))
-
     def test_pins_json_for_its_three_writers_and_a_newer_schema(self):
         f = os.path.join(self.config, "pins.json")
         self.put(f, DAMAGED)
@@ -155,21 +145,6 @@ class DamagedFilesAreNeverReplaced(Base):
 
 class UnknownKeysAreKept(Base):
     FUTURE = {"from_the_future": [1, 2]}
-
-    def test_devices_json(self):
-        mobile = os.path.join(self.state, "mobile")
-        f = os.path.join(mobile, "devices.json")
-        self.put(f, dict(self.FUTURE, schema=1, devices=[dict(self.FUTURE, device_id="d_1", name="old")]))
-        self.node("""
-          import { createMobileStore } from %s;
-          const s = createMobileStore({ dir: %s });
-          s.touch('d_1');
-          s.addDevice({ name: 'p', platform: 'ios', publicKey: 'k', scopes: [] });""" % (mod("mobile-store.mjs"), json.dumps(mobile)))
-        d = self.doc(f)
-        self.assertEqual(d["from_the_future"], [1, 2])
-        self.assertEqual(d["devices"][0]["from_the_future"], [1, 2])
-        self.assertTrue(d["devices"][0]["last_seen"])
-        self.assertEqual(len(d["devices"]), 2)
 
     def test_pins_json_through_each_writer(self):
         f = os.path.join(self.config, "pins.json")

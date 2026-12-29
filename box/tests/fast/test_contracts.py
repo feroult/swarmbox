@@ -1,5 +1,5 @@
-"""The box's reading of the contracts agrees with the contracts themselves: every example of contracts/box-v1, contracts/m-v1 and
-contracts/power-v1 is valid, every example under invalid/ is refused, as the app's own check says (mobile/packages/swarmbox_protocol/test/contracts_test.dart).
+"""The box's reading of the contracts agrees with the contracts themselves: every example of every family of contracts/ is valid,
+every example under invalid/ is refused.
 The gateway's tests use the same validator on what the gateway answers."""
 import json
 import os
@@ -10,14 +10,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import contract  # noqa: E402
 
 
-def _examples(folder, family="m-v1"):
+def _examples(folder, family):
     path = os.path.join(contract.examples_dir(family), folder)
     return sorted(os.path.join(path, f) for f in os.listdir(path) if f.endswith(".json")) if os.path.isdir(path) else []
 
 
 class ContractTests(unittest.TestCase):
     def test_every_example_is_valid_and_every_invalid_one_refused(self):
-        for family, one in (("box-v1", "event"), ("m-v1", "snapshot"), ("power-v1", "state")):
+        for family, one in (("box-v1", "event"), ("power-v1", "state")):
             folders = sorted(os.listdir(contract.examples_dir(family)))
             self.assertIn(one, folders)
             for folder in folders:
@@ -29,7 +29,7 @@ class ContractTests(unittest.TestCase):
                         self.assertNotEqual(contract.errors(folder, json.load(f), family), [], path)
 
     def test_every_schema_has_examples_and_its_id(self):
-        for family in ("box-v1", "power-v1"):       # m-v1's: the app's own check
+        for family in ("box-v1", "power-v1"):
             for name in sorted(os.listdir(os.path.join(contract.CONTRACTS, family, "schemas"))):
                 s = contract.schema(name[: -len(".schema.json")], family)
                 self.assertEqual(s["$id"], contract.BASE + family + "/" + name)
@@ -37,10 +37,10 @@ class ContractTests(unittest.TestCase):
                     self.assertTrue(_examples(name[: -len(".schema.json")], family), name)
 
     def test_a_field_nobody_wrote_down_is_refused_by_name(self):
-        with open(os.path.join(contract.EXAMPLES, "meta", "box-with-sysop.json"), encoding="utf-8") as f:
-            meta = json.load(f)
-        meta["uptime_s"] = 3
-        self.assertEqual(contract.errors("meta", meta), ["$: uptime_s is not a field of the contract"])
+        with open(_examples("hello", "box-v1")[0], encoding="utf-8") as f:
+            hello = json.load(f)
+        hello["uptime_s"] = 3
+        self.assertEqual(contract.errors("hello", hello, "box-v1"), ["$: uptime_s is not a field of the contract"])
 
 
 if __name__ == "__main__":

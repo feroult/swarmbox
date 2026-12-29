@@ -91,30 +91,16 @@ class LongLoop(unittest.TestCase):
         prune(self.goals, self.now)
         got = self.node(r"""
 import { readSysopSnapshot } from %s;
-import { mobileSnapshot } from %s;
 const s = readSysopSnapshot([]);
-const phone = mobileSnapshot({ home: '/home/agent', terminals: [], sysop: s }, { seq: 'e1:1', now: Date.now(), env: {} });
-console.log(JSON.stringify({ bytes: Buffer.byteLength(JSON.stringify(s)), phone,
+console.log(JSON.stringify({ bytes: Buffer.byteLength(JSON.stringify(s)),
   turns: s.turns.map((t) => [t.id, t.run || t.reply, t.folded || 0]) }));
-""" % (json.dumps(os.path.join(HERDR, "sysop-store.mjs")), json.dumps(os.path.join(HERDR, "mobile-dto.mjs"))))
+""" % json.dumps(os.path.join(HERDR, "sysop-store.mjs")))
         self.assertEqual(got["turns"], [
             ["a1-001", 1, 0], ["a1-060", 60, 58], ["u060", "Answer to: how is alpha?", 0],
             ["a1-061", 61, 0], ["a1-240", 240, 178], ["u240", "Answer to: is beta done?", 0],
             ["a1-241", 241, 0], ["a1-420", 420, 178], ["u420", "Answer to: anything new on the merge?", 0],
             ["a1-421", 421, 0], ["a1-480", 480, 58]])
         self.assertLess(got["bytes"], 150 * 1024, got["bytes"])
-        self.assertEqual([g["goal_id"] for g in got["phone"]["sysop"]["goals"]], [t[0] for t in got["turns"]])   # the same window
-        self.assertEqual(contract.errors("snapshot", got["phone"]), [])
-
-    def test_the_phone_drops_quiet_runs_before_the_users_turns(self):
-        got = self.node(r"""
-import { phoneWindow } from %s;
-const run = (n) => ({ id: 'r' + n, automation: 'a1', state: 'done', quiet: true });
-const turns = [{ id: 'u1', state: 'done' }, ...Array.from({ length: 20 }, (_, i) => run(i + 1)), { id: 'u2', state: 'done' }, run(21)];
-console.log(JSON.stringify(phoneWindow(turns).map((t) => t.id)));
-""" % json.dumps(os.path.join(HERDR, "mobile-dto.mjs")))
-        self.assertEqual(len(got), 15)
-        self.assertEqual((got[0], got[-2], got[-1]), ("u1", "u2", "r21"))
 
 
 if __name__ == "__main__":

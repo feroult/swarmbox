@@ -4,9 +4,7 @@ Status: implemented; this page keeps the decisions that hold in the code today a
 
 The code is `container/addons/sysop/lib/swarmbox_sysop/` (the service, the MCP server, the brain runtime, automations, sessions, the
 sentinel, summaries), the agents' `agent/brain.py` and `agent/agent.conf` (what each CLI needs), and the Web Studio's
-`container/web/herdr/` (`sysop-store.mjs`, `session-hub.mjs`, `public/app/sysop-chat.js`, the mobile routes). The routes, schemas and
-signatures the phone app uses are not described here: they are the contract, [../../contracts/README.md](../../contracts/README.md), and
-its architecture page, [../../mobile/docs/architecture/04-contracts.md](../../mobile/docs/architecture/04-contracts.md).
+`container/web/herdr/` (`sysop-store.mjs`, `session-hub.mjs`, `public/app/sysop-chat.js`).
 
 ## Why a CLI brain behind MCP
 
@@ -187,20 +185,6 @@ the foreground process's CPU time (`/proc/<pid>/stat`). `agent.stalled` is emitt
 **The brain never sees the raw stream.** The deterministic parts consume `box.events`; the brain gets `box_state`, the goal or trigger that
 woke it, and facts on demand (`read_agent_activity`, `read_tab`).
 
-## Attention
-
-The phone's notifications are routed by severity (`attention-engine.mjs`), so a person is interrupted for what needs them and not for
-noise:
-- **P0** (a high-risk approval, an urgent `notify`): pushed at once, with a short-lived, single-use, cancel-only token bound to that
-  approval: a lock screen can cancel, never allow.
-- **P1** (a dialog, a stalled agent, a question, a turn that failed, a warn `notify`): a grace window (20 s): nothing is sent when it resolves
-  within it, or when a client in the foreground is looking at that agent.
-- **P2** (a long task, over 2 minutes, that finished): coalesced over 15 s, so several agents finishing together are one push.
-- **P3** (short tasks, ambient changes, pulses): never pushed.
-- **Revocation:** resolving an approval, dialog or question anywhere sends a silent revocation that clears it on the other devices.
-- **The step-up lease** (`mobile-auth.mjs`): 30 s, scoped to one device and one agent, for typing into a terminal or answering a dialog. It is
-  never accepted for `approve.high`: a high-risk approval always needs a fresh step-up.
-
 ## Fire and forget
 
 A goal that waits holds the conversation: what the user asks meanwhile only reaches the goal that waits. So a goal starts work, ends, and a
@@ -266,7 +250,7 @@ later goal takes the result.
 
 A message a person sends while a goal runs reaches that goal: the server adds it to the result of the brain's next tool call. The sources
 that steer are `mcpserver.INTERACTIVE`: `web`, `panel`, `cockpit`, `voice`, `ui` and `agent`. Not `cli` (a script that sends goals expects a
-queue) and not `app` (the phone's goals queue). A message never delivered (the goal ended without another call) runs as its own goal, first
+queue). A message never delivered (the goal ended without another call) runs as its own goal, first
 in the queue. During a schedule or trigger run the message comes with its goal id, ends a running `wait`, and only the brain's `answer` ends
 that goal, with the answer as its reply; one the run did not answer runs after it. A message never waits behind a queued timer run. Only a
 goal of a person may move the user's view (`MAY_FOCUS`: `INTERACTIVE` without `agent`).
@@ -281,7 +265,7 @@ goal of a person may move the user's view (`MAY_FOCUS`: `INTERACTIVE` without `a
 ## Tab summaries
 
 A summary (`summary.py`) is two or three sentences per tab, with an `attention`, made when a turn ends, a tab blocks, or an idle tab changes
-folder. It is shown on the phone and as the tooltip of the Studio's tab card.
+folder. It is shown as the tooltip of the Studio's tab card.
 
 - **It decides nothing**: it never feeds an approval, the autonomy level, the brain or an automation, and the raw screen is a tap away.
 - **No tools**: the call is the agent's `NAMER` with the summary's own system prompt, no MCP and no settings, through `run_fast`. The screen is
@@ -290,7 +274,7 @@ folder. It is shown on the phone and as the tooltip of the Studio's tab card.
 - **The JSON answer**: one object `{"text", "attention"}`; anything else becomes plain text (its first 300 characters, `attention: none`). A
   failure keeps the previous summary; there is no retry of its own.
 - **Event-driven**, following `tab.events`, with no polling.
-- **Cost gates**, cheapest first: `sysop.summaries` (`auto` only while someone watches: a phone with its events socket open or a connected Web
+- **Cost gates**, cheapest first: `sysop.summaries` (`auto` only while someone watches: a connected Web
   Studio page, both through `watching.json`, so a box nobody looks at spends nothing, and a crashed gateway stops the spending within 30 s);
   never the sysop's own tab or a quiet shell; not twice for the same input; per tab one every 20 s and 30 an hour; per box one call at a time
   and 120 an hour, pending work coalesced to the latest per tab. When someone starts watching, the tabs that changed are summed up once, the
@@ -316,7 +300,7 @@ audit); what is split is what mixes contexts or serialises work.
 
 - **The scope is a hint**: a non-`all` scope adds one line to the goal's text (`service.execute`); the MCP server keeps it in its context but
   enforces nothing.
-- **The autonomy override** wins over the phone's level and `sysop.autonomy` for that session's goals.
+- **The autonomy override** wins over the level of Settings › Sysop and `sysop.autonomy` for that session's goals.
 - **Two sessions, one tab:** `run` and `input` hold a non-blocking per-tab lock (`mcpserver._tab_write_lock`, files under
   `<state>/sysop/tab-locks/`); the other session's call is refused at once and names the holder. There is no ceiling on how many sessions
   run goals at once beyond `MAX_SESSIONS` (24 active).
@@ -324,5 +308,5 @@ audit); what is split is what mixes contexts or serialises work.
   `default`. A trigger and a follow-up name the session that made them; a schedule names none, so its runs go to `default`.
 - **Hibernation** keeps many sessions cheap (see "The resident process").
 - **The default session keeps the historical paths** (`<state>/sysop/conversation.json`, `<state>/sysop/brain/`, the socket key `brain`), so
-  clients and scripts that know nothing of sessions (the cockpit, the CLI without `--session`, the phone) keep working; other sessions live
+  clients and scripts that know nothing of sessions (the cockpit, the CLI without `--session`) keep working; other sessions live
   under `<state>/sysop/sessions/<id>/` (0700, files 0600).

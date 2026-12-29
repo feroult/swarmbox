@@ -882,7 +882,7 @@ class Service:
         if serr and serr != err and serr != self._settings_error:
             self.log("ignored: %s" % serr)
         self._settings_error = serr
-        # the app's other settings (m-v1 1.14): each valid one of the file, else the variable's
+        # the app's other settings: each valid one of the file, else the variable's
         keep = {k: getattr(self.env_cfg, k) for k in config.FILE_KEYS if k != "autonomy"}
         new = self.cfg._replace(**dict(keep, **{k: v for k, v in settings.items() if k != "autonomy"}), autonomy=want)
         if new != self.cfg:

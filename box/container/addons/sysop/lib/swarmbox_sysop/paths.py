@@ -1,9 +1,9 @@
 """Where the sysop keeps its files, with the same rules as dirs.sh (SB_RUN_DIR, SB_STATE_DIR, XDG_STATE_HOME, HOME).
 
   run   <SB_RUN_DIR>/sysop      (tmpfs in the box, regenerated at every start)  serve.lock serve.pid status.json stop.request watch.lock watch.pid crashloop
+                                                                                watching.json, written while somebody looks (summary.py)
   state <SB_STATE_DIR>/sysop    (the workspace, survives a restart)             events.jsonl (the audit file) serve.log goals/<id>/...
                                                                                 summaries.json (summary.py)
-  <SB_RUN_DIR>/mobile/watching.json   written by the Web Studio's gateway while a phone watches the box (summary.py reads it)
 
 Both folders are private: made with mode 0700, owned by the user, not a symbolic link, and put back to 0700 when something loosened them.
 The files in them are 0600. A folder that belongs to someone else, or is a link, is refused (SysopPathError) instead of used.
@@ -85,8 +85,8 @@ class Paths:
     system_events = property(lambda self: os.path.join(self.state, "system_events.jsonl"))
     log = property(lambda self: os.path.join(self.state, "serve.log"))
     summaries = property(lambda self: os.path.join(self.state, "summaries.json"))
-    # the gateway's: {"until": epoch seconds} while a phone has the events socket open (docs/sysop-design.md, "Tab summaries")
-    watching = property(lambda self: os.path.join(run_root(self.env), "mobile", "watching.json"))
+    # {"until": epoch seconds} while somebody looks at the box (docs/sysop-design.md, "Tab summaries")
+    watching = property(lambda self: os.path.join(self.run, "watching.json"))
 
     # the brain's own home (docs/sysop-design.md, "The hermetic brain"): its HOME, configuration folder, TMPDIR and working directory; kept across goals
     brain_home = property(lambda self: os.path.join(self.state, "brain"))

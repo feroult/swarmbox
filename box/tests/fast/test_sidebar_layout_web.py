@@ -172,8 +172,7 @@ def run(script, cwd):
     with open(path, "w", encoding="utf-8") as f:
         f.write(script)
     env = dict(os.environ, HOME=cwd, XDG_STATE_HOME=os.path.join(cwd, "xdg-state"), XDG_CONFIG_HOME=os.path.join(cwd, "xdg-config"),
-               XDG_DATA_HOME=os.path.join(cwd, "xdg-data"), SB_RUN_DIR=os.path.join(cwd, "run"), SWARMBOX_TEST_IMAGE_ADDONS=ADDONS,
-               SWARMBOX_MOBILE_ENABLED="0")
+               XDG_DATA_HOME=os.path.join(cwd, "xdg-data"), SB_RUN_DIR=os.path.join(cwd, "run"), SWARMBOX_TEST_IMAGE_ADDONS=ADDONS)
     for k in ("HC_TERMINAL_SOCKET", "HC_SCOPE", "HC_TERMINAL_ID", "CLAUDE_CONFIG_DIR", "CODEX_HOME"):
         env.pop(k, None)
     r = subprocess.run(["node", path, cwd], cwd=cwd, env=env, capture_output=True, text=True, timeout=60)

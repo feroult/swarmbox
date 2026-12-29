@@ -432,27 +432,16 @@ class TestGatewayWiring(Harness):
         self.assertEqual(self.get("mybox.example.org", "/api/health")[0], 200)
 
     def test_every_answer_of_the_studio_may_be_framed_by_the_studio_only(self):
-        # Whatever route answers (a page, the API, an asset, the mobile API, nothing at all): the web server owns the policy.
+        # Whatever route answers (a page, the API, an asset, nothing at all): the web server owns the policy.
         with open(os.path.join(self.tmp, "notes.txt"), "w") as f:
             f.write("notes")
         download = "/api/files/raw/" + "/".join(urllib.parse.quote(p) for p in self.tmp.strip("/").split("/")) + "/notes.txt?download=1"
-        for path in ("/", "/previews", "/usage", "/api/health", "/api/previews", "/app.css", "/m/v1/meta", "/no/such/path",
+        for path in ("/", "/previews", "/usage", "/api/health", "/api/previews", "/app.css", "/no/such/path",
                      "/api/no-such-route", download):
             got = self.frame_policies("127.0.0.1:%d" % self.front, path)
             self.assertIn("SAMEORIGIN", got, path)
             ancestors = [v.split("frame-ancestors", 1)[1].split(";")[0].strip() for v in got if "frame-ancestors" in v]
             self.assertEqual(ancestors, ["'self'"], (path, got))
-
-    def test_a_preview_s_own_m_paths_are_its_app_s_not_the_mobile_side_s(self):
-        # The Studio sends every /m/ path to its mobile API (routes-mobile.mjs); a preview is chosen by its name first.
-        self.cli(str(self.app))
-        status, _, body = self.get("%d.localhost" % self.app, "/m/v1/meta")
-        self.assertEqual((status, json.loads(body)["url"]), (200, "/m/v1/meta"))
-        s = self.upgrade("%d.localhost" % self.app, "/m/v1/events/ws")
-        self.assertIn("host=127.0.0.1:%d" % self.app, self.read_until(s, b"host=127.0.0.1:%d\n" % self.app))
-        status, _, body = self.get("127.0.0.1:%d" % self.front, "/m/v1/meta")
-        self.assertEqual((status, "api_version" in json.loads(body)), (200, True), "the Studio's own /m/v1 is the mobile API's")
-
 
     def test_open_url_takes_the_path_of_an_existing_file_only(self):
         doc = os.path.join(self.tmp, "notes.md")

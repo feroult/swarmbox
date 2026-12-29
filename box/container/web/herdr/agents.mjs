@@ -280,7 +280,7 @@ export function isAgent(name, env = process.env) {
   return Boolean(resolveAgent(name, env));
 }
 
-// The box's own choice of default agent (Settings > This box in the app, m-v1 1.12): `default_agent` in
+// The box's own choice of default agent (Settings > This box ): `default_agent` in
 // $XDG_CONFIG_HOME/swarmbox/session-prefs.json, honoured while it names an installed agent; '' otherwise (then the host's AGENT decides).
 export function sessionPrefsFile(env = process.env) {
   const xdg = env.XDG_CONFIG_HOME;

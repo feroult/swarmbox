@@ -1,7 +1,6 @@
-"""The contracts at the repository root (contracts/box-v1, m-v1, power-v1) for the box's tests: what the box answers must be
+"""The contracts at the repository root (contracts/<family>) for the box's tests: what the box answers must be
 valid against the same schemas the other side's tests read. A JSON Schema (draft 2020-12) validator of the parts those schemas
 use, standard library only (tests/README.md); tests/fast/test_contracts.py proves it against every example of each contract.
-Without `family`, a name is one of /m/v1's.
 """
 import datetime
 import json
@@ -9,22 +8,17 @@ import os
 import re
 
 CONTRACTS = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "contracts"))
-ROOT = os.path.join(CONTRACTS, "m-v1")
-SCHEMAS = os.path.join(ROOT, "schemas")
-EXAMPLES = os.path.join(ROOT, "examples")
-VECTORS = os.path.join(ROOT, "vectors")
 BASE = "https://swarmbox.dev/contracts/"
-FAMILIES = ("box-v1", "m-v1", "power-v1")
 
 _cache = {}
 
 
-def examples_dir(family="m-v1"):
+def examples_dir(family):
     return os.path.join(CONTRACTS, family, "examples")
 
 
-def schema(name, family="m-v1"):
-    """The schema of a message (`meta`, `snapshot`, `pair-response`, ...) of the contract `family`."""
+def schema(name, family):
+    """The schema of a message (`event`, `session`, ...) of the contract `family`."""
     return _load(family + "/" + name + ".schema.json")
 
 
@@ -37,7 +31,7 @@ def _load(file):
     return _cache[file]
 
 
-def errors(name, value, family="m-v1"):
+def errors(name, value, family):
     """The errors of `value` against the schema `name`, as `path: what`; empty when the contract accepts it."""
     found = []
     _check(schema(name, family), value, "$", family + "/" + name + ".schema.json", found)

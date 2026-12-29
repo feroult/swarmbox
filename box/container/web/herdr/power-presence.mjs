@@ -1,6 +1,6 @@
 // What swarmbox-power reads from the gateway (box/docs/power.md): whether a person looks at the box, and whether a preview is visited.
 //
-//   <SB_RUN_DIR>/power/presence.json  {"until": S, "active_at": S}  while a Web Studio (/ws/events) or app (/m/v1/events/ws) client is
+//   <SB_RUN_DIR>/power/presence.json  {"until": S, "active_at": S}  while a Web Studio client (/ws/events) is
 //                                     in the foreground: renewed every RENEW_MS, so a gateway that stops leaves it stale within
 //                                     UNTIL_S; active_at is when a foreground client last changed its presence (shown, focused, an
 //                                     agent opened; not a socket that reconnected by itself). Removed when no client is in the

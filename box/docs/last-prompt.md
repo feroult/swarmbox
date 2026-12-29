@@ -18,8 +18,7 @@ The same for every agent, with nothing asked of it:
   instead: the cursor is in it, so its line, and the lines of the same box above, are the prompt once the frame and the prompt mark
   are taken off. Nothing typed since the last Enter (a menu answered with the arrows) is no prompt; neither is a `/` command, a `!`
   shell line (the agent's RESERVED_PREFIXES) or a one-character answer.
-- **A Studio button** that types a prompt (`typePrompt`, POST `/api/tabs/<t>/send`) and **the phone app** (`/m/v1 … send`,
-  `mode: input`, not an answer to a dialog): the server has the exact text.
+- **A Studio button** that types a prompt (`typePrompt`, POST `/api/tabs/<t>/send`): the server has the exact text.
 - **The sysop** (its `run` into an agent tab): it types through `swarmbox-tabs`, straight into herdr-core, so the Studio sees none of
   it; after the text is submitted the sysop posts it to POST `/api/tabs/<t>/prompts` (`{text, src: "sysop"}`, loopback only;
   `tabsclient.record_prompt`), best effort: a Studio that is not running records nothing and the run goes on.

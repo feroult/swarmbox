@@ -1,5 +1,4 @@
-// A new folder for a new agent: the Studio's New folder (POST /api/dirs) and the app's (POST /m/v1/agents with new_folder,
-// contracts/m-v1 1.18). It is made with the folders missing on its way, and `git init` runs in it when asked: all or nothing, so a
+// A new folder for a new agent: the Studio's New folder (POST /api/dirs). It is made with the folders missing on its way, and `git init` runs in it when asked: all or nothing, so a
 // failed git init leaves no folder behind, and a folder already there is refused, never reused (a typo must not start an agent in
 // someone else's project).
 

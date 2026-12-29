@@ -46,7 +46,7 @@ OPTION_STYLES = ("primary", "secondary", "danger")
 def normalize_dialog(raw):
     """Normalize a DialogDescriptor dict for `box.events` and `sentinel.json` projection.
 
-    Accepts `option_id` (from observer_adapter) or `id` (from /m/v1 v1.6 contract) and emits
+    Accepts `option_id` (from observer_adapter) or `id` and emits
     the contract shape `{id, label, style}` on each option.
     """
     if not isinstance(raw, dict) or not raw.get("dialog_id"):

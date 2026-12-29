@@ -111,7 +111,7 @@ def cmd_serve(args):
     if not service.running(pth) and os.environ.get("SWARMBOX_SYSOP_NO_AGENTWATCH") != "1":
         agents = agentwatch.AgentWatch(pth, svc.agents_interrupted, log=svc.log)
         agents.start()
-    # autoname, autocontext and summaries: from the variables with config.json's choices over them (the app's, m-v1 1.14), started and
+    # autoname, autocontext and summaries: from the variables with config.json's choices over them (the app's), started and
     # stopped again whenever the service sees that file change (Service.on_settings)
     running = {"namer": None, "summarizer": None, "context": None}
 

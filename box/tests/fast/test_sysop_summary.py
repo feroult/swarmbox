@@ -96,10 +96,6 @@ class Base(unittest.TestCase):
 class GateTest(Base):
     def test_auto_with_nobody_watching_makes_no_call_paired_or_not(self):
         s = self.make()
-        # a paired phone (the gateway's devices) is not a watching one
-        os.makedirs(os.path.join(self.env["SB_RUN_DIR"], "mobile"), exist_ok=True)
-        with open(os.path.join(self.env["SB_RUN_DIR"], "mobile", "devices.json"), "w") as f:
-            f.write('{"devices": [{"id": "d1"}]}')
         self.assertIsNone(s.handle_event(ev("turn")))
         self.assertEqual(s.tick(), [])
         self.assertEqual(self.calls, [])
@@ -528,7 +524,7 @@ class AskTest(Base):
         bus = sysop_support.FakeBus(e.env["SB_BUS_SOCKET"])
         self.addCleanup(bus.stop)
         pth = e.paths.make()
-        os.makedirs(os.path.dirname(pth.watching))
+        os.makedirs(os.path.dirname(pth.watching), exist_ok=True)
         with open(pth.watching, "w") as f:
             json.dump({"until": 4e9}, f)
         s = summary.Summarizer(busclient.Bus(e.env["SB_BUS_SOCKET"]), pth, tabs=self.tabs, reader=self.reader,
@@ -561,27 +557,6 @@ class AskTest(Base):
         self.assertIsNone(namer.handle_event(ev("blocked", state="blocked", title_source="")))
         self.assertEqual(called, [])
 
-    def test_web_studio_and_unified_presence_activate_summaries_keeping_dedup(self):
-        s = self.make(setting="auto")
-        self.assertFalse(s.watching())
-        # Unified presence in <SB_RUN_DIR>/sysop/watching.json (e.g. Web Studio watching without mobile)
-        sysop_watch = os.path.join(self.paths.run, "watching.json")
-        os.makedirs(os.path.dirname(sysop_watch), exist_ok=True)
-        with open(sysop_watch, "w") as f:
-            json.dump({"web": self.now + 60}, f)
-        self.assertTrue(s.watching())
-        s.handle_event(ev("turn", tab="t1"))
-        out = s.tick()
-        self.assertEqual(len(out), 1)
-        self.assertEqual(len(self.calls), 1)
-        # Same input is still deduped by hash
-        self.now += 30
-        s.handle_event(ev("turn", tab="t1"))
-        self.assertEqual(s.tick(), [None])
-        self.assertEqual(len(self.calls), 1)
-        # Expired web presence stops summaries again
-        self.now += 100
-        self.assertFalse(s.watching())
 
 
 if __name__ == "__main__":

@@ -1029,7 +1029,7 @@ function runTally(v, dflt) {
 }
 
 // One line of system_events.jsonl (what the sysop did by itself: renames, repository digests, notifications, automation runs), as
-// the Studio's feed and Events tab read it, and the mobile API's GET /sysop/events (mobile-activity.mjs); null for a line without a kind
+// the Studio's feed and Events tab read it; null for a line without a kind
 // The fields of a coded refusal, kept small and plain: numbers and short strings only
 export function refusalFields(f) {
   const out = {};
@@ -1666,8 +1666,7 @@ export function requireAudit(event, fields = {}, {
   });
 }
 
-// The keys of <state>/sysop/config.json that win over SWARMBOX_SYSOP_* (swarmbox_sysop/config.py FILE_KEYS, file_settings): the
-// app's sysop settings (m-v1 1.7 autonomy; 1.14 the others), each with the check the sysop makes of it.
+// The keys of <state>/sysop/config.json that win over SWARMBOX_SYSOP_* (swarmbox_sysop/config.py FILE_KEYS, file_settings), each with the check the sysop makes of it.
 const SYSOP_BRAIN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const SYSOP_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/;
 export const SYSOP_SUMMARIES = new Set(['auto', 'on', 'off']);
@@ -1734,7 +1733,7 @@ export function clearSysopConfigKeys(keys, {
 }
 
 // The sysop's summary of each tab (box/docs/sysop-design.md, "Tab summaries"): <state>/sysop/summaries.json, written by the sysop
-// while a phone watches. Read as it is (mobile-dto.mjs checks each entry against the contract), cached by its mtime and size;
+// while somebody watches. Read as it is, cached by its mtime and size;
 // a missing or broken file is no summaries.
 let summariesCache = { key: '', tabs: {} };
 

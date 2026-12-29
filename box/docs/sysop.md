@@ -15,7 +15,7 @@ brain -> tool calls (MCP) -> host policy -> swarmbox-tabs -> herdr-core tab     
 
 1. A goal is a line of text published on the topic of `sysop.topic` (default `goal`) of the bus ([design.md](design.md), section 6, "The
    bus"). It comes from `swarmbox-sysop goal "text"` in the box, `Ctrl+A g` in the cockpit, the Sysop panel of the Web Studio (`Alt+G` puts
-   the cursor in its composer), the phone app, or any program that runs `swarmbox bus pub goal`. The `voice` addon publishes where
+   the cursor in its composer), or any program that runs `swarmbox bus pub goal`. The `voice` addon publishes where
    `voice.topic` says: when that is the same name as `sysop.topic`, what you say into the microphone arrives as a goal. The two addons know
    nothing of each other; the shared name is the only connection. The sysop subscribes as a member of the group `sysop.group` (default
    `sysop`): two sysops in one group handle a goal once between them. Each goal carries a `source`, a label such as `panel`, `voice` or `cli`,
@@ -58,7 +58,7 @@ listed or targeted.
 
 The sysop keeps several conversations in parallel, called **sessions**: one per project, say, beside a general one. Each session has its own
 conversation, its own resident brain (its own brain home and CLI session) and its own queue, so a long goal in one session does not hold up
-another. The `default` session always exists and cannot be archived; the CLI, the cockpit and the phone use it unless told otherwise.
+another. The `default` session always exists and cannot be archived; the CLI and the cockpit use it unless told otherwise.
 
 - **Create and pick.** In the Web Studio the Sysop panel has a session picker with **+ New session**, and an **Options** menu (scope,
   autonomy, clear the conversation, archive). From a shell: `swarmbox-sysop sessions [list|new NAME|update ID|archive ID|unarchive ID|clear ID]`
@@ -114,8 +114,7 @@ box's language saying what it does (required on create), and `asked`, your own w
   them. The Events tab shows them under its **Memory** filter, each with **Delete**.
 - **Steering.** While a goal runs, what you type or say in the Web Studio, the panel, the cockpit or the microphone (sources `web`,
   `panel`, `cockpit`, `voice`, `ui`, `agent`) reaches that goal with the brain's next tool result, so "no, the other tab" changes what it
-  does now. A message the goal never took runs after it. Goals of `swarmbox-sysop goal` (source `cli`) and of the phone app (`app`) wait in
-  the queue. During a
+  does now. A message the goal never took runs after it. Goals of `swarmbox-sysop goal` (source `cli`) wait in the queue. During a
   schedule or trigger run, your message is given to the run too (a running `wait` ends at once); the brain answers it with `answer`, which
   is the reply of your own turn, and the run goes on. A message the run did not answer runs as its own goal, first in the queue.
 - **When the brain cannot work** (logged out, out of quota): 3 goals in a row that fail that way pause every active automation, told once
@@ -150,7 +149,7 @@ is at least medium. Control characters and long texts are blocked.
 
 `full-auto` is the default: what you ask, it does. The risk is still computed and written in the log and the audit; the system prompt tells
 the brain to ask (in its reply, without acting) only when it cannot tell what you want. Choose `auto` or a stricter level to have risky
-actions wait for you. The level in use is, in order: the session's override, the level chosen on the phone (`<state>/sysop/config.json`),
+actions wait for you. The level in use is, in order: the session's override, the level chosen in Settings › Sysop (`<state>/sysop/config.json`),
 then `sysop.autonomy`.
 
 A **blocked** action is refused at once at every level, `full-auto` included, and the error tells the brain how to write it. Below
@@ -158,14 +157,12 @@ A **blocked** action is refused at once at every level, `full-auto` included, an
 
 - **Countdown.** The panel shows the action in an amber bar ("sending in 4 s") and sends it after `sysop.countdown` seconds unless you
   cancel it (**Cancel** in the panel or the strip, or `Ctrl+A v`).
-- **Approval.** The action waits in a card with **Allow** and **Cancel** (in the panel, on the strip, `Ctrl+A a`, or on the phone, where a
-  high risk also needs the phone's step-up). Not answered within `SWARMBOX_SYSOP_APPROVAL_TIMEOUT` (60 s), it is refused. A refusal, a veto
-  or a block goes back to the brain as an error; it is told not to try another way round it.
+- **Approval.** The action waits in a card with **Allow** and **Cancel** (in the panel, on the strip, `Ctrl+A a`). Not answered within
+  `SWARMBOX_SYSOP_APPROVAL_TIMEOUT` (60 s), it is refused. A refusal, a veto or a block goes back to the brain as an error; it is told not to try another way round it.
 
 ## Stop and budgets
 
-- **Stop.** Press **Stop** in the Sysop composer (or `Esc` in its empty field), the stop of the phone's composer, or run `swarmbox-sysop
-  stop` (`Ctrl+A X`). Stop interrupts the brain's turn: the turn ends at once, the process and its CLI session stay for the next goal. A
+- **Stop.** Press **Stop** in the Sysop composer (or `Esc` in its empty field), or run `swarmbox-sysop stop` (`Ctrl+A X`). Stop interrupts the brain's turn: the turn ends at once, the process and its CLI session stay for the next goal. A
   brain that does not end its turn within 3 seconds is killed; the next goal starts a new process on the same session. Stop ends that goal
   only: the goals queued behind it keep their place. The Studio names the goal it stops (`POST /api/sysop/stop` with `{"goal_id": ...}`), so
   a stop that arrives after it ended does not end the next one; `swarmbox-sysop stop --all` also drops the queue, `--session ID` stops only
@@ -372,7 +369,7 @@ starts with it.
 ## Tab summaries
 
 The sysop keeps a **summary** of each tab: two or three plain sentences on what it did, where it is and whether it needs you, with an
-`attention` (`none`, `waiting`, `failed`, `review`). The phone shows it on the agent; the Web Studio shows it as the tooltip of the tab card.
+`attention` (`none`, `waiting`, `failed`, `review`). The Web Studio shows it as the tooltip of the tab card.
 It is made by `summary.py` with the `NAMER` the agents declare (no tools, no MCP, no settings), from the tab's state, its last three requests
 and its redacted screen (the last 60 lines, at most 3000 characters). A summary decides nothing: it never feeds the brain, an approval or an
 automation.
@@ -380,11 +377,11 @@ automation.
 - **When.** At the end of a turn, when a tab becomes blocked, or when a tab that is not working changes folder (`tab.events`). A new request
   makes the summary stale; the app shows it dimmed until the next one.
 - **Cost gates**, cheapest first, each skip one `summary <tab>: skip on <trigger>, <why>` line in `serve.log`: (1) `sysop.summaries`: with
-  `auto`, only while someone watches, that is while a phone has the events socket open or a Web Studio page is connected (both keep
-  `$SB_RUN_DIR/mobile/watching.json` saying `{"until": E}` with `E` in the future); what changes while nobody watches is summed up once when
+  `auto`, only while someone watches, that is while a Web Studio page is connected (it keeps
+  `$SB_RUN_DIR/sysop/watching.json` saying `{"until": E}` with `E` in the future); what changes while nobody watches is summed up once when
   someone comes, the blocked and failed tabs first; (2) never the sysop's own tab, nor a quiet shell; (3) not twice for the same input; (4) per
   tab, one summary every 20 s and 30 an hour; (5) per box, one call at a time and 120 an hour.
-- **On demand.** `swarmbox-sysop summarize TAB` (or Refresh on the phone) asks for one now; it passes gates 1, 2 and 5 only.
+- **On demand.** `swarmbox-sysop summarize TAB` asks for one now; it passes gates 1, 2 and 5 only.
 - **The file.** `<state>/sysop/summaries.json` (mode 0600, atomic, closed tabs pruned). Each summary is also one `summary` line in the audit.
 - **Off.** `swarmbox config set sysop.summaries off` and `swarmbox reset`: no summary is made, and no screen goes to a model for it.
 
@@ -393,7 +390,7 @@ automation.
 The sentinel, a thread of the service, watches the tabs through herdr-core with no model and publishes the agents' turn events on the bus
 (`box.events`). Every 30 seconds it probes the tabs that are working (and agents that report no status): an agent is **stalled** when its
 transcript, its screen and its process's CPU time all stayed still for 10 minutes (`SWARMBOX_SYSOP_STALL_SECONDS`). Editors, pagers, `ssh`
-and REPLs in the foreground are never stalled. A stalled agent shows in `box_state` (`stalled`), in the Now view and on the phone, and a
+and REPLs in the foreground are never stalled. A stalled agent shows in `box_state` (`stalled`) and in the Now view, and a
 trigger with `when: stalled` can act on it. The stuck detector of the tabs is a different, cheaper signal: [stuck-detector.md](stuck-detector.md).
 
 ## The panel
@@ -452,7 +449,7 @@ shows the tabs the sysop sees. `swarmbox-sysop goal` exits 3 when nobody listens
 | `sysop.autonomy` | `full-auto` | `full-auto`, `auto`, `confirm-risky` or `confirm-all` |
 | `sysop.autoname` | `1` | `1` names the tabs from what you ask in them (the namer an agent declares; never a tab you renamed); `0` leaves the names alone |
 | `sysop.autocontext` | `1` | `1` writes a digest of each repository an agent works in (above); `0` writes none and removes them |
-| `sysop.summaries` | `auto` | the summary of each tab: `auto` only while a phone or a Web Studio page watches, `on` always, `off` never |
+| `sysop.summaries` | `auto` | the summary of each tab: `auto` only while a Web Studio page watches, `on` always, `off` never |
 | `sysop.countdown` | `4` | seconds an action waits for your veto, 0 to 30 (`0` sends at once) |
 | `sysop.max_steps` | `0` | tool calls of one goal, `0` (unlimited) or `1` to `500` |
 | `sysop.max_seconds` | `0` | seconds of one goal, `0` (unlimited) or `10` to `3600` |
@@ -465,7 +462,7 @@ A setting that equals its default is not passed to the box. Inside the box the s
 `_AUTONAME`, `_AUTOCONTEXT`, `_SUMMARIES`, `_COUNTDOWN`, `_MAX_STEPS`, `_MAX_SECONDS`, `_TOPIC`, `_GROUP`, `_APPROVAL_TIMEOUT` and
 `_MAX_GOALS` (`config.py`). A setting changed in Settings › Sysop applies at once and wins over the host's ([design.md](design.md),
 "Settings chosen in the box"); one changed on the host needs `swarmbox reset`.
-The phone's settings (`PATCH /m/v1/sysop/config`) are kept in `<state>/sysop/config.json` and win over the variables without a reset:
+What is chosen in the box (Settings › Sysop) is kept in `<state>/sysop/config.json` and win over the variables without a reset:
 `autonomy`, `brain`, `model` and `countdown` from the next goal, `autoname`, `autocontext` and `summaries` as soon as the service sees the
 file change.
 

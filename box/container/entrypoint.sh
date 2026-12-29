@@ -12,7 +12,6 @@
 #   pins      forwards to swarmbox-pins (the pinned sessions)
 #   worktree  forwards to swarmbox-worktree (the git worktrees of the box)
 #   state     forwards to swarmbox-state (the read-only world model: tabs, pins, worktrees)
-#   mobile    forwards to swarmbox-mobile (the phones paired with the box: pair, devices, revoke)
 #   doctor    forwards to swarmbox-doctor (the pass / warn / fail report)
 #   usage     forwards to swarmbox-usage (the tokens the agents spent, and their cost at API prices)
 #   power     forwards to swarmbox-power (may the box sleep now: what a host that suspends its VM asks)
@@ -771,7 +770,7 @@ case "${1:-}" in
     serve)
         serve
         ;;
-    attach|install|pubkey|addon|bus|tabs|pins|worktree|state|mobile|doctor|usage|power|mcp|disk)
+    attach|install|pubkey|addon|bus|tabs|pins|worktree|state|doctor|usage|power|mcp|disk)
         sub=$1
         shift
         case "$sub" in
@@ -784,7 +783,6 @@ case "${1:-}" in
             pins) forward swarmbox-pins "$@" ;;
             worktree) forward swarmbox-worktree "$@" ;;
             state) forward swarmbox-state "$@" ;;
-            mobile) forward swarmbox-mobile "$@" ;;
             doctor) forward swarmbox-doctor "$@" ;;
             usage) forward swarmbox-usage "$@" ;;
             mcp) forward swarmbox-mcp "$@" ;;

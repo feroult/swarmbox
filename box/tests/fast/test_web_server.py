@@ -125,14 +125,11 @@ class HttpSurface(unittest.TestCase):
         self.assertIn('<a href="/">Back to the Web Studio</a>', en["body"])
         self.assertIn('<a href="/">Voltar ao Web Studio</a>', pt["body"])
 
-    def test_a_program_gets_json_under_api_and_text_elsewhere_even_under_m_asking_for_html(self):
-        api, plain, mobile = self.ask({"path": "/api/no-such-route", "headers": {"Accept": "text/html"}},
-                                      {"path": "/nope"},
-                                      {"path": "/m/v1/meta", "headers": {"Accept": "text/html"}})
+    def test_a_program_gets_json_under_api_and_text_elsewhere(self):
+        api, plain = self.ask({"path": "/api/no-such-route", "headers": {"Accept": "text/html"}}, {"path": "/nope"})
         self.assertEqual((api["status"], json.loads(api["body"])["error"]), (404, "not_found"))
         self.assertEqual(api["headers"]["content-type"], "application/json; charset=utf-8")
-        for r in (plain, mobile):
-            self.assertEqual((r["status"], r["headers"]["content-type"], r["body"]), (404, "text/plain; charset=utf-8", "Not found"))
+        self.assertEqual((plain["status"], plain["headers"]["content-type"], plain["body"]), (404, "text/plain; charset=utf-8", "Not found"))
 
     def test_pages_assets_and_the_api_carry_the_hardening_headers(self):
         for r in self.ask({"path": "/"}, {"path": "/app.css"}, {"path": "/api/no-such-route"}, {"path": "/nope"}):
