@@ -126,7 +126,10 @@ test('the engine falls and comes back: the sessions stay, a call meanwhile says 
   const e = await c.api.bad('POST', `/v1/sessions/${s.id}/messages`, body);
   assert.deepEqual([e.code, e.retryable], ['unavailable', true]);
   assert.equal((await c.api.session(s.id)).state, 'waiting');
+  const blind = async () => (await c.api.group('power')).awake.some((a) => /cannot be seen/.test(a.what));
+  assert.equal(await blind(), true, 'the box does not sleep while it cannot tell whether a chat works');
   await E.again();
+  await until(async () => !await blind(), 'the chats to be seen');
   await until(() => ws.of('c').filter((h) => h.op === 'conversation').length > 1, 'the conversation again');
   const { asks: [a] } = await c.api.get(`/v1/sessions/${s.id}/conversation`);
   await c.api.act(s.id, 'answers', answering(a.id, 'y'));

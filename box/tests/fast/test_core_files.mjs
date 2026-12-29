@@ -134,6 +134,13 @@ test('who has the box before them is asked to open an address or a file', async 
   l.follow('events', { after: null, types: ['show.asked'] }, 'e');
   await l.until((h) => h.op === 'listening' && h.id === 'e');
   await until(async () => (await w.api.group('show')).watching === 1);
+  const other = await w.api.listen();
+  t.after(() => other.close());
+  for (const [who, state] of [[other, 'foreground'], [l, 'background']]) { // a page seen through the box is not the box
+    who.send({ op: 'here', id: 'p', state, what: 'preview', quiet: false });
+    who.follow('events', { after: null, types: ['job.ended'] }, 'p2');
+    await who.until((h) => h.op === 'listening' && h.id === 'p2');
+  }
   assert.equal((await w.api.does('show', 'file', '~/report.html')).result.seen_by, 1);
   await l.until((h) => h.op === 'events' && h.events.some((e) => e.data.target === f && e.data.what === 'file'));
   for (const [what, target] of [['url', 'javascript:alert(1)'], ['url', 'file:///etc/passwd'], ['file', '~/none']]) await w.api.refuses('show', what, target);

@@ -27,6 +27,11 @@ test('each setting says what it takes, and where its value comes from: the box o
   assert.deepEqual([(await w.item('chat.keep_days')).value, (await w.item('chat.keep_days')).from], [7, 'host']);
 });
 
+test('a new box runs its agents without asking and has its page, and does not reach the host that it is on', async (t) => {
+  const { items } = await (await world(t)).api.group('settings');
+  assert.deepEqual(Object.fromEntries(items.filter((i) => i.type === 'toggle').map((i) => [i.id, i.value])), { YOLO: true, 'chat.enabled': false, 'worktrees.copy_env': true, WEB: true, HOST_ACCESS: false });
+});
+
 test('a change is there for a shell, for the programs that the core starts, and after the core starts again', async (t) => {
   const w = await world(t, { bodies: { 'swarmbox-disk': 'echo "{\\"agent\\": \\"$SWARMBOX_AGENT\\", \\"browser\\": \\"$SWARMBOX_BROWSER_URL\\"}"' } });
   await w.set({ AGENT: 'codex', BROWSER_URL: '9222', 'voice.stt.vocabulary': "it's SwarmBox $(id)" });

@@ -361,6 +361,10 @@ test('a client keeps the box awake with its socket, asks for a message later, an
   await until(async () => (await api.group('power')).awake.some((a) => a.kind === 'human' && /before them/.test(a.what)), 'the person to be seen');
   ws.close();
   await until(async () => !(await api.group('power')).awake.some((a) => /before them/.test(a.what)), 'the person to be gone');
+  tabs.here = false;
+  await until(async () => (await api.group('power')).awake.some((a) => /cannot be seen/.test(a.what)), 'the box to know that it sees no terminal');
+  tabs.here = true;
+  await until(async () => !(await api.group('power')).awake.some((a) => /cannot be seen/.test(a.what)), 'the terminals to be seen');
   const { result } = await api.does('power', 'wake', null, { in_s: 60, session: 't1', text: 'look again' });
   assert.equal(result.session_id, s.id);
   assert.deepEqual((await api.group('power')).asked, [result]);
