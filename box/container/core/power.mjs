@@ -17,6 +17,7 @@ const LEAP_MS = MINUTE;          // and the wall ahead of what a look takes: the
 const LATE_MS = 60 * MINUTE;     // a message that could not be said for this long after its time is dropped
 const KEEP = 200;                // the last answers the machine got
 const RECHECK_S = 60;
+const HERE_MS = 5 * MINUTE;      // after this without a hand on it, a screen left on is not a person
 const TOLERANCE_S = 60;
 const CPU_MS = [5000, 15 * MINUTE]; // a mark of the processor younger or older than this says nothing
 const MODES = {
@@ -234,6 +235,7 @@ export class Power {
     const recent = (at, ms, what) => { if (at !== null && now - at < ms) block('human', what, at + ms); };
     recent(typed, limits.humanMs, 'somebody typed in a terminal');
     if ([...this.here.values()].includes(true)) recent(this.usedAt, limits.foregroundMs, 'somebody has the box before them');
+    const here = ([...this.here.values()].includes(true) && this.usedAt !== null && now - this.usedAt < HERE_MS) || (typed !== null && now - typed < HERE_MS);
     recent(this.visitedAt, limits.trafficMs, 'somebody visited a preview');
     for (const w of this.works()) block('job', w);
     if (cores > limits.cores) block('job', `the box uses ${cores.toFixed(2)} cores`);
@@ -255,7 +257,7 @@ export class Power {
     if (awake.length) this.quiet = null; else if (this.quiet === null || this.quiet > now) this.quiet = now;
     const left = this.quiet === null ? null : limits.graceMs - (now - this.quiet);
     return {
-      now, awake, limits, guess, quiet: this.quiet, may: left !== null && left <= 0, recheckS: left === null || left <= 0 ? RECHECK_S : Math.min(RECHECK_S, Math.max(1, Math.ceil(left / 1000))),
+      now, awake, here, limits, guess, quiet: this.quiet, may: left !== null && left <= 0, recheckS: left === null || left <= 0 ? RECHECK_S : Math.min(RECHECK_S, Math.max(1, Math.ceil(left / 1000))),
       next: next.sort((a, b) => a.at - b.at)[0] || null,
     };
   }
@@ -272,7 +274,7 @@ export class Power {
   async state() {
     const e = await this.look();
     return {
-      may_sleep: e.may, quiet_since: e.quiet === null ? null : time(e.quiet), awake: e.awake, asked: [...this.asked.values()].map((a) => this.view(a)),
+      may_sleep: e.may, here: e.here, quiet_since: e.quiet === null ? null : time(e.quiet), awake: e.awake, asked: [...this.asked.values()].map((a) => this.view(a)),
       next_wake: e.next && { at: time(e.next.at), what: e.next.what }, last_sleep: this.lastSleep && { from: time(this.lastSleep.from), to: time(this.lastSleep.to) },
     };
   }

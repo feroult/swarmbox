@@ -83,6 +83,22 @@ test('a person keeps it awake: what they type, the page before them while they u
   assert.deepEqual(await w.kinds(), []);
 });
 
+test('it says whether a person has the box before them, so that nobody is told elsewhere', async (t) => {
+  const w = world(t);
+  const here = async () => { w.at += 6 * S; return (await w.power.state()).here; };
+  assert.equal(await here(), false);
+  const page = {};
+  w.power.presence(page, { state: 'foreground', what: 'client', quiet: false });
+  assert.equal(await here(), true);
+  w.pass(5 * MIN);
+  assert.equal(await here(), false, 'a screen left on is not a person');
+  w.power.presence(page, { state: 'foreground', what: 'client', quiet: false });
+  w.power.presence(page, { state: 'background', what: 'client', quiet: false });
+  assert.equal(await here(), false);
+  w.typed = w.at - MIN;
+  assert.equal(await here(), true, 'somebody at a terminal');
+});
+
 test('work of the box keeps it awake: a job, a busy processor since the last look', async (t) => {
   const w = world(t);
   w.works = ['worktrees: push'];
