@@ -102,3 +102,58 @@ PASS the engine is killed in the middle of a turn: the turn ends and says why, t
 ```
 
 Slow suite in its container: 22 files, 0 failed (`tests/slow/test_bots_browser.py` drives the panel of the bot over the real services).
+
+## T3 Code, itself, over the box
+
+`E2E_IMAGE=swarmbox-test-core1 sh tests/e2e/t3.sh`, 2026-12-29: a whole box in nested Podman, the addon `t3` installed from the internet as a person would, the
+six agents and the Sysop with their real models and the owner's logins, T3's commands, and T3's own page in a headless Chromium through the preview. It found
+three faults, all fixed: only the agent of the last thread could be chosen in T3 (it takes the list of one thread as that of all), an answer cut by the fall of the bridge stayed cut, and
+an agent installed later was not known.
+
+```
+PASS T3 is not there, then it is installed and works with nothing else to do  8448 ms
+PASS the link of pair opens T3 through the preview, and is good for one browser (t3.localhost:7681) 1211 ms
+PASS claude: a conversation of another client is a thread of T3, with what comes later  9889 ms
+PASS codex: a conversation of another client is a thread of T3, with what comes later  11147 ms
+PASS grok: a conversation of another client is a thread of T3, with what comes later  11255 ms
+PASS opencode: a conversation of another client is a thread of T3, with what comes later  11521 ms
+PASS claude: what is written in T3 is said in the same session, once  2152 ms
+PASS codex: what is written in T3 is said in the same session, once  1964 ms
+PASS agy: a conversation of another client is a thread of T3, with what comes later  13200 ms
+PASS grok: what is written in T3 is said in the same session, once  2925 ms
+PASS claude: a permission is asked in T3, and its answer there counts (1 asked) 3028 ms
+PASS opencode: what is written in T3 is said in the same session, once  3799 ms
+PASS copilot: a conversation of another client is a thread of T3, with what comes later  16649 ms
+PASS codex: a permission is asked in T3, and its answer there counts (1 asked) 3603 ms
+PASS agy: what is written in T3 is said in the same session, once  3935 ms
+PASS agy: a permission is asked in T3, and its answer there counts (n/a: it has no mode that asks) 0 ms
+PASS agy: a permission answered in the Studio closes in T3 (n/a: it has no mode that asks) 0 ms
+PASS claude: a permission answered in the Studio closes in T3  3261 ms
+PASS grok: a permission is asked in T3, and its answer there counts (1 asked) 4535 ms
+PASS copilot: what is written in T3 is said in the same session, once  3032 ms
+PASS codex: a permission answered in the Studio closes in T3  3744 ms
+PASS opencode: a permission is asked in T3, and its answer there counts (1 asked) 6495 ms
+PASS grok: a permission answered in the Studio closes in T3  3676 ms
+PASS agy: a thread begun in T3 is a session of the box  6830 ms
+PASS claude: a thread begun in T3 is a session of the box  5689 ms
+PASS copilot: a permission is asked in T3, and its answer there counts (1 asked) 5962 ms
+PASS codex: a thread begun in T3 is a session of the box  6207 ms
+PASS opencode: a permission answered in the Studio closes in T3  5845 ms
+PASS grok: a thread begun in T3 is a session of the box  5721 ms
+PASS opencode: a thread begun in T3 is a session of the box  5249 ms
+PASS copilot: a permission answered in the Studio closes in T3  8604 ms
+PASS copilot: a thread begun in T3 is a session of the box  7104 ms
+PASS on the page: a person writes, stops, and writes during a turn  11988 ms
+PASS on the page: the steps of an agent, the change of a file, and a question with its choices  7351 ms
+PASS the Sysop is in T3: what is said to it anywhere is in one thread, and it answers in T3 (Sysop) 4851 ms
+PASS the Sysop asks before it acts: approved on the page of T3 (1 asked) 6664 ms
+PASS T3 is killed in the middle of a turn: the agent goes on, T3 comes back and has the rest (2 messages in T3) 6118 ms
+PASS the bridge is killed in the middle of a turn: the same (2 messages in T3) 7906 ms
+PASS the core is started again in the middle of a turn: T3 does not notice  6001 ms
+PASS T3 lets go of an agent at rest, and what comes next wakes the same thread  121374 ms
+PASS a phone opens it too  3148 ms
+PASS the addon is removed: T3 ends, the sessions stay  5865 ms
+ALL PASS
+```
+
+Fast suite: 265 files, 3569 tests, 0 failed, 29.5 s. Slow suite in its container: 22 files, 171 tests, 1 failed files, 437.2 s (wall 149.7 s, -j 6).

@@ -2,7 +2,7 @@
 
 An **addon** is anything installed on demand in the box that SwarmBox does something with besides putting it on `PATH`: the six
 coding agents (`claude`, `antigravity` with the command `agy`, `codex`, `opencode`, `grok`, `copilot`) and SwarmBox's own parts
-(`sysop`, `voice`, `local-models`). A project's language toolchain is not an addon (it comes from the project's stack), nor is a
+(`sysop`, `voice`, `local-models`, `t3`). A project's language toolchain is not an addon (it comes from the project's stack), nor is a
 third-party program for the whole box such as `gcloud` or `gh` (a package of nixpkgs: [stacks.md](stacks.md), "Programs for the whole
 box").
 
@@ -70,7 +70,7 @@ Three policies, one per kind of addon; the Web Studio shows each addon's (`updat
 |---|---|---|---|
 | `self` | `UPDATE=self`, `VERSION=latest` | from the program's own updater, whenever its vendor releases | `claude`, `antigravity` |
 | `latest` | managed, `VERSION=latest` | from the box: at start and once a day `refresh` installs the newest release when its `newest.sh` sees one (`addons.auto_update`); `swarmbox addon install NAME --force` (Update in Settings) does it now | `codex`, `opencode`, `grok`, `copilot` |
-| `image` | managed, pinned `VERSION` | with the image: after `swarmbox update`, the box start brings it by itself | `voice`, `sysop`, `local-models` |
+| `image` | managed, pinned `VERSION` | with the image: after `swarmbox update`, the box start brings it by itself | `voice`, `sysop`, `local-models`, `t3` |
 
 **A `latest` addon** is installed where SwarmBox puts it (its prefix in the workspace), so its program's own updater cannot work there
 (Codex's ran `npm install -g` into `/usr/local`, root's: EACCES) and is turned off (Codex: `check_for_update_on_startup=false` in its
@@ -110,7 +110,7 @@ fingerprint: a box created before the prefetch does not see the cache until `swa
 architecture, the libc, the time, the SwarmBox version that fetched it, the `PREFETCH` value and the manifest's `SHA256_<arch>`. Nothing in
 it belongs to one box: the installer runs with a scratch `HOME` and a scratch `ADDON_PREFIX`, both thrown away, so no key, login, setting
 or workspace file can reach it. An entry is written beside the old one and renamed into place when complete; a failed prefetch keeps the
-old one. Only the image's manifests are prefetched; an addon without `PREFETCH` (`sysop`, `voice`, `local-models`) has nothing to prefetch.
+old one. Only the image's manifests are prefetched; an addon without `PREFETCH` (`sysop`, `voice`, `local-models`, `t3`) has nothing to prefetch.
 
 **The installer's side.** Two variables, beside `ADDON_PREFIX`, `ADDON_VERSION` and `ADDON_ARCH`:
 

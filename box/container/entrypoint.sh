@@ -43,6 +43,7 @@ JANITOR=""
 CHATSUP=""
 CORESUP=""
 BOTSUP=""
+T3SUP=""
 SVC=""
 INST=""
 STOPPING=0
@@ -115,7 +116,7 @@ log_trimmer() {
         sleep "${SWARMBOX_TEST_LOG_EVERY:-300}" &
         sp=$!
         wait "$sp" 2>/dev/null
-        for f in "$SERVE_LOG" "$SB_STATE_DIR/bus.log" "$SB_STATE_DIR/web-terminal.log" "$SB_STATE_DIR/chat.log" "$SB_STATE_DIR/core.log" "$SB_STATE_DIR/bots.log" "$SB_STATE_DIR/podman-service.log" \
+        for f in "$SERVE_LOG" "$SB_STATE_DIR/bus.log" "$SB_STATE_DIR/web-terminal.log" "$SB_STATE_DIR/chat.log" "$SB_STATE_DIR/core.log" "$SB_STATE_DIR/bots.log" "$SB_STATE_DIR/t3.log" "$SB_STATE_DIR/podman-service.log" \
             "$SB_STATE_DIR/local-models/serve.log" "$SB_STATE_DIR/local-models/llama-server.log"; do
             trim_log "$f" "${SWARMBOX_TEST_LOG_MAX:-4194304}"
         done
@@ -146,11 +147,11 @@ stop_pid() {
     wait "$p" 2>/dev/null
 }
 
-# stop_children: the web, chat, core, bots and bus supervisors (which stop what they supervise), the installer job, the nested Podman service.
+# stop_children: the web, chat, core, bots, T3 and bus supervisors (which stop what they supervise), the installer job, the nested Podman service.
 # The multiplexer backend is left to end with the container.
 stop_children() {
     local p
-    for p in "$SUP" "$BOTSUP" "$CORESUP" "$CHATSUP" "$BUSSUP" "$INST" "$JANITOR"; do
+    for p in "$SUP" "$T3SUP" "$BOTSUP" "$CORESUP" "$CHATSUP" "$BUSSUP" "$INST" "$JANITOR"; do
         if [ -n "$p" ]; then
             stop_pid "$p"
         fi
@@ -158,8 +159,8 @@ stop_children() {
     if [ -n "$SVC" ]; then
         stop_pid "$SVC"
     fi
-    SUP=""; CHATSUP=""; CORESUP=""; BOTSUP=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
-    rm -f "${SB_RUN_DIR:-/nonexistent}/web-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/chat-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/core-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/bots-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/bus-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/podman-supervisor.pid" 2>/dev/null
+    SUP=""; CHATSUP=""; CORESUP=""; BOTSUP=""; T3SUP=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
+    rm -f "${SB_RUN_DIR:-/nonexistent}/web-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/chat-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/core-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/bots-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/t3-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/bus-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/podman-supervisor.pid" 2>/dev/null
     return 0
 }
 
@@ -658,6 +659,14 @@ GPUEOF
         SUP_PIDFILE="$SB_RUN_DIR/bots-supervisor.pid" supervise_one bots "the bots service keeps crashing; see bots.log" "$SB_STATE_DIR/bots.log" \
             "swarmbox-bots restart" 3 swarmbox-bots run &
         BOTSUP=$!
+    fi
+
+    # step 10e [W]: T3 Code and what joins it to the box (docs/t3.md). It waits until the addon t3 is installed.
+    if command -v swarmbox-t3 > /dev/null 2>&1; then
+        log "step 10e: starting the T3 supervisor"
+        SUP_PIDFILE="$SB_RUN_DIR/t3-supervisor.pid" supervise_one t3 "T3 Code's bridge keeps crashing; see t3.log" "$SB_STATE_DIR/t3.log" \
+            "swarmbox-t3 restart" 3 swarmbox-t3 run &
+        T3SUP=$!
     fi
 
     # the log trimmer (not a numbered step: it only keeps the logs from growing for ever)

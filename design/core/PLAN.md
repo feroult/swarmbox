@@ -19,7 +19,7 @@ A stage is closed only when its fast tests, its slow tests in nested Podman and 
 - [x] Slow suite in its container; end to end with a real model in nested Podman
 
 ## T3
-- [ ] The bridge on `box-v1` and `bots-v1`
+- [x] The bridge on `box-v1` and `bots-v1`, the addon, end to end with T3 itself and every agent
 
 ## 3. The core owns the box
 - [ ] Wakes, pins, merges, usage, jobs, administration, settings, sentinel, power

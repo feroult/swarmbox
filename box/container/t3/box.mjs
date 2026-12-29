@@ -1,0 +1,203 @@
+// The sessions of the box (box-v1) as conversations for T3 Code. See talks.mjs for what a conversation has.
+import { EventEmitter } from 'node:events';
+import { Client } from '../api/client.mjs';
+import { pathOf } from '../api/words.mjs';
+import { updatesOf } from './shape.mjs';
+
+const FOLLOWED = 80;       // conversations followed at once; the API gives 100 to one client
+const AGENTS_MS = 30000;   // the agents are asked again when somebody may miss one, at most this often
+const BEGINS_MS = 3000;    // a message the agent took and no turn came of: a command it answers by itself
+
+/** One session. Its conversation is kept as the API tells it. */
+export class Session {
+  constructor(side, row) { Object.assign(this, { side, row, key: `session:${row.id}`, conv: null, cursor: null, began: null }); }
+
+  get title() { return this.row.title; }
+  get folder() { return pathOf(this.row.folder, { home: this.side.home }); }
+  get model() { return this.row.agent; }
+  get gone() { return this.row.state === 'closed'; }
+  get away() { return this.row.view === 'terminal'; }
+
+  /** What was said, in order: { id, at, words, mine, ready, over, stop, updates }. */
+  exchanges() {
+    const c = this.conv;
+    if (!c) return [];
+    const out = [];
+    for (const i of c.items) {
+      if (i.parent) continue;
+      if (i.type === 'user') out.push({ id: i.message_id || i.id, at: Date.parse(i.at), words: i.text || '(a picture)', mine: Boolean(i.by && i.by.client === this.side.name), ready: true, items: [] });
+      else if (out.length) out.at(-1).items.push(i);
+    }
+    const last = out.at(-1);
+    for (const x of out) {
+      if (x !== last) x.over = true;
+      else if (c.live.turn || c.asks.length) x.over = false;
+      else x.over = this.began === x.id || this.overdue(x.id);
+      const cut = x.items.some((i) => i.type === 'notice' && i.code === 'stopped') || (x === last && this.stopped === x.id);
+      x.stop = cut ? 'cancelled' : 'end_turn';
+      x.updates = () => x.items.flatMap((i) => updatesOf(i, { home: this.side.home, folder: this.folder }));
+    }
+    return out;
+  }
+
+  // no turn came of it for a while
+  overdue(id) {
+    if (!this.since || this.since.id !== id) { this.since = { id, at: Date.now() }; setTimeout(() => this.side.emit('change', this), BEGINS_MS + 10).unref(); }
+    return Date.now() - this.since.at > BEGINS_MS;
+  }
+
+  // its turn begins with the message or right after it, and may be over before anybody looks
+  turns() { const u = this.conv.items.findLast((i) => i.type === 'user' && !i.parent); if (u) this.began = u.message_id || u.id; }
+
+  /** The exchange a message became: null while it waits its turn, undefined when it left no trace. */
+  named(name) {
+    const all = this.exchanges();
+    const x = all.find((e) => e.id === name);
+    if (x) return x;
+    if (!this.conv || this.conv.queue.some((q) => q.message_id === name)) return null;
+    const since = this.asked && this.asked.get(name);
+    return since && Date.now() - since < BEGINS_MS ? null : undefined;
+  }
+
+  asks() { return this.conv && !this.away ? this.conv.asks : []; }
+
+  async say(text, images) {
+    this.side.follow(this);
+    const { message_id: id } = await this.side.api.ask(`/v1/sessions/${this.row.id}/messages`, { content: { text, images }, when: 'now' });
+    this.sent(id);
+    return id;
+  }
+
+  sent(id) { (this.asked ||= new Map()).set(id, Date.now()); setTimeout(() => this.side.emit('change', this), BEGINS_MS + 10).unref(); }
+
+  async act(action) { await this.side.api.ask(`/v1/sessions/${this.row.id}/actions`, { action }); }
+  async stop(x) { this.stopped = x && x.id; await this.act('stop'); }
+  async clear() { await this.say('/clear', []); }
+  async back() { await this.act('to_chat'); this.side.follow(this); }
+
+  async answer(ask, given) {
+    const body = { ask_id: ask.id, option: null, answers: null, note: null };
+    if (ask.kind === 'question') {
+      if (given) body.answers = Object.fromEntries(Object.entries(given).map(([q, a]) => [q, [].concat(a)])); else body.option = 'deny';
+    } else {
+      const o = given && ask.options.find((x) => x.id === given.choice);
+      const no = ask.options.find((x) => x.role === 'deny' || x.role === 'keep_planning');
+      if (o) body.option = o.id;
+      else { body.option = no ? no.id : 'cancel'; if (given && given.choice) body.note = given.choice; } // own words instead of a choice: it does not go on, and hears why
+    }
+    await this.side.api.ask(`/v1/sessions/${this.row.id}/answers`, body);
+  }
+
+  take(m) {
+    if (m.op === 'conversation') {
+      this.conv = m.conversation;
+      if (this.conv.live.turn || (this.conv.items.at(-1) || {}).type !== 'user') this.turns(); // it was answered before anybody looked
+      this.cursor = m.conversation.cursor;
+    } else for (const c of m.changes) this.change(c);
+  }
+
+  change(c) {
+    const v = this.conv;
+    this.cursor = `${this.cursor.split(':')[0]}:${c.n}`;
+    const at = v.items.findIndex((i) => i.id === (c.item ? c.item.id : c.item_id));
+    if (c.op === 'item') { if (at < 0) v.items.push(c.item); else v.items[at] = c.item; if (v.live.turn) this.turns(); }
+    else if (c.op === 'item_gone') v.items.splice(at, 1);
+    else if (c.op === 'append') v.items[at][c.field] = (v.items[at][c.field] || '') + c.text;
+    else if (c.op === 'ask') v.asks.push(c.ask);
+    else if (c.op === 'ask_gone') v.asks = v.asks.filter((a) => a.id !== c.ask_id);
+    else if (c.op === 'queued') v.queue.push(c.queued);
+    else if (c.op === 'unqueued') v.queue = v.queue.filter((q) => q.message_id !== c.message_id);
+    else if (c.op === 'live') { v.live = c.live; if (c.live.turn) this.turns(); }
+    else if (c.op === 'cleared') v.items = [];
+  }
+}
+
+/** Emits change(talk) for what is new in one, and models() when what can be started changed. */
+export class BoxSide extends EventEmitter {
+  constructor({ socketPath, name, home, log = () => {}, retryMs }) {
+    super();
+    Object.assign(this, { name, home, log, talks: new Map(), followed: new Map(), agents: [] });
+    this.api = new Client({ socketPath, name, retryMs });
+  }
+
+  start() {
+    return this.api.listen({
+      up: () => { this.load().catch((err) => { this.log(`sessions: ${err.message}`); if (this.api.ws) this.api.ws.socket.destroy(); }); },
+      told: (m) => this.told(m),
+    });
+  }
+
+  stop() { this.api.close(); }
+
+  models() { return this.agents.filter((a) => a.installed && a.views.includes('chat')).map((a) => ({ id: a.id, name: a.name })); }
+
+  async look() {
+    this.looked = Date.now();
+    const hello = await this.api.get('/v1');
+    this.agents = hello.agents;
+    this.emit('models');
+    return hello;
+  }
+
+  /** An agent may have been installed: nothing tells it. */
+  again() { if (Date.now() - this.looked > AGENTS_MS) this.look().catch((err) => this.log(`agents: ${err.message}`)); }
+
+  async load() {
+    const hello = await this.look();
+    this.api.say({ op: 'listen', id: 'events', channel: 'events', after: hello.journal.head, types: null });
+    const rows = [];
+    for (let page = ''; page !== null;) { const l = await this.api.get(`/v1/sessions${page && `?page=${page}`}`); rows.push(...l.sessions); page = l.next; }
+    for (const [id, t] of this.talks) if (!rows.some((r) => r.id === id)) this.row({ ...t.row, state: 'closed' });
+    const again = [...this.followed.values()];
+    this.followed.clear();
+    for (const r of rows.sort((a, b) => a.changed_at.localeCompare(b.changed_at))) this.row(r);
+    for (const t of again) if (!t.gone) this.follow(t);
+  }
+
+  told(m) {
+    if (m.id === 'events') {
+      if (m.op === 'reset') { this.load().catch((err) => this.log(`sessions: ${err.message}`)); return; }
+      for (const e of m.events || []) if (e.data && e.data.session) this.row(e.data.session);
+      return;
+    }
+    const t = this.followed.get(m.id);
+    if (!t) return;
+    if (m.op === 'refused' || m.op === 'reset') { this.followed.delete(m.id); if (m.error && m.error.retryable) setTimeout(() => this.follow(t), 1000).unref(); return; }
+    if (m.op === 'conversation' || m.op === 'changes') { t.take(m); this.emit('change', t); }
+  }
+
+  row(r) {
+    if (!r.agent || !r.listed) return;
+    if (!this.agents.some((a) => a.id === r.agent && a.installed)) this.again();
+    let t = this.talks.get(r.id);
+    if (t && r.revision < t.row.revision) return;
+    if (!t) { if (r.state === 'closed') return; t = new Session(this, r); this.talks.set(r.id, t); }
+    t.row = r;
+    if (t.gone) { this.talks.delete(r.id); this.forget(t); } else if (t.away) this.forget(t); else this.follow(t);
+    this.emit('change', t);
+  }
+
+  forget(t) { if (this.followed.delete(t.row.id)) this.api.say({ op: 'unlisten', id: t.row.id }); }
+
+  follow(t) {
+    if (t.away || t.gone) return;
+    const { id } = t.row;
+    const was = this.followed.delete(id);
+    this.followed.set(id, t); // the last used is the last
+    if (was) return;
+    this.api.say({ op: 'listen', id, channel: 'conversation', session_id: id, after: t.cursor });
+    if (this.followed.size > FOLLOWED) this.forget(this.followed.values().next().value);
+  }
+
+  /** A new session, with its first message. */
+  async open({ model, folder, text, images }) {
+    folder ||= this.home;
+    const place = `${folder}/`.startsWith(`${this.home}/`) ? { root: 'home', path: folder.slice(this.home.length + 1) } : { root: 'box', path: folder.slice(1) };
+    const r = await this.api.ask('/v1/sessions', { agent: model, view: 'chat', folder: place, worktree: null, mode: null, model: null, title: null, message: { text, images } });
+    this.row(r.session);
+    const t = this.talks.get(r.session.id);
+    this.follow(t);
+    t.sent(r.message_id);
+    return { talk: t, name: r.message_id };
+  }
+}

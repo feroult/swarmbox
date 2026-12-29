@@ -1,8 +1,12 @@
 #!/bin/bash
-# The launcher of the blocks with an API of their own, installed under the name of each: swarmbox-core (docs/core.md) and swarmbox-bots (docs/bots.md).
+# The launcher of the blocks with an API of their own, installed under the name of each: swarmbox-core (docs/core.md), swarmbox-bots
+# (docs/bots.md) and swarmbox-t3 (docs/t3.md).
 #
 #   swarmbox-NAME run       what the NAME supervisor of `serve` runs: container/NAME/main.mjs. Exit 3: another one is running
 #   swarmbox-NAME restart   make the supervisor start it again (SIGUSR1 to the PID in NAME-supervisor.pid). What it serves goes on
+#   swarmbox-NAME WORD      what NAME/command.mjs does with it, when the block has one
+#
+# A block with a file `addon` (`ADDON COMMAND`) needs that addon: while it is not installed `run` waits, and the addon's prepare.sh restarts it.
 #
 # Test-only variables: SWARMBOX_TEST_LIB (folder with dirs.sh), SWARMBOX_TEST_BLOCKS_DIR (folder with NAME/main.mjs), SWARMBOX_TEST_RUN_DIR (in
 # place of /tmp/swarmbox, which dirs.sh sets whatever the environment says: without it a test would reach the live box).
@@ -11,7 +15,7 @@ ME=${0##*/}
 ME=${ME%.sh}
 NAME=${ME#swarmbox-}
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
-MAIN=${SWARMBOX_TEST_BLOCKS_DIR:-/usr/local/share/swarmbox}/$NAME/main.mjs
+BLOCK=${SWARMBOX_TEST_BLOCKS_DIR:-/usr/local/share/swarmbox}/$NAME
 
 USAGE="usage: $ME run | restart
   run       run it (what its supervisor in \`serve\` does)
@@ -21,14 +25,14 @@ die() { echo "$ME: $*" >&2; exit "${2:-1}"; }
 
 [ $# -gt 0 ] || { printf '%s\n' "$USAGE" >&2; exit 2; }
 case "$1" in
-    -h|--help|help) printf '%s\n' "$USAGE"; exit 0 ;;
+    -h|--help|help) printf '%s\n' "$USAGE"; [ ! -r "$BLOCK/command.mjs" ] || node "$BLOCK/command.mjs" --help; exit 0 ;;
     run|restart) [ $# -eq 1 ] || usage_error "$1 takes no arguments" ;;
-    *) usage_error "unknown command $1" ;;
+    *) [ -r "$BLOCK/command.mjs" ] || usage_error "unknown command $1" ;;
 esac
 
 # shellcheck source=/dev/null
 . "$SB_LIB/dirs.sh" || die "cannot read $SB_LIB/dirs.sh"
-export SB_RUN_DIR=${SWARMBOX_TEST_RUN_DIR:-$SB_RUN_DIR}
+export SB_STATE_DIR SB_RUN_DIR=${SWARMBOX_TEST_RUN_DIR:-$SB_RUN_DIR}
 
 if [ "$1" = restart ]; then
     pidfile=$SB_RUN_DIR/$NAME-supervisor.pid
@@ -47,4 +51,10 @@ fi
 # shellcheck source=/dev/null
 [ -r "$SB_CONFIG_DIR/box-settings.env" ] && . "$SB_CONFIG_DIR/box-settings.env"
 
-exec node "$MAIN"
+if [ "$1" != run ]; then exec node "$BLOCK/command.mjs" "$@"; fi
+
+if [ -r "$BLOCK/addon" ]; then
+    read -r addon command < "$BLOCK/addon"
+    swarmbox-addon where "$addon" "$command" > /dev/null 2>&1 || exec sleep infinity
+fi
+exec node "$BLOCK/main.mjs"

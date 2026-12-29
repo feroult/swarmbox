@@ -1,13 +1,24 @@
-// The server's side of a WebSocket (RFC 6455), as much of it as an API that only talks needs: text messages both ways, pieces of a message, ping
-// and close. No compression. A client that breaks the protocol, or says more than MAX in one message, is closed.
-import { createHash } from 'node:crypto';
+// A WebSocket (RFC 6455), as much of it as an API that only talks needs: text messages both ways, pieces of a message, ping and close. No
+// compression. Who breaks the protocol, or says more than MAX in one message, is closed. Both sides are here: the block that answers (accept) and
+// the one that asks (connect).
+import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import net from 'node:net';
 
-const MAX = 1 << 20;
+const MAX = 1 << 20;        // what a client may say
+const MAX_TOLD = 64 << 20;  // what it may be told: a whole conversation
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const NONE = Buffer.alloc(0);
 
-function frame(op, data) {
+function frame(op, data, asks = false) {
+  if (asks) {
+    const mask = randomBytes(4);
+    const plain = frame(op, data);
+    const at = plain.length - data.length;
+    plain[1] |= 0x80;
+    for (let i = 0; i < data.length; i++) plain[at + i] ^= mask[i & 3];
+    return Buffer.concat([plain.subarray(0, at), mask, plain.subarray(at)]);
+  }
   const n = data.length;
   let head;
   if (n < 126) head = Buffer.from([0x80 | op, n]);
@@ -15,11 +26,11 @@ function frame(op, data) {
   return Buffer.concat([head, data]);
 }
 
-/** Events: message(text), drain, close. */
+/** Events: message(text), drain, close. `asks`: this is the client's side. */
 export class WebSocket extends EventEmitter {
-  constructor(socket) {
+  constructor(socket, { asks = false } = {}) {
     super();
-    Object.assign(this, { socket, rest: NONE, parts: null, size: 0, open: true, heard: Date.now() });
+    Object.assign(this, { socket, asks, max: asks ? MAX_TOLD : MAX, rest: NONE, parts: null, size: 0, open: true, heard: Date.now() });
     socket.setNoDelay?.(true);
     socket.setTimeout?.(0);
     socket.on('data', (d) => this.read(d));
@@ -31,8 +42,8 @@ export class WebSocket extends EventEmitter {
 
   /** Bytes the client has not taken yet. */
   get behind() { return this.socket.writableLength; }
-  send(text) { if (this.open) this.socket.write(frame(1, Buffer.from(text))); }
-  ping() { if (this.open) this.socket.write(frame(9, NONE)); }
+  send(text) { if (this.open) this.socket.write(frame(1, Buffer.from(text), this.asks)); }
+  ping() { if (this.open) this.socket.write(frame(9, NONE, this.asks)); }
 
   close(code = 1000, why = '') {
     if (!this.open) return;
@@ -40,7 +51,7 @@ export class WebSocket extends EventEmitter {
     const data = Buffer.alloc(2 + Buffer.byteLength(why));
     data.writeUInt16BE(code);
     data.write(why, 2);
-    this.socket.end(frame(8, data));
+    this.socket.end(frame(8, data, this.asks));
     setTimeout(() => this.socket.destroy(), 2000).unref(); // one that does not take the goodbye
   }
 
@@ -54,21 +65,21 @@ export class WebSocket extends EventEmitter {
       const op = b[0] & 15;
       let n = b[1] & 127;
       let at = 2;
-      if (b[0] & 0x70 || !(b[1] & 0x80) || (op > 7 && (!last || n > 125))) { this.close(1002, 'not a frame of a client'); return; }
-      if (n === 126) { if (b.length < 4) return; n = b.readUInt16BE(2); at = 4; } else if (n === 127) { if (b.length < 10) return; const big = b.readBigUInt64BE(2); n = big > BigInt(MAX) ? MAX + 1 : Number(big); at = 10; }
-      if (n + this.size > MAX) { this.close(1009, 'too big'); return; }
-      if (b.length < at + 4 + n) return;
-      const mask = b.subarray(at, at + 4);
-      const data = Buffer.from(b.subarray(at + 4, at + 4 + n));
-      for (let i = 0; i < n; i++) data[i] ^= mask[i & 3];
-      this.rest = b.subarray(at + 4 + n);
+      if (b[0] & 0x70 || Boolean(b[1] & 0x80) === this.asks || (op > 7 && (!last || n > 125))) { this.close(1002, 'not a frame of the other side'); return; }
+      if (n === 126) { if (b.length < 4) return; n = b.readUInt16BE(2); at = 4; } else if (n === 127) { if (b.length < 10) return; const big = b.readBigUInt64BE(2); n = big > BigInt(this.max) ? this.max + 1 : Number(big); at = 10; }
+      if (n + this.size > this.max) { this.close(1009, 'too big'); return; }
+      const from = this.asks ? at : at + 4;
+      if (b.length < from + n) return;
+      const data = Buffer.from(b.subarray(from, from + n));
+      if (!this.asks) { const mask = b.subarray(at, at + 4); for (let i = 0; i < n; i++) data[i] ^= mask[i & 3]; }
+      this.rest = b.subarray(from + n);
       this.take(op, last, data);
     }
   }
 
   take(op, last, data) {
     if (op === 8) { this.close(data.length >= 2 ? data.readUInt16BE(0) : 1000); return; }
-    if (op === 9) { this.socket.write(frame(10, data)); return; }
+    if (op === 9) { this.socket.write(frame(10, data, this.asks)); return; }
     if (op === 10) return;
     if (op === 2) { this.close(1003, 'text only'); return; }
     if ((op === 1) === Boolean(this.parts) || op > 1) { this.close(1002, 'pieces out of order'); return; }
@@ -92,4 +103,27 @@ export function accept(req, socket) {
   const answer = createHash('sha1').update(key + GUID).digest('base64');
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${answer}\r\n\r\n`);
   return new WebSocket(socket);
+}
+
+/** The WebSocket at `where` of a block's socket. It fails when nobody answers there. */
+export function connect(socketPath, where) {
+  return new Promise((resolve, reject) => {
+    const key = randomBytes(16).toString('base64');
+    const socket = net.connect(socketPath, () => socket.write(`GET ${where} HTTP/1.1\r\nHost: box\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${key}\r\n\r\n`));
+    let head = NONE;
+    const fail = (err) => { socket.destroy(); reject(err); };
+    const over = () => fail(new Error('it closed the connection'));
+    const take = (d) => {
+      head = Buffer.concat([head, d]);
+      const end = head.indexOf('\r\n\r\n');
+      if (end < 0) return;
+      socket.off('data', take).off('error', fail).off('close', over);
+      if (!head.subarray(0, end).toString().startsWith('HTTP/1.1 101')) { fail(new Error(head.subarray(0, head.indexOf('\r\n')).toString())); return; }
+      const ws = new WebSocket(socket, { asks: true });
+      resolve(ws);
+      const rest = head.subarray(end + 4);
+      if (rest.length) setImmediate(() => ws.read(rest)); // once who asked listens
+    };
+    socket.on('data', take).on('error', fail).on('close', over);
+  });
 }

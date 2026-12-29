@@ -22,6 +22,8 @@ BLOCKS = (
     # what answers for the bots, and the engine of the first one: container/bots/goals is the only code that knows that engine
     ("container/bots/", "bots"),
     ("container/addons/sysop/", "bots"),
+    ("container/t3/", "t3"),
+    ("container/addons/t3/", "t3"),
     ("container/addons/voice/", "voice"),
     ("container/addons/local-models/", "models"),
     ("container/scripts/swarmbox-tabs.py", "terminals"),

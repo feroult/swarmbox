@@ -1,0 +1,156 @@
+// T3 Code for the tests of its bridge: it takes the commands the bridge gives (`thread start`, `send`, `settle`) and prompts its agent as the real one
+// does, one process of stdio.mjs for a thread. tests/e2e/t3.sh runs the same steps with the real one.
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import { Bridge } from '../../../container/t3/bridge.mjs';
+import { BotsSide } from '../../../container/t3/bots.mjs';
+import { BoxSide } from '../../../container/t3/box.mjs';
+import { Peer } from '../../../container/t3/acp.mjs';
+import { assert, blockOf, path, sleep, until } from '../api/kit.mjs';
+
+export { ask, assert, fs, path, sleep, tempDir, until } from '../api/kit.mjs';
+const STDIO = path.join(blockOf('t3'), 'stdio.mjs');
+
+class Thread {
+  constructor(t3, id, { model = null, cwd, title = '' } = {}) { Object.assign(this, { t3, id, model, cwd, title, settled: false, turns: [], queue: [], session: null, sessions: 0, waits: new Map(), n: 0 }); }
+
+  get turn() { return this.turns.at(-1); }
+  get reply() { return texts(this.turn); }
+
+  /** Its agent, started when it is needed. */
+  async agent() {
+    if (this.proc) return this.proc;
+    const p = spawn(process.execPath, [STDIO, this.t3.sock], { env: { PATH: process.env.PATH, T3CODE_THREAD_ID: this.id }, stdio: ['pipe', 'pipe', 'inherit'] });
+    this.proc = p;
+    let rest = '';
+    p.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); for (const l of lines) this.hear(JSON.parse(l)); });
+    p.stdin.on('error', () => {});
+    p.on('exit', () => { if (this.proc !== p) return; this.proc = null; if (this.turn && !this.turn.over) { this.turn.over = 'lost'; } });
+    const { protocolVersion } = await this.call('initialize', { protocolVersion: 2 });
+    assert.equal(protocolVersion, 2);
+    await this.join();
+    return p;
+  }
+
+  async join() {
+    const r = this.session ? await this.call('session/resume', { sessionId: this.session, cwd: this.cwd }) : await this.call('session/new', { cwd: this.cwd, mcpServers: [] });
+    if (r.sessionId) { this.session = r.sessionId; this.sessions += 1; }
+    this.options = r.configOptions;
+    if (this.model && this.options.length && this.options[0].options.length > 1) this.options = (await this.call('session/set_config_option', { sessionId: this.session, configId: 'model', value: this.model })).configOptions;
+  }
+
+  call(method, params) {
+    this.n += 1;
+    const { n } = this;
+    this.proc.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: n, method, params })}\n`);
+    return new Promise((ok, no) => { this.waits.set(n, { ok, no }); });
+  }
+
+  hear(m) {
+    if (!m.method) { const w = this.waits.get(m.id); this.waits.delete(m.id); if (m.error) w.no(new Error(m.error.message)); else w.ok(m.result); return; }
+    const t = this.turn;
+    if (m.method === 'elicitation/create') { t.form = { id: m.id, ...m.params, fields: m.params.requestedSchema.properties }; t.forms.push(t.form); return; }
+    const u = m.params.update;
+    assert.equal(m.params.sessionId, this.session);
+    if (!t || t.over) { this.stray = u; return; }
+    t.updates.push(u);
+    if (u.sessionUpdate !== 'state_update') { const key = u.messageId || u.toolCallId || (u.plan && u.plan.planId); if (key && u.sessionUpdate !== 'user_message') t.rows.set(key, { ...t.rows.get(key), ...u }); return; }
+    t.state = u.state;
+    if (u.state === 'idle') { t.over = u.stopReason; t.form = null; this.next(); }
+  }
+
+  /** What a person writes, or what the command `thread send` brings. During a turn it waits; `steer`: a person's, which ends the turn first. */
+  async say(text, { steer = false, images = [] } = {}) {
+    const given = { text, images };
+    this.queue.push(given);
+    if (this.turn && !this.turn.over) { if (steer) await this.call('session/cancel', { sessionId: this.session }); } else this.next();
+    return until(() => this.turns.find((t) => t.given === given), `the turn of ${text}`);
+  }
+
+  async next() {
+    if (this.busy || !this.queue.length || (this.turn && !this.turn.over)) return;
+    this.busy = true;
+    const given = this.queue.shift();
+    try {
+      await this.agent();
+      this.turns.push({ given, text: given.text, updates: [], rows: new Map(), forms: [], form: null, over: null });
+      await this.call('session/prompt', { sessionId: this.session, prompt: [{ type: 'text', text: this.t3.wrap(given.text) }, ...given.images] });
+    } finally { this.busy = false; }
+    this.next(); // it was over before its answer came
+  }
+
+  answer(content) {
+    const { form } = this.turn;
+    this.turn.form = null;
+    this.proc.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: form.id, result: content === null ? { action: 'cancel' } : { action: 'accept', content } })}\n`);
+  }
+
+  async clear() { this.session = null; if (this.proc) await this.join(); }
+  async stop() { this.turn.over = 'stopped'; await this.call('session/close', { sessionId: this.session }); }
+  /** An agent at rest is let go; `call` first when T3 says so before. */
+  leave() { const p = this.proc; if (p) p.kill('SIGKILL'); return until(() => !this.proc, 'the end of its agent'); }
+  over(t = this.turn) { return until(() => t.over && t, `the end of ${t.text}`); }
+}
+
+export const texts = (t) => [...t.rows.values()].filter((r) => r.sessionUpdate === 'agent_message').map((r) => r.content.map((c) => c.text).join('')).join('\n');
+export const tools = (t) => [...t.rows.values()].filter((r) => r.toolCallId);
+
+/** T3's commands, as t3.mjs has them. */
+export class FakeT3 {
+  constructor(dir) { Object.assign(this, { dir, threads: new Map(), sent: [], down: false, n: 0 }); }
+
+  wrap(text) { return `<t3_code_instructions>Be nice.</t3_code_instructions>\n<user_request>\n${text}\n</user_request>`; }
+  thread(more) { const t = new Thread(this, `th-${(this.n += 1)}`, more); this.threads.set(t.id, t); return t; }
+  up() { if (this.down) throw new Error('T3 Code is not running'); }
+
+  async start({ folder, owner, model, title, words }) {
+    this.up();
+    const t = this.thread({ model, cwd: folder || path.join(this.dir, 'bots', owner), title });
+    this.sent.push([t.id, words]);
+    t.say(words);
+    await sleep(this.slow || 0); // T3 prompts before its command says the thread
+    return t.id;
+  }
+
+  async send(id, words) {
+    this.up();
+    const t = this.threads.get(id);
+    if (!t) return false;
+    this.sent.push([id, words]);
+    if (t.turn && t.turn.form && !t.turn.over) t.answer({ [Object.keys(t.turn.form.fields)[0]]: words }); else t.say(words);
+    return true;
+  }
+
+  async settle(id) { this.up(); this.threads.get(id).settled = true; }
+  folderOf(cwd) { return cwd.startsWith(path.join(this.dir, 'bots')) ? null : cwd; }
+  /** The thread of what was said elsewhere. */
+  of(words) { return until(() => [...this.threads.values()].find((t) => t.turns.some((x) => x.text === words)), `a thread with ${words}`); }
+}
+
+/** The bridge between a core, a bots service (their sockets) and a fake T3. `again()`: it died and another one is there. */
+export async function serve(t, dir, { core, bots, home, times }) {
+  const t3 = new FakeT3(dir);
+  const W = { t3, lines: [] };
+  const log = (l) => { W.lines.push(l); if (process.env.T3_LOG) console.log("LOG", l); };
+  let n = 0;
+  W.start = async () => {
+    n += 1;
+    t3.sock = path.join(dir, `t3-${n}.sock`);
+    const sides = [];
+    if (core) sides.push(new BoxSide({ socketPath: core, name: 't3', home, log, retryMs: 20 }));
+    const b = bots ? new BotsSide({ socketPath: bots, name: 't3', log, retryMs: 20 }) : null;
+    if (b) sides.push(b);
+    W.bridge = new Bridge({ sides, t3, file: path.join(dir, 'bridge.json'), log, times: { together: 5, steer: 400, retry: 30, rest: 300, ...times } });
+    if (b) { b.mine = W.bridge.memory.mine; b.on('owns', () => W.bridge.save()); }
+    const socks = new Set();
+    const server = net.createServer((s) => { socks.add(s); s.on('close', () => socks.delete(s)); new Peer(s, W.bridge, log); }); // eslint-disable-line no-new
+    await new Promise((ok) => { server.listen(t3.sock, ok); });
+    for (const s of sides) s.start();
+    W.stop = () => { W.bridge.close(); for (const s of sides) s.stop(); for (const s of socks) s.destroy(); server.close(); };
+    await until(() => sides.every((s) => s.models().length), 'the agents of the box');
+  };
+  W.again = async (meanwhile) => { W.stop(); if (meanwhile) await meanwhile(); await W.start(); };
+  await W.start();
+  t.after(async () => { W.stop(); for (const x of t3.threads.values()) if (x.proc) await x.leave(); });
+  return W;
+}

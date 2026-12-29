@@ -16,4 +16,4 @@ export function placeOf(file, { home, folder }) {
   }
   return { root: 'box', path: '' };
 }
-export const pathOf = (place, { home }) => path.join(place.root === 'home' ? home : '/', place.path);
+export const pathOf = (place, { home, folder = '/' }) => path.join({ home, session: folder }[place.root] || '/', place.path);

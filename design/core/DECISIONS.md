@@ -40,3 +40,19 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 34 | A panel with one view hides the switch of views | show a switch with one choice | a choice of one is noise |
 | 35 | An ask leaves the view as soon as somebody answered it, before the engine reads the answer | wait for the engine | a second client would answer what is already answered, and be refused |
 | 36 | An engine that falls and is back within a second is not told as "off" | tell every fall | the turn it cut ends with its reason, and a flicker says nothing to a person |
+| 37 | T3 Code's bridge is a block of the box (`container/t3`), and the addon `t3` is only the program | everything inside the addon | the bridge is tested with the box, and follows its APIs; the program is another project's |
+| 38 | Installed means on: `swarmbox-t3` waits while the addon is not there | a setting to turn it on | one switch, not two that may disagree |
+| 39 | The bridge starts T3's server and is one service with it | two services; T3 started by hand | one thing to start, stop and look at; a killed bridge ends the T3 it left |
+| 40 | In T3 there is one provider, SwarmBox, and its "models" are the agents and the bots | a provider for each agent and bot | T3 lists models in one place, and a new bot needs no new settings there |
+| 41 | T3 sees the box by ACP only | also a stand-in for the `claude` program, as in the proof of concept | one protocol, half the code, and every agent the same |
+| 42 | T3's own ways to run agents are off in a new T3 | leave them on | an agent T3 runs by itself is in no list of the box; a person can turn them on, and that stays |
+| 43 | A conversation from before T3 brings its last message and a line saying how many are before it | import the last 20; import all | T3 has no import: each message would be a turn of its own, with its notice |
+| 44 | A worktree's sessions are in the project of its repository | a project for each worktree | as the box groups them |
+| 45 | A bot has a project of its own in T3, an empty folder | the home folder; no thread for bots | T3 wants a folder for every thread, and a bot is about none |
+| 46 | Permissions go to T3 as forms, not as permission requests | ACP's own request | in Full access T3 answers a permission request by itself, with yes |
+| 47 | A form answered elsewhere is closed by the words "Answered in SwarmBox" | leave it open; end the turn | the protocol cannot take a form back |
+| 48 | Words written in place of a choice refuse the permission and go to the agent as the reason; the name of a choice is that choice | take any words as yes | nothing is allowed by accident |
+| 49 | A session open as a terminal asks before a message from T3 takes it back | take it back at once; refuse | somebody may be typing there |
+| 50 | An answer cut in T3 comes whole again when the bridge is back, after 15 s or with the next message | go on from the last letter; leave it cut | how much T3 has is not known after a crash; whole is never wrong |
+| 51 | The version of T3 is pinned to the nightly of 2026-12-28, by checksum | follow the newest; the last stable | only the nightlies speak ACP v2 with one process for each thread, and its commands still change |
+| 52 | T3's output is in no log | keep it in `t3.log` | it prints a pairing link, which is a password |

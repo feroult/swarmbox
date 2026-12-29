@@ -44,6 +44,7 @@ ALLOW = [
     ("container/scripts/swarmbox-install.sh", r"later, for example claude\)", "an example in the usage of the installer"),
     ("container/web/herdr/public/app/i18n/settings.js", r"^\s*addon_desc_\w+: ",
      "the addon's DESCRIPTION translated for Settings; an addon without one shows its addon.conf DESCRIPTION"),
+    ("container/t3/t3.mjs", r"^const OTHERS = \[", "T3 Code's own names for the ways it runs agents by itself, which are off in a new T3"),
     ("container/addons/sysop/lib/swarmbox_sysop/digest.py", r'"claude\.md", "agents\.md"',
      "the file names a repository uses for its own agent instructions (CLAUDE.md, AGENTS.md), read as docs of the repository, not agent logic"),
 ]

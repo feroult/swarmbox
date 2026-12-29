@@ -340,6 +340,14 @@ statements below are for people who bake them in or want to know the terms.
 - [verified: LICENSE of llama.cpp, "Copyright (c) 2023-2026 The ggml authors"; license:apache-2.0 tag of both model repositories; 2026-12-02]
 - [owner-check: the CUDA EULA terms for a download made by the user's own box were not reviewed by a lawyer]
 
+### T3 Code (T3 Tools Inc., addon `t3`)
+
+- Version: 0.1.19-nightly.20261228.6952, the release archive for Linux (x64 or arm64), pinned by SHA-256 in `container/addons/t3/install.sh`; downloaded by the user's box at install, not shipped in the image
+- License: MIT
+- Source: https://github.com/pingdotgg/t3code
+- [verified: LICENSE of the repository at that version, "Copyright (c) 2026 T3 Tools Inc."; 2026-12-29]
+- [owner-check: the licenses of the packages inside the archive (`node_modules/`, the bundled runtime) were not read one by one]
+
 ### Sysop (SwarmBox's own code, addon `sysop`)
 
 - Version: 1.0.0, the Python library of `container/addons/sysop/`, copied into the addons volume at install; nothing is downloaded and nothing third-party is imported (the library uses only the Python standard library)

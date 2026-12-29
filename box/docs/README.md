@@ -35,6 +35,7 @@ they are in the git history.
 - [sysop.md](sysop.md): the sysop, the agent that operates the box from a goal in plain words.
 - [voice.md](voice.md): voice input with Whisper or Parakeet, published on the bus.
 - [local-models.md](local-models.md): a language model served in the box, on its GPU when it has one.
+- [t3.md](t3.md): T3 Code as another client of the box, beside the Web Studio.
 
 ## Guides: the machine under the box
 

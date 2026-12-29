@@ -12,7 +12,7 @@ const say = (o) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...o
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let sid = '';
 let heard = [];
-let stop = false;
+let stops = 0; // a stop is of the turns that were there when it came
 let n = 0;
 const waits = new Map();
 const file = (id) => path.join(dir, `${id}.json`);
@@ -81,10 +81,10 @@ async function prompt(id, p) {
   fs.writeFileSync(file(sid), JSON.stringify(heard));
   const m = `${process.pid}-${heard.length}`;
   let stopReason = 'end_turn';
-  stop = false;
+  const from = stops;
   if (/^slow/.test(said)) {
-    for (let i = 1; i <= (/^slower/.test(said) ? 1200 : 40) && !stop; i++) { text(`${i} `, m); await sleep(25); }
-    if (stop) stopReason = 'cancelled'; else text('the end', m);
+    for (let i = 1; i <= (/^slower/.test(said) ? 1200 : 40) && stops === from; i++) { text(`${i} `, m); await sleep(25); }
+    if (stops !== from) stopReason = 'cancelled'; else text('the end', m);
   } else if (/^ask/.test(said)) {
     const toolCall = { toolCallId: `t${m}`, name: 'run', kind: 'execute', title: 'make it', status: 'pending' };
     update({ sessionUpdate: 'tool_call', ...toolCall });
@@ -156,7 +156,7 @@ function hear(line) {
     case 'session/set_mode': if (p.modeId === 'no') say({ id: m.id, error: { code: 1, message: 'no such mode' } }); else say({ id: m.id, result: {} }); break;
     case 'session/set_model': say({ id: m.id, result: {} }); break;
     case 'session/prompt': prompt(m.id, p.prompt); break;
-    case 'session/cancel': stop = true; break;
+    case 'session/cancel': stops += 1; break;
     default: say({ id: m.id, error: { code: -32601, message: 'no' } });
   }
 }

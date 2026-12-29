@@ -1,0 +1,169 @@
+// The sessions of the box in T3 Code: the bridge between the real core, with the real Chat engine and a fake agent, and a T3 that behaves as the real
+// one (tests/support/t3). What is written on either side is on the other once.
+import { test } from 'node:test';
+import { answering, doing, opening, say } from '../support/core/kit.mjs';
+import { boxAndT3 } from '../support/t3/box.mjs';
+import { assert, sleep, texts, tools, until } from '../support/t3/kit.mjs';
+
+const { C, E, W, api, t3, open, said, sessions, begin } = await boxAndT3(async (box) => {
+  const early = await box.post('/v1/sessions', opening({ mode: 'default', message: { text: 'before T3', images: [] } }));
+  await until(async () => (await box.session(early.session.id)).last_reply, 'the first answer');
+  await box.act(early.session.id, 'messages', say('and one more'));
+  await until(async () => /one more/.test((await box.session(early.session.id)).last_reply || ''), 'the second answer');
+});
+
+test('a conversation from before T3: its last message is there, and says that there is more', async () => {
+  const t = await t3.of('and one more');
+  await t.over();
+  assert.deepEqual([t.turns.length, t.model], [1, 'demo']);
+  assert.match(t.reply, /What was said before \(1\) is in SwarmBox[\s\S]*You said: and one more/);
+});
+
+test('a session of another client has its thread; both sides write in it, and nothing comes back as an echo', async () => {
+  const s = await open('hello from the Studio', { title: 'The api' });
+  const t = await t3.of('hello from the Studio');
+  await t.over();
+  assert.deepEqual([t.title, t.reply, t.turn.over], ['The api', 'You said: hello from the Studio', 'end_turn']);
+  const mine = await t.say('hello from T3');
+  await t.over(mine);
+  assert.equal(texts(mine), 'You said: hello from T3');
+  await api.act(s.id, 'messages', say('and back'));
+  await until(() => t.turns.length === 3, 'the third turn');
+  await t.over();
+  assert.equal(t.reply, 'You said: and back');
+  await sleep(100);
+  assert.deepEqual([await said(s.id), t.turns.map((x) => x.text), t.sessions], [['hello from the Studio', 'hello from T3', 'and back'], ['hello from the Studio', 'hello from T3', 'and back'], 1]);
+});
+
+test('a thread begun in T3 is a session of the box, in the folder of its project, with the author T3', async () => {
+  const before = (await sessions()).length;
+  const t = begin();
+  const turn = await t.say('begun in T3');
+  await t.over(turn);
+  assert.equal(texts(turn), 'You said: begun in T3');
+  const all = await sessions();
+  const s = all.find((x) => x.opened_by && x.opened_by.client === 't3');
+  assert.deepEqual([all.length, s.agent, s.folder, s.view], [before + 1, 'demo', { root: 'home', path: '' }, 'chat']);
+  assert.deepEqual(t.options.map((o) => [o.configId, o.currentValue, o.options.map((x) => x.name)]), [['model', 'demo', ['Demo']]]);
+  await sleep(50);
+  assert.equal(t3.sent.some(([id]) => id === t.id), false);
+});
+
+test('the steps, the thoughts, the changes of files and the plan are drawn as those of any agent', async () => {
+  const t = begin();
+  const turn = await t.say('tour');
+  await t.over(turn);
+  const rows = tools(turn);
+  assert.deepEqual(rows.map((r) => [r.kind, r.status]), [['read', 'completed'], ['search', 'completed'], ['edit', 'completed'], ['execute', 'completed']]);
+  assert.deepEqual(rows[3].rawInput, { command: 'python3 -m pytest -q' });
+  const [diff] = rows[2].content;
+  assert.deepEqual([diff.type, diff.changes], ['diff', [{ operation: 'modify', path: `${C.home}/src/api.py` }]]);
+  assert.match(diff.patch.text, /^diff --git "a\/.*src\/api\.py" [\s\S]*\n@@ -1,2 \+1,5 @@\n def get\(self, key\):\n-    return self\.rows\[key\]\n/);
+  const kinds = [...turn.rows.values()].map((r) => r.sessionUpdate);
+  assert.ok(kinds.includes('agent_thought') && kinds.includes('plan_update'), String(kinds));
+  assert.match(texts(turn), /All \*\*14 tests\*\* pass\./);
+});
+
+test('an answer grows while it is written', async () => {
+  const t = begin();
+  const turn = await t.say('slow');
+  await until(() => /^1 2 3/.test(texts(turn)), 'its first words');
+  assert.equal(turn.over, null);
+  await t.over(turn);
+  assert.match(texts(turn), /40 the end$/);
+  assert.equal([...turn.rows.values()].filter((r) => r.sessionUpdate === 'agent_message').length, 1);
+});
+
+for (const [choice, word] of [['y', 'It is made.'], ['n', 'As you wish.'], ['rather not', 'As you wish.']]) {
+  test(`a permission is a form, answered in T3 with "${choice}"`, async () => {
+    const t = begin();
+    const turn = await t.say('ask');
+    const form = await until(() => turn.form, 'the form');
+    assert.deepEqual([form.fields.choice.oneOf.map((o) => o.title), turn.state], [['Allow', 'Deny'], 'requires_action']);
+    t.answer({ choice });
+    await t.over(turn);
+    assert.match(texts(turn), new RegExp(word));
+    assert.equal(turn.forms.length, 1);
+  });
+}
+
+test('a permission answered in the Studio closes the form of T3, and the turn goes on', async () => {
+  const s = await open('ask from the Studio');
+  const t = await t3.of('ask from the Studio');
+  const { turn } = t;
+  await until(() => turn.form, 'the form');
+  const { asks: [a] } = await api.get(`/v1/sessions/${s.id}/conversation`);
+  await api.act(s.id, 'answers', answering(a.id, 'y'));
+  await t.over(turn);
+  assert.match(texts(turn), /It is made\./);
+  assert.deepEqual(t3.sent.at(-1), [t.id, 'Answered in SwarmBox']);
+  assert.deepEqual(await said(s.id), ['ask from the Studio']);
+});
+
+test('a question of the agent is asked with its options, and takes other words too', async () => {
+  const t = begin();
+  const turn = await t.say('form');
+  const form = await until(() => turn.form, 'the form');
+  const [id] = Object.keys(form.fields);
+  assert.deepEqual([form.message, form.fields[id].oneOf.map((o) => o.const), form._meta], ['Which color?', ['blue', 'green'], { 'cognition.ai/allowOther': true }]);
+  t.answer({ [id]: 'green' });
+  await t.over(turn);
+  assert.match(texts(turn), /"color":"green"/);
+});
+
+test('/clear in T3 clears the conversation of the box, and the next words begin a new one', async () => {
+  const t = begin();
+  await t.over(await t.say('something to forget'));
+  await t.clear();
+  const next = await t.say('recall');
+  await t.over(next);
+  assert.equal(E.heard().at(-1), 'recall');
+  const s = (await sessions()).find((x) => x.last_reply && x.last_reply.startsWith('before:') && x.opened_by.client === 't3');
+  assert.ok(s);
+});
+
+test('a session in its terminal is asked for before it is used in T3', async () => {
+  const s = await open('to the terminal');
+  const t = await t3.of('to the terminal');
+  await t.over();
+  await api.act(s.id, 'actions', doing('to_terminal'));
+  await until(async () => (await api.session(s.id)).view === 'terminal', 'the terminal');
+  const turn = await t.say('are you there');
+  const form = await until(() => turn.form, 'the form');
+  assert.deepEqual(form.fields.choice.oneOf.map((o) => o.title), ['Bring it here', 'Leave it there']);
+  t.answer({ choice: 'Leave it there' });
+  await t.over(turn);
+  assert.match(texts(turn), /Not sent/);
+  assert.equal((await api.session(s.id)).view, 'terminal');
+  const next = await t.say('come back');
+  await until(() => next.form, 'the form');
+  t.answer({ choice: 'Bring it here' });
+  await t.over(next);
+  assert.deepEqual([texts(next), (await api.session(s.id)).view], ['You said: come back', 'chat']);
+});
+
+test('a session that is closed leaves the list of T3, and a thread T3 deleted is made again', async () => {
+  const s = await open('to be closed');
+  const t = await t3.of('to be closed');
+  await t.over();
+  t3.threads.delete(t.id);
+  await api.act(s.id, 'messages', say('made again'));
+  const u = await t3.of('made again');
+  await u.over();
+  assert.notEqual(u.id, t.id);
+  t3.threads.set(t.id, t);
+  await api.act(s.id, 'actions', doing('close'));
+  await until(() => u.settled, 'the thread at rest');
+});
+
+test('two sessions that begin with the same words have a thread each', async () => {
+  t3.slow = 60;
+  const [a, b] = await Promise.all([open('the same words'), open('the same words')]);
+  const both = await until(() => { const l = [...t3.threads.values()].filter((x) => x.turns.some((y) => y.text === 'the same words' && y.over)); return l.length === 2 && l; }, 'two threads');
+  await api.act(a.id, 'messages', say('only for a'));
+  const t = await t3.of('only for a');
+  assert.ok(both.includes(t));
+  assert.equal(both.filter((x) => x.turns.length === 2).length, 1);
+  assert.ok(b);
+  t3.slow = 0;
+});

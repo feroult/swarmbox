@@ -1,0 +1,363 @@
+// T3 Code as one more window on the box. T3 believes it runs an agent of its own; the agent is this bridge, and behind it are the sessions of the
+// box and the threads of its bots, whichever client they came from.
+//
+//   box -> T3   what somebody wrote elsewhere goes to T3 with T3's own command (`t3 thread send`). T3 then prompts its agent, which knows the words,
+//               says them to nobody, and answers with the conversation as it grows.
+//   T3 -> box   any other prompt is a message of that conversation, or begins one.
+//
+// A room is one conversation and its T3 thread. What T3 has is remembered by the names of the messages, so nothing is said twice.
+import { EventEmitter } from 'node:events';
+import { readJson, writeJson } from '../api/files.mjs';
+import { formsOf, images, said } from './shape.mjs';
+
+const TOGETHER_MS = 80;     // what comes this close goes to T3 at once
+const STEER_MS = 4000;      // after a steer its message comes
+const RETRY_MS = 3000;      // T3 is down or not ready
+const ARRIVES_MS = 20000;
+const BUSY_MS = 20000;
+const REST_MS = 15000;     // T3 asks for the rest of an answer by itself after it fell; not when it was the bridge that did
+const KNOWN = 50;           // names kept for a room
+const REST = 'Here is the rest of that answer.';
+const GOES_ON = /^Continue where you left off/; // T3 after a restart in the middle of a turn
+
+const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+// a choice typed as words is that choice
+const chosen = (field, v) => { const o = typeof v === 'string' && (field.oneOf || []).find((x) => flat(x.title).toLowerCase() === flat(v).toLowerCase()); return o ? o.const : v; };
+
+class Room {
+  constructor(bridge, talk, mem) { Object.assign(this, { bridge, talk, mem, again: new Set(mem.open), sent: new Map(), forms: new Map(), news: new EventEmitter(), pushing: false, formOpen: 0 }); this.news.setMaxListeners(0); }
+
+  /** The exchanges whose answer T3 does not have to the end. */
+  get open() { return this.mem.open || []; }
+  set open(ids) { if (ids.length || this.open.length) { this.mem.open = ids; this.bridge.save(); } }
+
+  /** T3 has the words of this exchange. */
+  has(x) { return x.mine || this.mem.known.includes(x.id) || x.at < this.mem.at; }
+  knows(x) { this.mem.known = [...this.mem.known, x.id].slice(-KNOWN); this.mem.at = Math.max(this.mem.at, x.at); this.bridge.save(); }
+
+  /** Something new, or `ms` went by. */
+  wait(ms) { return new Promise((ok) => { const over = () => { clearTimeout(timer); this.news.off('news', over); ok(); }; const timer = setTimeout(over, ms); this.news.once('news', over); }); }
+}
+
+export class Bridge {
+  /** `t3`: its commands (t3.mjs). `sides`: where conversations come from. `file`: what is remembered. */
+  constructor({ sides, t3, file, log = () => {}, times = {} }) {
+    const memory = readJson(file) || {};
+    Object.assign(this, { sides, t3, file, log, times: { together: TOGETHER_MS, steer: STEER_MS, retry: RETRY_MS, arrives: ARRIVES_MS, busy: BUSY_MS, rest: REST_MS, ...times }, rooms: new Map(), peers: new Set(), waiting: [], starts: Promise.resolve(), stopped: false });
+    this.memory = { rooms: memory.rooms || {}, mine: memory.mine || [] };
+    for (const s of sides) s.on('change', (talk) => this.changed(talk));
+  }
+
+  save() { writeJson(this.file, this.memory); }
+
+  roomOf(talk) {
+    let r = this.rooms.get(talk.key);
+    if (!r) {
+      const mem = (this.memory.rooms[talk.key] ||= { thread: null, session: null, at: 0, known: [] });
+      r = new Room(this, talk, mem);
+      this.rooms.set(talk.key, r);
+      if (r.open.length) this.later(r);
+    }
+    r.talk = talk;
+    return r;
+  }
+
+  roomIn(thread) { return thread ? [...this.rooms.values()].find((r) => r.mem.thread === thread) : null; }
+  talkFree(key) { return !(this.memory.rooms[key] || {}).thread; }
+
+  changed(talk) {
+    const r = this.roomOf(talk);
+    if (talk.gone) { this.over(r); return; }
+    r.news.emit('news');
+    if (!r.seen) {
+      const all = talk.exchanges().filter((x) => x.ready || x.over);
+      if (!all.length) return;
+      r.seen = true;
+      // the first time a conversation is seen, T3 gets its last message: the thread is there and goes on; what was before stays in the box
+      if (!r.mem.known.length && !r.mem.at && all.length > 1) { r.mem.at = all.at(-1).at; r.before = all.length - 1; this.save(); }
+    }
+    if (!r.pushing && (r.due || this.next(r))) { r.pushing = true; this.push(r).catch((err) => this.log(`to T3: ${err.stack}`)).finally(() => { r.pushing = false; if (!this.stopped && (r.due || this.next(r))) this.changed(talk); }); }
+  }
+
+  // an answer was cut in T3, and nobody asked for what is left of it
+  later(r) {
+    clearTimeout(r.rest);
+    r.rest = setTimeout(() => { if (!this.stopped && r.open.length && !(r.peer && r.peer.live.size)) { r.due = true; this.changed(r.talk); } }, this.times.rest);
+    r.rest.unref();
+  }
+
+  over(r) {
+    r.news.emit('news');
+    this.rooms.delete(r.talk.key);
+    delete this.memory.rooms[r.talk.key];
+    this.save();
+    if (r.mem.thread) this.t3.settle(r.mem.thread).catch((err) => this.log(`settle: ${err.message}`));
+  }
+
+  next(r) {
+    const all = r.talk.exchanges();
+    const x = all.find((e) => e.ready && !r.has(e));
+    if (x || !r.due) return x; // what is new brings the rest with it
+    r.due = false;
+    const cut = all.findLast((e) => r.open.includes(e.id));
+    return cut && r.mem.thread ? { ...cut, words: REST, rest: true } : null;
+  }
+
+  // ---- to T3
+
+  async push(r) {
+    for (let x = this.next(r); x && !this.stopped && !r.talk.gone; x = this.next(r)) {
+      while (r.formOpen && !this.stopped) await r.wait(500); // T3 takes a message as the answer of an open form
+      const w = { room: r, x, words: x.words };
+      const came = new Promise((ok) => { w.arrived = ok; });
+      this.waiting.push(w);
+      const drop = () => { const i = this.waiting.indexOf(w); if (i >= 0) this.waiting.splice(i, 1); };
+      try {
+        if (r.mem.thread && !await this.t3.send(r.mem.thread, x.words)) r.mem.thread = null; // T3 has it no more: a new one
+        if (!r.mem.thread) await this.begin(r, x, came);
+        if (!x.rest) r.knows(x);
+        this.log(`${r.talk.key}: given to T3`);
+      } catch (err) {
+        drop();
+        if (x.rest) r.due = true;
+        if (this.said !== err.message) { this.said = err.message; this.log(`T3 does not take a message: ${err.message}`); }
+        await sleep(this.times.retry);
+      }
+    }
+  }
+
+  // A thread is known only by its words until T3 says its name: one begins at a time
+  begin(r, x, came) {
+    const mine = this.starts.then(async () => {
+      r.mem.thread = await this.t3.start({ folder: r.talk.folder, owner: r.talk.name || '', model: r.talk.model, title: r.talk.title, words: x.words });
+      r.mem.session = null;
+      this.save();
+      let timer;
+      await Promise.race([came, new Promise((ok) => { timer = setTimeout(ok, this.times.arrives); })]);
+      clearTimeout(timer);
+    });
+    this.starts = mine.catch(() => {});
+    return mine;
+  }
+
+  // ---- from T3 (acp.mjs)
+
+  models() { return this.sides.flatMap((s) => s.models()); }
+
+  // T3 takes this list as that of the whole provider, from whatever thread it came: it is always whole
+  options(peer, sid, chosen) {
+    const r = this.roomIn(peer.thread);
+    const all = this.models();
+    if (chosen && chosen.configId === 'model' && all.some((m) => m.id === chosen.value)) {
+      peer.model = chosen.value;
+      if (r && chosen.value !== r.talk.model) r.other = all.find((m) => m.id === chosen.value).name;
+    }
+    const now = (r && r.talk.model) || peer.model || (all[0] || {}).id;
+    return { configOptions: all.length ? [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: now, options: all.map((m) => ({ value: m.id, name: m.name })) }] : [] };
+  }
+
+  opened(peer, sid, fresh) { for (const s of this.sides) if (s.again) s.again(); this.peers.add(peer); peer.sid = sid; peer.fresh = fresh ? sid : null; }
+
+  /** The agents are others now: T3 hears it from any thread. False when it has none open. */
+  tellModels() {
+    for (const p of this.peers) p.up(p.sid, { sessionUpdate: 'config_option_update', ...this.options(p, p.sid) });
+    return this.peers.size > 0;
+  }
+
+  left(peer) { this.peers.delete(peer); for (const r of this.rooms.values()) if (r.peer === peer) { r.peer = null; r.formOpen = 0; r.forms.clear(); r.news.emit('news'); if (r.open.length) this.later(r); } }
+
+  prompt(peer, sid, blocks) {
+    const mark = peer.begin(sid);
+    this.turn(peer, sid, mark, said(blocks), images(blocks)).catch((err) => {
+      this.log(`a turn of T3: ${err.code || err.stack}`);
+      if (!peer.during(sid, mark)) return;
+      peer.say(sid, `_SwarmBox did not take it: ${err.message}_`);
+      peer.end(sid, 'refusal');
+    });
+  }
+
+  async turn(peer, sid, mark, words, pictures) {
+    let r = this.roomIn(peer.thread);
+    const i = this.waiting.findIndex((w) => flat(w.words) === flat(words) && (r ? w.room === r : !w.room.mem.thread));
+    let target = null;
+    let name = null;
+    if (i >= 0) {
+      const [w] = this.waiting.splice(i, 1);
+      r = w.room;
+      target = w.x.id;
+      w.arrived();
+    } else if (r && GOES_ON.test(words) && this.last(r)) target = this.last(r).id;
+    else if (!r) {
+      const model = peer.model || (this.models()[0] || {}).id;
+      const side = this.sides.find((s) => s.models().some((m) => m.id === model));
+      if (!side) throw new Error('no agent of the box is ready');
+      const o = await side.open({ model, folder: this.t3.folderOf(peer.cwd.get(sid)), text: words, images: pictures, free: (key) => this.talkFree(key) });
+      r = this.roomOf(o.talk);
+      r.seen = true;
+      r.mem.at = r.mem.at || Math.max(0, ...o.talk.exchanges().map((x) => x.at)); // what it had before T3 came
+      name = o.name;
+      if (peer.thread) r.mem.thread = peer.thread;
+    } else {
+      if (peer.fresh === sid && r.mem.session) await r.talk.clear(); // T3's own /clear: the same thread, another session
+      await r.stopping;
+      for (const end = Date.now() + this.times.busy; !name;) {
+        if (r.talk.away && !await this.back(peer, sid, mark, r)) return;
+        try { name = await r.talk.say(words, pictures); } catch (err) {
+          if (err.code !== 'busy' || Date.now() > end) throw err;
+          await r.wait(300); // it is on its way to a terminal or back
+        }
+      }
+    }
+    peer.fresh = null;
+    r.mem.session = sid;
+    r.peer = peer;
+    this.save();
+    if (r.before) { peer.say(sid, `_What was said before (${r.before}) is in SwarmBox._`); r.before = 0; }
+    if (r.other) { peer.say(sid, `_This conversation stays with who began it. To talk to ${r.other}, begin a new thread._`); r.other = null; }
+    if (r.talk.note) { peer.say(sid, `_${r.talk.note}_`); r.talk.note = null; }
+    clearTimeout(r.steered);
+    clearTimeout(r.rest);
+    r.turn = { sid, target, name };
+    await this.show(peer, sid, mark, r, target, name);
+  }
+
+  last(r) { return r.talk.exchanges().filter((x) => r.has(x)).at(-1); }
+
+  // It is open as a terminal: the person is asked before it comes back
+  async back(peer, sid, mark, r) {
+    peer.state(sid, 'requires_action');
+    const [form] = formsOf({ kind: 'question', title: 'This conversation is open in a terminal of SwarmBox. To go on here it has to leave it.', options: ['Bring it here', 'Leave it there'] });
+    const a = await peer.ask('elicitation/create', { sessionId: sid, ...form.params });
+    if (!peer.during(sid, mark)) return false;
+    peer.state(sid, 'running');
+    if (a.action === 'accept' && (a.content || {}).choice === 'Bring it here') { await r.talk.back(); return true; }
+    peer.say(sid, '_Not sent: it stays in the terminal._');
+    peer.end(sid);
+    return false;
+  }
+
+  /** The conversation as it grows, until what T3 asked for is over: the exchange `target`, or the one the message `name` becomes. */
+  async show(peer, sid, mark, r, target, name) {
+    const { talk } = r;
+    let id = target;
+    if (id && !r.open.includes(id)) r.open = [...r.open, id];
+    if (talk.watch) talk.watch(1);
+    try {
+      for (;;) {
+        if (!peer.during(sid, mark)) return;
+        if (talk.gone) { peer.say(sid, '_It was closed in SwarmBox._'); break; }
+        const all = talk.exchanges();
+        if (!id) {
+          const x = talk.named(name);
+          if (x) { id = x.id; r.turn.target = id; r.open = [...r.open, id]; r.mem.known = [...r.mem.known, id].slice(-KNOWN); this.save(); } else if (x === undefined) break; // it answered nothing, as a command does
+        }
+        let left = false;
+        for (const o of [...r.open]) {
+          const x = all.find((e) => e.id === o);
+          if (x) this.give(peer, sid, mark, r, x);
+          if (!x || x.over) { if (o !== id) { r.open = r.open.filter((i) => i !== o); r.sent.delete(o); } } else left = true;
+        }
+        this.asks(peer, sid, mark, r);
+        const x = id && all.find((e) => e.id === id);
+        if (id && !x) break; // the conversation was cleared
+        if (x && x.over && !left) { r.open = []; r.sent.clear(); await this.closed(r); if (peer.during(sid, mark)) peer.end(sid, x.stop); return; }
+        await r.wait(1000);
+        await sleep(this.times.together);
+      }
+      r.open = [];
+      peer.end(sid);
+    } finally { if (talk.watch) talk.watch(-1); }
+  }
+
+  give(peer, sid, mark, r, x) {
+    if (!r.sent.has(x.id)) r.sent.set(x.id, new Map());
+    const sent = r.sent.get(x.id);
+    for (const { key, update: now } of x.updates()) {
+      // another bridge began this answer, and how much of it T3 has is not known: it is given whole, as something new
+      const update = !r.again.has(x.id) ? now : now.toolCallId ? { ...now, toolCallId: `${now.toolCallId}-again` } : now.messageId ? { ...now, messageId: `${now.messageId}-again` } : now;
+      const had = sent.get(key) || { turn: mark, before: '', text: '' };
+      const whole = JSON.stringify(update);
+      if (had.whole === whole) continue;
+      const told = update.sessionUpdate.startsWith('agent_') ? update.content[0].text : null;
+      if (had.turn !== mark) Object.assign(had, { turn: mark, before: had.text, n: (had.n || 0) + 1 }); // begun in a turn of T3 that is over: here goes what is left of it
+      sent.set(key, Object.assign(had, { whole, text: told }));
+      if (told === null || !had.before || !told.startsWith(had.before)) { peer.up(sid, update); continue; }
+      const rest = told.slice(had.before.length);
+      if (rest.trim()) peer.up(sid, { ...update, messageId: `${update.messageId}-${had.n}`, content: [{ type: 'text', text: rest }] });
+    }
+  }
+
+  // ---- what waits for a person
+
+  asks(peer, sid, mark, r) {
+    const now = r.talk.asks();
+    for (const a of now) if (!r.forms.has(a.id)) { const f = { ask: a, answered: false }; r.forms.set(a.id, f); this.form(peer, sid, mark, r, f).catch((err) => this.log(`a form: ${err.message}`)); }
+    for (const [id, f] of r.forms) if (!now.some((a) => a.id === id)) { r.forms.delete(id); this.elsewhere(r, f); }
+  }
+
+  async form(peer, sid, mark, r, f) {
+    const given = {};
+    let ok = true;
+    for (const { id, params } of formsOf(f.ask)) {
+      if (f.answered) return;
+      peer.state(sid, 'requires_action');
+      r.formOpen += 1;
+      f.shown = true;
+      const a = await peer.ask('elicitation/create', { sessionId: sid, ...params });
+      f.shown = false;
+      r.formOpen = Math.max(0, r.formOpen - 1);
+      r.news.emit('news');
+      if (f.answered || !peer.during(sid, mark)) return;
+      ok = a.action === 'accept' && (a.content || {})[id] !== undefined;
+      if (!ok) break;
+      given[id] = chosen(params.requestedSchema.properties[id], a.content[id]);
+    }
+    f.answered = true;
+    peer.state(sid, 'running');
+    try { await r.talk.answer(f.ask, ok ? given : null); } catch (err) {
+      if (!peer.during(sid, mark)) return;
+      peer.say(sid, err.code === 'already_answered' ? '_It was answered already._' : `_The answer was not taken: ${err.message}_`);
+      if (err.code !== 'already_answered') r.forms.delete(f.ask.id); // it still waits: ask again
+    }
+  }
+
+  // Answered from another client. ACP cannot take a form back, so T3's own command answers it.
+  elsewhere(r, f) {
+    if (f.answered) return;
+    f.answered = true;
+    if (!f.shown || !r.mem.thread) return;
+    r.closing = this.t3.send(r.mem.thread, 'Answered in SwarmBox').catch((err) => this.log(`a form answered elsewhere: ${err.message}`)).then(() => { if (r.peer && r.turn) r.peer.state(r.turn.sid, 'running'); });
+  }
+
+  closed(r) { for (const [id, f] of r.forms) { r.forms.delete(id); this.elsewhere(r, f); } return r.closing; }
+
+  // ---- stop and steer
+
+  stop(peer, sid) {
+    const r = this.roomIn(peer.thread);
+    peer.live.delete(sid);
+    if (!r) return;
+    r.open = []; // what is left of it is shown to nobody
+    r.sent.clear();
+    const x = r.turn && r.talk.exchanges().find((e) => e.id === r.turn.target) || this.last(r);
+    r.forms.clear();
+    r.stopping = r.talk.stop(x).catch((err) => this.log(`stop: ${err.message}`));
+  }
+
+  // The turn is over for T3 only: what is left of it goes on in the next one, whose message comes now
+  steer(peer, sid) {
+    const r = this.roomIn(peer.thread);
+    if (!peer.live.has(sid)) return;
+    peer.end(sid, 'cancelled');
+    if (!r) return;
+    for (const f of r.forms.values()) f.answered = true;
+    r.forms.clear();
+    r.formOpen = 0;
+    r.steered = setTimeout(() => { if (!peer.closed) this.stop(peer, sid); }, this.times.steer);
+    r.steered.unref();
+  }
+
+  close() { this.stopped = true; for (const r of this.rooms.values()) r.news.emit('news'); }
+}
