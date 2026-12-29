@@ -75,7 +75,7 @@
     "effort": null,
     "models": [{ "id": "sonnet", "name": "Sonnet", "efforts": ["low", "high"], "about": null }],
     "commands": [{ "name": "compact", "about": "Shorten the conversation" }],
-    "context": { "used": 21400, "size": 200000 },
+    "context": { "used": 21400, "size": 200000, "parts": [{ "name": "Messages", "tokens": 18200 }, { "name": "System prompt", "tokens": 3200 }] },
     "cost_usd": 0.12,
     "tasks": [],
     "since": null,

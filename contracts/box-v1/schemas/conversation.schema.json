@@ -40,11 +40,24 @@
           }
         },
         "context": {
+          "description": "How full what it can remember is. `parts`: what fills it, when the agent says; empty when it does not.",
           "anyOf": [
             {
               "type": "object",
-              "required": ["used", "size"],
-              "properties": { "used": { "type": "integer", "minimum": 0 }, "size": { "type": "integer", "minimum": 1 } },
+              "required": ["used", "size", "parts"],
+              "properties": {
+                "used": { "type": "integer", "minimum": 0 },
+                "size": { "type": "integer", "minimum": 1 },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["name", "tokens"],
+                    "properties": { "name": { "type": "string", "minLength": 1 }, "tokens": { "type": "integer", "minimum": 1 } },
+                    "additionalProperties": false
+                  }
+                }
+              },
               "additionalProperties": false
             },
             { "type": "null" }
