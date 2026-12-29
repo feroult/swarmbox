@@ -12,6 +12,10 @@ export function read(text) {
   return m && { device: m[1], ts: Number(m[2]), confirmed: Boolean(m[3]), sig: m[4] };
 }
 
+/** What a signature is known by once it was taken: the first of its two numbers. The same one can be written in several ways (the spare bits of its last
+ *  letter; n - s for s), and all of them hold. */
+export const onceOf = (sig) => Buffer.from(sig, 'base64url').subarray(0, 32).toString('base64url');
+
 /** An address without the signature in it: [what is signed, the signature]. What stays is not written again in another way. */
 export function parted(url) {
   const at = url.indexOf('?');

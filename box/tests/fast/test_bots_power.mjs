@@ -7,8 +7,9 @@ const T0 = Date.parse('2026-12-07T12:00:00Z');
 
 function world() {
   const w = { at: T0, turns: [], routines: [], asked: [], away: false, lines: [] };
-  const core = { async ask(where, { action, target, args }) { if (w.away) throw Object.assign(new Error('away'), { code: 'unavailable' }); w.asked.push([action, target, args.for_s || args.at || null]); }, close() {} };
+  const core = { async ask(where, { action, target, args }) { if (w.away) throw Object.assign(new Error('away'), { code: 'unavailable' }); if (w.none) throw Object.assign(new Error('none'), { code: 'not_found' }); w.asked.push([action, target, args.for_s || args.at || null]); }, close() {} };
   const power = createPower({ core, now: () => w.at, log: (l) => w.lines.push(l), bots: () => [{ turns: [], routines: [] }, { turns: w.turns, routines: w.routines }] });
+  w.power = power;
   w.look = async (ms = 5000) => { w.at += ms; w.asked = []; await power.look(); return w.asked; };
   return w;
 }
@@ -50,4 +51,31 @@ test('a core that was away is told everything again, and its absence is logged o
   assert.equal(w.lines.length, 1);
   w.away = false;
   assert.deepEqual((await w.look()).map((a) => a[0]), ['hold', 'wake']);
+});
+
+test('a core that is not there yet is waited for, and one that let go already is no failure', async () => {
+  const w = world();
+  w.turns = [{ state: 'working' }];
+  w.away = true;
+  await w.look();
+  await w.look();
+  assert.equal(w.lines.length, 1);
+  w.away = false;
+  await w.look();
+  w.turns = [];
+  w.none = true;
+  await w.look();
+  w.none = false;
+  assert.deepEqual([await w.look(), w.lines.length], [[], 1]);
+});
+
+test('it is asked once for what it looks at twice at the same time, and the hour of a routine is said again now and then', async () => {
+  const w = world();
+  w.turns = [{ state: 'working' }];
+  w.routines = [{ state: 'active', next_at: new Date(T0 + 3600000).toISOString() }];
+  await Promise.all([w.power.look(), w.power.look()]);
+  assert.deepEqual(w.asked.map(([action]) => action), ['hold', 'wake']);
+  w.turns = [];
+  await w.look();
+  assert.deepEqual([await w.look(300000), (await w.look(300000)).map(([action]) => action)], [[], ['wake']]);
 });

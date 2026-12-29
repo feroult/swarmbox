@@ -1,0 +1,2 @@
+- Fixed: a signed request of a paired device is taken once also when its signature is written in another way, and after the gateway starts again.
+- Fixed: a phone is not told twice of the same thing while the service of the notices is slow.

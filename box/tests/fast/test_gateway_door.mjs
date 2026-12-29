@@ -3,6 +3,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import { test } from 'node:test';
+import { sameOrigin } from '../../container/gateway/door.mjs';
 import { rightOf } from '../../container/gateway/rights.mjs';
 import { ask, assert, knock, neighbour, send, until, valid, world } from '../support/gateway/kit.mjs';
 
@@ -44,14 +45,14 @@ test('an answer comes back as the block gave it: a refusal, bytes, what is not J
 test('each permission opens what it says and nothing else', () => {
   const of = (call, body) => { const [method, block, ...parts] = call.split(/ \/|\//); return rightOf({ block, method, parts, body }).permission; };
   const table = {
-    see: ['GET /box', 'GET /box/sessions', `GET /box/sessions/${ses}/conversation`, 'GET /box/power', 'GET /box/screens/text', 'GET /bots/bots/sysop', 'GET /voice', 'POST /box/traces/actions'],
+    see: ['GET /box', 'GET /box/sessions', `GET /box/sessions/${ses}/conversation`, 'GET /box/power', 'GET /box/screens/text', 'GET /bots/bots/sysop', 'GET /voice', 'GET /box/browser', 'POST /box/traces/actions'],
     files: ['GET /box/worktrees/diff', 'GET /box/stacks/review', 'GET /box/files/text', 'HEAD /box/files/raw/home/a'],
     talk: [['POST /box/sessions', { agent: 'claude' }], `POST /box/sessions/${ses}/messages`, `POST /box/sessions/${ses}/answers`, `POST /box/sessions/${ses}/actions`, `PATCH /box/sessions/${ses}`,
       'POST /bots/bots/sysop/threads/main/messages', 'POST /bots/bots/sysop/routines/r1', ['POST /bots/bots/sysop/answers', { text: 'yes' }], 'POST /voice/transcriptions',
       ['POST /box/worktrees/actions', { action: 'commit', args: {} }], ['POST /box/worktrees/actions', { action: 'resolve' }], ['POST /box/worktrees/actions', { action: 'cancel_merge' }]],
     approve: [['POST /bots/bots/sysop/answers', { decision: 'allow' }], ['POST /bots/bots/sysop/answers', { decision: 'deny' }]],
     terminals: ['GET /box/browser/picture/T1', `GET /box/sessions/${ses}/terminal`, 'POST /box/screens/actions', ['POST /box/sessions', { agent: null }]],
-    manage: ['POST /box/worktrees/actions', ['POST /box/worktrees/actions', { action: 'commit', args: { then: { squash: true } } }], ['POST /box/worktrees/actions', { action: 'merge' }], ['POST /box/worktrees/actions', { action: 'remove' }], 'POST /box/settings/actions', 'POST /box/power/actions', 'POST /box/jobs/job_1/actions', 'POST /box/something-new/actions', 'PATCH /bots', 'PATCH /bots/bots/sysop/settings', 'POST /bots/bots/sysop/login', 'POST /bots/something'],
+    manage: ['POST /box/worktrees/actions', ['POST /box/worktrees/actions', { action: 'commit', args: { then: { squash: true } } }], ['POST /box/worktrees/actions', { action: 'merge' }], ['POST /box/worktrees/actions', { action: 'remove' }], 'POST /box/settings/actions', 'POST /box/power/actions', 'POST /box/jobs/job_1/actions', 'POST /box/something-new/actions', 'PATCH /bots', 'PATCH /bots/bots/sysop/settings', 'POST /bots/bots/sysop/login', 'POST /bots/something', 'POST /bots/something/x/threads'],
   };
   for (const [permission, calls] of Object.entries(table)) for (const c of calls) assert.equal(of(...[].concat(c)), permission, String(c));
 });
@@ -145,4 +146,49 @@ test('a request that never comes whole is let go', async (t) => {
   socket.on('data', (d) => { text += d; }).on('error', () => {});
   await new Promise((ok) => { socket.on('close', ok); });
   assert.match(text, /^HTTP\/1\.1 408 /);
+});
+
+test('a page is of this place by its name and its port, whatever the scheme; one with no name of its own is of another', () => {
+  const of = (origin, host) => sameOrigin({ headers: { origin, host } });
+  for (const [origin, host] of [[undefined, 'box.example.com'], ['https://box.example.com', 'box.example.com'], ['http://box.example.com', 'BOX.example.com:80'], ['https://box.example.com:80', 'box.example.com:80'], ['http://localhost:7681', 'localhost:7681']]) assert.equal(of(origin, host), true, `${origin} at ${host}`);
+  for (const [origin, host] of [['null', 'box.example.com'], ['http://localhost:3030', 'localhost:7681'], ['https://box.example.com.evil.example', 'box.example.com'], ['https://3030.example.com', 'example.com'], ['https://box.example.com', 'a b'], ['https://box.example.com', undefined]]) assert.equal(of(origin, host), false, `${origin} at ${host}`);
+});
+
+test('a page that runs in a sandbox changes nothing and joins nothing', async (t) => {
+  const w = await world(t);
+  const box = await neighbour(t, w.sockets.box);
+  const headers = { origin: 'null' };
+  assert.equal((await send(w.port, 'POST', `/box/v1/sessions/${ses}/messages`, { headers, body: JSON.stringify(message()) })).status, 403);
+  assert.equal((await knock(w.port, '/box/v1/listen', headers)).status, 403);
+  assert.equal(box.asked.length, 0);
+});
+
+test('what is no request of ours goes to the block as it came, for the block to refuse', async (t) => {
+  const w = await world(t);
+  const box = await neighbour(t, w.sockets.box, () => ({ status: 400, body: { error: { code: 'bad_request', message: 'no', retryable: false, request_id: null } } }));
+  for (const body of [null, 7, { request: 'x' }, { request: null }, {}]) {
+    const r = await send(w.port, 'POST', '/box/v1/jobs', { body: JSON.stringify(body) });
+    assert.deepEqual([r.status, box.asked.at(-1).body], [400, body]);
+  }
+});
+
+test('a socket is joined with what its two ends say to each other, and not with what is between neighbours', async (t) => {
+  const w = await world(t);
+  const box = await neighbour(t, w.sockets.box);
+  const ws = await knock(w.port, '/box/v1/listen', { 'Sec-WebSocket-Version': '13', 'Proxy-Authorization': 'Basic secret', 'Keep-Alive': 'timeout=5', TE: 'trailers' });
+  assert.equal(ws.status, 101);
+  const { headers } = box.asked[0];
+  assert.deepEqual([headers['sec-websocket-version'], headers.upgrade, headers['proxy-authorization'], headers['keep-alive'], headers.te], ['13', 'websocket', undefined, undefined, undefined]);
+  ws.socket.destroy();
+});
+
+test('what passes by itself says that it may be asked again: a box that starts, a block that is away', async (t) => {
+  const w = await world(t);
+  const p = await w.phone();
+  const of = async (r) => { const { status, body } = await r; return [status, valid('error', body).error.code, body.error.retryable]; };
+  const away = [503, 'unavailable', true];
+  assert.deepEqual(await of(w.owner('GET', '/box/v1/sessions')), away);
+  assert.deepEqual(await of(w.owner('GET', '/box/v2')), [404, 'not_found', false]);
+  w.starting = true;
+  assert.deepEqual([await of(w.owner('GET', '/gateway/v1')), await of(p.call('GET', '/box/v1/sessions')), await of(p.pair())], [away, away, away]);
 });

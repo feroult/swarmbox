@@ -156,3 +156,106 @@ test('a list of devices that cannot be read is kept aside, never written over', 
   assert.ok(fs.readdirSync(w.dir).some((f) => f.startsWith('devices.json.damaged-')));
   assert.match(w.lines.join('\n'), /could not be read/);
 });
+
+test('only the two calls that let a device in are open to who does not sign', async (t) => {
+  const w = await world(t);
+  const code = async (method, url) => { const r = await send(w.port, method, `/device/gateway/v1${url}`, { body: method === 'GET' ? null : '{}' }); return [r.status, r.body.error.code]; };
+  for (const [method, url] of [['POST', ''], ['POST', '/else'], ['POST', '/else/x'], ['PATCH', '/devices'], ['GET', '/devices'], ['POST', '/devices/dev_0000000000/actions']]) assert.deepEqual(await code(method, url), [401, 'unsigned'], `${method} ${url}`);
+  assert.deepEqual(await code('POST', '/devices'), [400, 'bad_request']);
+});
+
+test('the gateway answers at its own addresses and at no other', async (t) => {
+  const w = await world(t);
+  const { id } = await w.phone();
+  for (const [method, url] of [['GET', '/else'], ['GET', `/devices/${id}`], ['DELETE', `/devices/${id}`], ['PATCH', '/devices'], ['PATCH', `/devices/${id}/actions`], ['GET', `/devices/${id}/actions`], ['POST', `/devices/${id}/else`], ['POST', `/devices/${id}/actions/more`]]) {
+    const r = await w.owner(method, `/gateway/v1${url}`, method === 'GET' ? null : ask({ action: 'revoke' }));
+    assert.deepEqual([r.status, r.body.error.code], [404, 'not_found'], `${method} ${url}`);
+  }
+  assert.equal(w.devices.all.size, 1);
+});
+
+test('what is no key pairs nothing, and a kept key that cannot be read lets nobody in', async (t) => {
+  const w = await world(t);
+  await neighbour(t, w.sockets.box);
+  const other = new Phone(w);
+  other.keys = { publicKey: 'A'.repeat(122) };
+  assert.deepEqual([(await other.pair()).body.error.code, w.devices.all.size], ['bad_request', 0]);
+  const p = await w.phone();
+  await w.shut();
+  fs.writeFileSync(path.join(w.dir, 'devices.json'), w.fileOf().replace(p.keys.publicKey, 'A'.repeat(122)));
+  await w.open();
+  assert.equal(await p.refused('GET', '/box/v1/sessions'), 'unsigned');
+});
+
+test('a signature of a clock that is ahead is good for longer, and still for once', async (t) => {
+  const w = await world(t);
+  await neighbour(t, w.sockets.box);
+  const p = await w.phone();
+  const signature = await p.sign('GET', '/device/box/v1/sessions', '', { ts: w.at + 59000 });
+  const go = async () => { const { status, body } = await send(w.port, 'GET', '/device/box/v1/sessions', { headers: { 'SwarmBox-Signature': signature } }); return status === 200 ? 'ok' : [body.error.code, body.error.retryable]; };
+  assert.equal(await go(), 'ok');
+  w.at += 110000;
+  assert.deepEqual(await go(), ['stale', true]);
+  w.at += 60000;
+  assert.deepEqual(await go(), ['stale', true]);
+});
+
+test('a signature that was taken is known however it is written, after the gateway starts again, and to the last moment it holds', async (t) => {
+  const w = await world(t);
+  await neighbour(t, w.sockets.box);
+  const p = await w.phone();
+  const go = async (signature) => { const { status, body } = await send(w.port, 'GET', '/device/box/v1/sessions', { headers: { 'SwarmBox-Signature': signature } }); return status === 200 ? 'ok' : body.error.code; };
+  const good = await p.sign('GET', '/device/box/v1/sessions', '', { ts: w.at + 60000 });
+  assert.equal(await go(good), 'ok');
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const spare = good.slice(0, -1) + abc[abc.indexOf(good.at(-1)) + 1]; // its last letter has four bits that say nothing
+  const [head, sig] = good.split(/(?<= sig=)/);
+  const bytes = Buffer.from(sig, 'base64url');
+  const n = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+  const twin = head + Buffer.concat([bytes.subarray(0, 32), Buffer.from((n - BigInt(`0x${bytes.subarray(32).toString('hex')}`)).toString(16).padStart(64, '0'), 'hex')]).toString('base64url');
+  for (const s of [spare, twin]) assert.equal(await go(s), 'stale');
+  await w.shut();
+  await w.open();
+  assert.equal(await go(good), 'stale', 'the gateway started again');
+  w.at += 120000;
+  assert.equal(await go(good), 'stale', 'the last moment');
+  assert.equal(await go(await p.sign('GET', '/device/box/v1/sessions')), 'ok');
+});
+
+test('a full disk shuts no device out, and a used signature stays used', async (t) => {
+  const w = await world(t);
+  await neighbour(t, w.sockets.box);
+  const p = await w.phone();
+  w.devices.taken.add = () => { throw Object.assign(new Error('no space left'), { code: 'ENOSPC' }); };
+  const headers = { 'SwarmBox-Signature': await p.sign('GET', '/device/box/v1/sessions') };
+  assert.deepEqual([(await send(w.port, 'GET', '/device/box/v1/sessions', { headers })).status, (await send(w.port, 'GET', '/device/box/v1/sessions', { headers })).status], [200, 401]);
+});
+
+test('thirty new devices in a minute are the most, also when each is revoked', async (t) => {
+  const w = await world(t);
+  const pair = async () => { const { status, body } = await new Phone(w).pair(); if (status !== 200) return [body.error.code, body.error.retryable]; w.devices.revoke(body.device.id, null); return 'ok'; };
+  const all = [];
+  for (let i = 0; i < 31; i++) all.push(await pair());
+  assert.deepEqual(all, [...Array(30).fill('ok'), ['too_many', true]]);
+  w.at += 60000;
+  assert.equal(await pair(), 'ok');
+});
+
+test('when a device was last there is known to some minutes', async (t) => {
+  const w = await world(t);
+  await neighbour(t, w.sockets.box);
+  const p = await w.phone();
+  const seen = async (ms) => { w.at += ms; await p.call('GET', '/box/v1/sessions'); return Date.parse(w.devices.list()[0].seen_at) - T0; };
+  const T0 = w.at;
+  assert.equal(w.devices.list()[0].seen_at, null);
+  assert.deepEqual([await seen(0), await seen(60000), await seen(300000)], [0, 0, 360000]);
+});
+
+test('a device asks a notice for itself only', async (t) => {
+  const w = await world(t);
+  const [a, b] = [await w.phone('A'), await w.phone('B')];
+  const go = (id) => [`/gateway/v1/devices/${id}/actions`, ask({ action: 'try_notice' })];
+  assert.equal(await a.refused('POST', ...go(b.id)), 'forbidden');
+  assert.equal((await a.call('POST', ...go(a.id))).body.device.id, a.id);
+  assert.deepEqual(w.tested, [a.id]);
+});

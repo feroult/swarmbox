@@ -31,6 +31,7 @@ export class Notices {
     this.cursors = was.cursors || {};                 // block -> the last event that was dealt with
     this.began = new Map(was.began || []);            // session -> when what it works on began
     this.waiting = new Map(was.waiting || []);        // what is there -> { about, at, data, to }: `to`, the devices still to be told
+    this.going = new Set();                           // of `waiting`, what is being sent now
     this.told = new Set(was.told || []);              // what needs an answer and was told, until it is answered
   }
 
@@ -88,12 +89,14 @@ export class Notices {
   soon() { if (!this.timer && !this.closed) { this.timer = setTimeout(() => { this.timer = null; this.look().catch((err) => this.log(err.stack || String(err))); }, this.lookMs); this.timer.unref(); } }
 
   async look() {
-    const due = [...this.waiting].filter(([, w]) => this.now() - w.at >= this.graceMs);
+    const due = [...this.waiting].filter(([, w]) => !this.going.has(w) && this.now() - w.at >= this.graceMs);
     if (due.length) {
       let here = true; // while it is not known, nobody is told: it is asked again
       try { here = await this.here(); } catch (_) { this.soon(); return; }
       if (here) for (const [key, w] of due) if (w.about !== 'needs') this.waiting.delete(key);
-      if (!here) await this.tell(due.filter(([key]) => this.waiting.has(key)));
+      const now = here ? [] : due.filter(([key, w]) => this.waiting.get(key) === w && !this.going.has(w)); // another look may have been faster
+      for (const [, w] of now) this.going.add(w);
+      try { if (now.length) await this.tell(now); } finally { for (const [, w] of now) this.going.delete(w); }
       this.save();
     }
     if (this.waiting.size) this.soon();
@@ -116,6 +119,7 @@ export class Notices {
       }
     }));
     for (const [key, w] of due) {
+      if (this.waiting.get(key) !== w) continue; // over meanwhile
       w.to = w.to.filter((id) => failed.has(id));
       if (w.to.length && this.now() - w.at < LATE_MS) continue;
       this.waiting.delete(key);

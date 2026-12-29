@@ -20,16 +20,23 @@ class Thread {
   /** Its agent, started when it is needed. */
   async agent() {
     if (this.proc) return this.proc;
-    const p = spawn(process.execPath, [STDIO, this.t3.sock], { env: { PATH: process.env.PATH, T3CODE_THREAD_ID: this.id }, stdio: ['pipe', 'pipe', 'inherit'] });
+    const p = this.t3.direct ? this.line() : spawn(process.execPath, [STDIO, this.t3.sock], { env: { PATH: process.env.PATH, T3CODE_THREAD_ID: this.id }, stdio: ['pipe', 'pipe', 'inherit'] });
     this.proc = p;
     let rest = '';
     p.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); for (const l of lines) this.hear(JSON.parse(l)); });
     p.stdin.on('error', () => {});
-    p.on('exit', () => { if (this.proc !== p) return; this.proc = null; if (this.turn && !this.turn.over) { this.turn.over = 'lost'; } });
+    p.on('close', () => { if (this.proc !== p) return; this.proc = null; if (this.turn && !this.turn.over) { this.turn.over = 'lost'; } });
     const { protocolVersion } = await this.call('initialize', { protocolVersion: 2 });
     assert.equal(protocolVersion, 2);
     await this.join();
     return p;
+  }
+
+  /** What stdio.mjs does, with no process: for the tests that begin many threads. */
+  line() {
+    const s = net.connect(this.t3.sock);
+    s.on('error', () => {}).write(`${JSON.stringify({ box: { thread: this.id } })}\n`);
+    return { stdin: s, stdout: s, on: (_, f) => s.on('close', f) };
   }
 
   async join() {
@@ -87,8 +94,8 @@ class Thread {
 
   async clear() { this.session = null; if (this.proc) await this.join(); }
   async stop() { this.turn.over = 'stopped'; await this.call('session/close', { sessionId: this.session }); }
-  /** An agent at rest is let go; `call` first when T3 says so before. */
-  leave() { const p = this.proc; if (p) p.kill('SIGKILL'); return until(() => !this.proc, 'the end of its agent'); }
+  /** An agent at rest is let go, with all it was given read: what was on its way to one that is killed is in no turn. */
+  leave() { const p = this.proc; if (p) p.stdin.end(); return until(() => !this.proc, 'the end of its agent'); }
   over(t = this.turn) { return until(() => t.over && t, `the end of ${t.text}`); }
 }
 
@@ -114,6 +121,7 @@ export class FakeT3 {
 
   async send(id, words) {
     this.up();
+    if (this.held) await this.held; // a command takes a while
     const t = this.threads.get(id);
     if (!t) return false;
     this.sent.push([id, words]);
@@ -127,16 +135,17 @@ export class FakeT3 {
   of(words) { return until(() => [...this.threads.values()].find((t) => t.turns.some((x) => x.text === words)), `a thread with ${words}`); }
 }
 
-/** The bridge between a core, a bots service (their sockets) and a fake T3. `again()`: it died and another one is there. */
-export async function serve(t, dir, { core, bots, home, times }) {
+/** The bridge between a core, a bots service (their sockets), or a side of the test, and a fake T3. `again()`: it died and another one is there. */
+export async function serve(t, dir, { core, bots, side, home, times }) {
   const t3 = new FakeT3(dir);
+  t3.direct = Boolean(side);
   const W = { t3, lines: [] };
   const log = (l) => { W.lines.push(l); if (process.env.T3_LOG) console.log("LOG", l); };
   let n = 0;
   W.start = async () => {
     n += 1;
     t3.sock = path.join(dir, `t3-${n}.sock`);
-    const sides = [];
+    const sides = side ? [side] : [];
     if (core) sides.push(new BoxSide({ socketPath: core, name: 't3', home, log, retryMs: 20 }));
     const b = bots ? new BotsSide({ socketPath: bots, name: 't3', log, retryMs: 20 }) : null;
     if (b) sides.push(b);

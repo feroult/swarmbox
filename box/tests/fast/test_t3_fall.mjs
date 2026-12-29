@@ -64,7 +64,7 @@ test('T3 is down: what is written meanwhile reaches it once, in order', async ()
   const t = await t3.of('up');
   await t.over();
   t3.down = true;
-  for (const w of ['while down 1', 'while down 2']) { await api.act(s.id, 'messages', say(w)); await until(async () => (await said(s.id)).includes(w), 'the message'); }
+  for (const w of ['while down 1', 'while down 2']) { await api.act(s.id, 'messages', say(w)); await until(async () => ((await api.session(s.id)).last_reply || '').endsWith(w), 'its answer'); }
   await sleep(100);
   t3.down = false;
   await until(() => t.turns.length === 3 && t.turn.over, 'both');
@@ -76,7 +76,7 @@ test('the bridge dies: it says nothing twice, and gives what was written while i
   const t = await t3.of('before the fall');
   await t.over();
   const count = t3.threads.size;
-  await W.again(async () => { await api.act(s.id, 'messages', say('during the fall')); await until(async () => /during/.test((await api.session(s.id)).last_reply || ''), 'the answer'); });
+  await W.again(async () => { await api.act(s.id, 'messages', say('during the fall')); await until(async () => /during/.test((await api.session(s.id)).last_reply || ''), 'the answer'); await until(() => !t.proc, 'the end of its agent'); });
   await until(() => t.turns.length === 2 && t.turn.over, 'what was written');
   assert.equal(t.reply, 'You said: during the fall');
   await sleep(150);

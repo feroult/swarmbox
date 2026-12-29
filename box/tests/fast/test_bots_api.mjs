@@ -1,6 +1,7 @@
 // swarmbox-bots as a client uses it: the view of a bot and what changes in it, what can be asked, once each, and what happened while it was away.
 import { test } from 'node:test';
-import { ask, assert, engine, fold, fs, path, say, serve, sleep, tempDir, until, world } from '../support/bots/kit.mjs';
+import { definitionsIn, stateRootOf } from '../../container/bots/bots.mjs';
+import { ask, assert, definition, engine, fold, fs, path, say, serve, sleep, tempDir, until, world } from '../support/bots/kit.mjs';
 
 const S = () => Date.now() / 1000;
 const names = (l) => l.map((e) => e.type.slice(4));
@@ -275,4 +276,65 @@ test('a turn being written reaches who watches, word by word and from its beginn
   ws.close();
   two.close();
   await until(() => !watched(), 'nobody watches');
+});
+
+test('an address that is none is refused, and one that says no text or no folder is told so', async (t) => {
+  const { E, api } = await world(t, null, tempDir(t));
+  const code = async (method, where, body) => (await api.bad(method, `/v1${where}`, body)).code;
+  const context = ask({ agent: 'claude', tab: 't1', folder: { root: 'home', path: '' }, commit: 'a'.repeat(40) });
+  for (const where of ['/else', '/else/sysop', '/bots', '/bots/sysop/else', '/bots/sysop/else/check?root=home', '/bots/sysop/repositories/else', '/contexts/else', `/contexts/began?commit=${'a'.repeat(40)}`]) assert.equal(await code('GET', where), 'not_found', where);
+  for (const [method, where] of [['POST', ''], ['PATCH', '/contexts'], ['POST', '/contexts/else'], ['POST', '/contexts/began/more'], ['POST', '/bots']]) assert.equal(await code(method, where, context), 'not_found', `${method} ${where}`);
+  for (const where of ['/contexts', '/bots/sysop/repositories', '/bots/sysop/repositories?id=../x', '/bots/sysop/repositories?tab=../x', '/bots/sysop/repositories/check?path=x', '/bots/sysop/repositories/check?root=else', '/bots/sysop/repositories/check?root=box&path=/etc', '/bots/sysop/repositories/check?root=home&path=a/../../x']) assert.equal(await code('GET', where), 'bad_request', where);
+  assert.equal(await code('GET', `/bots/sysop/repositories?id=${'0'.repeat(16)}`), 'not_found');
+  assert.deepEqual(E.asked, []);
+  E.does = () => ({ need: 'none', wait: false, changes: 0, at: null });
+  fs.mkdirSync(path.join(E.env.HOME, 'work'), { recursive: true });
+  for (const commit of ['0'.repeat(40), `${'a'.repeat(40)}${'0'.repeat(24)}`]) { await api.get(`/v1/contexts?commit=${commit}`).catch(() => {}); assert.equal(E.asked.at(-1).commit, commit); }
+  for (const [q, dir] of [['root=home', E.env.HOME], ['root=home&path=work', path.join(E.env.HOME, 'work')]]) { await api.call('GET', `/v1/bots/sysop/repositories/check?${q}`).catch(() => {}); assert.equal(path.resolve(E.asked.at(-1).dir), dir); }
+});
+
+test('a folder with a whole definition is a bot, once; any other is left out, and the log says which', (t) => {
+  const dir = tempDir(t);
+  const good = { id: 'one', name: 'One', engine: 'goals', service: 'one', blocks: [] };
+  const all = { a: good, b: { ...good, name: 'the same again' }, c: { ...good, id: 'Bad Id' }, d: { ...good, id: 'no-name', name: '' }, e: { ...good, id: 'no-engine', engine: 'else' }, f: { ...good, id: 'no-blocks', blocks: null }, g: { ...good, id: undefined }, h: { ...good, id: 'z', name: 'Two' }, plain: null };
+  for (const [name, o] of Object.entries(all)) { fs.mkdirSync(path.join(dir, name)); if (o) fs.writeFileSync(path.join(dir, name, 'bot.json'), JSON.stringify(o)); }
+  const lines = [];
+  assert.deepEqual(definitionsIn(dir, (l) => lines.push(l)).map((d) => d.name), ['One', 'Two']);
+  assert.deepEqual(lines.map((l) => path.basename(l.split(':')[0])), ['b', 'c', 'd', 'e', 'f', 'g']);
+});
+
+test('what the bots keep is in the folder of the box, else in that of the user', () => {
+  const all = [{ SB_STATE_DIR: '/s', HOME: '/h' }, { XDG_STATE_HOME: '/x', HOME: '/h' }, { XDG_STATE_HOME: 'x', HOME: '/h' }, { HOME: '/h' }];
+  assert.deepEqual(all.map(stateRootOf), ['/s', '/x/swarmbox', '/h/.local/state/swarmbox', '/h/.local/state/swarmbox']);
+});
+
+test('of several bots the main one writes what an agent reads first when it does, or else the first that does', async (t) => {
+  const dir = tempDir(t);
+  const writes = { blocks: ['conversation', 'repositories'] };
+  const [A, B, C] = [await engine(dir, 'a'), await engine(dir, 'b'), await engine(dir, 'c')];
+  t.after(() => Promise.all([A, B, C].map((e) => e.close())));
+  for (const e of [B, C]) e.does = () => ({ state: 'writing', file: null, repository: 'app', reason: 'new' });
+  const { api } = await serve(t, A, { definitions: [definition('a', 'A', { main: true }), definition('b', 'B', writes), definition('c', 'C', writes)] });
+  const by = async () => (await api.get(`/v1/contexts?commit=${'a'.repeat(40)}`)).by;
+  const main = async () => (await api.get('/v1')).bots.filter((b) => b.main).map((b) => b.id);
+  assert.deepEqual([await main(), await by()], [['a'], 'B']);
+  await api.patch('/v1', ask({ main_bot: 'c' }));
+  assert.deepEqual([await main(), await by()], [['c'], 'C']);
+});
+
+test('what waits for a person in one bot is not said to be over by another, also after a restart', async (t) => {
+  const dir = tempDir(t);
+  const [A, B] = [await engine(dir, 'a'), await engine(dir, 'b')];
+  t.after(() => Promise.all([A.close(), B.close()]));
+  const definitions = [definition('a', 'A'), definition('b', 'B', { blocks: ['conversation', 'routines'] })];
+  let s = await serve(t, A, { definitions });
+  A.begin('g1');
+  A.asks('g1', { id: 'p1' });
+  await until(async () => (await s.api.get('/v1/bots/a')).bot.asks === 1);
+  const count = (await all(s.api)).length;
+  s.stop();
+  B.write('automations.json', { items: [{ id: 'r1', kind: 'schedule', state: 'active', name: 'x', every: 60, next: S() + 60 }] });
+  s = await serve(t, A, { definitions });
+  assert.deepEqual([names(await all(s.api)).filter((n) => n === 'answered'), (await all(s.api)).length], [[], count]);
+  assert.deepEqual(s.bots.needs().map((n) => [n.turns.map((x) => x.state), n.routines.map((r) => r.id)]), [[['waiting'], []], [[], ['r1']]], 'what the box is kept awake for');
 });

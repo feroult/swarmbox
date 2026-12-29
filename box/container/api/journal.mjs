@@ -69,7 +69,7 @@ export class Journal {
   }
 
   after(n, limit = 1000) {
-    const from = this.entries.length ? n + 1 - this.entries[0].n : 0;
+    const from = this.entries.length ? Math.max(0, n + 1 - this.entries[0].n) : 0;
     return this.entries.slice(from, from + limit);
   }
 

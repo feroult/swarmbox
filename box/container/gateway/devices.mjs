@@ -2,11 +2,11 @@
 // other APIs: that is rights.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
-import { readJson, writeJson } from '../api/files.mjs';
+import { Lines, readJson, writeJson } from '../api/files.mjs';
 import { newId } from '../api/ids.mjs';
 import { Refusal, badRequest, notFound } from '../api/refusal.mjs';
 import { time } from '../api/words.mjs';
-import { holds, isKey, read, signedText } from './keys.mjs';
+import { holds, isKey, onceOf, read, signedText } from './keys.mjs';
 
 export const ALL = ['see', 'talk', 'approve', 'files', 'terminals', 'manage'];
 const MOST = 20;
@@ -27,7 +27,7 @@ const tooMany = (why) => new Refusal('too_many', why, 429, true);
 export class Devices {
   /** `box()`: { id, name } of this box, or null while the core never said it. */
   constructor({ dir, box, now = Date.now, log = () => {} }) {
-    Object.assign(this, { file: path.join(dir, 'devices.json'), box, now, log, wrong: budget(now), fresh: budget(now), used: new Map(), open: new Map() });
+    Object.assign(this, { file: path.join(dir, 'devices.json'), box, now, log, wrong: budget(now), fresh: budget(now), open: new Map() });
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const kept = readJson(this.file);
     if (!kept && fs.existsSync(this.file)) { // never written over: it says who was let in
@@ -35,6 +35,11 @@ export class Devices {
       fs.renameSync(this.file, aside);
       log(`the list of devices could not be read; it is kept as ${path.basename(aside)}, and each device must pair again`);
     }
+    // on the disk too: a signature is good for a minute, and the gateway starts again in one second
+    this.taken = new Lines(path.join(dir, 'signatures.jsonl'));
+    this.used = new Map(this.taken.read().filter((x) => Array.isArray(x) && x[1] >= now()));
+    this.taken.replace([...this.used]);
+    this.written = this.used.size;
     this.all = new Map(((kept && kept.devices) || []).map((d) => [d.id, d]));
   }
 
@@ -83,11 +88,19 @@ export class Devices {
     const good = d && await holds(d.public_key, signedText({ method, url, body, ts: s.ts, device: d.id, box: this.box().id, confirmed: s.confirmed }), s.sig);
     if (!this.all.has(s.device)) throw new Refusal('unpaired', 'this device is not paired with the box', 403); // revoked meanwhile
     if (!good) { this.wrong.take(); throw new Refusal('unsigned', 'the signature is not of this device, or not of this request', 401); }
-    for (const [sig, until] of this.used) { if (until > this.now()) break; this.used.delete(sig); } // in the order they came
-    if (this.used.has(s.sig)) throw new Refusal('stale', 'this signature was used: sign again', 401, true);
-    this.used.set(s.sig, this.now() + 2 * SKEW_MS);
+    this.once(onceOf(s.sig));
     if (!d.seen_at || this.now() - d.seen_at > SEEN_EVERY_MS) { d.seen_at = this.now(); this.save(); }
     return { device: d, confirmed: s.confirmed };
+  }
+
+  once(sig) {
+    for (const [other, until] of this.used) { if (until >= this.now()) break; this.used.delete(other); } // in the order they came
+    if (this.used.has(sig)) throw new Refusal('stale', 'this signature was used: sign again', 401, true);
+    const until = this.now() + 2 * SKEW_MS;
+    this.used.set(sig, until);
+    try {
+      if (this.written > 2 * this.used.size + 1000) { this.taken.replace([...this.used]); this.written = this.used.size; } else { this.taken.add([sig, until]); this.written += 1; }
+    } catch (err) { if (this.full !== err.code) this.log(`the signatures that were used are only in memory: ${err.message}`); this.full = err.code; } // a full disk shuts nobody out
   }
 
   /** `by`: the device that asks for it, null for the owner. */

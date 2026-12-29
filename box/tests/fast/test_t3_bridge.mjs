@@ -1,0 +1,356 @@
+// The rules of the bridge of T3 Code (container/t3/bridge.mjs, acp.mjs) between conversations written here and a T3 that behaves as the real one: what
+// happens when both sides do something at the same moment. With real sessions and bots it is in test_t3_box.mjs, test_t3_fall.mjs and test_t3_bots.mjs.
+import { EventEmitter } from 'node:events';
+import { test } from 'node:test';
+import { message, step } from '../../container/t3/shape.mjs';
+import { assert, serve, sleep, tempDir, texts, tools, until } from '../support/t3/kit.mjs';
+
+const refusal = (code) => Object.assign(new Error(`it is ${code}`), { code });
+const allow = (id) => ({ id, kind: 'permission', title: `May I? ${id}`, options: [{ id: 'y', label: 'Allow' }, { id: 'n', label: 'Deny' }] });
+
+/** A conversation as talks have it, moved by the test. `did`: what the bridge asked of it. */
+class Talk {
+  constructor(side, key, more) { Object.assign(this, { side, key, title: key, folder: '/work', model: 'm1', gone: false, away: false, note: null, all: [], open: [], did: [], refuses: [], watched: [], count: 0, ...more }); }
+
+  add(words, { reply = `re: ${words}`, over = true, mine = false } = {}) {
+    const n = (this.count += 1); // never one of before, not even after a clear
+    const x = { id: `${this.key}-${n}`, at: n, words, mine, ready: true, over, stop: 'end_turn', reply, steps: [], updates: () => [...(x.reply ? [message(`${x.id}-r`, x.reply)] : []), ...x.steps] };
+    this.all.push(x);
+    return this.now(x);
+  }
+
+  now(x) { this.side.emit('change', this); return x; }
+  says(x, reply, over = false) { Object.assign(x, { reply, over }); this.now(); }
+  wants(...asks) { this.open = asks; this.now(); }
+
+  exchanges() { return this.all; }
+  asks() { return this.open; }
+  named(name) { return this.all.find((x) => x.id === name) || null; }
+  watch(by) { this.watched.push(by); }
+  async say(words) { const err = this.refuses.shift(); if (err) throw err; this.did.push(['say', words]); return this.add(words, { mine: true, over: !words.startsWith('long') }).id; }
+  async stop(x) { this.did.push(['stop', x && x.id]); if (x) x.over = true; this.now(); }
+  async clear() { this.did.push(['clear']); this.all = []; }
+  async back() { this.did.push(['back']); this.away = false; }
+  async answer(ask, given) { const err = this.refuses.shift(); if (err) throw err; this.did.push(['answer', ask.id, given]); this.open = this.open.filter((a) => a !== ask); this.now(); }
+  get said() { return this.did.filter(([what]) => what === 'say').map(([, words]) => words); }
+}
+
+class Side extends EventEmitter {
+  talks = [];
+  models() { return [{ id: 'm1', name: 'One' }, { id: 'm2', name: 'Two' }]; }
+  start() { for (const t of this.talks) this.emit('change', t); }
+  stop() { this.removeAllListeners(); }
+  talk(key, more) { const t = new Talk(this, key, more); this.talks.push(t); return t; }
+  async open({ model, text }) { const talk = this.ready || this.talk(`new-${this.talks.length}`, { model }); return { talk, name: await talk.say(text) }; }
+}
+
+async function world(t, before = () => {}) {
+  const side = new Side();
+  before(side);
+  const W = await serve(t, tempDir(t, 'sbr-'), { side, times: { rest: 60, retry: 5, steer: 60 } });
+  /** A conversation that has its thread. */
+  const begun = async (key = 'a', more = {}) => { const talk = side.talk(key, more); talk.add(`begin ${key}`); const th = await W.t3.of(`begin ${key}`); await th.over(); return { talk, th }; };
+  return { side, W, t3: W.t3, begun, begin: (more) => W.t3.thread({ model: 'm1', cwd: '/work', ...more }) };
+}
+
+test('a conversation from before says once how much there was', async (t) => {
+  const w = await world(t, (side) => { const a = side.talk('a'); for (const x of ['one', 'two', 'three']) a.add(x); });
+  const th = await w.t3.of('three');
+  await th.over();
+  assert.match(th.reply, /What was said before \(2\)/);
+  await th.over(await th.say('four'));
+  assert.deepEqual([th.turns.map((x) => x.text), th.reply], [['three', 'four'], 're: four']);
+});
+
+test('all that was written while the bridge was away reaches T3, in order', async (t) => {
+  const { W, begun } = await world(t);
+  const { talk, th } = await begun();
+  await W.again(async () => { talk.add('away 1'); talk.add('away 2'); await until(() => !th.proc, 'the end of its agent'); });
+  await until(() => th.turns.length === 3 && th.turn.over, 'both');
+  assert.deepEqual(th.turns.map((x) => [x.text, texts(x)]), [['begin a', 're: begin a'], ['away 1', 're: away 1'], ['away 2', 're: away 2']]);
+  assert.deepEqual(W.lines.filter((l) => l.startsWith('to T3:')), []);
+});
+
+test('a thread begun in T3 on a conversation that has a past does not get that past', async (t) => {
+  const { side, t3, begin } = await world(t);
+  side.ready = new Talk({ emit() {} }, 'old');
+  for (const x of ['old 1', 'old 2']) side.ready.add(x);
+  side.ready.side = side;
+  const th = begin();
+  await th.over(await th.say('new words'));
+  side.ready.add('from elsewhere');
+  await until(() => th.turns.length === 2 && th.turn.over, 'the next');
+  assert.deepEqual([th.turns.map((x) => x.text), t3.sent.map(([, words]) => words)], [['new words', 'from elsewhere'], ['from elsewhere']]);
+});
+
+test('what a person writes in T3 while a message from elsewhere is on its way there is not lost', async (t) => {
+  const { t3, begun } = await world(t);
+  const { talk, th } = await begun();
+  let go;
+  t3.held = new Promise((ok) => { go = ok; });
+  talk.add('from elsewhere');
+  await th.over(await th.say('from T3'));
+  assert.deepEqual([talk.said, th.reply], [['from T3'], 're: from T3']);
+  go();
+  await until(() => th.turn.text === 'from elsewhere' && th.turn.over, 'the other');
+  assert.equal(th.reply, 're: from elsewhere');
+  assert.deepEqual(talk.said, ['from T3']);
+});
+
+test('while T3 is down a message is tried again and the log says it once; the same words typed in T3 after that are a person\'s', async (t) => {
+  const { W, t3, begun } = await world(t);
+  const { talk, th } = await begun();
+  t3.down = true;
+  let tries = 0;
+  const { up } = t3;
+  t3.up = () => { tries += 1; up.call(t3); };
+  talk.add('again');
+  await until(() => tries > 3, 'some tries');
+  t3.down = false;
+  await until(() => th.turns.length === 2 && th.turn.over, 'the message');
+  assert.equal(W.lines.filter((l) => /T3 Code is not running/.test(l)).length, 1);
+  await th.over(await th.say('again'));
+  assert.deepEqual(talk.said, ['again']);
+});
+
+test('the rest of an answer that was cut is given when T3 takes it, however long it was down', async (t) => {
+  const { W, t3, begun } = await world(t);
+  const { talk, th } = await begun();
+  const turn = await th.say('long one');
+  const x = talk.all.at(-1);
+  await until(() => texts(turn), 'its first words');
+  t3.down = true;
+  await th.leave();
+  talk.says(x, 're: long one, and the end', true);
+  await until(() => W.lines.some((l) => /T3 Code is not running/.test(l)), 'a try');
+  t3.down = false;
+  await until(() => th.turns.length === 3 && th.turn.over, 'the rest');
+  assert.match(th.reply, /and the end/);
+  assert.deepEqual(talk.said, ['long one']);
+});
+
+test('messages from elsewhere that are on their way to two threads each find theirs', async (t) => {
+  const { t3, begun } = await world(t);
+  const all = [await begun('a'), await begun('b')];
+  let go;
+  t3.held = new Promise((ok) => { go = ok; });
+  for (const { talk } of all) talk.add(`more ${talk.key}`);
+  go();
+  await until(() => all.every(({ th }) => th.turns.length === 2 && th.turn.over), 'both');
+  assert.deepEqual(all.map(({ talk, th }) => [th.reply, talk.said]), [['re: more a', []], ['re: more b', []]]);
+});
+
+test('a message T3 refuses is tried again, and the one on its way to another thread is not taken for a person\'s', async (t) => {
+  const { t3, begun } = await world(t);
+  const [a, b] = [await begun('a'), await begun('b')];
+  const { send } = t3;
+  let go;
+  const held = new Promise((ok) => { go = ok; });
+  let refused = 0;
+  t3.send = async (id, words) => {
+    if (words === 'more a' && !refused) { refused += 1; throw new Error('not now'); }
+    if (words === 'more b') await held;
+    return send.call(t3, id, words);
+  };
+  a.talk.add('more a');
+  b.talk.add('more b');
+  await until(() => a.th.turns.length === 2 && a.th.turn.over, 'the second try');
+  go();
+  await until(() => b.th.turns.length === 2 && b.th.turn.over, 'the other');
+  assert.deepEqual([refused, a.talk.said, b.talk.said, b.th.reply], [1, [], [], 're: more b']);
+});
+
+test('an answer that was cut and then cleared away has no rest', async (t) => {
+  const { t3, begun } = await world(t);
+  const { talk, th } = await begun();
+  const turn = await th.say('long one');
+  await until(() => texts(turn), 'its first words');
+  await th.leave();
+  talk.all = [];
+  await sleep(100); // longer than the bridge waits before it gives a rest
+  talk.add('new');
+  await until(() => th.turn.text === 'new' && th.turn.over, 'the next message');
+  assert.deepEqual(t3.sent.map(([, words]) => words), ['begin a', 'new']);
+});
+
+test('an agent chosen for a new thread is the one that begins; one nobody has changes nothing', async (t) => {
+  const { W, side, begin } = await world(t);
+  const th = begin({ model: 'm2' });
+  await th.over(await th.say('hello'));
+  assert.deepEqual([side.talks[0].model, th.options[0].currentValue], ['m2', 'm2']);
+  const { configOptions: [o] } = await th.call('session/set_config_option', { sessionId: th.session, configId: 'model', value: 'm9' });
+  assert.equal(o.currentValue, 'm2');
+  assert.equal(W.bridge.tellModels(), true, 'one thread is enough to tell');
+});
+
+test('a form is answered by the words of a choice, by other words, or with nothing', async (t) => {
+  const { begun } = await world(t);
+  const { talk, th } = await begun();
+  const turn = await th.say('long work');
+  for (const [content, given] of [[{ choice: ' allow ' }, { choice: 'y' }], [{ choice: 'n' }, { choice: 'n' }], [{ choice: 'not now' }, { choice: 'not now' }], [{}, null], [null, null]]) {
+    const n = turn.forms.length;
+    talk.wants(allow(`p${n}`));
+    await until(() => turn.forms.length === n + 1, 'the form');
+    th.answer(content);
+    await until(() => talk.did.at(-1)[1] === `p${n}`, 'the answer');
+    assert.deepEqual(talk.did.at(-1)[2], given, JSON.stringify(content));
+  }
+  talk.wants({ id: 'q', kind: 'question', title: 'Setup', questions: [{ id: 'name', text: 'Name?', options: [] }, { id: 'color', text: 'Color?', options: [{ label: 'Blue' }] }] });
+  for (const [n, content] of [[6, { name: 'Ana' }], [7, { color: 'blue' }]]) { await until(() => turn.forms.length === n, 'the question'); th.answer(content); }
+  await until(() => talk.did.at(-1)[1] === 'q', 'the answers');
+  assert.deepEqual(talk.did.at(-1)[2], { name: 'Ana', color: 'Blue' });
+});
+
+test('an answer that was not taken is asked for again, unless somebody gave it already', async (t) => {
+  const { begun } = await world(t);
+  const { talk, th } = await begun();
+  const turn = await th.say('long work');
+  talk.refuses = [refusal('busy')];
+  talk.wants(allow('p1'));
+  await until(() => turn.form, 'the form');
+  th.answer({ choice: 'y' });
+  await until(() => turn.forms.length === 2, 'the form again');
+  assert.match(texts(turn), /was not taken: it is busy/);
+  talk.refuses = [refusal('already_answered')];
+  th.answer({ choice: 'y' });
+  await until(() => /answered already/.test(texts(turn)), 'the word about it');
+  talk.wants();
+  talk.says(talk.all.at(-1), 'done', true);
+  await th.over(turn);
+  assert.equal(turn.forms.length, 2);
+});
+
+test('a message from elsewhere waits while a form is open, for each of them, and for none that T3 or its person let go', async (t) => {
+  const { t3, begun } = await world(t);
+  const { talk, th } = await begun();
+  const turn = await th.say('long work');
+  const x = talk.all.at(-1);
+  talk.wants(allow('p1'), allow('p2'));
+  await until(() => turn.forms.length === 2, 'both forms');
+  talk.add('meanwhile');
+  th.turn.form = turn.forms[0];
+  th.answer({ choice: 'y' });
+  await until(() => talk.open.length === 1, 'the first answer');
+  await sleep(20);
+  assert.equal(t3.sent.length, 1, 'T3 would take it as the answer of the other');
+  th.turn.form = turn.forms[1];
+  th.answer({ choice: 'y' });
+  await until(() => t3.sent.length === 2, 'the message');
+  talk.says(x, 'done', true);
+  await until(() => th.turns.length === 3 && th.turn.over, 'its turn');
+
+  for (const [n, away] of [[3, () => th.leave()], [5, () => th.call('session/cancel', { sessionId: th.session })]]) {
+    const next = await th.say(`long ${n}`);
+    talk.wants(allow(`p${n}`));
+    await until(() => next.form, 'the form');
+    await away();
+    talk.open = [];
+    talk.says(talk.all.at(-1), 'done', true);
+    talk.add(`after ${n}`);
+    await until(() => t3.sent.at(-1)[1] === `after ${n}`, 'the message');
+    await until(() => th.turn.text === `after ${n}` && th.turn.over, 'its turn');
+  }
+});
+
+test('a session that is busy for a moment is asked again; another refusal is told at once', async (t) => {
+  const { begun } = await world(t);
+  const { talk, th } = await begun();
+  talk.refuses = [refusal('busy')];
+  const turn = await th.say('soon');
+  await until(() => !talk.refuses.length, 'the first try');
+  talk.now();
+  await th.over(turn);
+  assert.equal(texts(turn), 're: soon');
+  talk.refuses = [refusal('archived')];
+  const no = await th.say('never');
+  await th.over(no);
+  assert.deepEqual([no.over, /did not take it: it is archived/.test(texts(no)), talk.said], ['refusal', true, ['soon']]);
+});
+
+test('a conversation in its terminal is left there when the turn is stopped or the person says so', async (t) => {
+  const { begun } = await world(t);
+  const { talk, th } = await begun();
+  talk.away = true;
+  const turn = await th.say('one');
+  await until(() => turn.form, 'the form');
+  await th.stop();
+  th.answer({ choice: 'Bring it here' });
+  const next = await th.say('two');
+  await until(() => next.form, 'the form');
+  th.answer({ choice: 'Leave it there' });
+  await th.over(next);
+  await sleep(20);
+  assert.deepEqual([next.forms.length, talk.said, talk.did.some(([what]) => what === 'back')], [1, [], false]);
+});
+
+test('a stop is of the turn that runs; T3 that goes down closes its sessions too, and stops nobody', async (t) => {
+  const { begun } = await world(t);
+  const { talk, th } = await begun();
+  await th.say('long one');
+  await until(() => talk.said.length === 1, 'the message');
+  await th.stop();
+  await th.over(await th.say('next'));
+  assert.deepEqual(talk.did, [['say', 'long one'], ['stop', 'a-2'], ['say', 'next']]);
+  await th.say('long two');
+  await until(() => talk.said.length === 3, 'the message');
+  await th.stop();
+  await th.leave();
+  await sleep(450); // as long as the bridge waits to know which of the two it was
+  assert.equal(talk.did.filter(([what]) => what === 'stop').length, 1);
+});
+
+test('T3 that comes back to a thread goes on in it: only its own /clear forgets', async (t) => {
+  const { begun } = await world(t);
+  const { talk, th } = await begun();
+  await th.over(await th.say('one'));
+  await th.leave();
+  await th.over(await th.say('two'));
+  assert.deepEqual(talk.did, [['say', 'one'], ['say', 'two']]);
+  await until(() => talk.watched.length === 6, 'the end of each turn');
+  assert.equal(talk.watched.reduce((a, b) => a + b), 0, 'nobody looks any more');
+  await th.clear();
+  await th.over(await th.say('three'));
+  assert.deepEqual(talk.did.slice(2), [['clear'], ['say', 'three']]);
+});
+
+test('a turn that others joined ends when all of them end, and each says only what is new', async (t) => {
+  const { begun } = await world(t);
+  const { talk, th } = await begun();
+  const turns = [await th.say('long 1')];
+  const first = talk.all.at(-1);
+  await until(() => texts(turns[0]), 'its words');
+  first.steps = [step('s1', { action: { name: 'run', args: { command: 'make' } } })];
+  for (const n of [2, 3]) {
+    talk.says(first, `${first.reply} +${n}`);
+    await until(() => texts(turns.at(-1)).endsWith(`+${n}`), 'the words so far');
+    turns.push(await th.say(`message ${n}`, { steer: true }));
+    await until(() => new RegExp(`re: message ${n}`).test(texts(turns.at(-1))), 'its answer');
+  }
+  assert.equal(turns[2].over, null, 'the first one still writes');
+  first.steps = [step('s1', { action: { name: 'run', args: { command: 'make' } }, outcome: 'ok' })];
+  talk.says(first, `${first.reply} the end`, true);
+  await th.over(turns[2]);
+  assert.deepEqual([texts(turns[0]), texts(turns[1]).includes('long 1'), /^ the end$/m.test(texts(turns[2]))], ['re: long 1 +2', false, true]);
+  assert.deepEqual(tools(turns[2]).map((r) => r.status), ['completed']);
+  const ids = turns.map((x) => [...x.rows.keys()].filter((k) => k.startsWith('a-2-r')));
+  assert.deepEqual([ids[0], new Set(ids.flat()).size], [['a-2-r'], 3], 'each part is a message of its own');
+});
+
+test('an answer that was written again is given again whole', async (t) => {
+  const { begun } = await world(t);
+  const { talk, th } = await begun();
+  const turn = await th.say('long 1');
+  const first = talk.all.at(-1);
+  await until(() => texts(turn), 'its words');
+  const next = await th.say('and this', { steer: true });
+  talk.says(first, 'Other words from the beginning', true);
+  await th.over(next);
+  assert.match(texts(next), /^Other words from the beginning$/m);
+});
+
+test('T3 asks only what ACP has', async (t) => {
+  const { begun } = await world(t);
+  const { th } = await begun();
+  assert.deepEqual(await th.call('session/list', {}), { sessions: [] });
+  for (const method of ['end', 'constructor', 'session/else']) await assert.rejects(th.call(method, {}), /Method not found/, method);
+});

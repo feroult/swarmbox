@@ -5,7 +5,7 @@ import http from 'node:http';
 import { test } from 'node:test';
 import { Client } from '../../container/api/client.mjs';
 import { accept, connect } from '../../container/api/ws.mjs';
-import { formsOf, images, said, updatesOf } from '../../container/t3/shape.mjs';
+import { actionTitle, formsOf, images, said, updatesOf } from '../../container/t3/shape.mjs';
 import { T3, settingsWith } from '../../container/t3/t3.mjs';
 import { assert, fs, path, tempDir, until } from '../support/t3/kit.mjs';
 
@@ -83,6 +83,57 @@ test('a thread begins in the project of its repository, a worktree with it, and 
   assert.deepEqual(asked, [`${dir}/repo`, `${dir}/plain`, `${dir}/bots/.. My bot`]);
   assert.deepEqual([t3.folderOf(asked[2]), t3.folderOf(asked[0])], [null, `${dir}/repo`]);
   assert.equal(await t3.send('gone', 'x'), false);
+});
+
+test('a plan keeps how far each step is, and what a bot did is a line with what it was about', () => {
+  const [{ update }] = updatesOf({ type: 'plan', id: 'p', steps: ['done', 'running', 'pending', 'later'].map((status) => ({ text: status, status })) }, AT);
+  assert.deepEqual(update.plan.entries.map((e) => e.status), ['completed', 'in_progress', 'pending', 'pending']);
+  const title = (name, args) => actionTitle({ name, args });
+  assert.deepEqual([title('run', { tab: 't1', command: 'ls' }), title('input', { text: 'y' }), title('run', {}), title('read_screen', { tab: 't1', text: 'x' })], ['Run in t1: ls', 'Type: y', 'run', 'read screen t1']);
+  assert.deepEqual([title('note', { action: 'write', name: 'build', path: 'p' }), title('open', { target: 'x', path: 'p' }), title('look', { path: 'src', tab: 't1' }), title('wait', { action: 5, name: '' }), actionTitle({ name: 'think' })], ['note write build', 'open x', 'look src', 'wait', 'think']);
+  const titles = ['question', 'permission'].map((kind) => formsOf({ kind, title: 'x', options: ['a'] })[0].params.requestedSchema.properties.choice.title);
+  assert.deepEqual(titles, ['Question', 'Approval']);
+});
+
+/** T3 Code as a program that does `does`; its arguments are in the file `asked`. */
+function program(t, does) {
+  const dir = tempDir(t);
+  const bin = path.join(dir, 't3');
+  fs.writeFileSync(bin, `#!/bin/sh\nprintf '%s|' "$@" >> ${dir}/asked; echo >> ${dir}/asked\n${does}\n`, { mode: 0o755 });
+  return { dir, asked: () => fs.readFileSync(path.join(dir, 'asked'), 'utf8').trim().split('\n').map((l) => l.split('|')), t3: new T3({ bin, dir, socketPath: '/s', port: 1, env: process.env, git: 'false' }) };
+}
+
+test('a message T3 took was taken; a thread that is gone is told from a T3 that fails, whose last words are the reason', async (t) => {
+  const { t3, asked, dir } = program(t, `case "$3" in gone) printf 'Error: thread not found\\nTry --help\\n' >&2; exit 1;; bad) printf 'at x\\nthe database is locked\\n' >&2; exit 1;; mute) exit 7;; esac`);
+  assert.deepEqual([await t3.send('th-1', 'hi'), await t3.send('gone', 'hi')], [true, false]);
+  await assert.rejects(t3.send('bad', 'hi'), { message: 'the database is locked' });
+  await assert.rejects(t3.send('mute', 'hi'), { message: /./ });
+  await t3.start({ folder: dir, owner: '', model: 'm', title: 'The title', words: 'hi' });
+  const args = asked().at(-1);
+  assert.equal(args[args.indexOf('--title') + 1], 'The title');
+});
+
+test('the settings of a T3 that is there keep what the person chose, also when the file cannot be read', (t) => {
+  const { t3, dir } = program(t, '');
+  const file = path.join(dir, 'home', 'userdata', 'settings.json');
+  const now = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+  t3.configure('one');
+  assert.equal(now().providerInstances.codex.enabled, false);
+  fs.writeFileSync(file, JSON.stringify({ ...now(), theme: 'dark' }));
+  t3.configure('two');
+  assert.deepEqual([now().theme, now().providerInstances.swarmbox.config.commandArgs[2]], ['dark', 'two']);
+  fs.writeFileSync(file, '{');
+  t3.configure('three');
+  assert.deepEqual(Object.keys(now().providerInstances), ['swarmbox']);
+});
+
+test('a server that was told to stop is not started again', async (t) => {
+  const { t3, asked } = program(t, 'exec sleep 600');
+  t3.serve();
+  await until(() => fs.existsSync(path.join(t3.dir, 'asked')), 'the server');
+  await t3.stop();
+  t3.serve();
+  assert.deepEqual([t3.child, asked().length], [null, 1]);
 });
 
 /** A block that answers as it is told. */
