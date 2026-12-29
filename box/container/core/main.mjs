@@ -14,8 +14,9 @@ await serve({
   crashAt: env.SWARMBOX_TEST_CORE_CRASH,
   make({ log, crash }) {
     const limit = Number(env.SWARMBOX_TEST_CORE_JOURNAL) || undefined;
-    const core = createCore({ env, log, crash, ...(limit ? { journal: { limit } } : {}) });
-    const server = createServer(core, { check: checker(path.join(path.dirname(fileURLToPath(import.meta.url)), 'contract')), log });
+    const check = checker(path.join(path.dirname(fileURLToPath(import.meta.url)), 'contract'));
+    const core = createCore({ env, log, crash, check, ...(limit ? { journal: { limit } } : {}) });
+    const server = createServer(core, { check, log });
     return { server, start: () => core.start(), stop: () => core.stop(), about: () => `journal ${core.journal.cursor()}, ${core.sessions.byId.size} sessions` };
   },
 });

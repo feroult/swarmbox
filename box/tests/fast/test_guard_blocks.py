@@ -43,6 +43,9 @@ HC = re.compile(r"""\bHC_BIN\b|\b(?:spawn|execFile|run|Popen|check_output)\w*\(\
 KEPT = {b: re.compile(r"""(?i)(?:state|run)_?(?:dir|root)?\w*\b[^\n;]{0,40}['"`/]%s['"/](?![^\n;]{0,20}\.sock)""" % names)
         for b, names in (("bots", "(?:sysop|bots)"), ("chat", "chat"), ("core", "core"))}
 
+# the bytes of the terminals, which the core gives to its clients: the only part of another block that speaks to the multiplexer
+STREAMS = "container/core/terminals/"
+
 KNOWN = {
     ("container/addons/sysop/lib/swarmbox_sysop/agent.py", "speaks to the multiplexer"),
     ("container/web/herdr/cockpit.mjs", "speaks to the multiplexer"),
@@ -82,7 +85,7 @@ def crossings(files):
                 other = modules.get(a or b)
                 if other and other != mine:
                     found.add((rel, "imports " + other))
-        if mine != "terminals" and HC.search(body):
+        if mine != "terminals" and not rel.startswith(STREAMS) and HC.search(body):
             found.add((rel, "speaks to the multiplexer"))
         for other, rx in KEPT.items():
             if other != mine and "/public/" not in rel and rx.search(body):
@@ -105,6 +108,7 @@ class Blocks(unittest.TestCase):
             ("container/addons/sysop/lib/a.py", "import swarmbox_tabs_base", ["imports terminals"]),
             ("container/addons/voice/a.py", "from swarmbox_sysop import store", ["imports bots"]),
             ("container/core/a.mjs", "spawn('hc', ['ls'])", ["speaks to the multiplexer"]),
+            ("container/core/terminals/a.mjs", "spawn('hc', ['connect'])", []),
             ("container/scripts/swarmbox-tabs.py", 'subprocess.run(["hc", "ls"])', []),
             ("container/web/herdr/a.mjs", "path.join(stateDir, 'sysop', 'goals.json')", ["opens the files of bots"]),
             ("container/core/a.mjs", "path.join(runDir, 'chat', 'engine.sock')", []),

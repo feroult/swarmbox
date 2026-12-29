@@ -145,8 +145,9 @@ export async function serve(t, dir, { env = {}, listening, ...options } = {}) {
   for (const d of [home, run]) fs.mkdirSync(d, { recursive: true });
   const all = { PATH: process.env.PATH, HOME: home, SB_RUN_DIR: run, XDG_STATE_HOME: path.join(dir, 'state'), SWARMBOX_IMAGE_ADDONS_DIR: path.join(dir, 'image'), SWARMBOX_TEST_IMAGE_STATE: path.join(dir, 'baked'), ...env, SWARMBOX_NAME: 'swarmbox-test-core' };
   const lines = [];
-  const core = createCore({ env: all, firstShell: false, log: (l) => lines.push(l), ...options });
-  const server = createServer(core, { check: checker(path.join(CORE, 'contract')), listening, log: (l) => lines.push(l) });
+  const check = checker(path.join(CORE, 'contract'));
+  const core = createCore({ env: all, firstShell: false, check, log: (l) => lines.push(l), ...options });
+  const server = createServer(core, { check, listening, log: (l) => lines.push(l) });
   const sock = path.join(run, `core-${randomBytes(3).toString('hex')}.sock`);
   await new Promise((ok) => { server.listen(sock, ok); });
   core.start();

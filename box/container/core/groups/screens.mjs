@@ -8,11 +8,12 @@ const CODES = { no_such_tab: [404, 'not_found'], bad_body: [400, 'bad_request'],
 
 export default (box) => {
   const { tabs } = box;
-  const ask = (args, stdin) => tabs.run(args, stdin).catch((err) => {
+  const failed = (err) => {
     if (err.away) refuse(503, 'unavailable', 'the terminals do not answer');
     const [status, code] = CODES[err.code] || [409, err.code || 'terminal_failed'];
     refuse(status, code, err.message);
-  });
+  };
+  const ask = (args, stdin) => tabs.run(args, stdin).catch(failed);
   const redact = async (text) => (await ask(['redact'], `${text}\n`)).text;
   const find = (target) => box.people.screen(target) || (() => { throw notFound('session'); })();
   return {
@@ -53,8 +54,7 @@ export default (box) => {
       async focus(target, { by = null }) {
         if (by !== null && !line(by, 64)) throw badRequest('by is a word of the client');
         const { tab } = find(target);
-        box.screens.putFront(tab, by);
-        await ask(['focus', tab]);
+        await box.front.put(tab, by).catch(failed);
         return {};
       },
       async redact(_, { text }) {

@@ -42,7 +42,7 @@ export class Screens {
   /** `author(message id)`: who wrote a message of a chat, or null. `asked`: asked.mjs. `registry`: api/agents.mjs. `away()`: whether nobody
    * follows the terminals now; `ask()`: a list of them, asked for. */
   constructor({ sessions, registry, asked, author, home, run, env, away = () => false, ask = null, now = Date.now, tickMs = TICK_MS, log = () => {} }) {
-    Object.assign(this, { sessions, registry, asked, author, home, run, away, ask, now, tickMs, log, id: Math.random().toString(36).slice(2, 10), n: 0, shown: new Map(), gone: [], readers: new Set(), rows: [], frontFile: '', front: { tab: null, by: null }, frontAt: 0, looking: null });
+    Object.assign(this, { sessions, registry, asked, author, home, run, away, ask, now, tickMs, log, id: Math.random().toString(36).slice(2, 10), n: 0, shown: new Map(), gone: [], readers: new Set(), rows: [], frontFile: '', writing: [], front: { tab: null, by: null }, frontAt: 0, looking: null });
     this.replies = new Replies({ env, home, run, now, agentOf: (id) => registry.said.agents.find((a) => a.id === id) || null });
   }
 
@@ -53,7 +53,9 @@ export class Screens {
     this.rows = tabs.filter((r) => r.kind !== 'chat');
     if (front !== this.frontFile) { // said again it is no news: a page may have put another one there meanwhile
       this.frontFile = front;
-      if (front !== this.front.tab) this.putFront(front, null);
+      const at = this.writing.indexOf(front);
+      if (at >= 0) this.writing.splice(0, at + 1); // the core's own word, which may come after a newer one
+      else if (front !== this.front.tab) this.putFront(front, null);
     }
     this.soon();
   }
@@ -63,6 +65,13 @@ export class Screens {
     this.n += 1;
     this.frontAt = this.n;
     this.soon();
+  }
+
+  /** The core tells the programs of the box who is in front. Gives how to take it back when it was not told. */
+  writes(tab) {
+    if ((this.writing.at(-1) ?? this.frontFile) === tab) return () => {}; // no news: none will come back
+    this.writing.push(tab);
+    return () => { const at = this.writing.lastIndexOf(tab); if (at >= 0) this.writing.splice(at, 1); };
   }
 
   soon() {

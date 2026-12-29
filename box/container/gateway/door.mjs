@@ -122,7 +122,7 @@ export function createDoor({ blocks, devices, api, check, previews, visited = ()
       if (!socket.destroyed) socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nDate: ${new Date().toUTCString()}\r\n\r\n${body}`);
     };
     const on = (block, url, headers) => join({ to: blocks.sockets[block], url, headers, socket, head, failed: () => say(missing(block)) });
-    const upgrading = { ...without(req.headers, [CLIENT]), connection: 'Upgrade', upgrade: req.headers.upgrade };
+    const upgrading = { ...toStudio(req), connection: 'Upgrade', upgrade: req.headers.upgrade };
     try {
       const m = await previews.find(req);
       if (!sameOrigin(req)) throw new Refusal('forbidden', 'cross-origin calls are not allowed', 403);

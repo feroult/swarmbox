@@ -10,6 +10,7 @@ import { hashOf, idOf, messageOf, newId, uuidOf } from '../api/ids.mjs';
 import { groupsOf } from './groups/index.mjs';
 import { hands } from './groups/programs.mjs';
 import { Jobs, bornAt } from './jobs.mjs';
+import { Front } from './front.mjs';
 import { Kept } from './kept.mjs';
 import { Journal, machine } from '../api/journal.mjs';
 import { Once } from '../api/once.mjs';
@@ -23,6 +24,9 @@ import { agentOf, askId, itemOf, parkedView } from './shape.mjs';
 import { partsOf, projectsOf } from './repos.mjs';
 import { pathOf, time } from '../api/words.mjs';
 import { Tabs } from './tabs.mjs';
+import { Rooms } from './terminals/rooms.mjs';
+import { Wire } from './terminals/wire.mjs';
+import { Traces, originOf } from './traces.mjs';
 import { Talks } from './talk.mjs';
 
 const VERSION = '1.0';
@@ -31,7 +35,7 @@ const AGENTS_MS = 5000;
 
 export const stateDirOf = (env) => path.join(env.XDG_STATE_HOME && env.XDG_STATE_HOME.startsWith('/') ? env.XDG_STATE_HOME : path.join(env.HOME || '/', '.local', 'state'), 'swarmbox', 'core');
 
-export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env), runDir = env.SB_RUN_DIR || '/tmp/swarmbox', now = Date.now, log = () => {}, journal: limits, lingerMs, chats, tabs, crash = () => {}, boxRun = hashOf([machine(), bornAt(1)]), power, firstShell = true } = {}) {
+export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env), runDir = env.SB_RUN_DIR || '/tmp/swarmbox', now = Date.now, log = () => {}, journal: limits, lingerMs, chats, tabs, crash = () => {}, boxRun = hashOf([machine(), bornAt(1)]), power, firstShell = true, wire, check = () => '', terminals = {} } = {}) {
   const home = env.HOME || '/';
   const settings = new Settings({ env });
   const registry = new Agents({ env, log });
@@ -49,6 +53,15 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     away: () => tabs.here === false, ask: () => tabs.now().catch(() => { throw unavailable('the terminals do not answer'); }),
   });
   sessions.shown = (o) => (o ? screens.sawTabs(o) : screens.soon());
+  const traces = new Traces({ dir: path.join(stateDir, 'traces'), now });
+  const front = new Front({ tabs, screens });
+  const rooms = new Rooms({
+    wire: wire || new Wire({ env, log }), check, now, trace: (event, fields) => traces.write('terminal', event, fields),
+    about(tab) { const row = screens.rows.find((x) => x.tab === tab); return row && { app: (row.status || {}).app, term: (registry.said.agents.find((a) => a.id === row.agent) || {}).term }; },
+    front: (tab, client) => front.put(tab, client).catch((err) => log(`${tab} was not put in front: ${err.message}`)),
+    asked: (session, text) => { if (messages.add(session, text, 'person')) screens.soon(); },
+    ended: (session) => { const r = sessions.get(session); return r && (isChat(r) || r.moving) ? 'chat' : 'ended'; }, ...terminals,
+  });
   const talks = new Talks({ chats, lingerMs });
   const requested = new Once(requests, { now, crash });
 
@@ -116,7 +129,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     const o = asked.work ? asked : await groups.act(name, asked, { request, begin: beginFor(request) });
     return o && o.work ? { job: begun(name, asked, o, request), result: null } : { job: null, result: o || null };
   };
-  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, tabs, screens, registry, agentNames: async () => (await agents()).names, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
+  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, tabs, screens, front, traces, registry, agentNames: async () => (await agents()).names, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
   journal.watchers.add((e) => {
     groups.heard(e);
     const [group] = e.type === 'job.ended' ? e.data.kind.split('.') : [];
@@ -370,7 +383,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   }
 
   return {
-    journal, sessions, screens, works: jobs, requests, once,
+    journal, sessions, screens, front, works: jobs, requests, once,
 
     async hello() {
       return {
@@ -418,6 +431,17 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       return o;
     },
 
+    /** The terminal of a session, for a client that shows it. */
+    terminal(id, asks, req) {
+      return Object.assign((ws) => {
+        const r = sessions.get(id);
+        const tab = r && tabOf(r);
+        if (tab) { registry.all(); rooms.open(ws, { session: id, tab, asks, origin: originOf(req) }); return; }
+        ws.send(JSON.stringify({ type: 'closed', reason: r && isChat(r) ? 'chat' : 'ended' }));
+        ws.close();
+      }, { bytes: true });
+    },
+
     group: async (name, view, query) => ({ group: name, view: view || null, state: await groups.read(name, view, query) }),
     hasGroup: (name) => groups.has(name),
     jobs: () => ({ jobs: jobs.list(), cursor: journal.cursor() }),
@@ -432,6 +456,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       jobs.close();
       chats.stop();
       const gone = tabs.stop();
+      rooms.stop();
       talks.stop();
       screens.stop();
       messages.stop();

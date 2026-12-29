@@ -1,5 +1,5 @@
 // The addresses of box-v1 (contracts/box-v1/README.md) and what the core does at each.
-import { notFound } from '../api/refusal.mjs';
+import { badRequest, notFound } from '../api/refusal.mjs';
 import { pageOf } from '../api/journal.mjs';
 import { createServer as serverOf } from '../api/server.mjs';
 import { numberIn } from '../api/words.mjs';
@@ -48,5 +48,12 @@ export function createServer(core, options) {
       tell: (s) => (s.none ? null : { op: 'screens', whole: s.whole, screens: s.screens, gone: s.gone, front: s.front }),
     },
   };
-  return serverOf({ answer, journal: core.journal, channels, ...options, listening: { here: core.here, ...options.listening } });
+  function sockets({ parts: [kind, id, what, more], query, req }) {
+    if (kind !== 'sessions' || what !== 'terminal' || more !== undefined) return null;
+    const mode = query.get('mode') || 'active';
+    if (!['active', 'background', 'again'].includes(mode)) throw badRequest('mode is active, background or again');
+    const word = (name, n) => (query.get(name) || '').slice(0, n);
+    return core.terminal(id, { cols: query.get('cols'), rows: query.get('rows'), history: query.get('history'), client: word('client', 64), view: word('view', 80), mode }, req);
+  }
+  return serverOf({ answer, sockets, journal: core.journal, channels, ...options, listening: { here: core.here, ...options.listening } });
 }

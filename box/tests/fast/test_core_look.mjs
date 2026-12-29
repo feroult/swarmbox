@@ -169,3 +169,19 @@ test('the agents of the box, with what the start still brings and only an icon t
   const after = (await read()).agents;
   assert.deepEqual(after.map((a) => [a.coming, a.offered, a.icon_svg]), [[null, true, ''], ['installing', true, '']]);
 });
+
+test('the word of the core that comes back late does not take the person from where they went meanwhile', async (t) => {
+  const w = await world(t);
+  await w.open();
+  await w.open();
+  const [a, b] = w.tabs.rows.map((r) => r.tab);
+  const { front } = w.core;
+  const both = [front.put(a, 'me'), front.put(b, 'me')];
+  await Promise.all(both);
+  assert.deepEqual(w.tabs.ran.filter((x) => x[0] === 'focus').map((x) => x[1]), [a, b], 'one at a time');
+  assert.deepEqual(w.core.screens.front, { tab: b, by: 'me' });
+  w.tabs.front = a; // a program of the box
+  w.tabs.change();
+  await until(() => w.core.screens.front.tab === a);
+  assert.equal(w.core.screens.front.by, null);
+});

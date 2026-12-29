@@ -14,6 +14,7 @@ const toldToAgent = (b) => Boolean(b) && ((b.action === 'commit' && !(b.args && 
  */
 export function rightOf({ block, method, parts: [kind = '', id = '', what = ''], body }) {
   if (block === 'voice') return { permission: method === 'GET' ? 'see' : 'talk' };
+  if (block === 'box' && kind === 'sessions' && what === 'terminal') return { permission: 'terminals' }; // its socket types too
   if (method === 'GET') return { permission: block === 'box' && FILES.has(`${kind}/${id}`) ? 'files' : 'see' };
   if (block === 'box') {
     if (kind === 'screens') return { permission: 'terminals' };

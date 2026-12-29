@@ -45,9 +45,10 @@ export function refuse(req, res, err, { request = null, log = () => {} } = {}) {
 
 /**
  * `answer({ method, parts, query, body })`: `parts` are the words of the address after /v1; `body(schema)` is what was sent, checked. It gives an
- * object, or { type, raw } for bytes. `channels`: what the WebSocket gives besides the events of `journal` (listen.mjs); without a journal there is no WebSocket.
+ * object, or { type, raw } for bytes. `sockets({ parts, query, req })`: what an upgraded connection at another address is given to, `(ws) => …`, or null.
+ * `channels`: what the WebSocket gives besides the events of `journal` (listen.mjs); without a journal there is no WebSocket.
  */
-export function createServer({ answer, journal, check, channels = {}, listening = {}, log = () => {} }) {
+export function createServer({ answer, journal, check, channels = {}, listening = {}, sockets = () => null, log = () => {} }) {
   async function take(req, given) {
     const url = new URL(req.url, 'http://box');
     const [, v, ...parts] = wordsOf(url.pathname);
@@ -67,12 +68,26 @@ export function createServer({ answer, journal, check, channels = {}, listening 
     try { give(res, await take(req, given)); } catch (err) { refuse(req, res, err, { ...given, log }); }
   });
   server.requestTimeout = 120000;
+  function upgraded(req) {
+    const url = new URL(req.url, 'http://box');
+    const [, v, ...parts] = wordsOf(url.pathname);
+    const to = v !== 'v1' ? null : journal && parts.length === 1 && parts[0] === 'listen' ? (ws) => listen(ws, { journal, channels, check, ...listening }) : sockets({ parts, query: url.searchParams, req });
+    if (!to) throw new Refusal('not_found', 'no such address', 404);
+    return to;
+  }
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
-    if (!journal || new URL(req.url, 'http://box').pathname !== '/v1/listen') { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); return; }
+    let to;
+    try { to = upgraded(req); } catch (err) {
+      const { code, message, status, retryable } = refusalOf(err);
+      if (code === 'internal') log(err.stack || String(err));
+      const body = JSON.stringify({ error: { code, message, retryable, request_id: null } });
+      socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+      return;
+    }
     if (head.length) socket.unshift(head);
-    const ws = accept(req, socket);
-    if (ws) listen(ws, { journal, channels, check, ...listening });
+    const ws = accept(req, socket, { bytes: to.bytes });
+    if (ws) to(ws);
   });
   return server;
 }

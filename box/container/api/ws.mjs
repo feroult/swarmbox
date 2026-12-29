@@ -1,4 +1,4 @@
-// A WebSocket (RFC 6455), as much of it as an API that only talks needs: text messages both ways, pieces of a message, ping and close. No
+// A WebSocket (RFC 6455), as much of it as an API needs: text messages both ways, bytes where they are asked for, pieces of a message, ping and close. No
 // compression. Who breaks the protocol, or says more than MAX in one message, is closed. Both sides are here: the block that answers (accept) and
 // the one that asks (connect).
 import { createHash, randomBytes } from 'node:crypto';
@@ -26,11 +26,11 @@ function frame(op, data, asks = false) {
   return Buffer.concat([head, data]);
 }
 
-/** Events: message(text), drain, close. `asks`: this is the client's side. */
+/** Events: message(text, or a Buffer where `bytes` are taken), drain, close. `asks`: this is the client's side. */
 export class WebSocket extends EventEmitter {
-  constructor(socket, { asks = false } = {}) {
+  constructor(socket, { asks = false, bytes = false } = {}) {
     super();
-    Object.assign(this, { socket, asks, max: asks ? MAX_TOLD : MAX, rest: NONE, parts: null, size: 0, open: true, heard: Date.now() });
+    Object.assign(this, { socket, asks, bytes, max: asks ? MAX_TOLD : MAX, rest: NONE, parts: null, size: 0, open: true, heard: Date.now() });
     socket.setNoDelay?.(true);
     socket.setTimeout?.(0);
     socket.on('data', (d) => this.read(d));
@@ -42,7 +42,7 @@ export class WebSocket extends EventEmitter {
 
   /** Bytes the client has not taken yet. */
   get behind() { return this.socket.writableLength; }
-  send(text) { if (this.open) this.socket.write(frame(1, Buffer.from(text), this.asks)); }
+  send(what) { if (this.open) this.socket.write(typeof what === 'string' ? frame(1, Buffer.from(what), this.asks) : frame(2, what, this.asks)); }
   ping() { if (this.open) this.socket.write(frame(9, NONE, this.asks)); }
 
   close(code = 1000, why = '') {
@@ -81,20 +81,21 @@ export class WebSocket extends EventEmitter {
     if (op === 8) { this.close(data.length >= 2 ? data.readUInt16BE(0) : 1000); return; }
     if (op === 9) { this.socket.write(frame(10, data, this.asks)); return; }
     if (op === 10) return;
-    if (op === 2) { this.close(1003, 'text only'); return; }
-    if ((op === 1) === Boolean(this.parts) || op > 1) { this.close(1002, 'pieces out of order'); return; }
+    if (op === 2 && !this.bytes) { this.close(1003, 'text only'); return; }
+    if ((op !== 0) === Boolean(this.parts) || op > 2) { this.close(1002, 'pieces out of order'); return; }
+    if (op) this.op = op;
     (this.parts ||= []).push(data);
     this.size += data.length;
     if (!last) return;
-    const text = Buffer.concat(this.parts).toString('utf8');
+    const all = Buffer.concat(this.parts);
     this.parts = null;
     this.size = 0;
-    this.emit('message', text);
+    this.emit('message', this.op === 1 ? all.toString('utf8') : all);
   }
 }
 
 /** Answer an upgrade. Null when it is not one of a WebSocket: then the socket was closed. */
-export function accept(req, socket) {
+export function accept(req, socket, options) {
   const key = req.headers['sec-websocket-key'];
   if (!/^websocket$/i.test(req.headers.upgrade || '') || req.headers['sec-websocket-version'] !== '13' || !/^[A-Za-z0-9+/]{22}==$/.test(key || '')) {
     socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
@@ -102,14 +103,14 @@ export function accept(req, socket) {
   }
   const answer = createHash('sha1').update(key + GUID).digest('base64');
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${answer}\r\n\r\n`);
-  return new WebSocket(socket);
+  return new WebSocket(socket, options);
 }
 
 /** The WebSocket at `where` of a block's socket. It fails when nobody answers there. */
-export function connect(socketPath, where) {
+export function connect(socketPath, where, { bytes = false, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
     const key = randomBytes(16).toString('base64');
-    const socket = net.connect(socketPath, () => socket.write(`GET ${where} HTTP/1.1\r\nHost: box\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${key}\r\n\r\n`));
+    const socket = net.connect(socketPath, () => socket.write(`GET ${where} HTTP/1.1\r\nHost: box\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${key}\r\n${Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`));
     let head = NONE;
     const fail = (err) => { socket.destroy(); reject(err); };
     const over = () => fail(new Error('it closed the connection'));
@@ -119,7 +120,7 @@ export function connect(socketPath, where) {
       if (end < 0) return;
       socket.off('data', take).off('error', fail).off('close', over);
       if (!head.subarray(0, end).toString().startsWith('HTTP/1.1 101')) { fail(new Error(head.subarray(0, head.indexOf('\r\n')).toString())); return; }
-      const ws = new WebSocket(socket, { asks: true });
+      const ws = new WebSocket(socket, { asks: true, bytes });
       resolve(ws);
       const rest = head.subarray(end + 4);
       if (rest.length) setImmediate(() => ws.read(rest)); // once who asked listens

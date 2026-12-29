@@ -50,7 +50,7 @@ test('each permission opens what it says and nothing else', () => {
       'POST /bots/bots/sysop/threads/main/messages', 'POST /bots/bots/sysop/routines/r1', ['POST /bots/bots/sysop/answers', { text: 'yes' }], 'POST /voice/transcriptions',
       ['POST /box/worktrees/actions', { action: 'commit', args: {} }], ['POST /box/worktrees/actions', { action: 'resolve' }], ['POST /box/worktrees/actions', { action: 'cancel_merge' }]],
     approve: [['POST /bots/bots/sysop/answers', { decision: 'allow' }], ['POST /bots/bots/sysop/answers', { decision: 'deny' }]],
-    terminals: ['POST /box/screens/actions', ['POST /box/sessions', { agent: null }]],
+    terminals: [`GET /box/sessions/${ses}/terminal`, 'POST /box/screens/actions', ['POST /box/sessions', { agent: null }]],
     manage: ['POST /box/worktrees/actions', ['POST /box/worktrees/actions', { action: 'commit', args: { then: { squash: true } } }], ['POST /box/worktrees/actions', { action: 'merge' }], ['POST /box/worktrees/actions', { action: 'remove' }], 'POST /box/settings/actions', 'POST /box/power/actions', 'POST /box/jobs/job_1/actions', 'POST /box/something-new/actions', 'PATCH /bots', 'PATCH /bots/bots/sysop/settings', 'POST /bots/bots/sysop/login', 'POST /bots/something'],
   };
   for (const [permission, calls] of Object.entries(table)) for (const c of calls) assert.equal(of(...[].concat(c)), permission, String(c));
