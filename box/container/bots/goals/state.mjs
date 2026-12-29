@@ -58,7 +58,8 @@ export function reader({ run, state, home, files, settings, installed, now = Dat
     const dir = at('goals', g.id);
     const p = files.json(path.join(dir, 'pending_action.json'));
     const q = files.json(path.join(dir, 'pending_question.json'));
-    return [...(p && p.id ? [approvalOf(p, g.thread, g.id)] : []), ...(q && q.id && Number(q.deadline) * 1000 > now() ? [questionOf(q, g.thread, g.id)] : [])];
+    const d = p && p.id && files.json(path.join(dir, 'decision.json')); // answered already: the engine has not read it yet, and it waits for no one else
+    return [...(p && p.id && !(d && d.id === p.id) ? [approvalOf(p, g.thread, g.id)] : []), ...(q && q.id && Number(q.deadline) * 1000 > now() ? [questionOf(q, g.thread, g.id)] : [])];
   }
 
   function turnsOf(thread, mine, { current, asks, routines, seconds }) {
@@ -199,7 +200,10 @@ export function reader({ run, state, home, files, settings, installed, now = Dat
       facts: {
         turns: all.map((g) => ({ thread: g.thread, turn: g.id, source: word(g.source, 'web'), request: g.client_id, started: g.started, ended: ended(g) ? g.ended || seconds : null, outcome: g.state, quiet: g.quiet === true, said: g.summary || g.error || '', problem: problemOf(g) })),
         said: events.filter((e) => e.kind === 'notify' && !e.code && text(e.text).trim()).map((e) => ({ id: text(e.id), at: e.ts, text: line(e.text, NOTICE), level: ['warn', 'urgent'].includes(e.level) ? e.level : 'info', turn: byId.get(text(e.goal)) || null })),
-        decided: (id) => files.lines(at('goals', id, 'approvals.jsonl'), 40),
+        decided: (id) => {
+          const d = files.json(at('goals', id, 'decision.json')); // read first: the engine writes the line of the approval, then takes this away
+          return [...files.lines(at('goals', id, 'approvals.jsonl'), 40), ...(d && d.id ? [{ approval_id: d.id, outcome: d.decision === 'approve' ? 'allowed' : 'cancelled' }] : [])];
+        },
       },
     };
   };

@@ -132,6 +132,24 @@ test('a request is done once, and a turn that waits is answered from any client'
   assert.deepEqual([names(events), new Set(events.slice(0, 2).map((e) => e.request_id)), events[2].data.outcome, events[3].data.said], [['turn_started', 'waiting', 'answered', 'turn_ended'], new Set([m.request.id]), 'approved', 'done it']);
 });
 
+for (const [decision, outcome] of [['approve', 'allowed'], ['deny', 'cancelled']]) {
+  test(`an ask that was answered (${decision}) waits for no one else, though the engine has not read the answer yet`, async (t) => {
+    const { E, api } = await world(t, null, tempDir(t));
+    const { cursor } = await api.get('/v1/events');
+    E.begin('a');
+    E.asks('a', { id: 'p1' });
+    await until(async () => (await api.view()).bot.asks === 1);
+    E.write('goals/a/decision.json', { id: 'p0', decision });
+    await sleep(100);
+    assert.equal((await api.view()).bot.asks, 1, 'the answer to another ask');
+    E.write('goals/a/decision.json', { id: 'p1', decision });
+    await until(async () => (await api.view()).bot.asks === 0);
+    assert.equal((await api.refused('answers', ask({ ask_id: 'p1', decision: 'allow' }))).code, 'already_answered');
+    const events = await until(async () => { const l = await told(api, cursor); return l.length === 3 && l; });
+    assert.deepEqual([names(events), events[2].data.outcome], [['turn_started', 'waiting', 'answered'], outcome]);
+  });
+}
+
 test('what happened while the service was away is told once, in order; what is older than its journal never', async (t) => {
   const dir = tempDir(t);
   const E = await engine(dir);
@@ -164,7 +182,7 @@ test('a bot that is off says why, keeps what it said, and takes nothing', async 
   assert.deepEqual(await look(), ['off', true, 'restarting', 1]);
   E.ran('crashloop', '1');
   assert.deepEqual(await look(), ['off', true, 'crashed', 1]);
-  fs.rmSync(path.join(E.bin, 'swarmbox-sysop'));
+  fs.rmSync(E.record); // its command stays on PATH: a shim
   assert.deepEqual(await look(), ['off', false, 'not_installed', 1]);
   assert.deepEqual(names(await all(api)), ['changed', 'changed', 'changed', 'changed', 'changed']);
 });

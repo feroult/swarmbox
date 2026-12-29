@@ -35,6 +35,9 @@ class Service(unittest.TestCase):
         with open(os.path.join(bin_dir, "swarmbox-sysop"), "w") as f:
             f.write("#!/bin/sh\nPYTHONPATH=%s:%s exec %s -B -m swarmbox_sysop \"$@\"\n" % (ss.LIB, SCRIPTS, sys.executable))
         os.chmod(f.name, 0o755)
+        record = os.path.join(self.e.env["HOME"], ".local", "share", "swarmbox", "addons", "sysop", "current")
+        os.makedirs(record)
+        open(os.path.join(record, ".swarmbox-env"), "w").close()
         self.env = dict(self.e.env, **self.tabs.cmd_env)
         self.env.update(PATH=bin_dir + ":" + self.env["PATH"], XDG_STATE_HOME=self.env["SB_STATE_DIR"], SB_STATE_DIR=os.path.join(self.env["SB_STATE_DIR"], "swarmbox"),
                         SWARMBOX_TEST_LIB=SCRIPTS, SWARMBOX_TEST_BLOCKS_DIR=os.path.join(ROOT, "container"), SWARMBOX_TEST_RUN_DIR=self.env["SB_RUN_DIR"],

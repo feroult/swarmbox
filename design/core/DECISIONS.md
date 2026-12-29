@@ -35,3 +35,8 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 29 | The choice of the main bot appears only with more than one bot | always show it | a choice of one is noise |
 | 30 | A setting of a bot the page has no words for is drawn from what it takes, with its own id as label | hide it | a new bot works with no change in the Studio |
 | 31 | An ended routine stays in the panel for a day | 6 hours, as before | the contract gives all clients the same list, and a day covers who looks in the morning |
+| 32 | The main bot of a new box is the definition with `"main": true` | the first by name; its name in the code | no code names a bot, and the order of the alphabet decides nothing |
+| 33 | A bot is installed when the install record of its addon is there | its command on the PATH | a shim on the PATH installs the addon at first use, so every box said "installed" |
+| 34 | A panel with one view hides the switch of views | show a switch with one choice | a choice of one is noise |
+| 35 | An ask leaves the view as soon as somebody answered it, before the engine reads the answer | wait for the engine | a second client would answer what is already answered, and be refused |
+| 36 | An engine that falls and is back within a second is not told as "off" | tell every fall | the turn it cut ends with its reason, and a flicker says nothing to a person |

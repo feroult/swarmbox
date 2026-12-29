@@ -1,0 +1,154 @@
+// The Sysop with its real model, driven by bots-v1 only, and by the addresses of the Web Studio's panel (bots_sysop.sh runs it in the box). Every answer
+// of the service is checked against the contract by the client of the kit.
+import { execFileSync } from 'node:child_process';
+import { ask, assert, client, fold, fs, path, say, sleep, until } from '../support/bots/kit.mjs';
+
+const only = process.argv[2] || '';
+const HOME = process.env.HOME;
+const LONG = 120000;
+const api = client('/tmp/swarmbox/bots/bots.sock');
+let failed = 0;
+async function step(name, f) {
+  if (only && !name.includes(only)) return;
+  const t = Date.now();
+  try { const note = await f(); console.log('PASS', name, note ? `(${note})` : '', `${Date.now() - t} ms`); } catch (err) { failed += 1; console.log('FAIL', name, String(err.stack).slice(0, 900), `${Date.now() - t} ms`); }
+}
+const sh = (...a) => execFileSync(a[0], a.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const pidOf = (what) => Number(sh('pgrep', '-f', what).trim().split('\n')[0]);
+const cursor = async () => (await api.get('/v1')).journal.head;
+const since = async (c) => {
+  const all = [];
+  for (let more = true; more;) { const p = await api.get(`/v1/events?after=${c}`); all.push(...p.events); c = p.cursor; more = p.more; }
+  return all;
+};
+const turn = async (id) => (await api.view()).turns.find((t) => t.id === id) || {};
+const over = (id) => until(async () => { const t = await turn(id); return ['done', 'failed', 'stopped'].includes(t.state) && t; }, `the end of ${id}`, LONG);
+const waits = (id) => until(async () => (await api.view()).threads.flatMap((t) => t.asks).find((a) => a.turn_id === id), `an ask of ${id}`, LONG);
+const tell = async (text, more) => (await api.says(text, more)).turn_id;
+const settings = async (values) => { const { revision } = (await api.view()).blocks.settings; await api.patch('/v1/bots/sysop/settings', ask({ revision, values })); };
+
+const { bot: first } = await api.view();
+await step('a new box says it is not installed, and it works once it is', async () => {
+  assert.deepEqual([first.state, first.installed, first.problem.code], ['off', false, 'not_installed']);
+  assert.equal((await api.refused('threads/default/messages', say('hi'))).code, 'unavailable');
+  sh('swarmbox-addon', 'install', 'sysop');
+});
+if (!first.installed) sh('swarmbox-addon', 'install', 'sysop');
+await until(async () => (await api.view()).bot.state === 'idle', 'the bot ready', 60000);
+
+await step('it answers, and who listens gets it word by word and holds the same view as who asks', async () => {
+  const c = await cursor();
+  const ws = await api.listen();
+  ws.follow('bot', { bot_id: 'sysop', after: null }, 'v');
+  ws.follow('live', { bot_id: 'sysop' }, 'l');
+  const id = await tell('What is the capital of France? Answer with one word and do nothing in the box.');
+  const t = await over(id);
+  assert.equal(t.state, 'done', JSON.stringify(t.problem));
+  assert.match(t.reply, /paris/i);
+  const pieces = ws.of('l').filter((m) => m.op === 'live').flatMap((m) => m.events);
+  assert.ok(pieces.some((p) => p.type === 'done' && /paris/i.test(p.data.text)), JSON.stringify(pieces.map((p) => p.type)));
+  await until(async () => { const mine = fold(ws.of('v')); return JSON.stringify(mine.turns) === JSON.stringify((await api.view()).turns); });
+  assert.deepEqual((await since(c)).filter((e) => e.type.startsWith('bot.turn')).map((e) => e.type), ['bot.turn_started', 'bot.turn_ended']);
+  ws.close();
+  return `${pieces.length} pieces`;
+});
+
+await step('it asks before it types in a terminal: refused it does not, allowed it does', async () => {
+  await settings({ autonomy: 'confirm-all' });
+  sh('swarmbox-tabs', 'open', '--cwd', path.join(HOME, 'lab'), '--name', 'work');
+  const file = path.join(HOME, 'lab', 'made-by-it');
+  const words = `In the tab named work, run exactly this command: touch ${file}`;
+  const a = await tell(words);
+  await api.to('answers', ask({ ask_id: (await waits(a)).id, decision: 'deny' }));
+  await until(async () => {
+    const w = (await api.view()).threads.flatMap((t) => t.asks).find((x) => x.turn_id === a);
+    if (w) await api.to('answers', ask({ ask_id: w.id, decision: 'deny' }));
+    return ['done', 'failed', 'stopped'].includes((await turn(a)).state);
+  }, 'the refused turn to end', LONG);
+  assert.equal(fs.existsSync(file), false);
+  const b = await tell(`I changed my mind, do it now. ${words}`);
+  let asked = 0;
+  await until(async () => {
+    const w = (await api.view()).threads.flatMap((t) => t.asks).find((x) => x.turn_id === b);
+    if (w) { asked += 1; await api.to('answers', ask({ ask_id: w.id, decision: 'allow' })); }
+    return ['done', 'failed', 'stopped'].includes((await turn(b)).state);
+  }, 'the allowed turn to end', LONG);
+  assert.equal(fs.existsSync(file), true);
+  await settings({ autonomy: null });
+  return `asked ${asked}`;
+});
+
+await step('what it is told to remember is in its memory and outlives the conversation', async () => {
+  assert.equal((await over(await tell('Save a note called fruit that says: the favourite fruit of the owner is the jabuticaba.'))).state, 'done');
+  const note = (await api.view()).blocks.memory.find((n) => /jabuticaba/i.test(n.preview));
+  assert.ok(note, JSON.stringify((await api.view()).blocks.memory));
+  await api.to('threads/default/actions', ask({ action: 'clear' }));
+  assert.deepEqual((await api.view()).turns, []);
+  assert.match((await over(await tell('What is my favourite fruit? One word.'))).reply, /jabuticaba/i);
+  await api.to(`memory/${note.name}`, ask({ action: 'remove' }));
+  assert.equal((await api.view()).blocks.memory.some((n) => n.name === note.name), false);
+});
+
+await step('a routine is made by words, runs, is paused and ends', async () => {
+  assert.equal((await over(await tell('Create a schedule named Tick that every 60 seconds answers with the word tick and does nothing else.'))).state, 'done');
+  const of = async () => (await api.view()).blocks.routines.find((r) => /tick/i.test(r.name));
+  const r = await until(of, 'the routine', 5000);
+  await until(async () => (await of()).runs.all >= 1, 'its first run', LONG);
+  await api.to(`routines/${r.id}`, ask({ action: 'pause' }));
+  assert.equal((await of()).state, 'paused');
+  await api.to(`routines/${r.id}`, ask({ action: 'cancel' }));
+  assert.equal((await of()).state, 'ended');
+  return `every ${r.every} s`;
+});
+
+await step('a turn is stopped; another waits for its end', async () => {
+  const a = await tell('Count slowly: use wait to wait 100 seconds for the text NEVER in the tab named work, then say done.');
+  await until(async () => (await turn(a)).steps?.length || (await turn(a)).doing, 'it at work', LONG);
+  await api.to('threads/default/actions', ask({ action: 'stop', turn_id: a }));
+  assert.equal((await over(a)).state, 'stopped');
+});
+
+await step('the service of the bots is killed in the middle of a turn: the turn goes on, nothing is lost or told twice', async () => {
+  const c = await cursor();
+  const body = say('Use wait to wait 8 seconds for the text NEVER in the tab named work, then reply with the word survived.');
+  const { turn_id: id } = await api.to('threads/default/messages', body);
+  await until(async () => (await turn(id)).state === 'running', 'the turn begun', LONG);
+  const pid = pidOf('bots/main.mjs');
+  process.kill(pid, 'SIGKILL');
+  const again = async (f) => { for (const end = Date.now() + 20000; ;) try { return await f(); } catch (err) { if (Date.now() > end) throw err; await sleep(100); } };
+  assert.equal((await again(() => api.to('threads/default/messages', body))).turn_id, id, 'the same request is the same turn');
+  const t = await over(id);
+  assert.match(t.reply, /survived/i);
+  assert.deepEqual((await since(c)).filter((e) => e.type.startsWith('bot.turn')).map((e) => e.type), ['bot.turn_started', 'bot.turn_ended']);
+});
+
+await step('the engine is killed in the middle of a turn: the turn ends and says why, the engine comes back, and it answers', async () => {
+  const engine = () => Number(fs.readFileSync('/tmp/swarmbox/sysop/serve.pid', 'utf8'));
+  const was = engine();
+  const cut = await tell('Use wait to wait 10 seconds for the text NEVER in the tab named work, then reply with the word lost.');
+  await until(async () => (await turn(cut)).state === 'running', 'the turn begun', LONG);
+  process.kill(was, 'SIGKILL');
+  const t = await over(cut);
+  assert.notEqual(t.state, 'done');
+  assert.ok(t.problem || t.stopped_by, JSON.stringify(t));
+  await until(async () => (await api.view()).bot.state === 'idle' && engine() !== was, 'it back', 60000);
+  assert.match((await over(await tell('Say the word back and do nothing else.'))).reply, /back/i);
+  return `${t.state}, ${t.problem ? t.problem.code : t.stopped_by}`;
+});
+
+await step('the panel of the Web Studio asks and shows it', async () => {
+  const port = (await until(() => { try { return sh('bash', '-c', 'ss -Hltnp 2>/dev/null | grep -o "127.0.0.1:76[0-9][0-9]" | head -1').trim(); } catch (_) { return ''; } }, 'the Studio', 20000));
+  const at = `http://${port}`;
+  const get = async (where) => (await fetch(at + where)).json();
+  assert.equal((await get('/api/language')).bot, 'Sysop');
+  const r = await fetch(`${at}/api/bot/goal`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: at }, body: JSON.stringify({ goal: 'Which word do you answer? Answer with the word studio.' }) });
+  const o = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(o));
+  assert.match((await over(o.goal_id)).reply, /studio/i);
+  const { bot } = await get('/api/config');
+  assert.deepEqual([bot.id, bot.up], ['sysop', true]);
+  return port;
+});
+
+console.log(failed ? `${failed} FAILED` : 'ALL PASS');
+process.exit(failed ? 1 : 0);

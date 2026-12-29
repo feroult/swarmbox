@@ -40,14 +40,14 @@ const S = () => Date.now() / 1000;
 /** An engine of goals on disk. It does what it is asked on its socket (`E.asked`), or refuses with `E.refuses`; what it does next the test says. */
 export async function engine(dir, service = 'sysop') {
   const [run, state] = [path.join(dir, 'run', service), path.join(dir, 'state', 'swarmbox', service)];
-  const bin = path.join(dir, 'bin');
-  for (const d of [run, path.join(state, 'goals'), bin]) fs.mkdirSync(d, { recursive: true });
-  fs.writeFileSync(path.join(bin, `swarmbox-${service}`), '#!/bin/sh\n', { mode: 0o755 });
+  const record = path.join(dir, 'home', '.local', 'share', 'swarmbox', 'addons', service, 'current', '.swarmbox-env');
+  for (const d of [run, path.join(state, 'goals'), path.dirname(record)]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(record, '');
   const write = (file, o) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}~`, typeof o === 'string' ? o : JSON.stringify(o)); fs.renameSync(`${file}~`, file); };
   const add = (file, o) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, `${JSON.stringify(o)}\n`); };
   const E = {
-    dir, run, state, bin, asked: [], refuses: null, goals: new Map(), slots: {}, made: 0,
-    env: { PATH: bin, HOME: path.join(dir, 'home'), SB_RUN_DIR: path.join(dir, 'run'), XDG_STATE_HOME: path.join(dir, 'state') },
+    dir, run, state, record, asked: [], refuses: null, goals: new Map(), slots: {}, made: 0,
+    env: { PATH: '/usr/bin:/bin', SWARMBOX_TEST_IMAGE_STATE: path.join(dir, 'opt'), HOME: path.join(dir, 'home'), SB_RUN_DIR: path.join(dir, 'run'), XDG_STATE_HOME: path.join(dir, 'state') },
     write: (name, o) => write(path.join(state, name), o),
     add: (name, o) => add(path.join(state, name), o),
     ran: (name, o) => write(path.join(run, name), o),

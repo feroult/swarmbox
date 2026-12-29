@@ -16,7 +16,7 @@ A stage is closed only when its fast tests, its slow tests in nested Podman and 
 ## 2. Bots
 - [x] `bots-v1`, the bots service, the Sysop as a definition
 - [x] Studio and cockpit read it by the API only; `m-v1` and the old app leave
-- [ ] Slow suite in its container; end to end with a real model in nested Podman
+- [x] Slow suite in its container; end to end with a real model in nested Podman
 
 ## T3
 - [ ] The bridge on `box-v1` and `bots-v1`

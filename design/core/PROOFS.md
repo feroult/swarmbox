@@ -82,3 +82,23 @@ PASS it closes, with an event  334 ms
 PASS a terminal of its own: opened, told, closed  5041 ms
 ALL PASS
 ```
+
+## Stage 2: the bots, with the Sysop on its real model
+
+`E2E_IMAGE=swarmbox-test-core1 sh tests/e2e/bots_sysop.sh`, 2026-12-29: a whole box in nested Podman, the Sysop on Claude Code with the owner's login, driven by
+`bots-v1` only (every answer checked against the contract) and by the addresses of the Studio's panel. The step of the killed engine ran apart, on the same box.
+It found two faults, both fixed: a new box said that the Sysop was installed, and an ask went on waiting for a moment after it was answered.
+
+```
+PASS a new box says it is not installed, and it works once it is  646 ms
+PASS it answers, and who listens gets it word by word and holds the same view as who asks (9 pieces) 4060 ms
+PASS it asks before it types in a terminal: refused it does not, allowed it does (asked 1) 10861 ms
+PASS what it is told to remember is in its memory and outlives the conversation  8220 ms
+PASS a routine is made by words, runs, is paused and ends (every 60 s) 63065 ms
+PASS a turn is stopped; another waits for its end  14419 ms
+PASS the service of the bots is killed in the middle of a turn: the turn goes on, nothing is lost or told twice  11459 ms
+PASS the panel of the Web Studio asks and shows it (127.0.0.1:7681) 2342 ms
+PASS the engine is killed in the middle of a turn: the turn ends and says why, the engine comes back, and it answers (failed, lost) 5050 ms
+```
+
+Slow suite in its container: 22 files, 0 failed (`tests/slow/test_bots_browser.py` drives the panel of the bot over the real services).

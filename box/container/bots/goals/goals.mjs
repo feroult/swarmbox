@@ -16,14 +16,17 @@ const SOON_MS = 30;
 const WATCHING_S = 30;     // for how long the engine is told that somebody watches
 const SOURCES = { studio: 'web' };
 
-const inPath = (name, env) => (env.PATH || '').split(':').some((d) => d && fs.existsSync(path.join(d, name)));
+// Whether the addon that runs it is installed: its record, in the user's folder or in the image. (Its command is always on PATH: a shim that installs it
+// on first use.)
+const roots = (env, home) => [path.join((env.XDG_DATA_HOME || '').startsWith('/') ? env.XDG_DATA_HOME : path.join(home, '.local', 'share'), 'swarmbox', 'addons'), env.SWARMBOX_TEST_IMAGE_STATE || '/opt/swarmbox/addons'];
+const isInstalled = (addon, env, home) => roots(env, home).some((d) => fs.existsSync(path.join(d, addon, 'current', '.swarmbox-env')));
 
 export function createGoals({ definition, env, stateDir, runDir, now = Date.now, log = () => {}, lookMs = LOOK_MS }) {
   const home = env.HOME || '/';
   const dirs = { run: path.join(runDir, definition.service), state: path.join(stateDir, definition.service) };
   const files = new Files();
   const settings = new Settings(path.join(dirs.state, 'config.json'), env);
-  const read = reader({ ...dirs, home, files, settings, now, installed: () => inPath(`swarmbox-${definition.service}`, env) });
+  const read = reader({ ...dirs, home, files, settings, now, installed: () => isInstalled(definition.service, env, home) });
   const text = texts({ ...dirs, files });
   const live = new Live();
   const watches = new Map();

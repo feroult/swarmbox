@@ -376,13 +376,16 @@ class StudioStack:
             raise StackError("the bots service did not start")
 
     def start_sysop(self, **env):
-        """The worktree's engine of the Sysop, whose brain is the scripted `claude`: `script` says what it does."""
+        """The worktree's engine of the Sysop, as installed, whose brain is the scripted `claude`: `script` says what it does."""
         lib = os.path.join(ROOT, "container", "addons", "sysop", "lib")
         fakes = os.path.join(ROOT, "tests", "support", "fixtures", "sysop", "bin")
         self.brain_script = os.path.join(self.dir, "brain.json")
         env = dict(self.env, PATH=fakes + ":" + self.env["PATH"], PYTHONPATH=lib + ":" + SCRIPTS, PYTHONDONTWRITEBYTECODE="1", SWARMBOX_AGENT="claude", CLAUDE_CODE_OAUTH_TOKEN="fake",
                    SWARMBOX_MUX="none", SWARMBOX_TEST_SANDBOX_DIRS=self.dir, SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT=self.brain_script,
                    SWARMBOX_SYSOP_PRESEED="0", SWARMBOX_SYSOP_COUNTDOWN="0", SWARMBOX_SYSOP_AUTOCONTEXT="0", SWARMBOX_SYSOP_AUTONAME="0", **env)
+        record = os.path.join(self.env["XDG_DATA_HOME"], "swarmbox", "addons", "sysop", "current")
+        os.makedirs(record, exist_ok=True)
+        open(os.path.join(record, ".swarmbox-env"), "w").close()
         self._service("sysop", ["python3", "-m", "swarmbox_sysop", "serve", "--log"], env)
         sock = os.path.join(self.env["SB_RUN_DIR"], "sysop", "control.sock")
         if not wait_until(lambda: os.path.exists(sock) or self.services["sysop"].poll() is not None, 15) or self.services["sysop"].poll() is not None:
