@@ -62,6 +62,7 @@ AREAS = {
         "test_sysop_mcphost.py",
         "test_sysop_model.py",
         "test_sysop_model_engine.py",
+        "test_sysop_model_falls.py",
         "test_sysop_observer.py",
         "test_sysop_oneshot.py",
         "test_sysop_prompt.py",
