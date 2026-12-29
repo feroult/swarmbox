@@ -1,0 +1,1 @@
+- Fixed: `swarmbox doctor` in a terminal of the box no longer warns of addons, agents, stacks and worktrees that are well.

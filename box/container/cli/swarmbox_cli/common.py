@@ -263,8 +263,10 @@ def size(n):
 
 def program(name, argv, env):
     """One of the box's own programs in the place of this one: only for `open` and `doctor`, and for the group an addon brings for itself."""
-    where = os.path.join(env.get("SWARMBOX_BIN_DIR") or "/usr/local/lib/swarmbox/bin", name)
+    own = env.get("SWARMBOX_BIN_DIR") or "/usr/local/lib/swarmbox/bin"
+    where = os.path.join(own, name)
     try:
-        os.execve(where, [where] + argv, env)
+        # it calls others of the box, which no terminal has on its PATH
+        os.execve(where, [where] + argv, dict(env, PATH=os.pathsep.join(p for p in (env.get("PATH") or os.defpath, own) if p)))
     except OSError as e:
         raise Failure("unavailable", "%s cannot run: %s" % (name, e.strerror))

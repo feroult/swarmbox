@@ -43,6 +43,17 @@ class Shared(unittest.TestCase):
         r = subprocess.run([sys.executable, "-S", os.path.join(ROOT, "container", "cli", "swarmbox.py"), "help"], capture_output=True, text=True, timeout=20)
         self.assertEqual([r.returncode, "  power " in r.stdout], [0, True], r.stderr)
 
+    def test_a_program_of_the_box_finds_the_others_which_no_terminal_does(self):
+        """`swarmbox doctor` in a terminal warned of what was well: it could not find who tells it"""
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in (("swarmbox-doctor", "exec swarmbox-other"), ("swarmbox-other", "echo found")):
+                with open(os.path.join(d, name), "w") as f:
+                    f.write("#!/bin/sh\n%s\n" % text)
+                os.chmod(f.name, 0o755)
+            r = subprocess.run([sys.executable, "-S", os.path.join(ROOT, "container", "cli", "swarmbox.py"), "doctor"], capture_output=True, text=True, timeout=20,
+                               env={"PATH": "/usr/bin:/bin", "HOME": d, "SWARMBOX_BIN_DIR": d})
+        self.assertEqual([r.returncode, r.stdout], [0, "found\n"], r.stderr)
+
     def test_times(self):
         self.assertEqual([common.seconds(t) for t in ("90", "90s", "30M", "2h", "1d")], [90, 90, 1800, 7200, 86400])
         for bad in ("", "0", "x", "1w", "-3m"):
