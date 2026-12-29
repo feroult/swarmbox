@@ -239,6 +239,12 @@ td:first-child{min-width:125px}.note{border:1px solid var(--line);background:var
 <li><strong>Respostas prontas para tela pequena:</strong> resumos primeiro, detalhes sob pedido.</li></ul>
 <p>Do <code>m-v1</code> eu aproveitaria as ideias já testadas: pareamento, assinatura dos comandos, diário com retomada e exemplos validados por schema. O formato das mensagens começa do zero.</p>
 
+<h3 id="paginas">Quem entrega as páginas, e o acesso de fora</h3>
+<ul><li><strong>O gateway entrega o Studio.</strong> Ele deixa de ser um servidor e vira uma pasta de arquivos prontos na imagem, igual para todos. A página busca tudo pela API, no mesmo endereço. Desligar o Studio é só não entregar a pasta.</li>
+<li><strong>O túnel do Cloudflare fica no host</strong>, com a sua credencial, e aponta para o gateway. Núcleo e bots não sabem que ele existe.</li>
+<li><strong>Muda no <code>swarmbox remote setup</code>:</strong> a regra de login do app atual é presa a <code>/m/*</code>. Com o app novo, ela precisa apontar para o caminho da API. É trabalho da etapa do gateway e do app.</li>
+<li><strong>Ponto aberto:</strong> como a página do T3, que é de terceiros, será aberta de fora. O caminho natural é passar pelo gateway, como um preview; precisa ser testado.</li></ul>
+
 <h3>As regras que mantêm o isolamento</h3>
 <ol>
 <li><strong>A dependência só desce.</strong> O núcleo não conhece Studio, T3, voz nem bot algum, e o Sysop não é exceção. Sem o Sysop instalado, tudo o resto funciona.</li>
