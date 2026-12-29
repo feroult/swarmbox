@@ -1,0 +1,44 @@
+{
+  "group": "previews",
+  "view": null,
+  "state": {
+    "domains": [
+      {
+        "name": "example.com",
+        "from": "host"
+      }
+    ],
+    "hosts": [
+      "studio.example.com"
+    ],
+    "previews": [
+      {
+        "port": 3030,
+        "name": "till",
+        "shared": true,
+        "shared_at": "2026-12-29T14:00:00Z",
+        "status": "online",
+        "http_status": 200,
+        "latency_ms": 4,
+        "title": "The till",
+        "repository": {
+          "name": "shop",
+          "path": "/home/agent/shop",
+          "branch": "main",
+          "worktree": false
+        },
+        "command": "node server.js",
+        "urls": {
+          "public": [
+            "https://till.example.com/",
+            "https://3030.example.com/"
+          ],
+          "local": [
+            "http://till.localhost:7681/",
+            "http://3030.localhost:7681/"
+          ]
+        }
+      }
+    ]
+  }
+}

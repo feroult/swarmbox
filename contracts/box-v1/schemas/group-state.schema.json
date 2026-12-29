@@ -780,6 +780,371 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "previews"
+          },
+          "view": {
+            "const": null
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": [
+              "domains",
+              "hosts",
+              "previews"
+            ],
+            "properties": {
+              "domains": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "from"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 253
+                    },
+                    "from": {
+                      "description": "host: the machine that runs the box says it (`swarmbox remote setup`); box: it was added here.",
+                      "enum": [
+                        "host",
+                        "box"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "hosts": {
+                "description": "Where people reach the pages of the box: never a preview, and the only ones that may frame one.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 253
+                }
+              },
+              "previews": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "port",
+                    "name",
+                    "shared",
+                    "shared_at",
+                    "status",
+                    "http_status",
+                    "latency_ms",
+                    "title",
+                    "repository",
+                    "command",
+                    "urls"
+                  ],
+                  "properties": {
+                    "port": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65535
+                    },
+                    "name": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$",
+                          "description": "One part of an address, of one port at a time."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "shared": {
+                      "description": "false: a program in a repository listens there and nobody shared it.",
+                      "type": "boolean"
+                    },
+                    "shared_at": {
+                      "anyOf": [
+                        {
+                          "$ref": "common.schema.json#/$defs/timestamp"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "description": "Asked now: up: it answers HTTP; listening: it takes the connection and says nothing in time; down: nobody is there.",
+                      "enum": [
+                        "up",
+                        "listening",
+                        "down"
+                      ]
+                    },
+                    "http_status": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 100,
+                          "maximum": 599
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "latency_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Of its first page.",
+                      "maxLength": 160
+                    },
+                    "repository": {
+                      "anyOf": [
+                        {
+                          "description": "Where its program runs.",
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "path",
+                            "branch",
+                            "worktree"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "path": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "branch": {
+                              "type": "string"
+                            },
+                            "worktree": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "command": {
+                      "type": "string",
+                      "description": "The program, as it was started.",
+                      "maxLength": 120
+                    },
+                    "urls": {
+                      "description": "The best one first: by its name before by its number. None while it is not shared.",
+                      "type": "object",
+                      "required": [
+                        "public",
+                        "local"
+                      ],
+                      "properties": {
+                        "public": {
+                          "description": "Through the tunnel.",
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uri"
+                          }
+                        },
+                        "local": {
+                          "description": "At home. A page reached at another port keeps its own.",
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uri"
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "previews"
+          },
+          "view": {
+            "const": "address"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": [
+              "port",
+              "name",
+              "urls"
+            ],
+            "properties": {
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$",
+                    "description": "One part of an address, of one port at a time."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "urls": {
+                "description": "The best one first: by its name before by its number. None while it is not shared.",
+                "type": "object",
+                "required": [
+                  "public",
+                  "local"
+                ],
+                "properties": {
+                  "public": {
+                    "description": "Through the tunnel.",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "local": {
+                    "description": "At home. A page reached at another port keeps its own.",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "previews"
+          },
+          "view": {
+            "const": "routes"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "description": "What the gateway needs to take a request to its port. A name or a port that is not here is refused.",
+            "type": "object",
+            "required": [
+              "ports",
+              "domains",
+              "hosts",
+              "flat"
+            ],
+            "properties": {
+              "ports": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "port",
+                    "name"
+                  ],
+                  "properties": {
+                    "port": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65535
+                    },
+                    "name": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$",
+                          "description": "One part of an address, of one port at a time."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "domains": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 253
+                }
+              },
+              "hosts": {
+                "description": "Where people reach the pages of the box: never a preview, and the only ones that may frame one.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 253
+                }
+              },
+              "flat": {
+                "description": "Those of the hosts whose previews are one level below their parent: 3030-mybox.example.com beside mybox.example.com.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 253
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
     }
   ]
 }

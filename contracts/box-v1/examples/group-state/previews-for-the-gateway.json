@@ -1,0 +1,26 @@
+{
+  "group": "previews",
+  "view": "routes",
+  "state": {
+    "ports": [
+      {
+        "port": 3030,
+        "name": "till"
+      },
+      {
+        "port": 8080,
+        "name": null
+      }
+    ],
+    "domains": [
+      "example.com"
+    ],
+    "hosts": [
+      "studio.example.com",
+      "mybox.example.com"
+    ],
+    "flat": [
+      "mybox.example.com"
+    ]
+  }
+}

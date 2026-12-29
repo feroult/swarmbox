@@ -69,6 +69,7 @@ either is done at once (`result`, the state after it) or begins a job (`job`). `
 | `mcp` | `registry?q=`, `probe?url=` | `add`, `edit` (the server; `config`, `secrets`); `enable`, `disable`, `remove`, `test`, `logout`; `secret` (`key`, `value`); `login` (`return_to`), `login_finish` (`state`, `code` or `error`) |
 | `browser` | `activity?since=` | `start`, `stop`; `mode` (`shared`, `isolated`); `settings` (`idle_minutes`, `profile`); `open_tab` (the address), `close_tab` (the tab) |
 | `power` | `host?mode=&min_sleep_s=` | `hold` (`for_s`, `why`), `wake` (`at` or `in_s`; `session`, `text`), `wait` (`for_s`, `every_s`, `pid`, `session`, `why`), `release`: the target is the name of what is asked, null for a new one or, to release, for all; `agent` (a session; what its hooks say); `prepare`, `abort`, `resumed` (for the machine that runs the box) |
+| `previews` | `address?port=`, `routes` (for the gateway) | `share` (the port; `name`), `stop` (the port, or null for all), `prune` (those nobody listens on); `domain_add`, `domain_remove` (the domain) |
 | `worktrees` | `status?worktree=`, `diff?worktree=&file=` | `commit` (`session`; `then`: merge it after, with the options of `merge`), `resolve` (`session`), `cancel_merge`; `merge` (`squash`, `clean`, `verify`, `push`), `sync` (`rebase`), `remove` (`force`), `tidy` (the worktree, by its path or its `worktree_id`) |
 | `repositories` | `status?path=`, `check?path=` | `merge_all` (as `merge`), `verify` (`push`), `push`, `fix_push`, `commit`, `pull`, `undo_merge` (the main checkout) |
 | `folders` | `in?path=` | `create` (`git`), `used` (the folder) |
@@ -97,6 +98,10 @@ Who must act at a time asks for it (`wake`): with a `session` and a `text` the b
 A timer of a program stands still while the box sleeps, so a deadline is compared with the clock of the wall. `session` is a session's id or the address of its terminal or chat,
 which a program finds in `HC_TERMINAL_ID`. `box.resumed` tells that the box slept and is back: `slept_from` is the last moment before it.
 
+**Previews.** A server of the box is reached from outside only once its port is shared. `previews` lists the shared ports and the servers found in the repositories, each asked
+when the list is read. The gateway takes a request to its port by `routes`, read again when `group.changed` says so. The box's own pages are reached at `hosts`: a client that is at
+one of them, or at home, may show a preview in a frame.
+
 A secret (a key, a code, the value of an MCP secret) can be written and never read.
 
 ## Rules
@@ -120,7 +125,7 @@ Those of [../README.md](../README.md), and:
 
 ## Not here yet
 
-- Groups that come with the code that serves them: terminals (binary, a socket of their own), files, previews.
+- Groups that come with the code that serves them: terminals (binary, a socket of their own), files.
 - How a service opens a session for itself (`owner`) and says what the agent may do in it, from a closed profile to that of any agent of the
   box: `agent-v1`, inside the box only.
 - How a client learns that the Sysop is still preparing the context of a repository, and the bots themselves: `bots-v1`.

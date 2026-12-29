@@ -1,0 +1,15 @@
+{
+  "request": {
+    "id": "req_0123456789ABCDEFGHJKMNPQRS",
+    "author": {
+      "client": "cli",
+      "device": null,
+      "actor": null
+    }
+  },
+  "action": "share",
+  "target": "3030",
+  "args": {
+    "name": "till"
+  }
+}

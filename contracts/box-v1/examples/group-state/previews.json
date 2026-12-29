@@ -1,0 +1,85 @@
+{
+  "group": "previews",
+  "view": null,
+  "state": {
+    "domains": [
+      {
+        "name": "example.com",
+        "from": "host"
+      }
+    ],
+    "hosts": [
+      "studio.example.com"
+    ],
+    "previews": [
+      {
+        "port": 3030,
+        "name": "till",
+        "shared": true,
+        "shared_at": "2026-12-29T14:00:00Z",
+        "status": "up",
+        "http_status": 200,
+        "latency_ms": 4,
+        "title": "The till",
+        "repository": {
+          "name": "shop",
+          "path": "/home/agent/shop",
+          "branch": "main",
+          "worktree": false
+        },
+        "command": "node server.js",
+        "urls": {
+          "public": [
+            "https://till.example.com/",
+            "https://3030.example.com/"
+          ],
+          "local": [
+            "http://till.localhost:7681/",
+            "http://3030.localhost:7681/"
+          ]
+        }
+      },
+      {
+        "port": 5173,
+        "name": null,
+        "shared": false,
+        "shared_at": null,
+        "status": "listening",
+        "http_status": null,
+        "latency_ms": 1500,
+        "title": "",
+        "repository": {
+          "name": "shop",
+          "path": "/home/agent/shop",
+          "branch": "new-till",
+          "worktree": true
+        },
+        "command": "vite",
+        "urls": {
+          "public": [],
+          "local": []
+        }
+      },
+      {
+        "port": 8080,
+        "name": null,
+        "shared": true,
+        "shared_at": "2026-12-28T09:12:00Z",
+        "status": "down",
+        "http_status": null,
+        "latency_ms": 0,
+        "title": "",
+        "repository": null,
+        "command": "",
+        "urls": {
+          "public": [
+            "https://8080.example.com/"
+          ],
+          "local": [
+            "http://8080.localhost:7681/"
+          ]
+        }
+      }
+    ]
+  }
+}
