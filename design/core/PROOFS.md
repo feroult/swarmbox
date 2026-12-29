@@ -368,3 +368,52 @@ RFCs), and the bundles of iOS, Android and the web.
 
 Not proven here: the app on a real telephone (an iPhone build needs a Mac), its keychain, Face ID, microphone and notices, which have stand-ins in the browser; and the
 sign-in of a real Cloudflare account.
+
+## 7. The whole, at the end
+
+Everything on one image, built from `ac99ef0c`, with the logins of the real agents. OpenCode is the real program with a scripted model
+(`tests/support/scripted_model.mjs`), because its free models had reached their limit of use. Three harnesses ran at a time, `power.sh` alone.
+
+| Harness | Steps | Result |
+|---|---|---|
+| `core_agents.sh`, six agents | 60 | 59 passed; one failed in the harness, see below |
+| `restart.sh`, six agents, two restarts | 22 | all passed |
+| `power.sh`, six agents, a box frozen for 100 s | all | all passed |
+| `t3.sh` | 43 | all passed |
+| `bots_sysop.sh` | 13 | all passed |
+| `box_admin.sh` | 13 | all passed |
+| `gateway.sh` | 12 | all passed |
+| `studio.sh`, `command.sh`, `cockpit.sh` | 6 each | all passed |
+| `previews.sh`, `worktrees.sh` | 5 each | all passed |
+
+The failure: the step that kills an agent asked for the program in front of the terminal in a moment when there was none (Grok). It waits for it now, and that step
+passed 18 of 18 times after it, three for each agent. The whole of `core_agents.sh` was not run again for it.
+
+Copilot's message in the terminal was sent twice by the harness: the box said that it did not see the agent begin (`outcome_unknown`), as the contract has it.
+
+Fast suite 283 files, 3539 tests, 0 failed. Slow suite 21 files, 170 tests, 0 failed, 74 skipped (they need Podman, the network or the real agents). Image smoke
+test 20 steps, 6 skipped. The slow suite fails falsely in the browser tests when the machine is loaded: this run was on a quiet one.
+
+Mutation (a change is made in the code, and a test has to notice):
+
+| | Mutants | Noticed before | Noticed after |
+|---|---|---|---|
+| api, core | 1484 | 995 | 1231 |
+| gateway | 554 | 382 | 459 |
+| t3 | 480 | 297 | 422 |
+| bots | 177 | 115 | 153 |
+
+After the new tests mostly the survivors were run again, not all of them. `core/power.mjs`, `core/groups` and `core/terminals` were not in this run.
+
+What these last rounds found, each fixed and with a test that fails without the fix (`tests/regressions.md`, or the file of its block):
+
+- A long message to Codex or Antigravity, and the first one to OpenCode, stayed in the box unsent, or was lost behind a notice or the list of providers.
+- Codex asked whether it trusts each new repository.
+- A move between Chat and terminal asked again, after the core fell, was refused though it was made.
+- A terminal whose agent ended was "starting" for ever.
+- A used signature of a telephone was taken again when written in another way, or after the gateway started again.
+- A notice went twice while its service was slow; old events of a bot were told again after a restart.
+- Each reply of the Sysop was in T3 twice. The harness had passed for as long: it looked for the answer and did not count it.
+- A folder with a link to itself was not listed.
+
+Not proven: the app on a real telephone, a notice on one, a real Cloudflare account, the suspension of a real machine. Known and left: decisions 266 and 268.

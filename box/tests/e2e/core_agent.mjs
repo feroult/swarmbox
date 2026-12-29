@@ -175,8 +175,9 @@ await step('its agent is killed: a shell is there, which does not run what was w
   const t = await open(null, { view: 'terminal', mode: role('bypass') });
   await until(async () => (await api.session(t.id)).state === 'idle', 'idle', 90000);
   const { tab } = JSON.parse(execFileSync('swarmbox-tabs', ['watch', '--once'], { encoding: 'utf8' })).tabs.find((x) => x.session === t.id);
-  const of = JSON.parse(execFileSync('hc', ['get', '--json', tab], { encoding: 'utf8' }));
-  process.kill((of.terminal || of).foreground.pid, 'SIGKILL');
+  // while it changes its program there is a moment with none in front
+  const front = () => { const o = JSON.parse(execFileSync('hc', ['get', '--json', tab], { encoding: 'utf8' })); return ((o.terminal || o).foreground || {}).pid; };
+  process.kill(await until(front, 'its program', 10000), 'SIGKILL');
   const now = await until(async () => { const x = await api.session(t.id); return x.agent === null && x; }, 'the shell', 15000);
   assert.equal(now.state, 'idle');
   assert.equal((await api.bad('POST', `/v1/sessions/${t.id}/messages`, say('touch ~/oops'))).code, 'no_agent_here');

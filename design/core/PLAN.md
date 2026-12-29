@@ -11,7 +11,7 @@ A stage is closed only when its fast tests, its slow tests in nested Podman and 
 - [x] JavaScript test files in the runner; time budgets
 - [x] Boundary guard with today's violations listed
 - [x] End to end in nested Podman, with every agent ([PROOFS.md](PROOFS.md))
-- [ ] Slow suite in its container; mutation of the core
+- [x] Slow suite in its container; mutation of the core, and of the api, t3, gateway and bots
 
 ## 2. Bots
 - [x] `bots-v1`, the bots service, the Sysop as a definition
