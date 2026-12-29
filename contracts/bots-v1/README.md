@@ -57,6 +57,7 @@ the place of the one the client had. A client that returns gives its cursor and 
 `done.cursor` says from where on the view shows what a request did: who must show it at once waits until its own view is there.
 
 The channel `live` is the turn being written, word by word. It is not kept and may be merged for a slow client: the view has the turn itself.
+No `say.delta` or `reply.delta` comes after the `say` or `done` that has its text whole.
 
 | `type` | `data` |
 |---|---|
