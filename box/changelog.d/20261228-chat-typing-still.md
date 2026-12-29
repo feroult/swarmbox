@@ -1,0 +1,1 @@
+- Fixed: in the Chat, the conversation no longer jumps at a key while the message being written has more than two lines (in Chrome with a short conversation, in Safari and on an iPhone with any).
