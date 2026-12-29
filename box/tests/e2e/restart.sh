@@ -10,7 +10,7 @@ e2e_box_up
 [ $# -gt 0 ] || set -- claude codex copilot grok opencode agy
 rc=0
 for phase in first second third; do
-    [ "$phase" = first ] || podman restart -t 10 "$E2E_BOX" > /dev/null
+    [ "$phase" = first ] || { podman restart -t 10 "$E2E_BOX" > /dev/null; e2e_model; }
     e2e_in sh -c 'until test -S /tmp/swarmbox/core/box.sock; do sleep 0.2; done'
     echo "== $phase"
     e2e_in node /repo/box/tests/e2e/restart.mjs "$phase" "$@" || rc=1

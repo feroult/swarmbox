@@ -5,7 +5,8 @@
 #
 # The logins are copied into a folder of mktemp that is deleted with the box. They are never printed. What renews a login is left out where using it
 # would end the login of the box we are in (Codex, Grok). The box is $E2E_BOX, its home $E2E_WS on this side, the repository /repo, read only.
-# E2E_OUT=1 gives its web port a port of this side, $E2E_PORT, on 127.0.0.1; E2E_VOICE=1 takes the voice addon along; E2E_OPENCODE_MODEL=opencode/NAME; E2E_ENV: more variables, NAME=VALUE.
+# E2E_OUT=1 gives its web port a port of this side, $E2E_PORT, on 127.0.0.1; E2E_VOICE=1 takes the voice addon along; E2E_OPENCODE_MODEL=opencode/NAME, or
+# local/scripted, the model of scripted_model.mjs; E2E_ENV: more variables, NAME=VALUE.
 E2E_ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 E2E_BOX=${E2E_BOX:-swarmbox-test-e2e-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')}
 E2E_ADDONS=$HOME/.local/share/swarmbox/addons
@@ -56,6 +57,7 @@ e2e_box_up() {
         cp -a --reflink=auto "$E2E_ADDONS/voice" "$E2E_WS/.local/share/swarmbox/addons/"
     fi
     if [ "${E2E_OUT:-0}" = 1 ]; then set -- -p 127.0.0.1::7681; else set -- -e SWARMBOX_TEST_WEB_IFACE=127.0.0.1; fi
+    [ "${E2E_OPENCODE_MODEL:-}" != local/scripted ] || set -- "$@" -e LOCAL_LLM_URL=http://127.0.0.1:8099/v1 -e LOCAL_LLM_MODEL=scripted
     for v in ${E2E_ENV:-}; do set -- "$@" -e "$v"; done
     token=$(tr '\0' '\n' < /proc/1/environ | sed -n 's/^CLAUDE_CODE_OAUTH_TOKEN=//p')
     # the name alone: podman takes the value from its own environment, so it is in no command line
@@ -69,7 +71,13 @@ e2e_box_up() {
         i=$((i + 1)); [ $i -lt 120 ] || { echo "the box did not start"; podman logs "$E2E_BOX" 2>&1 | tail -30; return 1; }
         sleep 0.5
     done
+    e2e_model
     e2e_first_run
+}
+
+# The model with a script, when it is the one asked for. A restart of the box ends it: called again after one.
+e2e_model() {
+    [ "${E2E_OPENCODE_MODEL:-}" != local/scripted ] || podman exec -d "$E2E_BOX" node /repo/box/tests/support/scripted_model.mjs 8099
 }
 
 # The screens an agent shows once in a new home, passed as a person would: Claude Code's approval of its managed settings, and Antigravity's set-up.

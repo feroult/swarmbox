@@ -165,7 +165,7 @@ const settle = () => new Promise((r) => setTimeout(r, 120));
 
 def run_node(test, body, cwd=APP, dom_extra=""):
     dom = DOM.replace("const { state } = await import('./state.js');", dom_extra + "const { state } = await import('./state.js');")
-    r = subprocess.run(["node", "--input-type=module", "-e", dom + body + "\nprocess.exit(0);"], cwd=cwd, capture_output=True, text=True, timeout=60)
+    r = subprocess.run(["node", "--input-type=module", "-e", dom + body + "\nprocess.stdout.write('', () => process.exit(0));"], cwd=cwd, capture_output=True, text=True, timeout=60)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 

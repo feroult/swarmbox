@@ -433,7 +433,15 @@ export function createEngine(options = {}) {
     return only;
   }
 
-  async function adopt({ tab, argv, created, labels }) {
+  const adopting = new Map();
+  /** The conversation of a terminal goes on as a chat. Asked again meanwhile, it is the same chat. */
+  function adopt(what) {
+    const tab = String(what.tab);
+    if (!adopting.has(tab)) adopting.set(tab, adopted(what).finally(() => adopting.delete(tab)));
+    return adopting.get(tab);
+  }
+
+  async function adopted({ tab, argv, created, labels }) {
     const row = await tabs.find(String(tab));
     if (!row) throw new ChatError('no_such_tab', `no tab ${tab}`, 404);
     const { agent, adapter } = await adapterOf(row.agent);
@@ -619,9 +627,9 @@ export function createEngine(options = {}) {
     async sleep(S) { needsPause(S); await down(S); return {}; },
     async terminal(S) {
       if (S.meta.profile) throw new ChatError('unsupported', 'a closed agent has no terminal', 400);
-      return moving(S, () => toTerminal(S));
+      return moving(S, 'terminal', () => toTerminal(S));
     },
-    async chat(S) { return moving(S, () => toChat(S, { gone: false })); },
+    async chat(S) { return moving(S, 'chat', () => toChat(S, { gone: false })); },
     async close(S) {
       if (S.info.place === 'terminal' && S.info.tab) await tabs.close(S.info.tab).catch(() => {});
       await down(S);
@@ -642,10 +650,11 @@ export function createEngine(options = {}) {
 
   // ---- the terminal: the same conversation in the agent's own screen, a tab of the box
 
-  async function moving(S, f) {
-    if (S.moving) throw new ChatError('moving', 'it is already moving');
-    S.moving = true;
-    try { return await f(); } finally { S.moving = false; }
+  // Asked again for the move it is making, by a core that fell meanwhile or a second press: the same move, and the same answer.
+  async function moving(S, to, f) {
+    if (S.moving && S.moving.to !== to) throw new ChatError('moving', 'it is already moving');
+    S.moving ||= { to, done: f().finally(() => { S.moving = null; }) };
+    return S.moving.done;
   }
 
   async function toTerminal(S) {
@@ -706,7 +715,7 @@ export function createEngine(options = {}) {
       const live = await tabs.list();
       if (!live) return; // the multiplexer does not answer: nothing is known
       for (const S of there) {
-        if (S.info.place === 'terminal' && !S.moving && !live.some((t) => t.tab === S.info.tab)) await moving(S, () => toChat(S, { gone: true }));
+        if (S.info.place === 'terminal' && !S.moving && !live.some((t) => t.tab === S.info.tab)) await moving(S, 'chat', () => toChat(S, { gone: true }));
       }
     } catch (err) { log(`the terminals: ${err.message}`); } finally { looking = false; }
   }

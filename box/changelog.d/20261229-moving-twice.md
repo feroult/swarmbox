@@ -1,0 +1,1 @@
+- Fixed: moving a session between the Chat and the terminal is not refused when it is asked again while it moves.

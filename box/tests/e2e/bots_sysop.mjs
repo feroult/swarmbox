@@ -29,6 +29,8 @@ const since = async (c) => {
 const turn = async (id) => (await api.view()).turns.find((t) => t.id === id) || {};
 const over = (id) => until(async () => { const t = await turn(id); return ['done', 'failed', 'stopped'].includes(t.state) && t; }, `the end of ${id}`, LONG);
 const waits = (id) => until(async () => (await api.view()).threads.flatMap((t) => t.asks).find((a) => a.turn_id === id), `an ask of ${id}`, LONG);
+/** Answers it, unless it was answered since it was read. */
+const decide = async (id, decision) => { try { await api.to('answers', ask({ ask_id: id, decision })); return 1; } catch (err) { if (!/already_answered/.test(err.message)) throw err; return 0; } };
 const tell = async (text, more) => (await api.says(text, more)).turn_id;
 const settings = async (values) => { const { revision } = (await api.view()).blocks.settings; await api.patch('/v1/bots/sysop/settings', ask({ revision, values })); };
 
@@ -66,10 +68,10 @@ await step('it asks before it types in a terminal: refused it does not, allowed 
   const file = path.join(HOME, 'lab', 'made-by-it');
   const words = `In the tab named work, run exactly this command: touch ${file}`;
   const a = await tell(words);
-  await api.to('answers', ask({ ask_id: (await waits(a)).id, decision: 'deny' }));
+  await decide((await waits(a)).id, 'deny');
   await until(async () => {
     const w = (await api.view()).threads.flatMap((t) => t.asks).find((x) => x.turn_id === a);
-    if (w) await api.to('answers', ask({ ask_id: w.id, decision: 'deny' }));
+    if (w) await decide(w.id, 'deny');
     return ['done', 'failed', 'stopped'].includes((await turn(a)).state);
   }, 'the refused turn to end', LONG);
   assert.equal(fs.existsSync(file), false);
@@ -77,7 +79,7 @@ await step('it asks before it types in a terminal: refused it does not, allowed 
   let asked = 0;
   await until(async () => {
     const w = (await api.view()).threads.flatMap((t) => t.asks).find((x) => x.turn_id === b);
-    if (w) { asked += 1; await api.to('answers', ask({ ask_id: w.id, decision: 'allow' })); }
+    if (w) asked += await decide(w.id, 'allow');
     return ['done', 'failed', 'stopped'].includes((await turn(b)).state);
   }, 'the allowed turn to end', LONG);
   assert.equal(fs.existsSync(file), true);

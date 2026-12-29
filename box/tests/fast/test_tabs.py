@@ -739,7 +739,7 @@ class TestApi(Base):
         self.assertEqual(self.code(d.active)[0], "no_such_tab")
 
     def test_an_agent_without_a_readable_input_box_is_verified_by_the_state_it_reports(self):
-        """agy and OpenCode draw no input box SwarmBox reads: the submission shows as the reported state turning busy, or not at all"""
+        """agy draws no input box SwarmBox reads: the submission shows as the reported state turning busy, or not at all"""
         class Agy(mod.TabsBackend):
             name = "mem"
 

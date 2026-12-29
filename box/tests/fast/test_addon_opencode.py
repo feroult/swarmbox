@@ -4,6 +4,7 @@ install.sh runs against a FAKE npm that builds a fake package tree (the layout m
 several platform builds, bin/opencode.exe hard-linked to one of them). prepare.sh runs in a mktemp tree. The real npm and the
 real package are NOT used here (that is tests/slow/test_addon_real.py). Run with: python3 -W error tests/fast/test_addon_opencode.py   (needs bash, jq)
 """
+import importlib.util
 import json
 import os
 import re
@@ -279,13 +280,33 @@ class PrepareRenderTest(unittest.TestCase):
             "withenv": {"type": "local", "command": ["srv"], "environment": {"K": "v"}},
             "noargs": {"type": "local", "command": ["bare"]}}})
 
-class ManifestTest(unittest.TestCase):
-    def validate(self, folder):
-        return subprocess.run(["bash", ADDON, "validate", folder], capture_output=True, text=True, timeout=60,
-                              env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "SWARMBOX_TEST_LIB": LIB}, cwd=ROOT)
 
-    def conf(self):
-        return read(os.path.join(ADDONDIR, "addon.conf"))
+class ScreenTest(unittest.TestCase):
+    """agent/screen.py on screens of OpenCode 2.7.0: one that has just opened takes a text and ignores the Enter, so whether it left the box must be read."""
+    FOOT = "╹" + "▀" * 40
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("opencode_screen", os.path.join(ADDONDIR, "agent", "screen.py"))
+        cls.screen = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.screen)
+
+    def test_a_text_is_in_its_box_until_it_is_among_the_messages(self):
+        pad = " " * 63
+        opened = [" ▀▀▀▀ █▀▀▀", "", pad + "┃", pad + "┃  typed and", pad + "┃  not sent", pad + "┃", pad + "┃  Build auto · Big Pickle", pad + self.FOOT, pad + "~/lab"]
+        self.assertEqual(self.screen.input_box(opened), "typed and\nnot sent")
+        self.assertIs(self.screen.submitted(opened, "not sent"), False)
+        sent = ["  ┃", "  ┃  typed and", "  ┃  not sent", "  ┃", "", "     ok", "", "  ┃", "  ┃" + " " * 45 + "Context", "  ┃", "  ┃  Build auto · Big Pickle", "  " + self.FOOT, "  ~/lab"]
+        self.assertEqual(self.screen.input_box(sent), "")
+        self.assertIs(self.screen.submitted(sent, "not sent"), True)
+        self.assertEqual([self.screen.state(sent), self.screen.state(sent[:-1] + ["   ■■⬝⬝ esc interrupt"])], ["idle", "busy"])
+
+    def test_a_long_text_shows_as_a_paste_and_a_screen_without_the_box_says_nothing(self):
+        pasted = ["  ┃", "  ┃  [Pasted ~40 lines]", "  ┃", "  ┃  Build auto · Big Pickle", "  " + self.FOOT]
+        self.assertIs(self.screen.submitted(pasted, "the end"), False)
+        other = ["  ┃  Permission required", "  ┃  Allow once"]
+        self.assertEqual([self.screen.submitted(other, "x"), self.screen.state(other)], [None, "unknown"])
+
 
 if __name__ == "__main__":
     unittest.main()

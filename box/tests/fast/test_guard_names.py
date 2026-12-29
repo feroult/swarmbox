@@ -197,6 +197,7 @@ LEGIT_FILES = [
     ("box/tests/fast/test_browser*.py", "tests of the Browser page and the journal of the agents' MCP tool calls"),
     ("box/tests/fast/test_mcp_*.py", "tests of swarmbox-mcp: the tools/list and tools/call of MCP"),
     ("box/tests/support/mcp_fake.py", "a fake remote MCP server: its tools/list and tools/call"),
+    ("box/tests/support/scripted_model.mjs", "a fake of the API of OpenAI: its tools and tool_calls"),
     ("box/container/studio/app/settings-mcp.js", "Settings > MCP: the tools each MCP server offers the agents' LLMs (its test lists them)"),
 ]
 

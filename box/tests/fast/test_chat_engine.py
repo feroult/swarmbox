@@ -288,6 +288,23 @@ class Chat(unittest.TestCase):
         need(await code(go()) === 'no_such_tab', 'a tab that is gone');
         """)
 
+    def test_a_move_asked_again_while_it_is_made_is_the_same_move(self):
+        """The core fell in the middle and asks again under the same request: it was told `it is already moving`, and the client that nothing was done."""
+        self.run_js("""
+        const tabs = fakeTabs(); const w = await boot({ tabs }); const c = await w.fresh(); await c.say('alpha'); await c.done();
+        const [a, b, other] = await Promise.all([c.call('terminal'), c.call('terminal'), code(c.call('chat'))]);
+        need(a.tab === 't1' && b.tab === 't1' && tabs.opened.length === 1 && other === 'moving', [a, b, other]);
+        tabs.rows[0].status = { state: 'idle' }; await Promise.all([c.call('chat'), c.call('chat')]); await c.until((x) => x.info.place === 'chat');
+        need(tabs.closed.join() === 't1', tabs.closed);
+        await c.call('close'); tabs.rows = [{ tab: 't5', agent: 'demo', dir: `${T}/work`, status: { state: 'idle' } }];
+        const go = () => w.a.post('/v1/chats/adopt', { tab: 't5', argv: [] });
+        const { close } = tabs; let come; const asked = new Promise((ok) => { come = ok; });
+        tabs.close = async (t) => { await asked; return close(t); };
+        const both = [go(), go()]; await w.a.get('/v1/chats'); come();
+        const [x, y] = await Promise.all(both);
+        need(x.id === y.id && tabs.closed.join() === 't1,t5', [x, y, tabs.closed]);
+        """)
+
     def test_a_terminal_whose_conversation_is_not_found_stays_open(self):
         self.run_js("""
         const { world } = await import(%s); world();
