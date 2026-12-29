@@ -156,4 +156,4 @@ PASS the addon is removed: T3 ends, the sessions stay  5865 ms
 ALL PASS
 ```
 
-Fast suite: 265 files, 3569 tests, 0 failed, 29.5 s. Slow suite in its container: 22 files, 171 tests, 1 failed files, 437.2 s (wall 149.7 s, -j 6).
+Fast suite: 265 files, 3569 tests, 0 failed, 29.5 s. Slow suite in its container: 22 files, 171 tests, 0 failed files, 437.4 s (wall 149.5 s, -j 6).

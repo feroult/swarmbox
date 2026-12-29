@@ -42,7 +42,8 @@ TABLE = {
     "copilot": (["copilot", "--version"], r"GitHub Copilot CLI " + VERSION_RE, True),
 }
 COVERED_ELSEWHERE = {"claude": "tests/fast/test_addon_manifest.py", "antigravity": "tests/fast/test_addon_antigravity.py", "voice": "tests/fast/test_addon_voice.py", "sysop": "tests/fast/test_sysop_addon.py",
-                     "local-models": "tests/fast/test_addon_models.py"}
+                     "local-models": "tests/fast/test_addon_models.py",
+                     "t3": "tests/e2e/t3.sh"}
 ROOTS = ["/usr", "/etc", "/opt", "/var", "/root", "/home"]
 CACHE = "/opt/npm-cache"
 
