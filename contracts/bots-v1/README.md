@@ -28,6 +28,9 @@ HTTP with JSON to ask, one WebSocket to listen, as in box-v1.
 | `GET /v1/bots/BOT/repositories/check` | `?root=&path=` (a place) | `repository-check` |
 | `POST /v1/bots/BOT/repositories/ID` | `repository-action` | `done` |
 | `POST /v1/bots/BOT/summaries/TAB` | `summary-action` | `done` |
+| `POST /v1/contexts` | `context-ask` | `context` |
+| `GET /v1/contexts` | `?commit=` | `context`, as it is now |
+| `POST /v1/contexts/began` | `context-began` | `done` |
 | `GET /v1/events` | `?after=CURSOR&limit=N&wait_s=S` | `event-page`; with nothing new, `wait_s` holds the answer for that long at most (60) |
 | `GET /v1/listen` (WebSocket) | `listen` | `told` |
 
@@ -39,6 +42,12 @@ Anything that is not 2xx carries `error`. A call of a block the bot does not hav
   `summaries`. A client draws one screen for any bot, from the blocks it knows, in that order. **It asks what a bot has, never which bot it is.**
 - **The main bot** (`hello.main_bot`) takes what is said when no conversation is open. It is a setting of the box, and may be nobody.
 - **Not decided here**: which tools and which limits other bots have, how a person makes one. The closed profile of the Sysop is its own choice.
+
+## What an agent reads first
+
+A bot with `repositories` writes about each repository, for the agents that begin in it. Who starts an agent (a terminal, the Chat) names no bot: it asks
+`contexts` whether there is a text for that commit. The answer is the promise: `writing` means that somebody writes it now, and `none` that nobody will,
+so nobody waits in vain. At the end it tells how the agent began.
 
 ## The view, and what changes in it
 

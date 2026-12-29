@@ -75,6 +75,7 @@
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"
     },
+    "commit": { "description": "The full name of a commit of git.", "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" },
     "word": {
       "description": "An open word: a client that does not know it shows it plainly, or nothing.",
       "type": "string",

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/context.schema.json",
+  "title": "What an agent that begins in a folder can read first",
+  "type": "object",
+  "required": ["state", "by", "file", "repository", "reason"],
+  "properties": {
+    "state": {
+      "description": "ready: `file` is it. writing: a new one comes in a moment; ask again, or begin with `file`, the one before, when there is one. none: begin without it.",
+      "enum": ["ready", "writing", "none"]
+    },
+    "by": { "description": "The name of the bot that writes it; null when none does.", "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+    "file": { "anyOf": [{ "$ref": "common.schema.json#/$defs/place" }, { "type": "null" }] },
+    "repository": { "description": "Its name.", "type": "string" },
+    "reason": { "description": "Why it is being written: new, behind, stale, changed...", "anyOf": [{ "$ref": "common.schema.json#/$defs/word" }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

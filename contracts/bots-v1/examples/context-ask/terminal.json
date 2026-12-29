@@ -1,0 +1,7 @@
+{
+  "request": { "id": "req_01KDM4T9Q2V7Z8X3B5N6C1H0JK", "author": { "client": "launcher", "device": null, "actor": null } },
+  "agent": "claude",
+  "tab": "t3",
+  "folder": { "root": "home", "path": "shop" },
+  "commit": "3f2a9c1b7d5e4f60812a3b4c5d6e7f8091a2b3c4"
+}
