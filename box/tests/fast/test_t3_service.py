@@ -139,7 +139,7 @@ class Service(unittest.TestCase):
         self.assertRegex(self.read("t3.txt"), r"state/swarmbox/t3/home auth pairing create .*--base-url https://t3\.example\.com --json")
         os.unlink(self.t3)
         r = subprocess.run(["bash", self.cmd, "pair"], env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
-        self.assertEqual((r.returncode, r.stderr), (1, "swarmbox-t3: T3 Code is not installed: swarmbox-addon install t3\n"))
+        self.assertEqual((r.returncode, r.stderr), (1, "swarmbox-t3: T3 Code is not installed: swarmbox addon install t3\n"))
 
 
 if __name__ == "__main__":

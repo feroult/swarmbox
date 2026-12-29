@@ -145,7 +145,7 @@ class Ctx:
             args.append("--init")
         self.containers.append(name)
         if DEV_BOX:
-            r = podman(*args, "--entrypoint", "bash", self.tag, "-c", SUBID_FIX + "; exec swarmbox-entrypoint serve")
+            r = podman(*args, "--entrypoint", "bash", self.tag, "-c", SUBID_FIX + "; exec %s serve" % ENTRY)
         else:
             r = podman(*args, self.tag)
         assert r.returncode == 0, "podman run failed: " + r.stderr
@@ -233,42 +233,42 @@ def step_page_built(ctx):
     assert "<title>SwarmBox</title>" in ctx.http(name), "the served page is not the Web Studio"
 
 
-# The nine addons of the repository and the commands they provide (the order of the index is the sort of `link`).
+# The addons of the repository and the commands of each on the PATH: the programs of the box itself have none (the order of the index is the sort of `link`).
+PROGRAMS = "/usr/local/lib/swarmbox/bin/"
+ENTRY = PROGRAMS + "swarmbox-entrypoint"
 ADDON_COMMANDS = {"claude": ["claude"], "antigravity": ["agy"], "opencode": ["opencode"],
-                 "voice": ["swarmbox-voice"], "sysop": ["swarmbox-sysop"], "codex": ["codex"],
-                 "local-models": ["swarmbox-models"], "grok": ["grok"], "copilot": ["copilot"], "t3": ["t3"]}
+                 "voice": [], "sysop": [], "codex": ["codex"],
+                 "local-models": [], "grok": ["grok"], "copilot": ["copilot"], "t3": ["t3"]}
 ALL_COMMANDS = [c for cmds in ADDON_COMMANDS.values() for c in cmds]
 
 
 def step_addon_validate(ctx):
-    r = podman("run", "--rm", "--entrypoint", "swarmbox-entrypoint", ctx.tag, "addon", "validate")
+    r = podman("run", "--rm", ctx.tag, "addon", "validate")
     out = r.stdout + r.stderr
     assert r.returncode == 0, "addon validate exited %d: %s" % (r.returncode, out)
     # its summary: "swarmbox-addon validate: <n> manifests checked, <k> with errors" (a stale "manifest(s)" here failed every run)
-    assert "validate: %d manifests checked, 0 with errors" % len(ADDON_COMMANDS) in out, \
+    assert "%d manifests checked, 0 with errors" % len(ADDON_COMMANDS) in out, \
         "validate did not check all %d manifests without errors (the real validate): %s" % (len(ADDON_COMMANDS), out)
 
 
 def step_box_commands(ctx):
-    """The bus, the tabs and the stacks are commands of the box itself, not addons: executable files in the image that answer --help."""
+    """One command of the box is on the PATH, of a program and of a terminal; the others answer in their folder."""
     r = podman("run", "--rm", "--entrypoint", "bash", ctx.tag, "-c",
-               "for c in swarmbox-bus swarmbox-tabs swarmbox-stack; do test -x /usr/local/bin/$c && echo \"EXEC:$c\"; /usr/local/bin/$c --help >/dev/null 2>&1 && echo \"HELP:$c\"; done; true")
-    lines = r.stdout.split()
-    for c in ("swarmbox-bus", "swarmbox-tabs", "swarmbox-stack"):
-        assert "EXEC:" + c in lines, "/usr/local/bin/%s is missing or not executable in the image: %s %s" % (c, r.stdout, r.stderr)
-        assert "HELP:" + c in lines, "%s --help does not work in the image: %s %s" % (c, r.stdout, r.stderr)
+               "for c in swarmbox-bus swarmbox-tabs swarmbox-stack; do %s$c --help >/dev/null 2>&1 && echo \"HELP:$c\"; done; compgen -c swarmbox; "
+               "PATH=$PATH:%s; SWARMBOX_CMD=1 . /etc/swarmbox/bashrc.sh; echo in a terminal; compgen -c swarmbox; true" % (PROGRAMS, PROGRAMS.rstrip("/")))
+    assert r.stdout.split("\n")[:-1] == ["HELP:swarmbox-bus", "HELP:swarmbox-tabs", "HELP:swarmbox-stack", "swarmbox", "in a terminal", "swarmbox"], r.stdout + r.stderr
 
 
 def step_addon_shim(ctx):
     """Every command of the seven addons is a shim (a link to swarmbox-shim) found on PATH, and nothing is installed."""
     r = podman("run", "--rm", "--entrypoint", "bash", ctx.tag, "-c",
-               "test -x /usr/local/bin/swarmbox-shim && echo SHIM-EXEC; SWARMBOX_CMD=1 . /etc/swarmbox/bashrc.sh; "
+               "test -x /usr/local/lib/swarmbox/bin/swarmbox-shim && echo SHIM-EXEC; SWARMBOX_CMD=1 . /etc/swarmbox/bashrc.sh; "
                "for c in %s; do echo \"$c|$(readlink /usr/local/lib/swarmbox/shims/$c)|$(type -P $c)\"; done; "
                "ls -d ~/.local/share/swarmbox/addons/claude 2>&1; ls -A /opt/swarmbox/addons 2>&1 | wc -l; true" % " ".join(ALL_COMMANDS))
     lines = r.stdout.splitlines()
     assert lines[:1] == ["SHIM-EXEC"], "swarmbox-shim is not executable: " + r.stdout + r.stderr
     for c, line in zip(ALL_COMMANDS, lines[1:]):
-        assert line == "%s|/usr/local/bin/swarmbox-shim|/usr/local/lib/swarmbox/shims/%s" % (c, c), "the shim of %s is wrong: %s" % (c, line)
+        assert line == "%s|/usr/local/lib/swarmbox/bin/swarmbox-shim|/usr/local/lib/swarmbox/shims/%s" % (c, c), "the shim of %s is wrong: %s" % (c, line)
     assert len(lines) == len(ALL_COMMANDS) + 3, "unexpected output: " + r.stdout
     assert "No such file" in lines[-2], "a claude addon directory exists before any call: " + r.stdout
     assert lines[-1].strip() == "0", "/opt/swarmbox/addons is not empty in a default build (WITH_ADDONS is empty): " + r.stdout
@@ -291,7 +291,7 @@ def step_addon_index_ports(ctx):
 def step_mcp_generated(ctx):
     """serve step 7 writes the box's mcp-servers.json from the registry: chrome-devtools runs the installed program (through swarmbox-mcp-lazy), never npx."""
     r = podman("run", "--rm", "--entrypoint", "bash", ctx.tag, "-c",
-               "export HOME=$(mktemp -d); test -x \"$(command -v swarmbox-mcp-lazy)\" && swarmbox-mcp generate && cat \"$HOME/.local/share/swarmbox/mcp-servers.json\"")
+               "export HOME=$(mktemp -d); %sswarmbox-mcp generate && cat \"$HOME/.local/share/swarmbox/mcp-servers.json\"" % PROGRAMS)
     assert r.returncode == 0, "swarmbox-mcp exited %d: %s" % (r.returncode, r.stdout + r.stderr)
     import json
     doc = json.loads(r.stdout)
@@ -301,15 +301,15 @@ def step_mcp_generated(ctx):
     cdp = servers["chrome-devtools"]
     # "lazy": true: the proxy runs the installed program at its first tool call; the browser is shared by default (docs/browser.md),
     # so that program runs through `swarmbox-browser mcp`, attached to the box's one Chromium
-    assert (cdp["command"], cdp["args"][:4]) == ("swarmbox-mcp-lazy", ["swarmbox-browser", "mcp", "--", "chrome-devtools-mcp"]), \
+    assert (cdp["command"], cdp["args"][:4]) == (PROGRAMS + "swarmbox-mcp-lazy", [PROGRAMS + "swarmbox-browser", "mcp", "--", "chrome-devtools-mcp"]), \
         "unexpected command: " + r.stdout
 
 
 def step_attach_session(ctx):
     name = ctx.box("SWARMBOX_WEB=0")
     assert ctx.ready(name), ctx.logs(name)
-    assert podman("exec", name, "swarmbox-entrypoint", "attach", "false").returncode == 1
-    assert podman("exec", name, "swarmbox-entrypoint", "attach", "true").returncode == 0
+    assert podman("exec", name, ENTRY, "attach", "false").returncode == 1
+    assert podman("exec", name, ENTRY, "attach", "true").returncode == 0
     # step 9 of serve opened the first terminal of herdr-core
     assert '"live"' in ctx.sh(name, "hc ls --json"), "herdr-core has no live terminal: " + ctx.sh(name, "hc ls --json")
 
@@ -342,7 +342,7 @@ def step_power(ctx):
     assert ctx.ready(name), "no readiness marker\n" + ctx.logs(name)
 
     def power(*args):
-        r = podman("exec", name, "swarmbox-entrypoint", "power", *args, "--json")
+        r = podman("exec", name, "swarmbox", "power", *args, "--json")
         assert r.returncode == 0, "power %s failed: %s %s" % (" ".join(args), r.stdout, r.stderr)
         answer = json.loads(r.stdout)
         schema = {"state": "state", "prepare": "prepare"}.get(args[0], "ack")
@@ -350,19 +350,19 @@ def step_power(ctx):
         return answer
 
     quiet = wait_for(lambda: power("state")["blockers"] == [], 90, 2)
-    assert quiet, "a settled box is not quiet: %s\n%s" % (power("state"), ctx.sh(name, "swarmbox-entrypoint power"))
+    assert quiet, "a settled box is not quiet: %s\n%s" % (power("state"), ctx.sh(name, "swarmbox power"))
     assert wait_for(lambda: power("state")["suspendable"], 30, 1), "a quiet box never became suspendable"
     assert power("prepare")["verdict"] == "go"
     power("resumed")
     assert power("state")["suspendable"] is False, "resumed did not start the grace over"
 
-    tab = json.loads(podman("exec", name, "swarmbox-entrypoint", "tabs", "list").stdout)[0]["tab"]
-    assert podman("exec", name, "swarmbox-entrypoint", "tabs", "send", tab, "--run", "true").returncode == 0
+    tab = json.loads(podman("exec", name, PROGRAMS + "swarmbox-tabs", "list").stdout)[0]["tab"]
+    assert podman("exec", name, PROGRAMS + "swarmbox-tabs", "send", tab, "--run", "true").returncode == 0
     assert wait_for(lambda: "human" in power("state")["blockers"], 15, 1), "typing into a tab is not a person"
 
-    assert podman("exec", name, "swarmbox-entrypoint", "power", "hold", "10m", "smoke").returncode == 0
+    assert podman("exec", name, "swarmbox", "power", "hold", "10m", "smoke").returncode == 0
     assert "hold" in power("state")["blockers"]
-    podman("exec", name, "swarmbox-entrypoint", "power", "release", "--all")
+    podman("exec", name, "swarmbox", "power", "release", "--all")
     r = podman("exec", name, "swarmbox", "power", "wake", "--in", "3s", "--session", tab, "go on", "--json")
     assert r.returncode == 1 and json.loads(r.stdout)["error"]["code"] == "no_agent_here", "a shell got a message for an agent: %s %s" % (r.stdout, r.stderr)
 
@@ -700,7 +700,7 @@ STEPS = [
     Step("tmpfs-restart", "stop is prompt (exit 143), start empties box:/tmp/swarmbox, workspace survives", False, step_tmpfs_restart),
     Step("page-built", "the Web Studio is in the image (no tmux, no ttyd) and the box serves it", False, step_page_built),
     Step("addon-validate", "swarmbox-addon validate passes on the shipped manifests (the real validate)", False, step_addon_validate),
-    Step("box-commands", "swarmbox-bus, swarmbox-tabs and swarmbox-stack are executable in the image and answer --help", False, step_box_commands),
+    Step("box-commands", "one command on the PATH, and the programs of the box answer in their folder", False, step_box_commands),
     Step("addon-shim", "the shims of all seven addons are links to swarmbox-shim found on PATH; nothing is installed", False, step_addon_shim),
     Step("addon-index-ports", "the index lists the commands of all seven addons and addon-ports is empty", False, step_addon_index_ports),
     Step("mcp-generated", "swarmbox-mcp generates mcp-servers.json with chrome-devtools and no npx", False, step_mcp_generated),

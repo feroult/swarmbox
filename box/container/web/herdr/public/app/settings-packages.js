@@ -1,5 +1,5 @@
 // Settings > Packages (docs/stacks.md, "Programs for the whole box"): any nixpkgs package for every shell of the box, outside any
-// project (`swarmbox-stack global`). A search of the package index of nixpkgs-unstable (by the program a package runs, its name, its
+// project (`swarmbox package`). A search of the package index of nixpkgs-unstable (by the program a package runs, its name, its
 // description), the packages installed with the version the index has now, and the jobs that change them: install, update (one or
 // all), remove (a second click), and downloading a newer index (Check for updates). Those run as THE job of the stacks, since they share
 // the Nix store with the projects' environments.

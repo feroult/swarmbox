@@ -405,7 +405,7 @@ class Doctor(Base):
         self.assertEqual(out["state"], "not-set-up")
         self.assertFalse([c for c in out["checks"] if c["status"] == "fail"])
         self.assertEqual(by["set up"]["status"], "info")
-        self.assertIn("swarmbox-stack init", by["set up"]["fix"])
+        self.assertIn("swarmbox stack init", by["set up"]["fix"])
         for after in ("agent hook active", "direnv configured", "this project trusted"):
             self.assertNotIn(after, by, "a check that needs the setup is not run before it")
         text = self.stack("doctor").stdout
@@ -452,7 +452,7 @@ class Doctor(Base):
         r, out, by = self.doctor(BASH_ENV=self.HOOK, SWARMBOX_STACK_MIN_FREE_GB="1000000")
         self.assertEqual(r.returncode, 1)
         self.assertEqual(by["disk"]["status"], "fail")
-        self.assertIn("swarmbox-stack gc", by["disk"]["fix"])
+        self.assertIn("swarmbox stack gc", by["disk"]["fix"])
 
     def test_a_box_without_the_volume_fails_with_the_fix(self):
         mi = os.path.join(self.tmp, "mountinfo")
@@ -581,7 +581,7 @@ class Versions(Base):
         write(os.path.join(self.proj, ".envrc"), MOD.ENVRC_OLD[1])
         by = {c["check"]: c for c in json.loads(self.stack("doctor", "--json").stdout)["checks"]}
         self.assertEqual(by[".envrc current"]["status"], "warn")
-        self.assertIn("swarmbox-stack upgrade", by[".envrc current"]["fix"])
+        self.assertIn("swarmbox stack upgrade", by[".envrc current"]["fix"])
         open(self.log, "w").close()
         r = self.stack("upgrade")
         self.assertEqual(r.returncode, 0, r.stderr)

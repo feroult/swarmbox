@@ -3,7 +3,7 @@
 let
   unstable = import inputs.nixpkgs-unstable { system = pkgs.stdenv.system; config.allowUnfree = true; };
 in {
-  # swarmbox-stack: packages (managed by `swarmbox-stack add/remove`; edit freely outside this block)
+  # swarmbox-stack: packages (managed by `swarmbox stack add/remove`; edit freely outside this block)
   packages = [
   ];
   # swarmbox-stack: end

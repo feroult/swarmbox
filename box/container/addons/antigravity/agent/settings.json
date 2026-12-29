@@ -1,5 +1,5 @@
 {
-  "statusLine": { "type": "command", "command": "swarmbox-statusline" },
+  "statusLine": { "type": "command", "command": "/usr/local/lib/swarmbox/bin/swarmbox-statusline" },
   "altScreenMode": "never",
   "colorScheme": "tokyo night",
   "showFeedbackSurvey": false,

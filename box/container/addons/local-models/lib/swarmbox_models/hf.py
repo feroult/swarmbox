@@ -1,4 +1,4 @@
-"""A model added from Hugging Face (swarmbox-models add): the reference the user pastes, pinned to a commit with the size and SHA-256 the
+"""A model added from Hugging Face (swarmbox model add): the reference the user pastes, pinned to a commit with the size and SHA-256 the
 Hub gives for the file, and the header of the file read before the download (is it a GGUF the engine reads, what memory it needs).
 
 A reference is the address of one .gguf file of a public repository:

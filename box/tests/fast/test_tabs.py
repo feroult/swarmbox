@@ -1509,8 +1509,7 @@ class TestImage(unittest.TestCase):
     def test_the_dockerfile_installs_the_command_and_no_driver_module(self):
         with open(os.path.join(ROOT, "Dockerfile")) as f:
             d = f.read()
-        self.assertIn("COPY container/scripts/swarmbox-tabs.py /usr/local/bin/swarmbox-tabs\n", d)
-        self.assertRegex(d, r"chmod 755 [^\n]*(\\\n[^\n]*)*/usr/local/bin/swarmbox-tabs ")
+        self.assertIn("COPY container/scripts/swarmbox-tabs.py /usr/local/lib/swarmbox/bin/swarmbox-tabs\n", d)
         self.assertNotIn("swarmbox-bus-tmux", d)
 
     def test_the_bus_knows_nothing_of_the_multiplexer_or_tabs(self):

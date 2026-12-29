@@ -4,8 +4,8 @@
 # cpu, else the CPU build; one pinned Nix store path each, from a binary cache only, with its GC root in engine/) and the model of
 # $SWARMBOX_MODELS_MODEL (auto: the largest of the catalogue that fits the GPU, or the CPU model), checked against its pinned SHA-256.
 #
-# Called by `swarmbox-addon install local-models` with ADDON_PREFIX, ADDON_VERSION (the llama.cpp version of the store paths) and
-# ADDON_ARCH. Progress goes to stderr only. Needs the network and Nix (installed first by `swarmbox-stack setup` when missing). It is a
+# Called by `swarmbox addon install local-models` with ADDON_PREFIX, ADDON_VERSION (the llama.cpp version of the store paths) and
+# ADDON_ARCH. Progress goes to stderr only. Needs the network and Nix (installed first by `swarmbox stack setup` when missing). It is a
 # heavy job: several GB (docs/local-models.md). Result: bin/swarmbox-models, lib/, engine/llama-cpp-{gpu,cpu}, models/*.gguf.
 set -euo pipefail
 

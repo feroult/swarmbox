@@ -3,7 +3,7 @@
 #
 # 1. Like the voice and sysop addons, it makes the library of the image (next to this script) the one in use: when lib differs from the
 #    installed copy it is replaced by a fresh one (copy beside it, then two renames). The engine and the models are not touched.
-# 2. It writes the endpoint file <SB_RUN_DIR>/local-llm.json (swarmbox-models endpoint), before OpenCode's prepare.sh runs (the addons are
+# 2. It writes the endpoint file <SB_RUN_DIR>/local-llm.json (swarmbox agent endpoint), before OpenCode's prepare.sh runs (the addons are
 #    prepared in the order of their names), so OpenCode gets the local provider with no setting.
 # 3. It starts the service detached (`setsid nohup swarmbox-models serve --log &`), away from this script's streams; nothing is loaded
 #    until a request needs it. Idempotent: a running service (status -q) is left alone, and two at once end with one (it takes a flock).
@@ -36,7 +36,7 @@ mkdir -p "$run"
 if json=$("$bin" endpoint 2> /dev/null); then
     printf '%s\n' "$json" > "$run/.local-llm.json.$$" && mv -f "$run/.local-llm.json.$$" "$run/local-llm.json"
 else
-    echo "local-models prepare: no endpoint file and no service: a setting is refused (run: swarmbox-models status)" >&2
+    echo "local-models prepare: no endpoint file and no service: a setting is refused (run: swarmbox model show)" >&2
     exit 1   # the service would refuse the same setting
 fi
 "$bin" status -q > /dev/null 2>&1 && exit "$rc"   # a service runs already

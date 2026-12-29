@@ -239,7 +239,7 @@ export const state = {
   modelsSettingsDraft: {}, // models.context / models.idle as typed
   modelsSettingsMsg: null,
   modelsJob: null,         // the tuning job while it runs (its id, to cancel it)
-  modelsTune: null,        // { target, detail }: the state of the last tuning (swarmbox-models tune --progress-json)
+  modelsTune: null,        // { target, detail }: the state of the last tuning (swarmbox model tune --progress-json)
   modelsCancelling: false,  // what the last apply of a setting said  // the headroom as typed (null: as the box has it)
   stacksProjectMsg: new Map(), // path -> { tone, text } of its last action
   stacksReview: null,    // { project, files } of the project being reviewed before Trust

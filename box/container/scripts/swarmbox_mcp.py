@@ -2,18 +2,18 @@
 
   swarmbox-mcp [generate] [--output FILE]   write the box's list (default FILE: $SB_DATA_DIR/mcp-servers.json); serve runs it at start
   swarmbox-mcp sync                         generate, then give the list to every agent of the box (swarmbox-addon prepare --mcp)
-  swarmbox-mcp list [--json]                every server: where it comes from, its transport, auth, secrets, state and last test
-  swarmbox-mcp catalog [--json]             well-known servers the Web Studio offers to add
-  swarmbox-mcp add NAME (--command CMD [--arg A]... | --url URL) [options]   a server of the user (see add --help); --json: a spec on stdin
-  swarmbox-mcp edit NAME --json             change a server: {"config": {field: value or null}, "secrets": {KEY: value or null}} on stdin
-  swarmbox-mcp remove NAME                  remove a server of the user, its secrets and its tokens (one of the image: disable it)
-  swarmbox-mcp enable|disable NAME
-  swarmbox-mcp secret NAME KEY [--unset]    set a secret of NAME (the value on standard input), used as ${secret:KEY} in env or headers
-  swarmbox-mcp login NAME [--redirect-uri URI] [--json]    OAuth: the authorization URL; without --json, paste where the browser landed
+  swarmbox mcp list [--json]                every server: where it comes from, its transport, auth, secrets, state and last test
+  swarmbox mcp list [--json]             well-known servers the Web Studio offers to add
+  swarmbox mcp add NAME (--command CMD [--arg A]... | --url URL) [options]   a server of the user (see add --help); --json: a spec on stdin
+  swarmbox mcp edit NAME --json             change a server: {"config": {field: value or null}, "secrets": {KEY: value or null}} on stdin
+  swarmbox mcp remove NAME                  remove a server of the user, its secrets and its tokens (one of the image: disable it)
+  swarmbox mcp enable|disable NAME
+  swarmbox mcp secret NAME KEY [--unset]    set a secret of NAME (the value on standard input), used as ${secret:KEY} in env or headers
+  swarmbox mcp login NAME [--redirect-uri URI] [--json]    OAuth: the authorization URL; without --json, paste where the browser landed
   swarmbox-mcp login-finish (--url URL | --state S (--code C [--iss I] | --error E))  [--json]
-  swarmbox-mcp logout NAME                  revoke and forget the server's tokens
-  swarmbox-mcp test NAME [--json]           start the server as an agent would, initialize, list its tools; the result is kept
-  swarmbox-mcp probe --url URL [--json]     before adding a remote server: can the box reach it, and how does it sign in
+  swarmbox mcp logout NAME                  revoke and forget the server's tokens
+  swarmbox mcp test NAME [--json]           start the server as an agent would, initialize, list its tools; the result is kept
+  swarmbox mcp probe URL [--json]     before adding a remote server: can the box reach it, and how does it sign in
   swarmbox-mcp run NAME                     the server on standard input and output, as the agents start it (secrets, OAuth, HTTP bridge)
 
 Where things are: the image registry /etc/swarmbox/mcp/<name>/config.json and the user's $SB_CONFIG_DIR/mcp/<name>/config.json, merged
@@ -88,7 +88,7 @@ CATALOG = [
 
 
 def catalog_config(entry, args):
-    """`swarmbox-mcp add <catalog id>` with no --url or --command: the catalog's server, as the Web Studio adds it. A token server's
+    """`swarmbox mcp add <catalog id>` with no --url or --command: the catalog's server, as the Web Studio adds it. A token server's
     secret is asked for (an optional one may be left empty: then no header is sent)."""
     cfg = {"url": entry["url"], "description": entry["description"]}
     if entry["auth"] == "oauth":
@@ -115,6 +115,11 @@ class Fail(Exception):
 
 
 # ---- folders -----------------------------------------------------------------------------------------------------------------------
+def program(name):
+    """The path of one of the box's own programs: the agents that start it do not have it on their PATH."""
+    return os.path.join(os.environ.get("SWARMBOX_BIN_DIR") or "/usr/local/lib/swarmbox/bin", name)
+
+
 def _xdg(var, default):
     v = os.environ.get(var, "")
     v = v if v.startswith("/") else default
@@ -292,17 +297,17 @@ class Server:
         """in the shared browser mode a browser client (a server with browserUrlArgs) is run by `swarmbox-browser mcp`, which starts
         the box's Chromium first (docs/browser.md)"""
         if shared and isinstance(self.cfg.get("browserUrlArgs"), list):
-            return ["swarmbox-browser", "mcp", "--"] + argv
+            return [program("swarmbox-browser"), "mcp", "--"] + argv
         return argv
 
     def entry(self, browser_url="", shared=False):
         """what an agent gets: {command, args, env}"""
         if self.needs_launcher():
-            e = {"command": "swarmbox-mcp", "args": ["run", self.name]}
+            e = {"command": program("swarmbox-mcp"), "args": ["run", self.name]}
             if not self.remote and self.cfg.get("lazy") is True:
                 # swarmbox-mcp-lazy caches the discovery answers per command line: the config's hash makes a changed server a new entry
                 rev = hashlib.sha256(json.dumps(self.cfg, sort_keys=True).encode()).hexdigest()[:12]
-                e = {"command": "swarmbox-mcp-lazy", "args": ["swarmbox-mcp", "run", self.name, "--rev", rev]}
+                e = {"command": program("swarmbox-mcp-lazy"), "args": [program("swarmbox-mcp"), "run", self.name, "--rev", rev]}
             return e
         e = {k: v for k, v in self.cfg.items() if k not in BOX_FIELDS}
         if browser_url and isinstance(self.cfg.get("browserUrlArgs"), list):
@@ -313,7 +318,7 @@ class Server:
             del e["args"]
         if self.cfg.get("lazy") is True:
             e["args"] = [e["command"]] + list(e.get("args") or [])
-            e["command"] = "swarmbox-mcp-lazy"
+            e["command"] = program("swarmbox-mcp-lazy")
         return e
 
     def argv(self, browser_url="", shared=False):
@@ -447,7 +452,7 @@ def sync(d, log=sys.stderr):
     rc = generate(d, log=log)
     if rc == 2:
         return 2
-    addon = os.environ.get("SWARMBOX_TEST_ADDON_BIN") or shutil.which("swarmbox-addon")
+    addon = os.environ.get("SWARMBOX_TEST_ADDON_BIN") or shutil.which(program("swarmbox-addon"))
     if not addon:
         log.write("swarmbox-mcp: swarmbox-addon not found: the agents get the change at the next box start\n")
         return 1
@@ -515,7 +520,7 @@ def validate_config(cfg, name):
                     raise Fail("auth.%s is a string" % k, 2, "bad_config")
     if "agents" in cfg:
         if not all(isinstance(x, str) and AGENT_RE.match(x) for x in cfg["agents"]):
-            raise Fail("agents is a list of agent ids (the ID of each agent, as swarmbox-agents list shows)", 2, "bad_config")
+            raise Fail("agents is a list of agent ids (the ID of each agent, as swarmbox agent list shows)", 2, "bad_config")
     return cfg
 
 
@@ -600,7 +605,7 @@ def forget_auth(d, name):
 def remove_server(d, name):
     s = get_server(d, name)
     if s.image_cfg is not None:
-        raise Fail("%s comes with the image and cannot be removed: switch it off with `swarmbox-mcp disable %s`" % (name, name), 1,
+        raise Fail("%s comes with the image and cannot be removed: switch it off with `swarmbox mcp disable %s`" % (name, name), 1,
                    "image_server")
     if s.oauth:
         with contextlib.suppress(remote.AuthError, OSError):
@@ -896,7 +901,7 @@ def read_secret_value(prompt):
 
 def print_list(rows):
     if not rows:
-        print("no MCP servers (add one: swarmbox-mcp add NAME --url URL, or Settings > MCP in the Web Studio)")
+        print("no MCP servers (add one: swarmbox mcp add NAME --url URL, or Settings > MCP in the Web Studio)")
         return
     for r in rows:
         where = r.get("url") or " ".join([r.get("command") or ""] + (r.get("args") or [])[:3])
@@ -933,7 +938,7 @@ def build_parser():
     a.add_argument("--header", action="append", default=[], help="Name=VALUE (use ${secret:KEY} for a secret)")
     a.add_argument("--secret", action="append", default=[], help="KEY: asks for its value (or reads one line per KEY on stdin)")
     a.add_argument("--bearer", metavar="KEY", help="send the secret KEY as Authorization: Bearer (asks for its value)")
-    a.add_argument("--oauth", action="store_true", help="the server uses OAuth: connect it with swarmbox-mcp login NAME")
+    a.add_argument("--oauth", action="store_true", help="the server uses OAuth: connect it with swarmbox mcp login NAME")
     a.add_argument("--scope", action="append", default=[])
     a.add_argument("--client-id")
     a.add_argument("--agents", help="comma-separated agent ids that get it (default: every agent)")
@@ -1101,9 +1106,9 @@ def dispatch(p, args, d, self_path):
         st = s.describe()
         hint = ""
         if st["state"] == "needs_login":
-            hint = "; connect it: swarmbox-mcp login %s" % s.name
+            hint = "; connect it: swarmbox mcp login %s" % s.name
         elif st["state"] == "needs_secret":
-            hint = "; set it: " + "; ".join("swarmbox-mcp secret %s %s" % (s.name, x["key"]) for x in st["secrets"] if not x["set"])
+            hint = "; set it: " + "; ".join("swarmbox mcp secret %s %s" % (s.name, x["key"]) for x in st["secrets"] if not x["set"])
         emit(args, {"ok": True, "server": st, "synced": rc == 0}, "added %s (%s)%s" % (s.name, st["state"], hint))
         return 0
     if c == "edit":

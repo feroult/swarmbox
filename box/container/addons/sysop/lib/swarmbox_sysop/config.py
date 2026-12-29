@@ -74,7 +74,7 @@ def _number(name, raw, lo, hi, integer):
 
 def goal_topic(env=None):
     """The topic goals are published on (what the service listens to): SWARMBOX_SYSOP_TOPIC, default `goal`. Raises ConfigError. For the publishers
-    (the web panel, the key g, `swarmbox-sysop goal`), which read one setting and not all of them."""
+    (the web panel, the key g, `swarmbox bot ask`), which read one setting and not all of them."""
     import os
     env = os.environ if env is None else env
     raw = env.get(ENV["topic"], "")

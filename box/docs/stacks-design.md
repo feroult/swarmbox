@@ -73,7 +73,7 @@ mise remains a fine program a project may use on its own. It is not the platform
 - **`/nix` is a volume**, `<box>-nix`, like `<box>-containers`: it survives `reset` and image updates, and one copy of
   each package serves every project and worktree. The image creates `/nix` owned by `agent`, so a new volume is
   initialised with that owner; the entrypoint repairs the owner of the top folder if a volume comes back unwritable.
-- **Installed on first use, not in the image.** `swarmbox-stack setup` (run by any subcommand when needed) downloads
+- **Installed on first use, not in the image.** `swarmbox stack setup` (run by any subcommand when needed) downloads
   the pinned Nix release, checks its SHA-256 before unpacking, and installs it into `/nix`. The image stays the same
   size for people who never use stacks. Pins: `container/stack/pins.conf`.
 - **Configuration** in `/etc/nix/nix.conf` of the image: `sandbox = false`, `experimental-features = nix-command flakes`,
@@ -91,7 +91,7 @@ A project has, in git:
 
 | File | Written by | Role |
 |---|---|---|
-| `devenv.nix` | `swarmbox-stack init`, then you or an agent | what the environment contains |
+| `devenv.nix` | `swarmbox stack init`, then you or an agent | what the environment contains |
 | `devenv.yaml` | `init` | inputs (nixpkgs revision), unfree packages allowed |
 | `devenv.lock` | devenv | exact revisions of the inputs: the reproducibility |
 | `.envrc` | `init` | `use devenv` for direnv |
@@ -100,7 +100,7 @@ A project has, in git:
 
 ```nix
 { pkgs, ... }: {
-  # swarmbox-stack: packages (managed by `swarmbox-stack add/remove`; edit freely outside this block)
+  # swarmbox-stack: packages (managed by `swarmbox stack add/remove`; edit freely outside this block)
   packages = [
     pkgs.jq
   ];
@@ -130,7 +130,7 @@ learns what is there and how to change it.
 
 A load is silent. devenv's `--quiet` silences its logs but not the progress lines of its tasks (`• Running devenv:enterShell`),
 so the `.envrc` that `init` writes also drops those lines, and only those: an error (a broken `devenv.nix`) still shows.
-`swarmbox-stack build` sets `SWARMBOX_STACK_VERBOSE`, which shows everything. A load that takes longer (a rebuild after
+`swarmbox stack build` sets `SWARMBOX_STACK_VERBOSE`, which shows everything. A load that takes longer (a rebuild after
 `devenv.lock` changed) is announced by direnv after 20 s (`warn_timeout` in the `direnv.toml` that `setup` writes, and
 rewrites while it is SwarmBox's own).
 
@@ -184,29 +184,29 @@ section 9 keeps that wait off the agent's path.
 
 `.envrc` and `devenv.nix` run code when the environment loads. The policy:
 
-- `swarmbox-stack init` marks the project it creates as trusted (`direnv allow`).
-- A cloned project loads nothing until `swarmbox-stack trust` (after `swarmbox-stack info` shows what it declares).
+- `swarmbox stack init` marks the project it creates as trusted (`direnv allow`).
+- A cloned project loads nothing until `swarmbox stack trust` (after `swarmbox stack info` shows what it declares).
   Agents in auto-approve mode can run that command, as they can run anything; the protection is against *entering* a
   folder silently, which is what a hostile repository relies on.
-- `swarmbox-stack untrust` revokes and clears the hook's cache for that project.
-- **A new worktree** is a new folder, which direnv has never seen. `swarmbox-worktree create` calls `swarmbox-stack adopt
+- `swarmbox stack untrust` revokes and clears the hook's cache for that project.
+- **A new worktree** is a new folder, which direnv has never seen. `swarmbox worktree create` calls `swarmbox-stack adopt
   SRC DST`: each project of the worktree whose counterpart in the source checkout is trusted, with the same `.envrc`,
   `devenv.nix`, `devenv.yaml`, `devenv.lock` and `devenv.local.nix`, is trusted too, since it is the code already allowed.
   A project whose files differ in the branch, or that is new in it, stays untrusted; the result says why.
 - **A part of a repository** (`mobile/` with its own stack) is offered under its repository in the Web Studio's New agent
-  picker; a worktree made from it starts its agent in the same part (`start_path` of `swarmbox-worktree create`).
+  picker; a worktree made from it starts its agent in the same part (`start_path` of `swarmbox worktree create`).
 - **Settings > Stacks lists what the worktree list lists.** Its candidate folders under the worktree root come from
   `swarmbox-worktree scan`, which sorts each `<root>/<repo>/<folder>` (older than a minute, so one being made is left alone):
   a worktree git knows that lost its record in `.meta` gets it back (so the Studio's worktree list shows it again, with merge
   and remove), and a folder git does not know as a worktree is an *orphan* (what a removal left). A project in an orphan is
   marked `orphan` and cannot be trusted; *Remove folder* (`swarmbox-worktree remove-orphan`)
   deletes that folder, an orphan one only.
-- The sysop does not rate `swarmbox-stack trust` or `direnv allow` as risky actions; it rates setting `BASH_ENV` (a hook
+- The sysop does not rate `swarmbox stack trust` or `direnv allow` as risky actions; it rates setting `BASH_ENV` (a hook
   variable).
 
 ## 9. Ready before the agent needs it
 
-`swarmbox-stack build [dir]` realises the environment and prints progress. `init` (unless `--no-build`) and `trust` run it,
+`swarmbox stack build [dir]` realises the environment and prints progress. `init` (unless `--no-build`) and `trust` run it,
 so a project made or allowed by a person is built before an agent enters it. Settings › Stacks has a **Build** button. Nothing
 builds in the background: a `devenv.lock` changed by a pull is rebuilt by the first load in that folder.
 
@@ -217,7 +217,7 @@ compositions), plus 3.4 GB of Gradle cache in the workspace. So:
 
 - the Flutter recipe leaves the emulator and its system image off (`android.emulator.enable` and
   `android.systemImages.enable` in `devenv.nix` turn them on);
-- nix-direnv keeps a garbage-collector root per project (`.devenv/gc`), so `swarmbox-stack gc` (`nix store gc`, then
+- nix-direnv keeps a garbage-collector root per project (`.devenv/gc`), so `swarmbox stack gc` (`nix store gc`, then
   `nix store optimise`) removes only what no project uses;
 - `doctor` reports the store size and free space.
 
@@ -257,7 +257,7 @@ What `swarmbox-stack` writes carries a version, so an update of SwarmBox needs n
   first command of a newer `swarmbox-stack` (any command, `doctor` and Settings › Stacks included) rewrites them when the stamp
   is older: no reinstall, no question. A change to those files bumps the constant.
 - **A project's `.envrc`** is in git, so it is never rewritten behind anyone's back. It carries `# swarmbox-stack envrc vN`.
-  `doctor` (warn), `info` and Settings › Stacks say when it is an older template; `swarmbox-stack upgrade` replaces it only
+  `doctor` (warn), `info` and Settings › Stacks say when it is an older template; `swarmbox stack upgrade` replaces it only
   when it is exactly one of the older templates (kept word for word in the CLI), keeps the project trusted when it was, and
   leaves the commit to you. An `.envrc` edited by hand is shown, never touched.
 
@@ -265,7 +265,7 @@ What `swarmbox-stack` writes carries a version, so an update of SwarmBox needs n
 
 A third-party CLI that SwarmBox only puts on `PATH` (gcloud, gh, kubectl) was an addon with a pinned tarball, checksums
 recorded by hand and a version that fell behind. It is now a nixpkgs package of the whole box (Settings › Packages,
-`swarmbox-stack global`), which keeps one rule: SwarmBox ships what it integrates (addons), nixpkgs gives the rest.
+`swarmbox package`), which keeps one rule: SwarmBox ships what it integrates (addons), nixpkgs gives the rest.
 
 - **Where.** A Nix profile of its own, `/nix/var/swarmbox/global`, beside the stack programs' profile and apart from it (an upgrade
   of one never touches the other). It is in the `/nix` volume, so it outlives a reset; the profile is the record of what is

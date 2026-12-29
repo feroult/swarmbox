@@ -1,6 +1,6 @@
 #!/bin/bash
 # OpenCode installer: npm under --prefix, then the unused platform builds are removed.
-# Called by `swarmbox-addon install opencode` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH. Writes only below $ADDON_PREFIX (npm's cache is
+# Called by `swarmbox addon install opencode` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH. Writes only below $ADDON_PREFIX (npm's cache is
 # a scratch folder, removed at the end). Progress goes to stderr only: stdout belongs to the addon being run.
 #
 # THE PACKAGE CHOICE IS THIS ONE VARIABLE. "@opencode/cli" is the 2.x line; "opencode-ai" is a 1.x line. They are

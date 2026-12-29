@@ -265,7 +265,7 @@ class Box:
             raise AssertionError(r.stderr)
 
     def sh(self, cmd, user="agent", timeout=1800):
-        return podman("exec", "--user", user, self.name, "bash", "-c", cmd, timeout=timeout)
+        return podman("exec", "--user", user, self.name, "bash", "-c", "export PATH=$PATH:/usr/local/lib/swarmbox/bin; " + cmd, timeout=timeout)
 
     def remove(self):
         if self.removed:

@@ -79,7 +79,7 @@ own steps, as in a browser.
 In the installed app (the Studio added to a phone's Home Screen, or installed from Chrome), a link to a preview opens in the same
 frame without going through the list: the **link sheet**, full screen on a phone and the wide side panel on a desk, under one slim
 bar with the preview's name and address, reload, `↗` (the system browser) and `×`. That covers a preview address clicked in a
-terminal, opened by an agent (`swarmbox-open`, `$BROWSER`) or linked from a Markdown file in the viewer, and a loopback address of a
+terminal, opened by an agent (`swarmbox open`, `$BROWSER`) or linked from a Markdown file in the viewer, and a loopback address of a
 shared port (`http://localhost:5173/docs`, as a dev server prints it) opens as that port's preview. The system's Back, `Esc` and `×`
 close it; a Ctrl/Cmd or middle click keeps the browser tab. In a browser tab nothing changes: links open a new tab, as before. Where
 the link goes is `public/app/link-router.js`.

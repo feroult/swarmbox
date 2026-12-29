@@ -438,7 +438,7 @@ class Service:
     LOCK_WAIT = 1.0
 
     def acquire(self, wait=None):
-        """Take the single-instance lock. `running()` (the panel every 0.2 s, `swarmbox-sysop status`, prepare.sh) probes the same lock with a
+        """Take the single-instance lock. `running()` (the panel every 0.2 s, `swarmbox bot show`, prepare.sh) probes the same lock with a
         non-blocking flock that holds it for an instant when it is free: a start that lands on such an instant used to find the lock taken, say
         "already running" and exit 0, leaving NO service until the next start of the box (seen once by the end-to-end test of version 1). So a taken lock is tried
         again for LOCK_WAIT seconds: a probe is gone by then, a live service is not."""
@@ -968,7 +968,7 @@ class Service:
         check_slot = slot or self._default_slot
         if not os.path.exists(self.paths.stop_request):
             return check_slot.stop_current
-        # taken and applied between two admissions (_admit, then the lock of the queue): `swarmbox-sysop stop` says "taken" once the file is
+        # taken and applied between two admissions (_admit, then the lock of the queue): `swarmbox bot stop` says "taken" once the file is
         # gone, so a goal sent after that is not dropped by it, and a goal whose admission had begun is dropped, not started after the stop
         dropped = []
         with self._admit:

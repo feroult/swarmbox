@@ -11,7 +11,7 @@ same as IQ4_XS with MTP); its tool calls beyond a simple one were not evaluated,
 `auto` (models.model) is the largest model of AUTO_ORDER whose need at its context, plus the default headroom, fits the TOTAL memory of the
 GPU; without a GPU it is CPU_MODEL. RESERVE_MB is what a load leaves free at least (the voice addon's GPU whisper). Test-only variable: SWARMBOX_TEST_HF_URL (the base URL instead of https://huggingface.co).
 
-The user's models (swarmbox-models add, hf.py) are entries of the same shape with "custom": true and the address they came from, kept in
+The user's models (swarmbox model add, hf.py) are entries of the same shape with "custom": true and the address they came from, kept in
 USER_FILE next to the downloads and joined to MODELS by load_custom at every start of the program. They are pinned the same way (the
 commit, the size and the SHA-256 the Hub gave when they were added), their file is user-NAME.gguf, and `auto` never chooses one.
 

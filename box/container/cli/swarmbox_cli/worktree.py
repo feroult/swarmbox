@@ -11,7 +11,7 @@ def add(parser):
     sub = actions(parser)
     action(sub, "list", "all of them (the default)", listed)
     one(sub, "status", "one of them: its branch, its commits, whether it fits its base", status)
-    one(sub, "diff", "what it changes", diff).add_argument("--file", metavar="FILE")
+    one(sub, "diff", "what its commits change", diff).add_argument("--file", metavar="FILE")
     p = action(sub, "create", "a new one of the repository in REPOSITORY (this folder)", create)
     p.add_argument("repository", nargs="?", metavar="REPOSITORY")
     p.add_argument("--base", metavar="REF")
@@ -75,7 +75,7 @@ def status(args):
 
 def diff(args):
     d = read(args, "worktrees/diff", worktree=of(args), file=args.file)
-    show(args, d, d.get("diff") or d.get("patch") or facts(d))
+    show(args, d, d["diff"].rstrip("\n") or "nothing is committed in it that %s does not have" % d["base"])
 
 
 def create(args):

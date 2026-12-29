@@ -67,7 +67,7 @@ class RealStack(unittest.TestCase):
     @classmethod
     def sh(cls, command, cwd="/home/agent", timeout=600):
         # a command shell of the box: the fragment as `swarmbox-attach` sources it (SWARMBOX_CMD=1), then the command
-        return podman("exec", "-w", cwd, "-e", "SWARMBOX_CMD=1", cls.name, "bash", "-c", '. /etc/swarmbox/bashrc.sh; ' + command,
+        return podman("exec", "-w", cwd, "-e", "SWARMBOX_CMD=1", cls.name, "bash", "-c", '. /etc/swarmbox/bashrc.sh; export PATH=$PATH:/usr/local/lib/swarmbox/bin; ' + command,
                       timeout=timeout, text=True)
 
     def test_a_project_package_reaches_an_agent_command_only_inside_the_project(self):

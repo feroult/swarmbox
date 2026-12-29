@@ -1,4 +1,4 @@
-// Settings > Storage: disk usage breakdown (`swarmbox-disk status --json`) and cleanup actions (`swarmbox-disk clean TARGET`) as
+// Settings > Storage: disk usage breakdown (`swarmbox storage --json`) and cleanup actions (`swarmbox storage clean TARGET`) as
 // THE job of the core's group `storage`. Every cleanup button asks for a second click (armed 4 s); Docker/Podman volumes are
 // never deleted here (Settings > Containers handles individual volumes).
 

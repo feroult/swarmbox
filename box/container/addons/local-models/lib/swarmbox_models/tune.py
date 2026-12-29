@@ -1,4 +1,4 @@
-"""`swarmbox-models tune NAME`: measure configurations of a model on this GPU and keep the fastest one that fits (params.py).
+"""`swarmbox model tune NAME`: measure configurations of a model on this GPU and keep the fastest one that fits (params.py).
 
 The plan (plan.py) is an estimate. Tuning starts from it and tries its neighbours, at the plan's context (the context is a choice of the
 user, not a speed): the MoE layers whose experts stay in RAM (--n-cpu-moe: a few less, a few more), the physical batch (-ub 2048 or
@@ -518,7 +518,7 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
     folder = engine.models_dir()
     path = catalogue.path(name, folder)
     if not catalogue.downloaded(name, folder):
-        raise TuneError("%s is not downloaded: run `swarmbox-models fetch %s`" % (name, name))
+        raise TuneError("%s is not downloaded: run `swarmbox model fetch %s`" % (name, name))
     os.makedirs(os.path.dirname(placement.tune_lock_path()), mode=0o700, exist_ok=True)
     lock = open(placement.tune_lock_path(), "w")
     try:

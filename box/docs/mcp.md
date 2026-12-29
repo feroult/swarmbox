@@ -1,7 +1,7 @@
 # MCP servers
 
 Every agent of the box (Claude Code, Codex, OpenCode, Antigravity, Grok, GitHub Copilot, and any agent addon with an `agent/mcp.sh`) gets the same MCP
-servers, configured once: in **Settings > MCP** of the Web Studio, with `swarmbox-mcp` in a terminal of the box, or with
+servers, configured once: in **Settings > MCP** of the Web Studio, with `swarmbox mcp` in a terminal of the box, or with
 `swarmbox mcp ...` on the host. Remote servers, API keys and OAuth are handled by the box, so no agent has to log in to a server
 and no secret is written into an agent's configuration.
 
@@ -12,7 +12,7 @@ A folder with a `config.json`, at two levels merged field by field (the user's f
 | Level | Path | Who writes it |
 |---|---|---|
 | image | `/etc/swarmbox/mcp/<name>/config.json` (`container/mcp/`) | the image: `chrome-devtools` |
-| user | `<workspace>/.config/swarmbox/mcp/<name>/config.json` | Settings > MCP, `swarmbox-mcp add/edit`, or by hand |
+| user | `<workspace>/.config/swarmbox/mcp/<name>/config.json` | Settings > MCP, `swarmbox mcp add/edit`, or by hand |
 
 Names are lowercase letters, digits, `-` and `_`, at most 48 (an agent prefixes its tools with the name: `mcp__<name>__<tool>`).
 
@@ -38,7 +38,7 @@ Names are lowercase letters, digits, `-` and `_`, at most 48 (an agent prefixes 
 | `title`, `description`, `docs`, `catalog` | for people: shown in Settings > MCP |
 
 A value of `env` or `headers` (and `auth.clientId`, `auth.clientSecret`) may hold `${secret:KEY}`: the box puts the secret in at the moment
-the server starts. Secrets live in `<workspace>/.local/share/swarmbox/mcp/secrets/<name>.json` (0600, folder 0700); `swarmbox-mcp list`
+the server starts. Secrets live in `<workspace>/.local/share/swarmbox/mcp/secrets/<name>.json` (0600, folder 0700); `swarmbox mcp list`
 says which are set, never their values.
 
 ## How the agents get them
@@ -100,27 +100,27 @@ As the MCP authorization specification (2025-06-18, 2025-11-25) asks of a client
 4. **Tokens.** In `<workspace>/.local/share/swarmbox/mcp/auth/<name>.json` (0600). An access token is refreshed 60 seconds before it expires
    or when the server refuses it, under an exclusive lock of that file: the sessions of every agent share the server's tokens, and with
    refresh token rotation a refresh token spent twice would log them all out. A session that waited for the lock uses the token the
-   other one obtained. `swarmbox-mcp logout` revokes the refresh and access tokens (RFC 7009) when the server offers revocation.
+   other one obtained. `swarmbox mcp logout` revokes the refresh and access tokens (RFC 7009) when the server offers revocation.
 
 **The redirect.** The person's browser is not on the box (a laptop or a phone through the tunnel), so the box cannot listen on a
 loopback port of that browser. The Web Studio registers its own address, `https://<studio>/api/mcp/oauth/callback` (the origin of
 the page that pressed Connect, checked against the request's Host), and that route finishes the authorization. In a terminal,
-`swarmbox-mcp login NAME` uses `http://127.0.0.1:33418/callback` (accepted by servers for native apps): the browser lands on a page that
+`swarmbox mcp login NAME` uses `http://127.0.0.1:33418/callback` (accepted by servers for native apps): the browser lands on a page that
 does not load, and the person pastes its address back; the `state` ties it to the authorization that was started.
 
 ## The commands
 
 ```
-swarmbox-mcp list [--json]                     servers, state (ready, needs_secret, needs_login, disabled, invalid), last test
-swarmbox-mcp add NAME --url URL [--oauth | --bearer KEY | --header N=V] [--agents a,b]
-swarmbox-mcp add NAME --command CMD [--arg A]... [--env K=V]... [--secret KEY] [--lazy]
-swarmbox-mcp edit NAME --json                  {"config": {field: value | null}, "secrets": {KEY: value | null}} on stdin
-swarmbox-mcp secret NAME KEY [--unset]         the value on stdin (asked without echo in a terminal)
-swarmbox-mcp login NAME | logout NAME          OAuth
-swarmbox-mcp test NAME                         start it as an agent would: initialize, its tools, the time it took
-swarmbox-mcp probe --url URL                   before adding: can the box reach it, and how it signs in (oauth, token, none)
-swarmbox-mcp enable|disable|remove NAME        remove only a server of the user (one of the image: disable)
-swarmbox-mcp catalog                           a short list kept in the box (`add <id>` adds one)
+swarmbox mcp list                      the servers, and what each still needs (ready, a secret, a login)
+swarmbox mcp search WORDS              look in the public registry
+swarmbox mcp add NAME --url URL [--oauth | --bearer KEY | --header N=V] [--agents a,b]
+swarmbox mcp add NAME --command CMD [--arg A]... [--env K=V]... [--secret KEY] [--lazy]
+swarmbox mcp edit NAME                 {"config": {field: value | null}, "secrets": {KEY: value | null}} on standard input
+swarmbox mcp secret NAME KEY [--unset] the value on standard input (asked without echo in a terminal)
+swarmbox mcp login NAME                OAuth; `mcp logout NAME` ends it
+swarmbox mcp test NAME                 start it as an agent would: initialize, its tools, the time it took
+swarmbox mcp probe URL                 before adding: can the box reach it, and how it signs in (oauth, token, none)
+swarmbox mcp enable|disable|remove NAME   remove only a server of the user (one of the image: disable)
 ```
 
 `--json` gives every command's result as JSON (the Web Studio's interface); a refusal is `{"ok": false, "error": <code>, "message"}` with
@@ -163,6 +163,6 @@ argument.
 | M4 | Refresh under a file lock, with the stale token compared | rotating refresh tokens are spent once across every concurrent session |
 | M5 | Codex gets a managed block in its own config.toml | Codex reads MCP servers only there; the block keeps the user's part intact |
 | M6 | Per-agent lists beside the common one | each agent's `agent/mcp.sh` stays a plain format conversion of one file |
-| M7 | Settings searches the MCP Registry, not a list kept in the box | a hand-picked list was arbitrary and went stale; the registry is the ecosystem's own index. `swarmbox-mcp catalog` keeps a short hand-kept list (`CATALOG` in `swarmbox_mcp.py`: GitHub, Linear, Notion, Sentry, Stripe, Context7, DeepWiki, Cloudflare Docs) for `swarmbox-mcp add <id>` in a terminal |
+| M7 | Settings searches the MCP Registry, not a list kept in the box | a hand-picked list was arbitrary and went stale; the registry is the ecosystem's own index. `swarmbox mcp list` keeps a short hand-kept list (`CATALOG` in `swarmbox_mcp.py`: GitHub, Linear, Notion, Sentry, Stripe, Context7, DeepWiki, Cloudflare Docs) for `swarmbox mcp add <id>` in a terminal |
 | M8 | "Verified" is the publisher's proven domain (or GitHub account), not a curated list | the registry has no popularity or review; the namespace is what it checks |
 | M9 | The search goes through the Studio's server | the browser may be on a phone behind a tunnel; one cache and one timeout for every page |

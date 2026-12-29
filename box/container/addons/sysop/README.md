@@ -8,17 +8,17 @@ runs a brain (a command that speaks MCP, by default the one an agent of the box 
 ```
 swarmbox-sysop serve [--log] [--dock] [--watch]   the resident service (prepare.sh starts it, detached, at every start of the box;
                                  --dock starts the herdr agent bridge, --watch starts the service again when it dies)
-swarmbox-sysop goal "text"       publish a goal (--source panel|voice|cli, --wait follows it, at most --timeout seconds)
-swarmbox-sysop status [--json]   the service and its goals (exit 1 when it is not running)
-swarmbox-sysop stop [GOAL_ID]    the stop key: kills the brain's process group, ends the goal, drops the queue
-swarmbox-sysop answer TEXT       answer the question the running goal asks
-swarmbox-sysop automations       the schedules and triggers; `automation pause|resume|cancel ID` changes one
-swarmbox-sysop notes [list | show NAME | rm NAME]   the sysop's own notes
+swarmbox bot ask "text"       publish a goal (--source panel|voice|cli, --wait follows it, at most --timeout seconds)
+swarmbox bot show [--json]   the service and its goals (exit 1 when it is not running)
+swarmbox bot stop [GOAL_ID]    the stop key: kills the brain's process group, ends the goal, drops the queue
+swarmbox bot answer TEXT       answer the question the running goal asks
+swarmbox bot routine       the schedules and triggers; `automation pause|resume|cancel ID` changes one
+swarmbox bot memory [list | show NAME | rm NAME]   the sysop's own notes
 swarmbox-sysop context [DIR]     write the repository digest of DIR's commit now (--check: how far it is, without writing)
 swarmbox-sysop summarize TAB     ask the service for the summary of TAB now
 swarmbox-sysop mcp               the MCP server of a goal (the brain's MCP config runs it)
 swarmbox-sysop agent             the OSC 7501 agent bridge in a hidden herdr terminal (`serve --dock` starts it)
-swarmbox-sysop veto | approve    refuse or allow the pending action (the cockpit keys: Ctrl+A then a approve, Ctrl+A then v veto; Ctrl+A then g focuses the goal box)
+swarmbox bot deny | approve    refuse or allow the pending action (the cockpit keys: Ctrl+A then a approve, Ctrl+A then v veto; Ctrl+A then g focuses the goal box)
 swarmbox-sysop help              every command and its options; the exit codes are in the docstring of `lib/swarmbox_sysop/cli.py`
 ```
 

@@ -117,3 +117,18 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 111 | The addresses `port3030.<domain>` leave | keep both forms | nothing of before is kept, and two names for one thing are one too many |
 | 112 | `swarmbox preview` with no action lists; sharing is `share PORT` | `swarmbox preview 3030` shares, as before | every group reads the same way: a group, an action, its target |
 | 113 | A preview asked for before the core ever answered is told to wait (503) | say that it is not shared | it would be false, and the person would share it again |
+| 114 | The groups `screens` and `overview` in the API | a group `terminals` | a conversation has a screen too: what one asks is what a session shows, whatever draws it |
+| 115 | A session is named by its id, its address or its title in the command, and by its id or address in the API | the id alone | a person types what the screen shows |
+| 116 | Keys are never sent again after a fall; a prompt is | the same rule for both | a prompt has a request id that the engine knows; a key pressed twice answers a second dialog |
+| 117 | A title says who gave it (`title_by`), and a program does not write over a person's | the last one wins | the Sysop names sessions by itself |
+| 118 | `repo` apart from `worktree`, and `package` apart from `stack` | one group for each pair | a checkout and a worktree take different actions; a project's environment and the box's programs too |
+| 119 | A long work is followed to its end by default; `--no-wait` gives the job | the job is given and the person follows it | a script expects the command to end when the work does, with its exit code |
+| 120 | A secret is read from standard input or a prompt, never an argument | an option `--value` | an argument is in the list of processes and in the shell's history |
+| 121 | What cannot be taken back asks first in a terminal; without one it needs `--yes` | never ask | a restart cuts the agents at work |
+| 122 | `open` and `doctor` run a program in place of asking the API | two routes more | one needs the person's browser, the other must answer when the core does not |
+| 123 | The programs of the box are in a folder that is last on the PATH of the box's own processes, and taken out of every terminal and agent | each caller names the full path; or a function that finds them in each language | one place says it (the start of the box), one takes it away (the shell), and what they call each other stays short |
+| 124 | An addon brings its own group, in `cli/NAME.py` | the core's command knows each addon | the same rule as everywhere: the box does not know its addons by name |
+| 125 | From the host every group goes in as it is, and the host keeps a list of them with a test that it is whole | ask the box for its groups at each call | a call into the box costs a fifth of a second, on every word |
+| 126 | The program of an addon that is the box's own (`swarmbox-sysop`, `swarmbox-voice`, `swarmbox-models`) has no link on the PATH | keep them for who knows them | they are executors as any other; what a person needs of them is a group |
+| 127 | The Sysop may look with the command freely; where it acts on the box or on a session it is a high risk | block the command | it has its own way to act, which is asked about and written down |
+| 128 | The key of the box is printed alone (`swarmbox box key`) | with the text on deploy keys | it is copied and piped; the text is in Settings |

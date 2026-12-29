@@ -25,7 +25,7 @@ created before gets `/dev/kvm` only when it is created again, and `swarmbox` say
 ## Check it
 
 ```sh
-swarmbox-stack doctor        # in the box: "kvm (Android emulator)  ok  present"
+swarmbox stack check        # in the box: "kvm (Android emulator)  ok  present"
 test -w /dev/kvm && echo ok  # in the box
 ```
 
@@ -37,7 +37,7 @@ test -w /dev/kvm && echo ok  # in the box
 - `/dev/kvm` you may open through a group (`0660 root:kvm`, you in `kvm`): the box gets `--device /dev/kvm` and
   `--group-add keep-groups`. Rootless Podman maps only your user and group into the box, so the device is `nobody:nogroup`
   there and its group bits mean nothing; `keep-groups` keeps your host groups on the box's processes, and the kernel checks
-  those. It works with `crun`, the default runtime of current Podman; `runc` ignores it, and `swarmbox-stack doctor` then says the
+  those. It works with `crun`, the default runtime of current Podman; `runc` ignores it, and `swarmbox stack check` then says the
   box sees a `/dev/kvm` it cannot open;
 - a `/dev/kvm` you cannot open: one line with the `usermod` command when the box is created, and the box starts without it;
 - no `/dev/kvm`, `KVM=off` or macOS: nothing.

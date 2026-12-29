@@ -2,7 +2,7 @@
 
   GET  /health       {"ok": true, "loaded": bool, "model", "device", "context"}: never loads anything
   GET  /v1/models    the one model of the settings, without loading it
-  POST /admin/unload stops llama-server now (`swarmbox-models stop`)
+  POST /admin/unload stops llama-server now (`swarmbox model unload`)
   *    /v1/...       loads the model if needed (llama-server on another loopback port), then forwards the request and streams the answer
                      back as it comes (server-sent events included)
   anything else      404
@@ -10,7 +10,7 @@
 Loading: the place (engine.place) decides the device and the plan (placement.plan_for: context, experts in RAM, batch, KV type, MTP)
 the command line; on the GPU, the free memory must hold what the plan takes (measured when the model was tuned) plus LOAD_MARGIN_MB,
 read through NVML right now, or the request is answered 503 with a sentence (a game, another model or a nested container holds the
-memory). While `swarmbox-models tune` measures, nothing is loaded (503 tuning). After `idle` seconds with no request and none running, llama-server is stopped, which gives the memory back.
+memory). While `swarmbox model tune` measures, nothing is loaded (503 tuning). After `idle` seconds with no request and none running, llama-server is stopped, which gives the memory back.
 One model is loaded at a time.
 
 Only loopback: the service listens on 127.0.0.1 and refuses a request whose Host is not 127.0.0.1, localhost or [::1] with its port (a page
@@ -113,7 +113,7 @@ class Backend:
 
     def _start(self):
         if placement.tuning():
-            raise LoadError(503, "tuning", "swarmbox-models tune is measuring the GPU: try again when it ends")
+            raise LoadError(503, "tuning", "swarmbox model tune is measuring the GPU: try again when it ends")
         cfg = self.now()
         name = cfg.model if cfg.model != "auto" else (
             catalogue.auto(engine.swarmbox_gpu.total_mb()) if engine.gpu_usable() and engine.server_bin("gpu") else catalogue.CPU_MODEL)
@@ -135,7 +135,7 @@ class Backend:
                 raise LoadError(503, "no_engine", str(e)) from None
         path = catalogue.path(name, engine.models_dir())
         if not catalogue.downloaded(name, engine.models_dir()):
-            raise LoadError(503, "no_model", "the model %s is not downloaded: run `swarmbox-models fetch %s`" % (name, name))
+            raise LoadError(503, "no_model", "the model %s is not downloaded: run `swarmbox model fetch %s`" % (name, name))
         pl = (placement.fitted_plan(name, cfg, exe, say=lambda m: self.log("%s: %s" % (name, m))) if (device == "gpu" and be.name == "llamacpp")
               else placement.plan_for(name, cfg, device=device))
         if not pl["fits"]:

@@ -9,7 +9,8 @@ def add(parser):
     parser.set_defaults(run=shown)
     sub = actions(parser)
     action(sub, "show", "what it runs, and what is pending (the default)", shown)
-    action(sub, "about", "its version, what is not well in it, and its public key", about)
+    action(sub, "about", "its version, and what is not well in it", about)
+    action(sub, "key", "the public key it uses with git: a repository that has it as a deploy key can be used from here", key)
     action(sub, "check", "whether a newer version is out", check)
     for name, text in (("restart", "stop it and start it again"), ("reset", "make it again with the settings of now; the files of the person stay"), ("update", "go to the newest version"),
                        ("release", "go back to the published version"), ("rebuild", "build it from a checkout of SwarmBox in it")):
@@ -26,7 +27,12 @@ def shown(args):
 
 def about(args):
     o = read(args, "box/about")
-    show(args, o, facts(o))
+    show(args, o, facts({k: v for k, v in o.items() if k != "public_key"}))
+
+
+def key(args):
+    o = {"public_key": read(args, "box/about")["public_key"]}
+    show(args, o, o["public_key"] or "there is none")
 
 
 def check(args):

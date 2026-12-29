@@ -230,6 +230,13 @@ describe('worktrees', { concurrency: 8 }, () => {
     assert.deepEqual(await w.act('worktrees', 'tidy', a.path), { removed: true });
   });
 
+  test('a worktree removed while the box is already removing it is removed, not a failure', async (t) => {
+    const w = await world(t);
+    const { path: dir } = w.made('empty');
+    const [one, two] = await Promise.all([w.act('worktrees', 'tidy', dir), w.act('worktrees', 'remove', dir)]);
+    assert.deepEqual([one.removed, two.ok, fs.existsSync(dir)], [true, true, false]);
+  });
+
   test('a session parked in a worktree goes when the worktree is removed', async (t) => {
     const w = await world(t);
     const a = await w.agent('calc');

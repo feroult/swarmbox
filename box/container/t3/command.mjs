@@ -7,13 +7,13 @@ const TTL = '15m';
 const { env } = process;
 const [word, ...more] = process.argv.slice(2);
 if (word !== 'pair' || more.length) {
-  (word === '--help' ? process.stdout : process.stderr).write('usage: swarmbox-t3 pair\n  pair      a link that opens T3 Code in one browser or phone, for 15 minutes. It is a password: do not share it\n');
+  (word === '--help' ? process.stdout : process.stderr).write('usage: swarmbox t3 pair\n  pair      a link that opens T3 Code in one browser or phone, for 15 minutes. It is a password: do not share it\n');
   process.exit(word === '--help' ? 0 : 2);
 }
 const stop = (words) => { process.stderr.write(`swarmbox-t3: ${words}\n`); process.exit(1); };
 const run = (file, args, more = {}) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, ...more } }).trim();
 let bin = env.SWARMBOX_TEST_T3_BIN;
-try { bin ||= run('swarmbox-addon', ['where', 't3', 't3']); } catch (_) { stop('T3 Code is not installed: swarmbox-addon install t3'); }
+try { bin ||= run('swarmbox-addon', ['where', 't3', 't3']); } catch (_) { stop('T3 Code is not installed: swarmbox addon install t3'); }
 const port = env.SWARMBOX_T3_PORT || '3773';
 try {
   const core = new Client({ socketPath: path.join(env.SB_RUN_DIR || '/tmp/swarmbox', 'core', 'box.sock'), name: 't3' });

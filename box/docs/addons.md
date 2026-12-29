@@ -6,7 +6,7 @@ coding agents (`claude`, `antigravity` with the command `agy`, `codex`, `opencod
 third-party program for the whole box such as `gcloud` or `gh` (a package of nixpkgs: [stacks.md](stacks.md), "Programs for the whole
 box").
 
-The command is `swarmbox-addon list | install | remove | update | ...` in the box, and `swarmbox addon ...` on the host, which forwards
+The command is `swarmbox addon list | install | remove | update | ...` in the box, and `swarmbox addon ...` on the host, which forwards
 it into the box. This page is the contract an addon author writes to. How the box loads addons at start (shims, step 12) is in
 [design.md](design.md), section 8.
 
@@ -27,7 +27,7 @@ addons/<name>/
 
 The host only runs these files at the right moments (install, start of the box, interactive shell). Addons live at two levels: the
 image's (`container/addons/`, in the image `/usr/local/lib/swarmbox/addons`) and the user's (`~/.config/swarmbox/addons/`); a user addon
-of the same name replaces the image one. `swarmbox-addon new NAME` writes a skeleton that passes `validate`.
+of the same name replaces the image one. `swarmbox addon new NAME` writes a skeleton that passes `validate`.
 
 | Mandatory attribute | What the host does with it |
 |---|---|
@@ -74,19 +74,19 @@ Three policies, one per kind of addon; the Web Studio shows each addon's (`updat
 
 **A `latest` addon** is installed where SwarmBox puts it (its prefix in the workspace), so its program's own updater cannot work there
 (Codex's ran `npm install -g` into `/usr/local`, root's: EACCES) and is turned off (Codex: `check_for_update_on_startup=false` in its
-`MCP_ARGS`). The box brings the new release instead: `swarmbox-addon refresh` runs each one's `newest.sh` with `ADDON_PREFIX` (the install
+`MCP_ARGS`). The box brings the new release instead: `swarmbox addon update` runs each one's `newest.sh` with `ADDON_PREFIX` (the install
 in use), which prints `INSTALLED NEWEST`; when the two differ it installs again with `--force`. `serve` runs it in the background after
 step 12 and then once a day by the wall clock (`addons.auto_update=0`: never); a failure is a health line until a later refresh works, and
 a box that cannot reach the registry skips it quietly. A forced install over a complete one is built in `.<version>.new.<pid>` beside it
 and swapped in with two renames, so a running session keeps its files and a failed install leaves the old one in use.
 
 **A pinned addon** is part of the box, installed on demand: its version and checksums are in the image, so "update" means "follow the
-image". `swarmbox-addon sync` does it: for every installed pinned addon whose `current` is another version than the image names, it
+image". `swarmbox addon update` does it: for every installed pinned addon whose `current` is another version than the image names, it
 installs that version, first moving the `KEEP` folders of the old one into it (gigabytes of models are not downloaded again; the
 installers skip a model that is already there), then deletes the old version folder and prepares the addon. `serve` runs it in the
 background at step 12, before the installs of `WITH`; at step 7 `prepare` leaves a behind addon alone (no service of it starts on files
 that are about to be replaced), and `sync` prepares it when it is done, with the new version or, when the update failed, with the old one
-(a health line says so). `swarmbox-addon install NAME` of a behind addon is the same update (Update now in Settings), and `doctor` lists
+(a health line says so). `swarmbox addon install NAME` of a behind addon is the same update (Update now in Settings), and `doctor` lists
 it as `update pending` (`--fix` runs `sync`). The code of an addon (`lib/`) follows the image at every start anyway: its `prepare.sh`
 copies it again when it differs, so a fix to it needs no new `VERSION`; a change to what the installer builds or downloads does.
 
@@ -100,7 +100,7 @@ swarmbox addon prefetch --with              # the addons of WITH (or names: swar
 ```
 
 **Where.** `host:$XDG_CACHE_HOME/swarmbox/addons/` (default `~/.cache/swarmbox/addons/`), one folder per addon, shared by every box of the
-user. The command runs `swarmbox-addon prefetch` in a throwaway container of `IMAGE` (`--image REF` for another), with that folder mounted
+user. The command runs `swarmbox addon prefetch` in a throwaway container of `IMAGE` (`--image REF` for another), with that folder mounted
 read-write and the box's user mapping (`keep-id`), so the files are the user's. When the folder exists and belongs to the user, a box created
 afterwards gets it read-only at `box:/run/swarmbox-addon-cache` (`create-flags`); without it nothing changes. The mount is not in the
 fingerprint: a box created before the prefetch does not see the cache until `swarmbox reset`.
@@ -127,7 +127,7 @@ its scratch cache, so the box's own cache stays as it was and the read-only one 
 version fetched; npm checks every package against the registry's integrity. Each installer still writes only below `ADDON_PREFIX` (and
 its own paths of an `UPDATE=self` addon).
 
-**When the cache is used.** `swarmbox-addon install` (and so step 12 and the first call) takes an entry only when all of these hold, and
+**When the cache is used.** `swarmbox addon install` (and so step 12 and the first call) takes an entry only when all of these hold, and
 otherwise says why in one line and downloads as before:
 
 - the addon's manifest is the image's (a user-level manifest with the same name never reads the cache) and says `PREFETCH`;
@@ -269,7 +269,7 @@ one that fails to import is treated as absent and logged.
 | `trust.sh` | `trust.sh DIR`: trusts the folder a session starts in, in the agent's own list, in auto-approve mode only (after the worktree guard) | the generated function | the agent asks, if it does |
 | `screen.py` | `state(rows)` -> `dialog`, `busy`, `idle` or `unknown`; optional `detect(rows)` (is this its screen), `input_box(rows, lenient=False)` -> the text in its input box or `None`, `submitted(rows, tail)` -> `True`, `False` or `None` | `swarmbox-tabs`, the sysop, when no OSC 7501 state | state `unknown`, submit unverified |
 | `history.py` | `messages(cwd, home, now)` -> the texts of the user's prompts of the latest session in `cwd`, oldest first | the sysop's tab namer | `HISTORY*`, else the redacted screen |
-| `usage.py` | `sources(home, env)`, `records(source, home, env)` (below) | `swarmbox-usage` | the agent is not counted |
+| `usage.py` | `sources(home, env)`, `records(source, home, env)` (below) | `swarmbox usage` | the agent is not counted |
 | `chat.mjs` | the agent in the Chat: a function that takes the kit and returns its adapter ([chat-mode.md](chat-mode.md)) | the chat engine | terminal only |
 | `power.py` | `event(payload)` -> `{"session", ...what changed: "end", "monitor", "cron", "uncron", "wakeup", "monitors", "crons"}` or `None`, from one event of the agent's own hooks; ids, kinds, cron expressions and times only | `swarmbox power hook ID` | only the inferred wait of `background` |
 | `brain.py` | `adapter(opts)` -> the brain adapter (command, input, stream parsing), with `FORMAT` and `MODELS` | the sysop | the `BRAIN` template read as text |
@@ -283,7 +283,7 @@ them, and nothing runs them (the status line is `swarmbox-statusline` for every 
 ### Usage adapters
 
 Every agent keeps the tokens it spent in its own transcripts, in its own format, and forgets them on its own schedule. The core owns the
-ledger (`swarmbox-usage`, [usage.md](usage.md)): a SQLite file where every request is copied once, with the folder and branch it ran in,
+ledger (`swarmbox usage`, [usage.md](usage.md)): a SQLite file where every request is copied once, with the folder and branch it ran in,
 so the history outlives the agent's cleanup, the worktree and the addon. How to read an agent is the adapter's job, and only its job.
 
 `sources(home, env)` names the transcripts: each is read whole, and only when it changed (its size and time, and those of a SQLite `-wal`
@@ -303,7 +303,7 @@ a dict:
 
 A record read again from the same source replaces itself; one with the id of a record from another source changes nothing. **The
 adapter only reads:** it never writes to the agent's files, opens a database read-only, and skips what it cannot parse instead of failing.
-A newer agent that changes the format makes the adapter give no records: `swarmbox-usage --check` (and `swarmbox-doctor`) flags an agent
+A newer agent that changes the format makes the adapter give no records: `swarmbox doctor` flags an agent
 whose transcripts changed this week but gave none. Its tests are fixtures in the agent's own format (`tests/fast/test_usage.py`).
 
 | Agent | Sources | Measured |
@@ -333,9 +333,9 @@ typed `y`/`n` and Enter would allow a request on Cancel. In its dialogs the sele
 
 ## Checks
 
-- `swarmbox-addon validate [DIR]` reads the manifests of both levels (or only `DIR`), checks the manifest rules and lints `install.sh`;
+- `swarmbox addon check [DIR]` reads the manifests of both levels (or only `DIR`), checks the manifest rules and lints `install.sh`;
   for an addon with `agent/` it runs the agent check.
-- `swarmbox-agents check DIR` checks `agent/`: the format, every key known and well-formed, `ID` not a built-in name, `CMD` one of the
+- `swarmbox addon check DIR` checks `agent/`: the format, every key known and well-formed, `ID` not a built-in name, `CMD` one of the
   addon's `COMMANDS`, templates with known placeholders only, `HISTORY=jsonl` with its file and four fields, `icon.svg` small and
   script-free, each Python hook defining its functions, `settings.json` a JSON object with a `SETTINGS_FILE`.
 
@@ -352,7 +352,7 @@ addon that acts (the sysop: [sysop.md](sysop.md)).
 Text and its Enter are sent as **separate steps with a 150 ms pause**: a terminal program such as Claude Code takes a fast burst for a
 paste, and an Enter in the same burst becomes a line break. Measured with Claude Code: text and Enter in one burst submitted 0 of 4
 prompts of 600 characters (short prompts hide it); 50 ms was the smallest pause that passed, and 150 ms is three times that.
-`swarmbox-tabs send` (`PAUSE`) and the Studio's buttons that type a prompt (`PROMPT_ENTER_GAP_MS` in `pty-bridge.mjs`) both follow it.
+`swarmbox session send` (`PAUSE`) and the Studio's buttons that type a prompt (`PROMPT_ENTER_GAP_MS` in `pty-bridge.mjs`) both follow it.
 
 A tab is **read as filtered text**: the text of the terminal with the secrets removed, then markers for what it shows highlighted
 (`[sel]` reverse video, `[bg]` a coloured background, `[err]` red), each line cut at 1000 characters. Text comes first because it is exact
@@ -362,7 +362,7 @@ A tab is **read as filtered text**: the text of the terminal with the secrets re
 
 `voice` only hears: it turns audio into text and publishes it on its topic; it never acts on a tab and does not know who listens. One place
 decides what is allowed (the sysop and its policy), voice has no code that touches a tab (so nothing in the path from the tunnel to a tab
-but a goal on a topic), and anything else that can write a line of text (the sysop's panel, `swarmbox-sysop goal`, a script) is an input
+but a goal on a topic), and anything else that can write a line of text (the sysop's panel, `swarmbox bot ask`, a script) is an input
 too. The price is that the microphone page cannot show a plan; it shows a state, and the sysop's panel shows the rest.
 
 **No image of a tab.** A model that sees an image can read layout and colour, but the text stays the interface: an image read can get a

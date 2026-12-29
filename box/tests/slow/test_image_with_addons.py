@@ -114,11 +114,11 @@ class FakeInstallerInImage(unittest.TestCase):
 
     def test_image_install_as_agent_with_a_fake_installer_and_no_network(self):
         d = fake_manifests()
-        script = ("export SWARMBOX_TEST_IMAGE_ADDONS=/fake; swarmbox-addon install probe --image >/dev/null 2>&1; echo rc=$?; "
+        script = ("export SWARMBOX_TEST_IMAGE_ADDONS=/fake; /usr/local/lib/swarmbox/bin/swarmbox-addon install probe --image >/dev/null 2>&1; echo rc=$?; "
                   "stat -c '%u:%g' /opt/swarmbox/addons/probe/1.0.0/bin/probe; cat /opt/swarmbox/addons/probe/1.0.0/.swarmbox-env; "
                   "unset SWARMBOX_TEST_IMAGE_ADDONS; export SWARMBOX_TEST_IMAGE_ADDONS=/fake; "
-                  "export HOME=$(mktemp -d); swarmbox-addon run probe probe; ls ~/.local/share/swarmbox 2>&1 | head -1; "
-                  "swarmbox-addon list | grep '^probe'")
+                  "export HOME=$(mktemp -d); /usr/local/lib/swarmbox/bin/swarmbox-addon run probe probe; ls ~/.local/share/swarmbox 2>&1 | head -1; "
+                  "/usr/local/lib/swarmbox/bin/swarmbox-addon list | grep '^probe'")
         r = run("-c", script, mounts=["%s:/fake:ro" % d], network="none")
         out = r.stdout
         self.assertIn("rc=0", out, out + r.stderr)
@@ -133,7 +133,7 @@ class FakeInstallerInImage(unittest.TestCase):
 @unittest.skipUnless(ENABLED and NETWORK, "set SWARMBOX_IMAGE_BUILD=1 and SWARMBOX_TEST_NETWORK=1 (real installer, network)")
 class RealBuildWithClaude(unittest.TestCase):
     def test_claude_is_installed_at_the_image_level_and_runs_without_network(self):
-        r = run("-c", "export HOME=$(mktemp -d); swarmbox-addon list | grep '^claude'; "
+        r = run("-c", "export HOME=$(mktemp -d); /usr/local/lib/swarmbox/bin/swarmbox-addon list | grep '^claude'; "
                       "stat -c '%u:%g' /opt/swarmbox/addons /opt/swarmbox/addons/claude /opt/swarmbox/addons/claude/self; "
                       "cat /opt/swarmbox/addons/claude/self/.swarmbox-env; claude --version; ls ~/.local 2>&1 | head -1", network="none")
         out = r.stdout

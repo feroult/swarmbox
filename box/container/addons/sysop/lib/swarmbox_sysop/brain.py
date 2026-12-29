@@ -421,7 +421,7 @@ def real_program(prog, opts, run=subprocess.run, log=None):
             try:
                 run([tool, "install", opts["addon"]], capture_output=True, text=True, timeout=900)
             except (OSError, subprocess.SubprocessError) as e:
-                log("swarmbox-addon install %s: %s" % (opts["addon"], e))
+                log("swarmbox addon install %s: %s" % (opts["addon"], e))
                 return prog
     return prog
 

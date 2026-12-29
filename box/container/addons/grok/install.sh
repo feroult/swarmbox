@@ -2,7 +2,7 @@
 # Grok Build installer (xAI's coding agent, command grok): npm under --prefix. The package `@xai-official/grok` has the native program of the
 # platform as an optional dependency (`@xai-official/grok-linux-x64`, brotli-compressed); its postinstall decompresses it beside the
 # package's entry (bin/grok-native) and points bin/grok at it, so a launch is that one process (measured with 1.0.106).
-# Called by `swarmbox-addon install grok` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH. Writes only below $ADDON_PREFIX (npm's cache is
+# Called by `swarmbox addon install grok` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH. Writes only below $ADDON_PREFIX (npm's cache is
 # a scratch folder, removed at the end). Progress goes to stderr only: stdout belongs to the addon being run.
 #
 # It does NOT run the vendor's x.ai/cli/install.sh: that one publishes no checksum (it only checks that the download runs) and edits the

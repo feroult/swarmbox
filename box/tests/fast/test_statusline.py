@@ -16,7 +16,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from helpers import ROOT  # noqa: E402
 
 SCRIPT = os.path.join(ROOT, "container", "scripts", "swarmbox-statusline.sh")
-AGY_SHIM = os.path.join(ROOT, "container", "addons", "antigravity", "statusline.sh")
 SGR = re.compile(r"\x1b\[([0-9;]*)m")
 
 
@@ -45,10 +44,10 @@ class Statusline(unittest.TestCase):
         git("add", "f")
         git("commit", "-q", "-m", "first")
 
-    def run_line(self, doc, raw=None, script=SCRIPT, **env):
+    def run_line(self, doc, raw=None, **env):
         e = {"PATH": os.environ["PATH"], "HOME": self.home, "LANG": "C.UTF-8"}
         e.update(env)
-        r = subprocess.run(["bash", script], input=raw if raw is not None else json.dumps(doc), env=e, capture_output=True, text=True, timeout=30)
+        r = subprocess.run(["bash", SCRIPT], input=raw if raw is not None else json.dumps(doc), env=e, capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stderr, "")
         out = r.stdout.rstrip("\n")
@@ -101,9 +100,6 @@ class Statusline(unittest.TestCase):
         quota = {"gemini-weekly": {"remaining_fraction": 0.05, "reset_in_seconds": 560580}, "gemini-5h": {"remaining_fraction": 0.9},
                  "off": {"remaining_fraction": 0.0, "disabled": True}}
         self.assertEqual(plain(self.run_line(self.agy(14.2, quota=quota))), "…/a/swarmbox  main  Gemini 4 Neon (High)  14%  7d 95%")
-
-    def test_the_old_agy_path_still_draws_the_line(self):
-        self.assertEqual(plain(self.run_line(self.agy(14), script=AGY_SHIM)), "…/a/swarmbox  main  Gemini 4 Neon (High)  14%")
 
     def test_the_colors_are_the_terminals_own_and_rise_to_yellow_at_70_and_red_at_90(self):
         self.assertTrue(codes(self.run_line(self.claude(95, five=93, week=75))) <= {0, 31, 33, 34, 35}, "only the 16 colors of the theme")

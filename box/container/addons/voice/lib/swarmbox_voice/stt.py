@@ -214,7 +214,7 @@ def attempts(model, device, models=None, binary=None):
     exe, gmodel = gpu.whisper_bin(), model_for(model, "gpu")
     if device == "gpu":
         if exe is None:
-            raise SttError("no_gpu", "the GPU part is not installed (run `swarmbox-voice gpu install`)")
+            raise SttError("no_gpu", "the GPU part is not installed (run `swarmbox voice gpu install`)")
         return [("gpu", exe, gmodel)]
     if exe and os.path.isfile(model_path(gmodel, models)) and gpu.has_room(gmodel):
         return [("gpu", exe, gmodel), cpu]
@@ -264,7 +264,7 @@ def _run(where, exe, model, wav_path, language, vocabulary, models, timeout, jso
     if not os.access(exe, os.X_OK):
         raise SttError("no_whisper", "whisper-cli is not installed (run `swarmbox addon install voice`)")
     if not os.path.isfile(mpath):
-        raise SttError("no_model", "the model %s is missing (run `swarmbox-voice model fetch %s`)" % (model, model))
+        raise SttError("no_model", "the model %s is missing (run `swarmbox voice model fetch %s`)" % (model, model))
     threads = GPU_THREADS if where == "gpu" else cpu_threads()
     cmd = [exe, "-m", mpath, "-f", wav_path, "-l", language or "auto", "-nt", "-np", "-t", str(threads)]
     if json_base:

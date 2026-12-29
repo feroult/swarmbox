@@ -180,7 +180,7 @@ def cmd_status(args):
     print("stopped containers: %d    images without a name: %d    images no container uses: %d    volumes no container uses: %d"
           % (p["stopped"], p["dangling"], p["unused"], p["volumes"]))
     if p["stopped"] or p["unused"]:
-        print("free them: swarmbox-podman prune all  (volumes: swarmbox-podman prune volumes)")
+        print("free them: swarmbox container prune all  (volumes: swarmbox container prune volumes)")
     return 0
 
 

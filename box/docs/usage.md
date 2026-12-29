@@ -1,6 +1,6 @@
 # Usage: what the agents spent, per worktree
 
-`swarmbox-usage` adds up the tokens every agent of the box spent and what they would cost at the vendors' list prices: per worktree
+`swarmbox usage` adds up the tokens every agent of the box spent and what they would cost at the vendors' list prices: per worktree
 and agent, per agent, per model or per session, for any period. From the host: `swarmbox usage`. Nothing is sent anywhere.
 
 ## The Usage panel
@@ -23,20 +23,14 @@ each with its model, requests, tokens, cache hit and cost (a press on the id cop
 
 The panel takes the Studio's theme. The period and the $ / Tokens switches are radio groups (arrow keys move, one tab stop), and a screen
 reader hears each chart's total and busiest day. A period with no usage says which agents were read, offers a wider period in one click,
-and shows the `swarmbox-usage` command of the same report.
+and shows the `swarmbox usage` command of the same report.
 
 ```sh
-swarmbox-usage                       # per worktree and agent, all time
-swarmbox-usage --since 7d            # the last 7 days (also 24h, 2w, or a date: 2026-12-01)
-swarmbox-usage --by model            # per model (also: agent, worktree, session)
-swarmbox-usage --json                # the same report as JSON, with the period before (`previous`) when there is a --since
-swarmbox-usage --json --timeline     # with each hour's tokens and cost per group (--timeline-by agent: per agent)
-swarmbox-usage --since 2026-11-28T00:00:00-03:00 --compare-days 7   # from a moment, against the same days of the week before
-swarmbox-usage --by session --worktree ~/swarmbox                   # the sessions of one folder (as the report names it)
-swarmbox-usage --ingest              # only copy what is new into the ledger
-swarmbox-usage --no-ingest           # report from the ledger as it is, without reading the transcripts (faster)
-swarmbox-usage --check               # whether each agent's adapter still reads its transcripts
-swarmbox-usage --prices prices.json  # more prices, or other ones (also $SWARMBOX_USAGE_PRICES)
+swarmbox usage                       # per worktree and agent, all time
+swarmbox usage --since 7d            # the last 7 days (also 24h, 30d, or a moment: 2026-12-01T00:00:00Z)
+swarmbox usage --by model            # per model (also: agent, worktree, session)
+swarmbox usage --since 7d --days 7 --json    # what the API gives, with the same time a week before
+swarmbox usage --by session --in ~/swarmbox  # the sessions of one folder
 ```
 
 ```
@@ -56,7 +50,7 @@ and stays: an agent's cleanup, a removed worktree or an uninstalled addon change
 when the ledger keeps history.
 
 What is new is copied (`ingest`) before every report, every hour by the Web Studio (so a cleanup does not get there first when nobody
-opens the panel), and by `swarmbox-worktree remove` and `cleanup` before a worktree goes (a request whose agent did not record its
+opens the panel), and by `swarmbox worktree remove` and `clean` before a worktree goes (a request whose agent did not record its
 branch takes the one checked out in its folder, which is gone after). A transcript that did not change since it was last read is not
 read again. A ledger that cannot be written (a read-only disk) is kept in memory for that run, with a word on stderr.
 
@@ -73,8 +67,8 @@ part of what an agent is ([addons.md](addons.md)). Every agent addon ships one:
 | GitHub Copilot | `$COPILOT_HOME/session-state/*/events.jsonl` (default `~/.copilot`), the folder and branch from `workspace.yaml` | each `session.usage_record` event (one per model call); reasoning counts as output. A model is priced at its vendor's list price (`claude-sonnet-5.5` as `claude-sonnet-5-5`, `-fast` as fast mode), not at what Copilot bills (AI credits, premium requests); the models of Copilot's own `auto` (MAI) have no list price and show none |
 
 A session counts for the folder it started in, and a folder inside a SwarmBox worktree (`…/worktrees/<repo>/<name>/…`) counts for that
-worktree, shown as `<repo>/<name>`. A newer agent that changes its format makes its adapter read nothing: `swarmbox-usage --check`
-and `swarmbox-doctor` (check `usage`) flag an agent whose transcripts changed this week but gave no request.
+worktree, shown as `<repo>/<name>`. A newer agent that changes its format makes its adapter read nothing: `swarmbox doctor` (check `usage`)
+flags an agent whose transcripts changed this week but gave no request.
 
 ## The cost is an estimate
 

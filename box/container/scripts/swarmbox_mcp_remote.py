@@ -532,9 +532,9 @@ class Bridge:
     def needs_login_text(self):
         if self.token is None:
             return ("SwarmBox: the MCP server %s refused its credentials: check its token or key in Settings > MCP of the Web Studio, "
-                    "or run `swarmbox-mcp secret %s KEY` in a terminal of the box" % (self.name, self.name))
+                    "or run `swarmbox mcp secret %s KEY` in a terminal of the box" % (self.name, self.name))
         return ("SwarmBox: the MCP server %s needs to be connected (again): open Settings > MCP in the Web Studio and press Connect, "
-                "or run `swarmbox-mcp login %s` in a terminal of the box" % (self.name, self.name))
+                "or run `swarmbox mcp login %s` in a terminal of the box" % (self.name, self.name))
 
     # -- requests
     def request_headers(self, accept, with_session=True):

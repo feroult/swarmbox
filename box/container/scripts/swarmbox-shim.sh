@@ -20,7 +20,7 @@
 cmd=${0##*/}
 case $cmd in
     swarmbox-shim | swarmbox-shim.sh)
-        help="swarmbox-shim: the dispatcher that the command links of the addons point to; call a command by its own name (see: swarmbox-addon list)"
+        help="swarmbox-shim: the dispatcher that the command links of the addons point to; call a command by its own name (see: swarmbox addon list)"
         case ${1:-} in
             -h | --help | help) echo "$help"; exit 0 ;;
             '') echo "$help" >&2 ;;
@@ -73,11 +73,11 @@ for idx in "$user_index" "$image_index"; do
 done
 
 if [ -z "$addon" ]; then
-    echo "$cmd: command not found (no installed SwarmBox addon provides it; see: swarmbox-addon list)" >&2
+    echo "$cmd: command not found (no installed SwarmBox addon provides it; see: swarmbox addon list)" >&2
     exit 127
 fi
 
-mgr=${SWARMBOX_TEST_ADDON:-/usr/local/bin/swarmbox-addon}
+mgr=${SWARMBOX_TEST_ADDON:-/usr/local/lib/swarmbox/bin/swarmbox-addon}
 if [ ! -x "$mgr" ]; then
     echo "swarmbox-shim: cannot run '$cmd': $mgr is missing or not executable" >&2
     exit 70

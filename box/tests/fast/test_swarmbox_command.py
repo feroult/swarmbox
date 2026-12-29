@@ -7,6 +7,7 @@ Run: python3 tests/fast/test_swarmbox_command.py
 """
 import concurrent.futures
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,24 +16,23 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import DEFAULT_NAME, FakePodman, pty_run  # noqa: E402
+from helpers import DEFAULT_NAME, ROOT, FakePodman, pty_run  # noqa: E402
 from host_support import DEFAULTS_SRC, HELPER_SRC, IMAGE, UpBase, VERSION_SRC, env_hash, fingerprint, line  # noqa: E402
 
+ENTRY = "/usr/local/lib/swarmbox/bin/swarmbox-entrypoint"
 _EMPTY_ENV_HASH = env_hash([])
 
-# (arguments, the words after `swarmbox-entrypoint` in the `podman exec`)
+# (arguments, what `podman exec` runs in the box: `attach ...` of the entry point, or the command of the box for one of its groups)
 ROUTING = [
     ([], ["attach"]),
     (["--plain", "ls", "-la"], ["attach", "--plain", "ls", "-la"]),
     (["claude"], ["attach", "claude"]),
     (["attach"], ["attach"]),                       # a leading `attach` is a prefix, not an argument
     (["attach", "make", "all"], ["attach", "make", "all"]),
-    (["pubkey"], ["pubkey"]),                       # forwarded as they are
-    (["addon", "list"], ["addon", "list"]),
-    (["bus", "pub", "goal", "a b"], ["bus", "pub", "goal", "a b"]),
-    (["tabs", "send", "work", "ls"], ["tabs", "send", "work", "ls"]),
+    (["addon", "list"], ["addon", "list"]),         # forwarded as they are
+    (["session", "send", "work", "a b"], ["session", "send", "work", "a b"]),
     (["usage", "--since", "7d"], ["usage", "--since", "7d"]),
-    (["worktree", "recap", "--text"], ["worktree", "recap", "--text"]),
+    (["worktree", "list", "--json"], ["worktree", "list", "--json"]),
     (["frobnicate", "up"], ["attach", "frobnicate", "up"]),     # only the FIRST word decides: a host word later on is an argument
 ]
 AWKWARD = ["a b", "it's", 'say "hi"', "$HOME", "*", "x\ny", "", "--x=y z", "`id`", "~", "-n", "\\", "tab\there", "é", ";", "&", "!"]
@@ -112,13 +112,13 @@ class Base(UpBase):
 
     def exec_calls(self, fp=None):
         calls = (fp or self.fp).calls()
-        return [c for c in calls if c[:1] == ["exec"] and "swarmbox-entrypoint" in c]
+        return [c for c in calls if c[:1] == ["exec"] and {ENTRY, "swarmbox"} & set(c)]
 
     def swarmbox(self, *args, env=None):
         return self.run_h(*args, env=env)
 
     def entry(self, *words, tty="-i", name=None):
-        return ["exec", tty, "-e", "TERM", "-e", "COLORTERM", name or NAME, "swarmbox-entrypoint", *words]
+        return ["exec", tty, "-e", "TERM", "-e", "COLORTERM", name or NAME, ENTRY if words[0] == "attach" else "swarmbox", *words]
 
 
 NAME = DEFAULT_NAME
@@ -161,7 +161,7 @@ class RoutingTest(Base):
         self.assertEqual(self.exec_calls(), [self.entry("attach", "ls", name="other")])
 
     def test_the_exit_code_of_the_box_command_is_the_exit_code_of_swarmbox(self):
-        cases = ((2, ["sh", "-c", "exit 2"]), (137, ["pubkey"]), (130, []))
+        cases = ((2, ["sh", "-c", "exit 2"]), (137, ["session"]), (130, []))
         ml = self.matching_line()
         if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
             for rc, args in cases:
@@ -184,6 +184,14 @@ class RoutingTest(Base):
 
 
 class HostWordsTest(Base):
+    def test_every_group_of_the_command_of_the_box_is_known_here(self):
+        """A group is forwarded, or is a word of this command too (power, doctor); `open` is for who is in the box."""
+        sys.path[:0] = [os.path.join(ROOT, "container", "cli"), os.path.join(ROOT, "container", "scripts")]
+        from swarmbox_cli import main
+        with open(HELPER_SRC, encoding="utf-8") as f:
+            forwarded = re.search(r"\n +([a-z0-9|]+)\)\n +exec podman exec .* swarmbox \"\$@\" ;;", f.read()).group(1).split("|")
+        self.assertEqual(set(main.groups({})) - {"open", "power", "doctor"}, set(forwarded))
+
     def test_help_words_print_the_list_with_no_podman_call(self):
         words = ("help", "--help", "-h")
         results = self._par(lambda w: (w, self.swarmbox(w)), words, max_workers=3)
@@ -217,7 +225,7 @@ class TerminalTest(Base):
         return pty_run([self.helper, *args], self.env(), self.tmp, stdin_tty, stdout_tty)
 
     def test_a_terminal_on_both_ends_adds_t_to_every_exec_form(self):
-        for args, words in (([], ["attach"]), (["pubkey"], ["pubkey"])):
+        for args, words in (([], ["attach"]), (["session"], ["session"])):
             with self.subTest(args=args):
                 open(self.fp.log_path, "w").close()
                 rc, out, err = self.pty(*args)

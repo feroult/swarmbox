@@ -65,7 +65,7 @@ class HostPrefetch(UpBase):
         self.podman()
         self.run_h("addon", "list")
         self.assertEqual([c for c in self.runs() if "prefetch" in c], [])
-        self.assertIn(["swarmbox-entrypoint", "addon", "list"], [c[-3:] for c in self.subs("exec")])
+        self.assertIn(["swarmbox", "addon", "list"], [c[-3:] for c in self.subs("exec")])
 
 
 class HostAddonStatus(UpBase):
@@ -73,7 +73,7 @@ class HostAddonStatus(UpBase):
         self.podman()
         r = self.run_h("addon", "status", "--json", "--wait", "180")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.subs("exec"), [["exec", DEFAULT_NAME, "swarmbox-entrypoint", "addon", "status", "--json", "--wait", "180"]])
+        self.assertEqual(self.subs("exec"), [["exec", DEFAULT_NAME, "/usr/local/lib/swarmbox/bin/swarmbox-entrypoint", "addon", "status", "--json", "--wait", "180"]])
 
     def test_a_box_that_is_not_running_is_3_and_is_not_started(self):
         self.podman(container={"rules": [{"match": ["inspect", "State.Status"], "stdout": "exited\n", "rc": 0}]})

@@ -2,7 +2,7 @@
 
 Nothing of it is in the image or in the CPU install. `install()` realises ONE pinned store path, the whisper-cpp of nixpkgs built with
 CUDA, from the CUDA binary cache of NixOS (cache.nixos-cuda.org, signed with the pinned key; `--max-jobs 0`, so nothing is ever compiled
-in the box), with an out-link in the addon's install folder, which is also its garbage-collector root: `swarmbox-stack gc` keeps it
+in the box), with an out-link in the addon's install folder, which is also its garbage-collector root: `swarmbox stack gc` keeps it
 until `remove()` deletes the link. It also fetches the GPU model (models.py). CUDA is not free software: it is downloaded only here.
 
 Nothing of it runs between recordings: whisper-cli is started for a recording and exits with it, so the GPU memory is back to what it
@@ -100,5 +100,5 @@ def mark_failed(failed):
 
 
 def remove():
-    """Delete the out-link: the next `swarmbox-stack gc` frees the store paths. The model file is kept (models.py)."""
+    """Delete the out-link: the next `swarmbox stack gc` frees the store paths. The model file is kept (models.py)."""
     return swarmbox_gpu.unlink(link())

@@ -2043,7 +2043,7 @@ def format_recap(rc):
     now = rc["now"]
     items = rc["worktrees"]
     if not items:
-        return "No worktrees yet. `swarmbox-worktree create DIR` or New agent › worktree starts one.\n"
+        return "No worktrees yet. `swarmbox worktree create DIR` or New agent › worktree starts one.\n"
     head = "Since %s (%s)" % (time.strftime("%Y-%m-%d %H:%M", time.localtime(rc["since"])), _ago(rc["since"], now))
     if rc.get("first"):
         head += ", first recap"
@@ -2170,7 +2170,7 @@ def _tabs_cmd(env=None):
 
 
 def _tab_agent_kind(row, env=None):
-    """The agent a swarmbox-tabs list row runs, by the registry's detection order. The swarmbox.agent label (sticky) counts only while
+    """The agent a swarmbox session list row runs, by the registry's detection order. The swarmbox.agent label (sticky) counts only while
     the foreground is not a plain shell: an agent that runs as `node` is still seen, a tab whose agent has exited is not."""
     return swarmbox_agents.detect(row, env)
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Antigravity CLI installer: the vendor's own release manifest and download, verified with the SHA-512 of that manifest. It does NOT run the
 # vendor's install.sh, because that script ends with `agy install`, which edits the shell's startup files (SwarmBox owns those).
-# Called by `swarmbox-addon install antigravity` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH; runs as the agent user with HOME the workspace.
+# Called by `swarmbox addon install antigravity` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH; runs as the agent user with HOME the workspace.
 #
 # Like claude, this is an UPDATE=self installer: the program lives in ~/.local/bin/agy (the place the vendor installer uses too) and updates itself.
 # $ADDON_PREFIX only holds SwarmBox's record of the install. The binary inside the tarball is named `antigravity`; it is installed as `agy`.

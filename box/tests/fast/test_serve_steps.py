@@ -78,7 +78,7 @@ class DefaultRun(unittest.TestCase):
         self.assertIn("swarmbox-bus serve [%s]" % os.path.join(self.c.run_dir, "bus.sock"), self.calls)
 
     def test_the_steps_run_in_order_and_the_broker_does_not_wait_for_the_multiplexer(self):
-        order = [self.first("swarmbox-pubkey --ensure"), self.first("swarmbox-addon link --user"), self.first("swarmbox-bus serve"),
+        order = [self.first("swarmbox-pubkey"), self.first("swarmbox-addon link --user"), self.first("swarmbox-bus serve"),
                  self.first("swarmbox-addon prepare"), self.first("podman system service"), self.first("hc server start"),
                  self.first("swarmbox-web run")]
         self.assertEqual(order, sorted(order), self.calls)
@@ -594,7 +594,7 @@ class BusStep(SupervisorCase):
         self.assertTrue(gave_up, h_before)
         self.assertTrue(went_idle, "the supervisor never went idle")
         self.assertEqual(starts_5, 5)
-        self.assertIn("waiting for 'swarmbox-bus restart'", log)
+        self.assertIn("swarmbox-bus restart'", log)
         self.assertIsNone(poll_up, "the box stays up")
         self.assertTrue(restarted)
         self.assertTrue(cleared, h_after)

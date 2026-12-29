@@ -3,19 +3,9 @@
 #
 #   serve     the box's main process: the ordered startup, the readiness marker and health file,
 #             PID 1 signal handling, and the supervisors of the bus broker and of the web server
-#   attach    forwards to swarmbox-attach (the session of each tab, the idle window, `swarmbox <command>`)
+#   attach    forwards to swarmbox-attach (the session of each tab, the idle window, `swarmbox <command>` of the host)
 #   install   forwards to swarmbox-install
-#   pubkey    forwards to swarmbox-pubkey (the SSH key; `serve` calls it with --ensure at step 5)
-#   addon     forwards to swarmbox-addon
-#   bus       forwards to swarmbox-bus (the bus broker's command line)
-#   tabs      forwards to swarmbox-tabs (the tabs of the box: list, active, screen, send)
-#   worktree  forwards to swarmbox-worktree (the git worktrees of the box)
-#   state     forwards to swarmbox-state (the read-only world model: tabs, parked sessions, worktrees)
-#   doctor    forwards to swarmbox-doctor (the pass / warn / fail report)
-#   usage     forwards to swarmbox-usage (the tokens the agents spent, and their cost at API prices)
-#   power     forwards to swarmbox power (may the box sleep now: what a host that suspends its VM asks)
-#   mcp       forwards to swarmbox-mcp (the MCP servers every agent gets: list, add, login, test; docs/mcp.md)
-#   disk      forwards to swarmbox-disk (disk usage summary and safe storage cleanups; docs/storage.md)
+#   addon     forwards to swarmbox-addon: what the host asks before there is a core to ask (prefetch, status)
 #   host-helper
 #             writes the helper archive (box:/usr/local/share/swarmbox/host/) as a tar archive on stdout
 #   (none)    exit 64
@@ -29,6 +19,11 @@
 # SWARMBOX_TEST_POLL_HZ (looks per second of the waits for the bus and the nested service, and how soon a stop sends its TERM again: 10 looks; 2 to 1000, default 5: the timeouts stay in seconds).
 
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
+# The box's own programs are not on the PATH of the people and the agents (they have `swarmbox`): only what starts here finds them, last, and
+# bashrc.sh takes them out of every terminal.
+SB_PROGRAMS=${SWARMBOX_BIN_DIR:-/usr/local/lib/swarmbox/bin}
+OUTSIDE_PATH=$PATH
+PATH=$PATH:$SB_PROGRAMS
 
 # ---------------------------------------------------------------------------------------------------------------------
 # serve
@@ -382,7 +377,7 @@ wait_for_service() {
 }
 
 # podman_api: the nested Podman API service on $SB_PODMAN_SOCK, in the mode of <config>/podman.json (Settings > Containers,
-# `swarmbox-podman api`). The service is only for `podman -c <box>` from the host, and idle it holds ~55 MB, so by default ("on-demand")
+# `swarmbox container service`). The service is only for `podman -c <box>` from the host, and idle it holds ~55 MB, so by default ("on-demand")
 # swarmbox-sockact listens on the socket and starts it at the first connection; it ends itself after SWARMBOX_PODMAN_IDLE seconds (120)
 # without a request (the containers live on: they are conmon's) and the next connection starts it again. "always" (or no swarmbox-sockact,
 # or SWARMBOX_PODMAN_IDLE=0) runs it for ever. Runs as the supervised child of step 8: it ends in an exec.
@@ -471,7 +466,7 @@ serve() {
 
     # step 5 [W]: ensure the SSH key
     log "step 5: ensuring the SSH key"
-    run_logged swarmbox-pubkey --ensure; rc=$?
+    run_logged swarmbox-pubkey; rc=$?
     [ "$rc" = 0 ] || warn "could not create the Git SSH key (swarmbox-pubkey exit $rc); see serve.log"
 
     # step 6 [W]: link the user-level addons: shims and index in the workspace
@@ -496,7 +491,7 @@ serve() {
         warn "the bus was not started: swarmbox-bus not found"
     else
         log "step 6b: starting the bus broker supervisor"
-        SUP_PIDFILE="$SB_RUN_DIR/bus-supervisor.pid" supervise_one bus "the bus keeps crashing; see bus.log" "$SB_STATE_DIR/bus.log" "swarmbox-bus restart" 8 \
+        SUP_PIDFILE="$SB_RUN_DIR/bus-supervisor.pid" supervise_one bus "the bus keeps crashing; see bus.log" "$SB_STATE_DIR/bus.log" "$SB_PROGRAMS/swarmbox-bus restart" 8 \
             env "SB_BUS_SOCKET=$SB_BUS_SOCK" swarmbox-bus serve &
         BUSSUP=$!
         wait_for_bus "${SWARMBOX_TEST_BUS_WAIT:-2}" || warn "the bus did not answer on $SB_BUS_SOCK; see bus.log"
@@ -600,10 +595,10 @@ GPUEOF
             log "step 8: the state folder cannot hold a unix socket (a shared drive of the host): the nested Podman service uses $SB_PODMAN_SOCK"
             rm -f "$SB_STATE_DIR/podman.sock" 2>/dev/null || true   # a socket left there by an older run; best effort, nothing uses it
         fi
-        # Supervised (podman_api, at each start, reads the mode the user chose); `swarmbox-podman api on-demand|always` sends USR1 to the
+        # Supervised (podman_api, at each start, reads the mode the user chose); `swarmbox container service on-demand|always` sends USR1 to the
         # supervisor, which starts it again in the new mode at once.
         SUP_PIDFILE="$SB_RUN_DIR/podman-supervisor.pid" supervise_one podman "the nested Podman service keeps crashing; see podman-service.log" \
-            "$SB_STATE_DIR/podman-service.log" "swarmbox-podman api" "" podman_api &
+            "$SB_STATE_DIR/podman-service.log" "swarmbox container service" "" podman_api &
         SVC=$!
         local failed=""
         if ! wait_for_service "${SWARMBOX_TEST_SERVICE_WAIT:-10}"; then
@@ -631,7 +626,7 @@ GPUEOF
     else
         log "step 10: starting the web supervisor"
         SUP_PIDFILE="$SB_RUN_DIR/web-supervisor.pid" supervise_one web "web terminal keeps crashing; see web-terminal.log" "$SB_STATE_DIR/web-terminal.log" \
-            "swarmbox-web restart" "" swarmbox-web run &
+            "$SB_PROGRAMS/swarmbox-web restart" "" swarmbox-web run &
         SUP=$!
     fi
 
@@ -640,7 +635,7 @@ GPUEOF
     if command -v swarmbox-chat > /dev/null 2>&1; then
         log "step 10b: starting the chat supervisor"
         SUP_PIDFILE="$SB_RUN_DIR/chat-supervisor.pid" supervise_one chat "the chat engine keeps crashing; see chat.log" "$SB_STATE_DIR/chat.log" \
-            "swarmbox-chat restart" "" swarmbox-chat run &
+            "$SB_PROGRAMS/swarmbox-chat restart" "" swarmbox-chat run &
         CHATSUP=$!
     fi
 
@@ -648,7 +643,7 @@ GPUEOF
     if command -v swarmbox-core > /dev/null 2>&1; then
         log "step 10c: starting the core supervisor"
         SUP_PIDFILE="$SB_RUN_DIR/core-supervisor.pid" supervise_one core "the core of the box keeps crashing; see core.log" "$SB_STATE_DIR/core.log" \
-            "swarmbox-core restart" 3 swarmbox-core run &
+            "$SB_PROGRAMS/swarmbox-core restart" 3 swarmbox-core run &
         CORESUP=$!
     fi
 
@@ -656,7 +651,7 @@ GPUEOF
     if command -v swarmbox-bots > /dev/null 2>&1; then
         log "step 10d: starting the bots supervisor"
         SUP_PIDFILE="$SB_RUN_DIR/bots-supervisor.pid" supervise_one bots "the bots service keeps crashing; see bots.log" "$SB_STATE_DIR/bots.log" \
-            "swarmbox-bots restart" 3 swarmbox-bots run &
+            "$SB_PROGRAMS/swarmbox-bots restart" 3 swarmbox-bots run &
         BOTSUP=$!
     fi
 
@@ -664,7 +659,7 @@ GPUEOF
     if command -v swarmbox-t3 > /dev/null 2>&1; then
         log "step 10e: starting the T3 supervisor"
         SUP_PIDFILE="$SB_RUN_DIR/t3-supervisor.pid" supervise_one t3 "T3 Code's bridge keeps crashing; see t3.log" "$SB_STATE_DIR/t3.log" \
-            "swarmbox-t3 restart" 3 swarmbox-t3 run &
+            "$SB_PROGRAMS/swarmbox-t3 restart" 3 swarmbox-t3 run &
         T3SUP=$!
     fi
 
@@ -701,7 +696,7 @@ GPUEOF
             case "$t" in
                 sync-failed)
                     health_add "updating an addon to the version of this image failed (it keeps its old version; swarmbox addon doctor); see serve.log"
-                    log "WARNING: swarmbox-addon sync failed" ;;
+                    log "WARNING: swarmbox addon update failed" ;;
                 "failed "*)
                     health_add "installing ${t#failed } failed (the next call of it retries); see serve.log"
                     log "WARNING: installing ${t#failed } failed" ;;
@@ -709,8 +704,8 @@ GPUEOF
         done <<< "$out"
         log "step 12: done (swarmbox addon status)"
         # the addons that follow the newest release (VERSION=latest, with a newest.sh) are brought to it now and then once a day (addons.auto_update=0:
-        # never): `swarmbox-addon refresh` asks each one's newest.sh, installs a newer release beside the one in use and swaps it in;
-        # afterwards, `swarmbox-disk clean safe` runs Tier 1 non-destructive hygiene (old Claude Code versions and dangling nested Podman images),
+        # never): `swarmbox addon update` asks each one's newest.sh, installs a newer release beside the one in use and swaps it in;
+        # afterwards, `swarmbox storage clean safe` runs Tier 1 non-destructive hygiene (old Claude Code versions and dangling nested Podman images),
         # never in the first pass: at boot the user's first pulls and builds start, and an agent addon's own prepare.sh already trims its old versions
         local next what name from to disk_out disk_pass=0
         trap 'kill "$!" 2>/dev/null; exit 0' TERM
@@ -787,24 +782,10 @@ case "${1:-}" in
     serve)
         serve
         ;;
-    attach|install|pubkey|addon|bus|tabs|worktree|state|doctor|usage|power|mcp|disk)
+    attach|install|addon)
         sub=$1
         shift
-        case "$sub" in
-            attach) forward swarmbox-attach "$@" ;;
-            install) forward swarmbox-install "$@" ;;
-            pubkey) forward swarmbox-pubkey "$@" ;;
-            addon) forward swarmbox-addon "$@" ;;
-            bus) forward swarmbox-bus "$@" ;;
-            tabs) forward swarmbox-tabs "$@" ;;
-            worktree) forward swarmbox-worktree "$@" ;;
-            state) forward swarmbox-state "$@" ;;
-            doctor) forward swarmbox-doctor "$@" ;;
-            usage) forward swarmbox-usage "$@" ;;
-            mcp) forward swarmbox-mcp "$@" ;;
-            power) forward swarmbox power "$@" ;;
-            disk) forward swarmbox-disk "$@" ;;
-        esac
+        forward "swarmbox-$sub" "$@"
         ;;
     host-helper)
         shift
@@ -815,6 +796,7 @@ case "${1:-}" in
         exit 64
         ;;
     *)
+        PATH=$OUTSIDE_PATH
         exec "$@"
         ;;
 esac

@@ -131,7 +131,7 @@ real-stop row of the sysop has no guard since its only test drove a real tmux.
 | old names of the addon concept; default names written as literals | `fast/test_guard_names.py::TheRepository`, `fast/test_guard_names.py::TheOldNamesScanner` | fast |
 | a test that leaks a process, or starts a real tmux on a machine that is not a container | `fast/test_runner.py`, `fast/test_layout.py` | fast |
 | the mutation harness: a plan replays the same mutants, the helper modules of the tests are followed | `fast/test_mutate.py` | fast |
-| the Dockerfile stops installing `swarmbox-attach`, or stops making a script copied to `/usr/local/bin` executable | `fast/test_dockerfile.py::Image::test_every_script_copied_to_usr_local_bin_is_made_executable_and_attach_is_one` | fast |
+| the Dockerfile stops installing `swarmbox-attach`, or stops making a script copied to `/usr/local/bin` executable | `fast/test_dockerfile.py::Image::test_one_command_is_on_the_path_and_the_programs_are_executable` | fast |
 | a test of the sysop addon split its panel into the tmux server of the machine that ran the suite | `fast/test_sysop_addon.py::Tree` and `tests/support/sysop_support.py::Env` give a private socket, `TMUX_TMPDIR` and `TMPDIR` | fast |
 | a SIGTERM that reached the voice service while it started the thread of a request was logged and ignored: the web stop waited 3 s | `fast/test_voice_soak.py::TwoSigterms::test_the_handler_ends_the_service_once_and_ignores_the_next_sigterm`, `fast/test_voice_service.py::ServeStops` | fast |
 | `dev/release.sh --bump-only` left its backup of the changelog in `/tmp` | `fast/test_release_script.py::Bump::test_bump_only_rewrites_the_three_files_and_commits_nothing` | fast |

@@ -2,7 +2,7 @@
 # T3 Code installer: the release archive of the pinned version, checked against its checksum before it is opened. The npm package `t3` is only a
 # launcher that downloads this same archive into ~/.t3 at its first run, outside the prefix.
 #
-# Called by `swarmbox-addon install t3` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH. Progress goes to stderr only.
+# Called by `swarmbox addon install t3` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH. Progress goes to stderr only.
 # Result: t3/ (the archive) and bin/t3, which keeps T3's things in the state folder of the box, where the server the box runs has them.
 set -euo pipefail
 
@@ -49,4 +49,4 @@ chmod 755 "$ADDON_PREFIX/bin/t3"
 
 reported=$(HOME="$scratch" T3CODE_HOME="$scratch/home" "$ADDON_PREFIX/bin/t3" --version 2>/dev/null) || reported=''
 case "$reported" in *"$ADDON_VERSION"*) ;; *) echo "t3: the installed program does not run (t3 --version said '$reported')" >&2; exit 1 ;; esac
-echo "t3: installed T3 Code $ADDON_VERSION. \`swarmbox-t3 pair\` in the box gives the link that opens it" >&2
+echo "t3: installed T3 Code $ADDON_VERSION. \`swarmbox t3 pair\` in the box gives the link that opens it" >&2

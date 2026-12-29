@@ -5,7 +5,7 @@ treats it as "not there".
 In the run folder (paths.Paths.run):
   status.json        written by the service: {"pid", "started", "updated", "bus": "connected"|"down", "current": goal id or null,
                      "queue": [{"id", "source", "text", "queued"}], "settings": {...}, "rejected": N, "version"}
-  stop.request       written by `swarmbox-sysop stop` and by the panel's stop key: {"goal": id or null (the running one and the queue), "time"}.
+  stop.request       written by `swarmbox bot stop` and by the panel's stop key: {"goal": id or null (the running one and the queue), "time"}.
                      The service takes it (reads and deletes it) within 0.2 s, kills the process group of the brain and ends the goal as `stopped`.
 In the goal folder (state/goals/<id>/):
   state.json         written by the service only: {"id", "source", "client_id", "text", "state", "created", "started", "ended", "say": [{"t", "text"}],

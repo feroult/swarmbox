@@ -75,7 +75,8 @@ wait
 IN
 }
 
-e2e_in() { podman exec -i -w /home/agent "$E2E_BOX" "$@"; }
+# with the box's own programs on the PATH, which no terminal of the box has: a test looks at them too
+e2e_in() { podman exec -i -w /home/agent "$E2E_BOX" sh -c 'export PATH=$PATH:/usr/local/lib/swarmbox/bin; exec "$@"' sh "$@"; }
 
 e2e_box_down() {
     podman rm -f -t 5 "$E2E_BOX" >/dev/null 2>&1 || :

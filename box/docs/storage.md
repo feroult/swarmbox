@@ -6,10 +6,10 @@ all of `$HOME` or `/nix/store`.
 ## Two tiers of cleanup
 
 - **Tier 1 (automatic, non-destructive):** runs with zero data loss and no surprise redownloads:
-  - **Claude Code old versions** (`addons/claude/prepare.sh` at box start and `swarmbox-disk clean safe` daily): keeps the
+  - **Claude Code old versions** (`addons/claude/prepare.sh` at box start and `swarmbox storage clean safe` daily): keeps the
     active version pointed to by `~/.local/bin/claude` plus the 1 most recently modified other version in
     `~/.local/share/claude/versions`, and removes older regular files in that folder.
-  - **Dangling nested Podman images** (`swarmbox-disk clean safe` in `entrypoint.sh`'s daily wall-clock loop, never in its
+  - **Dangling nested Podman images** (`swarmbox storage clean safe` in `entrypoint.sh`'s daily wall-clock loop, never in its
     first pass at boot): removes untagged `<none>` images with zero containers made more than a day ago
     (`swarmbox-podman prune dangling --older-than 24h`), never touching named images or volumes. The age limit keeps it away
     from an image a pull or a build is making at that moment, which has no name yet either.
@@ -17,22 +17,22 @@ all of `$HOME` or `/nix/store`.
     request — the warden runs `podman image prune --force` (dangling only, never `--all`), keeping the running image,
     `localhost/swarmbox:box-<name>-previous` for rollback, and every other named image on the host.
 - **Tier 2 (manual):** run explicitly from the terminal or from Web Studio (**Settings › Storage**):
-  - `swarmbox-disk clean containers` — `swarmbox-podman prune all` (stopped containers and unused images; never volumes).
-  - `swarmbox-disk clean nix` — `swarmbox-stack gc` (unused Nix store paths and hardlink deduplication).
-  - `swarmbox-disk clean worktrees` — `swarmbox-worktree cleanup --yes` (merged or idle worktrees held by nothing).
-  - `swarmbox-disk clean agents` — old Claude Code versions beyond active + 1 previous.
-  - `swarmbox-disk clean caches` — `~/.cache/{pnpm,npm,pip,nix,node}` and the pnpm store (`pnpm store prune` when installed).
+  - `swarmbox storage clean containers` — `swarmbox container prune all` (stopped containers and unused images; never volumes).
+  - `swarmbox storage clean nix` — `swarmbox stack gc` (unused Nix store paths and hardlink deduplication).
+  - `swarmbox storage clean worktrees` — `swarmbox worktree clean` (merged or idle worktrees held by nothing).
+  - `swarmbox storage clean agents` — old Claude Code versions beyond active + 1 previous.
+  - `swarmbox storage clean caches` — `~/.cache/{pnpm,npm,pip,nix,node}` and the pnpm store (`pnpm store prune` when installed).
 
-Named nested Podman volumes can hold databases and are never removed by `swarmbox-disk`; use `swarmbox-podman prune volumes`
+Named nested Podman volumes can hold databases and are never removed by `swarmbox-disk`; use `swarmbox container prune volumes`
 directly when you want to discard unused volumes (see [nested-podman.md](nested-podman.md)).
 
 ## Command line
 
 ```sh
-swarmbox-disk status          # human-readable disk and bucket summary
-swarmbox-disk status --json   # JSON for scripts and Web Studio
-swarmbox-disk clean safe      # Tier 1 cleanup (old Claude versions + dangling nested images)
-swarmbox-disk clean caches    # clear package caches
+swarmbox storage          # human-readable disk and bucket summary
+swarmbox storage --json   # JSON for scripts and Web Studio
+swarmbox storage clean safe      # Tier 1 cleanup (old Claude versions + dangling nested images)
+swarmbox storage clean caches    # clear package caches
 ```
 
 ### Filesystem reporting and thresholds

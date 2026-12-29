@@ -41,18 +41,21 @@ unset _sb_venv
 _sb_path_add() {
     case ":$PATH:" in *":$1:"*) ;; *) PATH="$1:$PATH" ;; esac
 }
-# the packages of the whole box (`swarmbox-stack global add`, Settings › Packages): always on PATH, so one installed after this shell
+# the packages of the whole box (`swarmbox package add`, Settings › Packages): always on PATH, so one installed after this shell
 # started is found too (after `hash -r`); a project's own environment still comes first in its folder
 _sb_path_add "${SWARMBOX_STACK_GLOBAL:-/nix/var/swarmbox/global}/bin"
-# the stack programs (Nix, devenv, direnv) once `swarmbox-stack setup` made their profile; just above the packages
+# the stack programs (Nix, devenv, direnv) once `swarmbox stack setup` made their profile; just above the packages
 _sb_stack_profile=${SWARMBOX_STACK_PROFILE:-/nix/var/swarmbox/profile}
 [ -d "$_sb_stack_profile/bin" ] && _sb_path_add "$_sb_stack_profile/bin"
 _sb_path_add "$HOME/.local/bin"
 for _sb_d in "$SB_ADDONS_DIR"/*/current/bin; do
-    [ -d "$_sb_d" ] && _sb_path_add "$_sb_d"
+    [ -d "$_sb_d" ] && ! compgen -G "$_sb_d/swarmbox-*" > /dev/null && _sb_path_add "$_sb_d"
 done
 _sb_path_add "$_sb_image_shims"
 _sb_path_add "$SB_SHIMS_DIR"
+# the box's own programs, which a process of the box that opened this shell may have on its PATH: here they are only for this file, below
+_sb_programs=${SWARMBOX_BIN_DIR:-/usr/local/lib/swarmbox/bin}
+PATH=:$PATH: PATH=${PATH//":$_sb_programs:"/:} PATH=${PATH#:} PATH=${PATH%:}
 export PATH
 unset _sb_d
 unset -f _sb_path_add
@@ -89,7 +92,7 @@ _sb_worktree_guard() {
             -h|--help|-v|--version) return 0 ;;
         esac
     done
-    local _sb_wt_bin=${SWARMBOX_TEST_WORKTREE_BIN:-swarmbox-worktree}
+    local PATH=$PATH:$_sb_programs _sb_wt_bin=${SWARMBOX_TEST_WORKTREE_BIN:-swarmbox-worktree}
     command -v "$_sb_wt_bin" > /dev/null 2>&1 || return 0
     local _sb_wt_dir _sb_rc
     _sb_wt_dir=$("$_sb_wt_bin" guard --shell --agent "$_sb_ag" --exclude "${HC_TERMINAL_ID:-}" "$PWD")
@@ -126,26 +129,19 @@ unset _sb_seen _sb_base _sb_d _sb_name
 # One function per agent of the registry (swarmbox-agents sh: the agent/agent.conf of every agent addon), unless its addon has a
 # shell.sh of its own (sourced above). Each starts its agent in auto-approve mode with the box's MCP servers; SWARMBOX_YOLO=0 (the host's
 # YOLO setting) turns auto-approve off. SWARMBOX_AGENTS_BIN (tests) replaces the registry command.
-_sb_reg=${SWARMBOX_AGENTS_BIN:-swarmbox-agents}
-if command -v "$_sb_reg" > /dev/null 2>&1; then
-    eval "$("$_sb_reg" sh 2>/dev/null </dev/null)" || true
-fi
-unset _sb_reg
+_sb_registry() ( PATH=$PATH:$_sb_programs; exec "${SWARMBOX_AGENTS_BIN:-swarmbox-agents}" "$@" 2>/dev/null </dev/null )
+eval "$(_sb_registry sh)" || true
 
 # yolo: run the default agent of the box, the one the agent registry names (swarmbox-agents default: AGENT if it names an agent, else
 # the first agent of WITH, else the first installed agent). The agent's own function starts it in auto-approve mode; yolo asks for that
 # mode even when SWARMBOX_YOLO=0. SWARMBOX_AGENTS_BIN (tests) replaces the registry command.
 yolo() {
-    local _sb_agent="" _sb_reg=${SWARMBOX_AGENTS_BIN:-swarmbox-agents}
+    local _sb_agent=""
     if [ "${SWARMBOX_AGENT:-}" = yolo ]; then
         echo "yolo: the default agent cannot be 'yolo'. Set an agent on the host (swarmbox config set AGENT claude, then swarmbox reset)." >&2
         return 1
     fi
-    if command -v "$_sb_reg" > /dev/null 2>&1; then
-        _sb_agent=$("$_sb_reg" default --cmd 2>/dev/null)
-    else
-        _sb_agent=${SWARMBOX_AGENT:-}    # no registry (an old image): the setting as it is
-    fi
+    _sb_agent=$(_sb_registry default --cmd)
     if [ -z "$_sb_agent" ]; then
         if [ -n "${SWARMBOX_AGENT:-}" ]; then
             echo "yolo: the default agent '$SWARMBOX_AGENT' is not an agent of this box, and no other agent is installed. Set the agent on the host (swarmbox config set AGENT claude, then swarmbox reset)." >&2

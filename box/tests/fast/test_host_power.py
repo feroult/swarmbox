@@ -16,7 +16,7 @@ class HostPower(UpBase):
         self.podman()
         r = self.run_h("power", "state", "--json")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.subs("exec"), [["exec", "-e", "TERM", DEFAULT_NAME, "swarmbox-entrypoint", "power", "state", "--json"]])
+        self.assertEqual(self.subs("exec"), [["exec", "-e", "TERM", DEFAULT_NAME, "swarmbox", "power", "state", "--json"]])
 
     def test_a_box_that_is_not_running_is_not_started(self):
         for state in ("exited\n", ""):

@@ -173,7 +173,7 @@ class Secrets(Base):
     def test_a_secret_never_reaches_the_agents_list_and_runs_through_the_launcher(self):
         cfg = {"command": sys.executable, "args": [self.server], "env": {"FAKE_TOKEN": "${secret:TOKEN}"}}
         self.assertEqual(self.add_json("mine", cfg, {"TOKEN": "s3cret"}).returncode, 0)
-        self.assertEqual(self.servers()["mine"], {"command": "swarmbox-mcp", "args": ["run", "mine"]})
+        self.assertEqual(self.servers()["mine"], {"command": "/usr/local/lib/swarmbox/bin/swarmbox-mcp", "args": ["run", "mine"]})
         with open(os.path.join(self.data, "mcp-servers.json")) as f:
             self.assertNotIn("s3cret", f.read())
         p = os.path.join(self.data, "mcp", "secrets", "mine.json")
@@ -189,7 +189,7 @@ class Secrets(Base):
         cfg = {"command": sys.executable, "args": [self.server], "env": {"FAKE_TOKEN": "${secret:TOKEN}"}, "lazy": True}
         self.add_json("mine", cfg, {"TOKEN": "x"})
         first = self.servers()["mine"]
-        self.assertEqual((first["command"], first["args"][:3]), ("swarmbox-mcp-lazy", ["swarmbox-mcp", "run", "mine"]))
+        self.assertEqual((first["command"], first["args"][:3]), ("/usr/local/lib/swarmbox/bin/swarmbox-mcp-lazy", ["/usr/local/lib/swarmbox/bin/swarmbox-mcp", "run", "mine"]))
         self.ok("edit", "mine", "--json", stdin=json.dumps({"config": {"args": [self.server, "--other"]}}))
         self.assertNotEqual(self.servers()["mine"]["args"], first["args"])
 
@@ -208,8 +208,8 @@ class Secrets(Base):
     def test_add_without_its_secret_prints_the_command_that_sets_it(self):
         r = self.ok("add", "mine", "--command", sys.executable, "--arg", self.server, "--env", "FAKE_TOKEN=${secret:TOKEN}")
         cmd = r.stdout.strip().rsplit("set it: ", 1)[-1].split()
-        self.assertEqual(cmd, ["swarmbox-mcp", "secret", "mine", "TOKEN"], r.stdout)
-        self.ok(*cmd[1:], stdin="value\n")
+        self.assertEqual(cmd, ["swarmbox", "mcp", "secret", "mine", "TOKEN"], r.stdout)
+        self.ok(*cmd[2:], stdin="value\n")
         self.assertEqual(self.listing()["mine"]["state"], "ready")
 
     def test_list_shows_which_secrets_are_set_never_their_values(self):

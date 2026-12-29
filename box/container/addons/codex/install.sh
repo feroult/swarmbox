@@ -1,7 +1,7 @@
 #!/bin/bash
 # OpenAI Codex CLI installer: npm under --prefix. The package `@openai/codex` is a small Node launcher with the native program of the platform
 # as an optional dependency (npm installs only the one of this machine: measured with 0.172.0, @openai/codex-linux-x64).
-# Called by `swarmbox-addon install codex` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH. Writes only below $ADDON_PREFIX (npm's cache is
+# Called by `swarmbox addon install codex` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH. Writes only below $ADDON_PREFIX (npm's cache is
 # a scratch folder, removed at the end). Progress goes to stderr only: stdout belongs to the addon being run.
 set -euo pipefail
 

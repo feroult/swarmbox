@@ -155,7 +155,7 @@ class ShimFingerprint(DoctorBase):
                 self.assertEqual(r.stdout, "")
                 self.assertIn("amd64", r.stderr)
                 self.assertIn("arm64", r.stderr)
-                self.assertIn("swarmbox-addon install %s --force" % name, r.stderr)
+                self.assertIn("swarmbox addon repair", r.stderr)
 
     def test_node_mismatch_warns_once_per_entry_and_runs(self):
         self.installed()

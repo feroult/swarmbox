@@ -127,7 +127,7 @@ class BoxReport(unittest.TestCase):
         rc, checks = self.run_doctor()
         self.assertEqual(rc, 0, "warnings alone do not fail")
         for name, fix in (("previews", "swarmbox preview stop %d" % down), ("box health", "serve.log"),
-                          ("addons", "doctor --fix"), ("worktrees", "remove-orphan /w/old"), ("agents", "addon install claude"), ("usage", "update the box")):
+                          ("addons", "swarmbox addon repair"), ("worktrees", "remove-orphan /w/old"), ("agents", "addon install claude"), ("usage", "update the box")):
             self.assertEqual(checks[name]["status"], "warn", name)
             self.assertIn(fix, checks[name]["fix"], name)
         self.assertNotIn(str(up), checks["previews"]["detail"])
@@ -232,7 +232,7 @@ class HostReport(unittest.TestCase):
         self.assertIn("PASS  /dev/net/tun", p.stdout)
         self.assertLess(p.stdout.index("3 pass, 0 warn, 0 fail"), p.stdout.index("SwarmBox doctor: box"))
         execs = [c for c in calls if c[0] == "exec"]
-        self.assertEqual(execs[0][-2:], ["swarmbox-entrypoint", "doctor"])
+        self.assertEqual(execs[0][-2:], ["swarmbox", "doctor"])
         self.assertIn("swarmbox-test-doctor", execs[0])
 
     def test_a_failing_box_check_fails_the_command(self):

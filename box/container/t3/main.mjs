@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { outside } from '../api/run.mjs';
 import { logger } from '../api/service.mjs';
 import { Peer } from './acp.mjs';
 import { BotsSide } from './bots.mjs';
@@ -26,7 +27,7 @@ const answers = await new Promise((ok) => { const s = net.connect(socketPath, ()
 if (answers) { log('another one is running'); process.exit(3); }
 
 const bin = env.SWARMBOX_TEST_T3_BIN || execFileSync('swarmbox-addon', ['where', 't3', 't3'], { encoding: 'utf8' }).trim();
-const t3 = new T3({ bin, dir, socketPath, port: Number(env.SWARMBOX_T3_PORT) || 3773, env, log });
+const t3 = new T3({ bin, dir, socketPath, port: Number(env.SWARMBOX_T3_PORT) || 3773, env: outside(env), log });
 const box = new BoxSide({ socketPath: path.join(run, 'core', 'box.sock'), name, home: env.HOME, log });
 const bots = new BotsSide({ socketPath: path.join(run, 'bots', 'bots.sock'), name, log });
 const bridge = new Bridge({ sides: [box, bots], t3, file: path.join(dir, 'bridge.json'), log });

@@ -93,7 +93,7 @@ class DeclaredAgentInABox(unittest.TestCase):
 
     @classmethod
     def sh(cls, cmd, timeout=120):
-        r = podman("exec", cls.name, "bash", "-c", cmd, timeout=timeout)
+        r = podman("exec", cls.name, "bash", "-c", "export PATH=$PATH:/usr/local/lib/swarmbox/bin; " + cmd, timeout=timeout)
         return r.stdout.decode("utf-8", "replace").strip()
 
     def api(self, method, path, body=None):

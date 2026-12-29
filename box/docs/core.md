@@ -58,7 +58,7 @@ Node, with no dependency.
    repeats nothing and loses nothing.
 3. **What happened while the core was away is still told.** The Chat engine keeps its last facts (a turn began, it ended, an agent waits) and the core reads
    on from the last one it knows. A terminal keeps none: a turn that began and ended there while the core was away is not told. While the core is there,
-   `swarmbox-tabs watch` passes every state on, however short.
+   `swarmbox event follow` passes every state on, however short.
 4. **A request is written down before it is done.** The same name again gets the first answer. One that was cut by a crash is finished when it is asked
    again. Text typed in a terminal leaves no trace to check: when the core fell meanwhile, or the agent did not begin after it, the answer is
    `outcome_unknown`, and who asked looks at the terminal before sending it again.

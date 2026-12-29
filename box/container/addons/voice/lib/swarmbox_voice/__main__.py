@@ -95,7 +95,7 @@ def gpu_wanted(cfg):
 def gpu_in_background(cfg, log, now=None):
     """At the start of the service: fetch the GPU part when it is wanted and missing (a box that got its GPU after the install, a
     device setting changed from cpu, an install of an older version). Recordings use the CPU meanwhile. A failure is logged and not
-    tried again by the service for gpu.RETRY_AFTER; `swarmbox-voice gpu install` tries at once. Returns the thread, or None."""
+    tried again by the service for gpu.RETRY_AFTER; `swarmbox voice gpu install` tries at once. Returns the thread, or None."""
     import time
     if not gpu_wanted(cfg) or gpu.failed_recently(time.time() if now is None else now):
         return None
@@ -115,7 +115,7 @@ def gpu_in_background(cfg, log, now=None):
 def parakeet_in_background(cfg, log, now=None):
     """At the start of the service: download Parakeet when the setting asks for it and it is not here (it is not fetched at install
     unless the setting was already parakeet-v3). Recordings use Whisper's CPU model meanwhile (stt.attempts). A failure is logged and
-    not tried again by the service for gpu.RETRY_AFTER; `swarmbox-voice model fetch parakeet-v3` tries at once. Returns the thread, or None."""
+    not tried again by the service for gpu.RETRY_AFTER; `swarmbox voice model fetch parakeet-v3` tries at once. Returns the thread, or None."""
     import time
     folder = stt.models_dir()
     if cfg.stt_model != parakeet.NAME or parakeet.installed(folder) or parakeet.failed_recently(folder, time.time() if now is None else now):
@@ -148,7 +148,7 @@ def cmd_gpu(args):
         print("now a recording %s" % (" then ".join("%s (%s)" % (w, m) for w, _, m in tries) or "fails: the GPU build is missing"))
         return 0
     if args.action == "remove":
-        print("swarmbox-voice: %s" % ("the GPU part is removed; `swarmbox-stack gc` frees its disk" if gpu.remove() else "the GPU part was not installed"),
+        print("swarmbox-voice: %s" % ("the GPU part is removed; `swarmbox stack gc` frees its disk" if gpu.remove() else "the GPU part was not installed"),
               file=sys.stderr)
         return 0
     if args.if_present and (cfg.stt_device == "cpu" or cfg.stt_model == parakeet.NAME or not gpu.supported() or not gpu.present()):
@@ -222,7 +222,7 @@ def self_test():
     if model == parakeet.NAME:
         model = stt.CPU_MODEL   # what a recording uses until Parakeet is downloaded (the installer fetches it after this test)
     if not os.path.isfile(stt.model_path(model)):
-        problems.append("the model %s is not downloaded (swarmbox-voice model fetch %s)" % (model, model))
+        problems.append("the model %s is not downloaded (swarmbox voice model fetch %s)" % (model, model))
     for p in problems:
         print("swarmbox-voice: " + p, file=sys.stderr)
     print("swarmbox-voice: self-test %s" % ("FAILED" if problems else "ok"), file=sys.stderr)

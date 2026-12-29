@@ -28,7 +28,7 @@ A stage is closed only when its fast tests, its slow tests in nested Podman and 
 - [x] Power: what keeps the box awake, what wakes it, who is here, a box that slept
 - [x] Sentinel: the core says what a session waits for and when a shell is at work; the Sysop follows its events
 - [x] Previews: the core keeps what is shared and finds the servers; the gateway asks it for the routes
-- [ ] One command, `swarmbox`
+- [x] One command, `swarmbox`: every group in the box and from the host; the other programs are off the PATH
 
 ## The Sysop's model on the Chat engine
 - [ ] Closed profile per agent, the old engine leaves

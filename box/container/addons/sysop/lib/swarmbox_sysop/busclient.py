@@ -2,7 +2,7 @@
 
 The bus is plain publish/subscribe (container/scripts/swarmbox-bus.py, its docstring is the specification): it keeps no state, answers no
 questions and knows nothing about the multiplexer. The sysop uses it for one thing, goals: the service subscribes to the topic of `sysop.topic` with the
-group of `sysop.group`, and the panel, the key g and `swarmbox-sysop goal` publish there. Reading and typing into the tabs of the box does NOT
+group of `sysop.group`, and the panel, the key g and `swarmbox bot ask` publish there. Reading and typing into the tabs of the box does NOT
 go through here: they are asked of the core (tabsclient.py).
 
 Why not run the `swarmbox-bus` command: (1) `sub` is one long connection that the service must close from another thread and reconnect with

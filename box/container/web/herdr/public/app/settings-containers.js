@@ -1,4 +1,4 @@
-// Settings > Containers (docs/nested-podman.md, "Freeing space"): what the nested Podman of the box holds (`swarmbox-podman status
+// Settings > Containers (docs/nested-podman.md, "Freeing space"): what the nested Podman of the box holds (`swarmbox container
 // --json`): the space of its images, containers and volumes, and freeing it: a prune of one kind (a second click), or removing one
 // image, container or volume. Each runs as THE job of the core's group `containers`. Nothing that runs or is in use is
 // offered, and the box refuses it too: swarmbox-podman prunes only what Podman calls unused and never forces a removal.
@@ -171,7 +171,7 @@ function renderPrune(data) {
   return makeGroup(t('settings.containers_free_space'), null, card);
 }
 
-// The API service (`swarmbox-podman api`): on demand (the default) or always on; the box applies a change at once
+// The API service (`swarmbox container service`): on demand (the default) or always on; the box applies a change at once
 async function setApiMode(mode) {
   if (state.containersApiSaving) return;
   state.containersApiSaving = true;

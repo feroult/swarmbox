@@ -22,7 +22,6 @@ INSTALL = os.path.join(ADDON, "install.sh")
 MCP_SH = os.path.join(ADDON, "agent", "mcp.sh")
 TRUST_SH = os.path.join(ADDON, "agent", "trust.sh")
 ADDON_SH = os.path.join(ROOT, "container", "scripts", "swarmbox-addon.sh")
-STATUSLINE = os.path.join(ADDON, "statusline.sh")   # kept for settings seeded with its path
 LIB = os.path.join(ROOT, "container", "scripts")
 
 # the fake vendor server: the manifest names the tarball by a path under FAKE_SERVER; every call is recorded
@@ -245,7 +244,7 @@ class PrepareTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.settings))
         self.assertEqual(stat.S_IMODE(os.stat(self.settings).st_mode), 0o600)
         cfg = self.read_settings()
-        self.assertEqual(cfg["statusLine"], {"type": "command", "command": "swarmbox-statusline"})
+        self.assertEqual(cfg["statusLine"], {"type": "command", "command": "/usr/local/lib/swarmbox/bin/swarmbox-statusline"})
         self.assertEqual(cfg["altScreenMode"], "never")   # the whole conversation scrolls, the input with it
         self.assertEqual(cfg["colorScheme"], "tokyo night")
         self.assertIs(cfg["showFeedbackSurvey"], False)
@@ -283,7 +282,7 @@ class PrepareTest(unittest.TestCase):
         # Deleting the file completely re-seeds SwarmBox defaults
         os.unlink(self.settings)
         self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertEqual(self.read_settings()["statusLine"]["command"], "swarmbox-statusline")
+        self.assertEqual(self.read_settings()["statusLine"]["command"], "/usr/local/lib/swarmbox/bin/swarmbox-statusline")
 
     def test_broken_settings_json_is_left_untouched_and_reports_error(self):
         os.makedirs(os.path.dirname(self.settings), exist_ok=True)
@@ -387,10 +386,10 @@ class TrustTest(unittest.TestCase):
 
 class StaticTest(unittest.TestCase):
     def test_the_scripts_pass_bash_n_and_shellcheck(self):
-        for f in (INSTALL, MCP_SH, STATUSLINE, TRUST_SH):
+        for f in (INSTALL, MCP_SH, TRUST_SH):
             self.assertTrue(os.access(f, os.X_OK), f)
             self.assertEqual(subprocess.run(["bash", "-n", f]).returncode, 0, f)
-        for f in (INSTALL, MCP_SH, STATUSLINE, TRUST_SH):
+        for f in (INSTALL, MCP_SH, TRUST_SH):
             if shutil.which("shellcheck"):
                 r = subprocess.run(["shellcheck", "-s", "bash", f], capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stdout)

@@ -74,7 +74,7 @@ export function uniqueTabName(raw, prefix = 'tab', existing = []) {
 }
 
 // ---------------------------------------------------------------------------
-// Active tab tracking (consumed by swarmbox-tabs active and swarmbox-sysop)
+// Active tab tracking (consumed by swarmbox session list and swarmbox-sysop)
 // ---------------------------------------------------------------------------
 // The last tab this server named or saw named, and who did it: a page's id, 'studio' or 'mobile' for their requests, '' for a
 // program of the box (it writes the file itself: swarmbox-tabs, the cockpit). The pages decide by it whether to follow

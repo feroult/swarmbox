@@ -16,7 +16,7 @@ def add(parser):
     p = named(sub, "add", "add one: a program of the box (--command) or a server (--url)", new)
     p.add_argument("--command", metavar="PROGRAM")
     p.add_argument("--arg", action="append", default=[], metavar="ARGUMENT")
-    p.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="${secret:NAME} stands for a secret")
+    p.add_argument("--env", dest="variables", action="append", default=[], metavar="NAME=VALUE", help="${secret:NAME} stands for a secret")
     p.add_argument("--lazy", action="store_true", help="it starts at the first use")
     p.add_argument("--url", metavar="URL")
     p.add_argument("--transport", choices=("http", "sse"))
@@ -83,7 +83,7 @@ def new(args):
         headers = pairs(args.header, "--header") or {}
         if args.bearer:
             headers["Authorization"] = "Bearer ${secret:%s}" % args.bearer
-        config = {"command": args.command, "args": args.arg or None, "env": pairs(args.env, "--env"), "lazy": args.lazy or None, "url": args.url, "transport": args.transport,
+        config = {"command": args.command, "args": args.arg or None, "env": pairs(args.variables, "--env"), "lazy": args.lazy or None, "url": args.url, "transport": args.transport,
                   "headers": headers or None, "auth": {"type": "oauth"} if args.oauth else None, "agents": args.agents.split(",") if args.agents else None, "description": args.description}
         keys = list(dict.fromkeys(args.secret + ([args.bearer] if args.bearer else [])))
         given = {"config": {k: v for k, v in config.items() if v is not None}, "secrets": {k: secret(k) for k in keys} or None, "replace": args.replace or None}

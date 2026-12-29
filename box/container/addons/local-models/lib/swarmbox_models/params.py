@@ -1,5 +1,5 @@
 """The parameters of each model and the GPU headroom, kept in the box (PARAMS_FILE next to the models), set in Settings > Local models,
-by `swarmbox-models params` or by `swarmbox-models tune`. They are not host keys: they change the next load, with no `swarmbox reset`.
+by `swarmbox model set` or by `swarmbox model tune`. They are not host keys: they change the next load, with no `swarmbox reset`.
 
   {"headroom_mb": 2048,
    "models": {"NAME": {"context": 65536, "n_cpu_moe": 4, "ubatch": 1024, "kv": "q8_0", "mtp": "on",
@@ -9,7 +9,7 @@ by `swarmbox-models params` or by `swarmbox-models tune`. They are not host keys
 A key that is absent is `auto` (the plan decides, plan.py). The context of a model's parameters wins over models.context. A value that
 does not hold is dropped when the file is read, never guessed.
 
-"settings" holds the models.* settings chosen in the box (Settings > Local models, `swarmbox-models use`): {"model", "device",
+"settings" holds the models.* settings chosen in the box (Settings > Local models, `swarmbox model use`): {"model", "device",
 "context", "idle", "vision"}, each a string as the host key would be. They win over the host keys (config.effective), which stay the defaults
 of a new box; the service reads them at each load, so a change applies at once, with no `swarmbox reset`.
 """

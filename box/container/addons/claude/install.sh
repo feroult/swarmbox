@@ -1,6 +1,6 @@
 #!/bin/bash
 # Claude Code installer (the vendor's native installer, not npm, so that `claude update` works).
-# Called by `swarmbox-addon install claude` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH; runs as the agent user with HOME the workspace.
+# Called by `swarmbox addon install claude` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH; runs as the agent user with HOME the workspace.
 #
 # This is the one installer that writes outside $ADDON_PREFIX: an UPDATE=self addon may write the paths of its own installer inside the
 # workspace home (~/.local/bin/claude, ~/.local/share/claude, ~/.local/state/claude, ~/.cache/claude). This script itself never writes

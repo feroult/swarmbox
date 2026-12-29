@@ -94,7 +94,7 @@ mux_serve_init() {
     log "step 9: starting herdr-core daemon"
     _herdr_seed_config
     if have "$_SB_HERDR_HC"; then
-        run_logged "$_SB_HERDR_HC" server start
+        PATH=${OUTSIDE_PATH:-$PATH} run_logged "$_SB_HERDR_HC" server start
         rc=$?
         if [ "$rc" != 0 ] && ! _herdr_ensure_server; then
             warn "herdr-core did not start (exit $rc); see serve.log"

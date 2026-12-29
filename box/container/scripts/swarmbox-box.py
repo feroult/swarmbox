@@ -274,7 +274,7 @@ def outcome(verb, reply):
     if last in ("failed", "rolled-back"):
         return FAILED
     # accepted (or load, switch) and then the connection dropped: the box is going down, which is the point
-    say("the box is going down for the switch; it comes back by itself (then: swarmbox-box status).")
+    say("the box is going down for the switch; it comes back by itself (then: swarmbox box show).")
     return 0
 
 
@@ -355,7 +355,7 @@ def cmd_status(a):
             w += " (not answering)"
         print("warden:   %s%s" % (w, " (%s)" % st["reason"] if st.get("reason") else ""))
         up = g["update"] or {}
-        print("version:  %s%s" % (g["version"] or "unknown", " (%s is out: swarmbox-box update)" % up["latest"] if up.get("newer") else ""))
+        print("version:  %s%s" % (g["version"] or "unknown", " (%s is out: swarmbox box update)" % up["latest"] if up.get("newer") else ""))
         if img.get("current"):
             print("image:    %s (%s)" % (img["current"], img.get("origin") or "?"))
         if img.get("previous"):
@@ -363,7 +363,7 @@ def cmd_status(a):
         if img.get("host_script") == "differs":
             print("host:     the host script in this image differs from the installed one: run `swarmbox update --local` on the host")
         if (st.get("pending") or {}).get("reset"):
-            print("pending:  settings changed on the host: swarmbox-box reset applies them")
+            print("pending:  settings changed on the host: swarmbox box reset applies them")
         o = g["origin"]
         if o:
             print("built:    from %s at %s" % (o["path"], o.get("commit") or "?"))
@@ -687,12 +687,12 @@ def cmd_check(a):
     if "--json" in a:
         print(json.dumps(v))
     elif not cache:
-        print("no check yet: swarmbox-box check")
+        print("no check yet: swarmbox box check")
     else:
         if v["error"]:
             say(v["error"])
         if v["newer"]:
-            print("SwarmBox %s is out (this box runs %s): swarmbox-box update" % (v["latest"], v["current"] or "an unknown version"))
+            print("SwarmBox %s is out (this box runs %s): swarmbox box update" % (v["latest"], v["current"] or "an unknown version"))
             for n in v["notes"]:
                 print("\n%s%s" % (n["version"], " (%s)" % n["date"] if n.get("date") else ""))
                 for i in n["items"]:

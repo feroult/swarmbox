@@ -9,7 +9,7 @@ through a tunnel (a phone, a laptop elsewhere), so `localhost` and `127.0.0.1` o
   with `file:///` and the absolute path (e.g. `[report.md](file:///home/agent/work/report.md)`): a short name that
   opens with a tap. The bare absolute path (`/home/agent/work/report.md`, no spaces) opens too, but a long one wraps: use it
   where Markdown is not rendered. Never hide a path behind `[label](/abs/path)` without `file:///` or rely on a bare filename
-  outside the current directory. Run `swarmbox-open <path>` to open it directly in their viewer.
+  outside the current directory. Run `swarmbox open <path>` to open it directly in their viewer.
 - A server: bind it to `127.0.0.1` on a free port, run `swarmbox preview share <port>` and give the first address it prints (`--name <name>`
   adds one that survives a port change); `swarmbox preview stop <port>` when you stop it. A static build:
   `python3 -m http.server <port> --bind 127.0.0.1 -d <dir>`.
@@ -18,9 +18,9 @@ through a tunnel (a phone, a laptop elsewhere), so `localhost` and `127.0.0.1` o
   for `--ports`.
 
 **Programs a project needs** go in its stack, not the system (`sudo apt install` is lost at the next `swarmbox reset` and reaches
-no other machine): `swarmbox-stack init` once in the project, then `swarmbox-stack add <nixpkgs package>` or edit `devenv.nix`,
-and commit what it writes. Programs missing beside a `devenv.nix`: `swarmbox-stack info` says whether it is trusted, and
-`swarmbox-stack trust` lets it load and builds it (it runs the project's code, as its build and tests do).
+no other machine): `swarmbox stack init` once in the project, then `swarmbox stack add <nixpkgs package>` or edit `devenv.nix`,
+and commit what it writes. Programs missing beside a `devenv.nix`: `swarmbox stack info` says whether it is trusted, and
+`swarmbox stack trust` lets it load and builds it (it runs the project's code, as its build and tests do).
 
 **To carry on later** (check a CI run in 20 minutes, the next round of a loop), run `swarmbox power wake --in 20m "<what to do>"`:
 the box types that text into your tab at the time. The box may be suspended while you wait, and your own timers (sleep, a scheduled

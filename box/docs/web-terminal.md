@@ -198,7 +198,7 @@ page that needs to say that the box is away uses it, not words of its own.
 Settings › System › Box shows the image the box runs, where it came from, and what is pending. Its button restarts the box, applies
 settings changed on the host (a reset), or rebuilds the image from a checkout; ⋯ holds *Build from a checkout…* and *Back to the release*.
 Each ends the running sessions (the agents come back), so the first click arms it and the second runs it; the page reloads by itself
-when the box answers again. In a terminal of the box the same is `swarmbox-box status|restart|reset|release|rebuild [--from PATH]`. It
+when the box answers again. In a terminal of the box the same is `swarmbox box show|restart|reset|release|rebuild [--from PATH]`. It
 needs the host's warden (`swarmbox warden on`, turned on by `swarmbox setup`; rebuilding needs `swarmbox warden on --dev`); without it the
 card shows the command to run on the host. Details: [warden-design.md](warden-design.md).
 
@@ -224,7 +224,7 @@ last hour; last error: ...`). `swarmbox doctor` warns when the web server (or th
 The box has one active tab for every window and device: opening a tab on one shows it on the others. Only an act of the person moves it (a
 click, a key, a new tab, the Sysop asked to go there); a page that reconnects, or a terminal that answers its program's queries, does not.
 A page whose terminal had a key in the last 30 seconds stays on its tab when another device switches; it still follows the Sysop and
-`swarmbox-tabs open --focus`.
+`swarmbox session open --front`.
 
 ## Terminal sizes
 

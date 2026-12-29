@@ -21,7 +21,7 @@ from addon_support import ADDON, Base, LIB, SHIM, make_addon, tree_hash  # noqa:
 ADDON = os.path.join(ROOT, "container", "scripts", "swarmbox-addon.sh")
 LIB = os.path.join(ROOT, "container", "scripts")
 REAL_ADDONS = os.path.join(ROOT, "container", "addons")
-SHIM = "/usr/local/bin/swarmbox-shim"
+SHIM = "/usr/local/lib/swarmbox/bin/swarmbox-shim"
 
 
 class Base(unittest.TestCase):
@@ -169,8 +169,9 @@ class RealImageTree(Base):
         shutil.copytree(REAL_ADDONS, self.image)
         r = self.link("--system")
         self.assertEqual(r.returncode, 0, r.stderr)
-        for command in ("claude", "agy", "swarmbox-voice"):
-            self.assertIn(command, os.listdir(self.ishims))
+        shims = os.listdir(self.ishims)
+        self.assertLessEqual({"claude", "agy"}, set(shims))
+        self.assertEqual([c for c in shims if c.startswith("swarmbox-")], [], "a program of the box itself is not on the PATH")
         self.assertIn("claude claude\n", self.read(self.base, "lib", "index"))
         p = os.path.join(self.host, "addon-ports")
         self.assertTrue(os.path.isfile(p))

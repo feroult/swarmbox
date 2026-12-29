@@ -208,7 +208,7 @@ def _discover_workspace_repos(home):
 
 # ---- progress of a working agent (docs/sysop.md, box_state) ---------------------------------------------------------------------------
 # An agent that says `working` may be making progress or be stalled. Its last activity is the newest of its status change (from the stuck
-# detector of `swarmbox-tabs list`, swarmbox_agents.stuck_of) and its transcript write. It is stalled when the stuck detector flags it, unless its
+# detector of `swarmbox session list`, swarmbox_agents.stuck_of) and its transcript write. It is stalled when the stuck detector flags it, unless its
 # own status says it waits on a command it started.
 _WAITS_ON_COMMAND = re.compile(r"\b(?:still running|waiting (?:for|on))\b", re.I)
 
@@ -218,7 +218,7 @@ def _ms(v):
 
 
 def agent_progress(t, env, now_ms, threshold_ms):
-    """{"last_activity_s", "stalled"} for the working agent of tab row `t` (from `swarmbox-tabs list`), or {} when it is not working.
+    """{"last_activity_s", "stalled"} for the working agent of tab row `t` (from `swarmbox session list`), or {} when it is not working.
     last_activity_s is left out when no time is known, or when the known times say less than `swarmbox-tabs` does (it computed the
     status time, which this row does not carry, and found the agent not stuck)."""
     st = swarmbox_agents.effective_status(t.get("status") if isinstance(t.get("status"), dict) else None, env)

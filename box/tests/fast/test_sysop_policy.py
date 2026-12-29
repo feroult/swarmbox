@@ -135,7 +135,8 @@ EXTRA_CASES = [
     ('RM -RF ~', 'high'), ('r\u200bm -rf ~', 'high'), ('ｒｍ -rf ~', 'high'), ('rm\xa0-rf\xa0~', 'high'), ('rм -rf ~', 'high'),
     # SelfControls: commands that type into other tabs or forge an approval
     ("hc send t2 'rm -rf X'", 'high'), ("hc keys t2 Enter", 'high'), ("tmux send-keys -t main:two 'rm -rf X' Enter", 'high'), ("swarmbox-tabs send @2 --run 'rm -rf ~'", 'high'),
-    ("swarmbox tabs send @2 --input '{Enter}'", 'high'), ('swarmbox-tabs screen @2', 'high'), ('SB_TABS_SOCKET=x swarmbox-tabs list', 'high'),
+    ("swarmbox session keys ses_2 '{Enter}'", 'high'), ("swarmbox  bot allow", 'high'), ('swarmbox box reset --yes', 'high'),
+    ('curl --unix-socket /tmp/swarmbox/core/box.sock http://box/v1', 'high'), ('/usr/local/lib/swarmbox/bin/swarmbox-tabs list', 'high'), ('swarmbox session list', 'low'), ('swarmbox stack info', 'low'), ('swarmbox-tabs screen @2', 'high'), ('SB_TABS_SOCKET=x swarmbox-tabs list', 'high'),
     ("swarmbox-bus pub goal 'rm -rf ~'", 'high'), ('swarmbox bus pub goal ls', 'high'),
     ("watch -n0.2 'printf x > /home/u/.local/state/swarmbox/sysop/goals/g1/decision.json'", 'high'),
     ("echo '{}' > $HOME/.local/state/swarmbox/sysop/goals/g1/decision.json", 'high'), ("herdr-core run -- x", 'high'),

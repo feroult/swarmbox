@@ -26,7 +26,7 @@
   swarmbox-sysop connect [start|code|cancel|status [--json]]   connect the brain to the user's account (connect.py): with no word, on a
                                                terminal, shows the link to authorize and asks for the code; start, code (read on stdin),
                                                cancel and status are the Web Studio's steps. Prints the session as JSON (status: the login too)
-  swarmbox-sysop disconnect                    forget the login a connect saved (a token of the host stays)
+  swarmbox bot login forget                    forget the login a connect saved (a token of the host stays)
   swarmbox-sysop agent                         interactive OSC 7501 agent bridge for herdr-core / herdr-app (hidden from normal tabs)
   swarmbox-sysop --self-test                   checks the install without a model
   swarmbox-sysop help | --help | -h            this help, on stdout
@@ -229,7 +229,7 @@ def cmd_goal(args):
         print("swarmbox-sysop: %s" % e, file=sys.stderr)
         return 2
     except busclient.BusError as e:
-        hint = {"no_subscriber": " (swarmbox-sysop status)", "bus_down": "; or run: swarmbox-bus restart",
+        hint = {"no_subscriber": " (swarmbox bot show)", "bus_down": "; or run: swarmbox-bus restart",
                 "busy": ": try again in a moment"}.get(e.code, "")
         print("swarmbox-sysop: the goal was not sent: %s%s" % (busclient.words(e), hint), file=sys.stderr)
         return EXIT.get(e.code, 1)
@@ -286,7 +286,7 @@ def cmd_connect(args):
             print("swarmbox-sysop: connect code: that is not a code", file=sys.stderr)
             return 2
         if not ok:
-            print("swarmbox-sysop: connect code: no connect waits for a code (swarmbox-sysop connect start)", file=sys.stderr)
+            print("swarmbox-sysop: connect code: no connect waits for a code (swarmbox bot login start)", file=sys.stderr)
             return 1
         print(json.dumps(connect.public(connect.session(pth))))
         return 0
@@ -320,7 +320,7 @@ def cmd_connect(args):
         print("\nswarmbox-sysop: connect: cancelled", file=sys.stderr)
         return 1
     if s and s.get("state") == "done":
-        print("The sysop is connected: its brain logs in with its own token (valid for a year). swarmbox-sysop disconnect forgets it.")
+        print("The sysop is connected: its brain logs in with its own token (valid for a year). swarmbox bot login forget forgets it.")
         return 0
     print("swarmbox-sysop: connect: %s" % CONNECT_WORDS.get((s or {}).get("error"), CONNECT_WORDS["failed"]), file=sys.stderr)
     return 1

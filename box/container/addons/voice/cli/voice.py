@@ -13,4 +13,4 @@ def add(parser):
 
 
 def runs(args, *argv):
-    return program("swarmbox-voice", list(argv), args.env)
+    return program("swarmbox-addon", ["run", "voice", "swarmbox-voice", "--"] + list(argv), args.env)

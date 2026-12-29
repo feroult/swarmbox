@@ -15,7 +15,7 @@ import { getAgent, listAgents, resolveAgent } from '../agents.mjs';
 import { writeJsonAtomic } from '../state-file.mjs';
 import { acp } from './acp.mjs';
 import { hunks } from './diff.mjs';
-import { launchOf } from './launch.mjs';
+import { launchOf, outside } from './launch.mjs';
 import { lineReader, parseJson } from './lines.mjs';
 import { MAX_OUTPUT, Session } from './session.mjs';
 import { createTabs } from './tabs.mjs';
@@ -251,7 +251,7 @@ export function createEngine(options = {}) {
       }), { mode: 0o600 });
       S.offset = sizeOf(logOf(S));
       const run = S.info.run;
-      const child = spawn(process.execPath, [HOLDER, path.join(stateDir, S.id)], { detached: true, stdio: 'ignore', env });
+      const child = spawn(process.execPath, [HOLDER, path.join(stateDir, S.id)], { detached: true, stdio: 'ignore', env: outside(env) });
       child.unref();
       let gone = false;
       child.on('exit', () => { gone = true; });

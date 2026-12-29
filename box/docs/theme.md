@@ -56,7 +56,6 @@ them as full cells (the Web Studio, Windows Terminal, Ghostty).
 | The line of a pull (`swarmbox update`) | `ui_c` in `container/host/swarmbox-host` |
 | The 16 colors, the cursor and the selection of the browser terminal | the `xterm` block of the chosen theme in `container/web/herdr/public/app/themes.js` (the table above is Purple Glow's) |
 | `ls` and `grep` | `LS_COLORS` and `GREP_COLORS` in `container/config/bashrc.sh`, in 256-colour numbers so they look the same in any terminal scheme |
-| The messages of the scripts | `container/scripts/messages.sh` |
 
 ## Your own terminal
 
@@ -91,7 +90,7 @@ Claude Code and the Antigravity CLI (`agy`), always on one line:
   (`COLUMNS`, or agy's `terminal_width`) it drops the limits, then the model, then the branch.
 - The `claude` addon seeds `"statusLine": {"type": "command", "command": "swarmbox-statusline"}` in `~/.claude/settings.json`, the
   `antigravity` addon the same in `~/.gemini/antigravity-cli/settings.json`, once and keeping every key you have; a removed key stays
-  removed. `container/addons/antigravity/statusline.sh`, an older seeded path, hands its input to the same script.
+  removed.
 
 ## Antigravity CLI (`agy`)
 

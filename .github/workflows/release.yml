@@ -182,7 +182,7 @@ jobs:
       - name: The script extracted from the image reports the version of the tag
         run: |
           dir=$(mktemp -d)
-          podman run --rm "$LOCAL_IMAGE" swarmbox-entrypoint host-helper > "$dir/helper.tar"
+          podman run --rm "$LOCAL_IMAGE" host-helper > "$dir/helper.tar"
           tar -x -C "$dir" -f "$dir/helper.tar"
           helper_version=$("$dir/swarmbox-host" version)
           echo "helper version: $helper_version, tag version: $VERSION"

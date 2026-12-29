@@ -1,6 +1,6 @@
 #!/bin/bash
 # Sysop installer. The sysop is stdlib Python and ships with the image: this copies the library into $ADDON_PREFIX, writes the launcher
-# bin/swarmbox-sysop and runs the self-test. No network, no compiler. Called by `swarmbox-addon install sysop` with ADDON_PREFIX,
+# bin/swarmbox-sysop and runs the self-test. No network, no compiler. Called by `swarmbox addon install sysop` with ADDON_PREFIX,
 # ADDON_VERSION and ADDON_ARCH. Progress goes to stderr only.
 set -euo pipefail
 

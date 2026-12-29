@@ -13,11 +13,11 @@ brain.
                              "pid"}. state is starting | waiting (url is the link to open) | checking (the code was sent) | done |
                              failed (error: no_program, not_supported, code_rejected, expired, cancelled, failed). Never the code
                              nor the token.
-  <run>/sysop/connect.code   the code the user pasted, written by `swarmbox-sysop connect code` (from its standard input, never an
+  <run>/sysop/connect.code   the code the user pasted, written by `swarmbox bot login code` (from its standard input, never an
                              argument), taken (read and deleted) by the runner.
   <run>/sysop/connect-home/  the command's own HOME while it runs (the user's ~/.claude is never touched), removed at the end.
 
-The runner is a process of its own (`swarmbox-sysop connect run`, started detached by `connect start`), so the session outlives the
+The runner is a process of its own (`swarmbox bot login run`, started detached by `connect start`), so the session outlives the
 request that started it and the Web Studio's restarts; SIGTERM (`connect cancel`) ends it as cancelled. It runs the command in a
 pseudo-terminal, as the user would in a tab, and reads its screen: the link from its OSC 8 hyperlink (or the first https URL), the token
 by the agent's BRAIN_CONNECT_TOKEN. Measured with Claude Code 2.1.337: a code and its Enter written at once are taken as one paste and

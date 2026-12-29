@@ -71,7 +71,7 @@ It runs inside `swarmbox-sysop` (`sysop.autoname`, default `1`; `autoname.py` an
 
 **Local gates, before any model call, in order:**
 
-- Skip when `title_source` is `user` (on the event, and again on `swarmbox-tabs list` just before the call).
+- Skip when `title_source` is `user` (on the event, and again on `swarmbox session list` just before the call).
 - Skip a tab that has a name while an interactive goal of the user runs in the sysop. A tab without one is named even then: the goal is
   often the one that typed the request (a prompt sent by voice), and still runs when the 3 seconds pass.
 - **When:** 3 seconds after the user sends a request (`start`, `SUBMIT_GRACE`), if the tab is still working then; a tab that stopped inside
@@ -100,7 +100,7 @@ that folder from the agent's own store (declared by its addon: `HISTORY*` in `ag
 each cut to 1200 characters (its start and its end, since what is asked often comes last); slash commands, `!` lines and short replies (fewer than 3 words, while longer ones exist) are left out. `claude`
 and `agy` keep a JSONL prompt history, `opencode` an SQLite database read read-only; an agent with neither is named from its screen. An event
 names the folder, not the session: when two sessions of the same agent were active in one folder in the last 10 minutes, the reader returns
-nothing and the redacted screen is used (`swarmbox-tabs screen <tab> --lines 40`, its last 1500 characters).
+nothing and the redacted screen is used (`swarmbox session screen <tab> --lines 40`, its last 1500 characters).
 
 A conversation of the Chat keeps its own messages, so they are read from it (`swarmbox-tabs requests <tab>`), never from the folder's history.
 Until it has a name it shows the first words of its first message (or the agent's own title): the namer takes that as a tab without a name.
@@ -113,7 +113,7 @@ it.
 - The answer is cut to 18 characters on a word boundary (a dangling "of", "de" is dropped). `KEEP`, an empty or generic answer changes
   nothing; so does an answer that explains instead of naming (a sentence that goes on after `.`, `:`, `!` or `?`, a quoted name, more than
   10 words, or one that starts by repeating a data label such as `Current title`).
-- It applies with `swarmbox-tabs rename <tab> "<Title>" --source auto`; the audit says whether the title came from the requests or the
+- It applies with `swarmbox session rename <tab> "<Title>" --source auto`; the audit says whether the title came from the requests or the
   screen.
 - Every decision is one `autoname <tab>: ...` line in the sysop's `serve.log`: the gate that skipped, a `KEEP` with the time it took, the
   rename, or why the call failed (a failed call is not an answer: the same input is tried again).

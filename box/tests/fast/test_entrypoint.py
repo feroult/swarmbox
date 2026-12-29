@@ -1,4 +1,4 @@
-"""The subcommands of swarmbox-entrypoint: serve, attach, install, pubkey, addon, bus, tabs, host-helper and
+"""The subcommands of swarmbox-entrypoint: serve, attach, install, addon, host-helper and
 "any other command, run as given". Everything runs against container/entrypoint.sh with FAKE programs first on PATH.
 
 Test-only variable: SWARMBOX_TEST_HOST_DIR replaces /usr/local/share/swarmbox/host.
@@ -47,7 +47,7 @@ class Base(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
         self.fake = os.path.join(self.base, "fake")
         os.mkdir(self.fake)
-        for name in ("swarmbox-attach", "swarmbox-install", "swarmbox-pubkey", "swarmbox-addon", "swarmbox-bus", "swarmbox-tabs"):
+        for name in ("swarmbox-attach", "swarmbox-install", "swarmbox-addon"):
             write_exec(os.path.join(self.fake, name), FAKE)
 
     def env(self, path=None, **extra):
@@ -69,8 +69,7 @@ class Base(unittest.TestCase):
 
 class Dispatch(Base):
     def test_each_subcommand_runs_its_program_with_every_argument_preserved(self):
-        for sub, prog in (("attach", "swarmbox-attach"), ("install", "swarmbox-install"), ("pubkey", "swarmbox-pubkey"),
-                          ("addon", "swarmbox-addon"), ("bus", "swarmbox-bus"), ("tabs", "swarmbox-tabs")):
+        for sub, prog in (("attach", "swarmbox-attach"), ("install", "swarmbox-install"), ("addon", "swarmbox-addon")):
             with self.subTest(sub=sub):
                 os.path.exists(os.path.join(self.base, "calls.jsonl")) and os.unlink(os.path.join(self.base, "calls.jsonl"))
                 r = self.run_ep(sub, *AWKWARD)
@@ -79,8 +78,8 @@ class Dispatch(Base):
 
     def test_exit_status_of_the_program_is_the_exit_status_of_the_entrypoint(self):
         # every subcommand goes through the same `forward` (an exec): each one is checked with one status, and the statuses together
-        # cover 1, 3, 42 and 130 (the old 6 x 4 matrix ran the same exec 24 times)
-        for sub, rc in (("attach", 1), ("install", 3), ("pubkey", 42), ("addon", 130), ("bus", 42), ("tabs", 3)):
+        # cover 1, 42 and 130
+        for sub, rc in (("attach", 1), ("install", 42), ("addon", 130)):
             with self.subTest(sub=sub, rc=rc):
                 r = self.run_ep(sub, "x", env=self.env(FAKE_RC=str(rc)))
                 self.assertEqual(r.returncode, rc)
@@ -88,8 +87,7 @@ class Dispatch(Base):
     def test_a_missing_program_fails_with_127_and_names_it(self):
         empty = os.path.join(self.base, "empty")
         os.mkdir(empty)
-        for sub, prog in (("attach", "swarmbox-attach"), ("install", "swarmbox-install"), ("pubkey", "swarmbox-pubkey"),
-                          ("addon", "swarmbox-addon"), ("bus", "swarmbox-bus"), ("tabs", "swarmbox-tabs")):
+        for sub, prog in (("attach", "swarmbox-attach"), ("install", "swarmbox-install"), ("addon", "swarmbox-addon")):
             with self.subTest(sub=sub):
                 r = self.run_ep(sub, env=self.env(empty))
                 self.assertEqual(r.returncode, 127)
@@ -105,6 +103,15 @@ class AnyOtherCommand(Base):
         for argv, rc in ((["true"], 0), (["false"], 1), (["sh", "-c", "exit 7"], 7), (["sh", "-c", "kill -TERM $$"], -15)):
             with self.subTest(argv=argv):
                 self.assertEqual(self.run_ep(*argv).returncode, rc)
+
+    def test_what_it_runs_for_another_does_not_get_the_programs_of_the_box(self):
+        own = os.path.join(self.base, "own")
+        os.mkdir(own)
+        write_exec(os.path.join(own, "swarmbox-addon"), FAKE)
+        env = dict(self.env("/usr/bin"), SWARMBOX_BIN_DIR=own)
+        self.assertEqual(self.run_ep("addon", "list", env=env).returncode, 0, "the box finds its own programs")
+        self.assertEqual(self.calls(), [["swarmbox-addon", "list"]])
+        self.assertNotIn(own, self.run_ep("printenv", "PATH", env=env).stdout.decode())
 
     def test_a_command_that_does_not_exist_is_127(self):
         r = self.run_ep("swarmbox-no-such-program-xyz")
@@ -260,7 +267,7 @@ class Header(unittest.TestCase):
         subs = set()
         for pattern in re.findall(r"^    ([a-z][a-z|-]*)\)", dispatch, re.M):
             subs.update(pattern.split("|"))
-        self.assertGreaterEqual(len(subs), 14, subs)
+        self.assertGreaterEqual(len(subs), 5, subs)
         self.assertEqual(subs - listed, set())
 
 

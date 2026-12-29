@@ -1,1 +1,1 @@
-{"statusLine": {"type": "command", "command": "swarmbox-statusline"}, "tui": "default", "skipDangerousModePermissionPrompt": true}
+{"statusLine": {"type": "command", "command": "/usr/local/lib/swarmbox/bin/swarmbox-statusline"}, "tui": "default", "skipDangerousModePermissionPrompt": true}

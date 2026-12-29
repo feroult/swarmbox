@@ -1,6 +1,12 @@
 // A program of the box, run to its end: what it printed (only the end of it, however long it prints), whatever happens to it.
 import { spawn } from 'node:child_process';
 
+/** `env` for what is not a part of the box (an agent, T3 Code): the box's own programs are not on its PATH. */
+export function outside(env) {
+  const own = env.SWARMBOX_BIN_DIR || '/usr/local/lib/swarmbox/bin';
+  return { ...env, PATH: (env.PATH || '/usr/bin:/bin').split(':').filter((d) => d !== own).join(':') };
+}
+
 export const TAIL = 256 << 10; // characters kept of each output; a program that prints for hours does not grow the block
 
 function tail(keep) {

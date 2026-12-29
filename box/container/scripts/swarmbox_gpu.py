@@ -6,7 +6,7 @@ from the host's driver. Nothing heavy is here: the CUDA builds and the models ar
 
 A pinned build is ONE store path of nixpkgs evaluated with `config.allowUnfree = true; config.cudaSupport = true;` on x86_64-linux,
 realised from the CUDA binary cache of NixOS (signed with the pinned key; `--max-jobs 0`, so nothing is ever compiled in the box), with an
-out-link that is also its garbage-collector root: `swarmbox-stack gc` keeps it until the link is deleted.
+out-link that is also its garbage-collector root: `swarmbox stack gc` keeps it until the link is deleted.
 
 Test-only variables: SWARMBOX_TEST_GPU_FREE_MB (the free GPU memory in MB, `none` for no GPU), SWARMBOX_TEST_GPU_TOTAL_MB (its total,
 default 16384, read only with the first), SWARMBOX_TEST_GPU_USED_FILE (MB a fake program says it holds: taken from the free memory),
@@ -150,16 +150,16 @@ def nix():
 
 
 def nix_or_setup(log):
-    """The nix program, installing Nix first (swarmbox-stack setup) when the box has none. Raises GpuError."""
+    """The nix program, installing Nix first (swarmbox stack setup) when the box has none. Raises GpuError."""
     found = nix()
     if found:
         return found
-    log("installing Nix first (swarmbox-stack setup)")
+    log("installing Nix first (swarmbox stack setup)")
     if subprocess.run(["swarmbox-stack", "setup"], stdin=subprocess.DEVNULL).returncode != 0:
-        raise GpuError("Nix is not available: swarmbox-stack setup failed")
+        raise GpuError("Nix is not available: swarmbox stack setup failed")
     found = nix()
     if not found:
-        raise GpuError("Nix is not available after swarmbox-stack setup")
+        raise GpuError("Nix is not available after swarmbox stack setup")
     return found
 
 
@@ -213,7 +213,7 @@ def mark_failed(folder, failed):
 
 
 def unlink(out_link):
-    """Delete an out-link: the next `swarmbox-stack gc` frees its store paths. False when there was none."""
+    """Delete an out-link: the next `swarmbox stack gc` frees its store paths. False when there was none."""
     try:
         os.unlink(out_link)
         return True

@@ -6,7 +6,7 @@ nothing is downloaded until you install it. Why it is built this way is at the e
 
 ```sh
 swarmbox addon install local-models     # the engine and one model: several GB, once
-swarmbox-models status                  # in the box: engine, models, GPU memory, service
+swarmbox model show                  # in the box: engine, models, GPU memory, service
 opencode                                # the model is OpenCode's default (local/qwen3-8b or local/qwen3-4b)
 ```
 
@@ -17,7 +17,7 @@ sentence what went wrong and what to do next. The model the settings use cannot 
 A download that stops (a lost connection, Cancel, the time limit) keeps what it got: run it again and it resumes, checked whole.
 Before the first byte it checks the folder's free space, and stops with "needs X GB, Y GB free in FOLDER" when the model doesn't fit.
 
-OpenCode reads the endpoint when the box starts. Right after an install, run `swarmbox-addon prepare` (or restart the box) so that it
+OpenCode reads the endpoint when the box starts. Right after an install, restart the box so that it
 sees the endpoint.
 
 ## What it installs
@@ -25,7 +25,7 @@ sees the endpoint.
 - **The engine:** llama.cpp's `llama-server` 1.1.0, one pinned store path of nixpkgs fetched with Nix from a binary cache, so nothing is
   compiled in the box. On a box with an NVIDIA GPU it is the CUDA build from `cache.nixos-cuda.org` (about 1.4 GB with its CUDA
   libraries). Otherwise it is the CPU build from `cache.nixos.org` (about 230 MB). If the CUDA build cannot be fetched, the CPU one is
-  installed instead. Nix is installed first when the box has none (`swarmbox-stack setup`).
+  installed instead. Nix is installed first when the box has none (`swarmbox stack setup`).
 - **One model** from the catalogue, a pinned GGUF file checked against its SHA-256:
 
   | Name | File | GPU memory at 32768 tokens | Chosen by `auto` |
@@ -34,25 +34,25 @@ sees the endpoint.
   | `qwen3-4b` | 2.5 GB | about 6 GB | on a smaller GPU, and on the CPU |
   | `qwen3.6-35b-a3b` | 13.2 GB | about 13 GB at 64k tokens, some experts in RAM on a smaller GPU | never: choose it |
 
-  Add another one with `swarmbox-models fetch NAME`, then select it with `models.model`. `qwen3.6-35b-a3b` is a mixture of experts
+  Add another one with `swarmbox model fetch NAME`, then select it with `models.model`. `qwen3.6-35b-a3b` is a mixture of experts
   (35B weights, 3B active per token) in the IQ3_XXS quantization: on a 16 GB card it runs all on the GPU with a context of about
   100k tokens; it needs RAM for the experts that do not fit a smaller card.
 
 ### Engines
 
-The box carries only the pin of llama.cpp (`engine.py`); the engine itself is the Nix store path above, fetched at install. **Update llama.cpp** in Settings › Local models (or `swarmbox-models engine update`,
+The box carries only the pin of llama.cpp (`engine.py`); the engine itself is the Nix store path above, fetched at install. **Update llama.cpp** in Settings › Local models (or `swarmbox model engine update`,
 `--version TAG` for one release) installs a newer official release of llama.cpp from GitHub instead, for the device in use (`--device
 gpu|cpu`), without waiting for a new image: each file is checked by its SHA-256, the engine is tested (`llama-server --version`) before
 the box switches to it, and a failed or cancelled update leaves the engine in use as it was. It is kept in the models folder
-(`models/.engine/<device>`). The page then says "release from GitHub", and **Use pinned** (`swarmbox-models engine reset`) goes back
-to the build pinned with the box. `swarmbox-models engine status` says which one runs.
+(`models/.engine/<device>`). The page then says "release from GitHub", and **Use pinned** (`swarmbox model engine reset`) goes back
+to the build pinned with the box. `swarmbox model show` says which one runs.
 
 **Basalt** (`jesdga95/basalt`) is an optional second engine, for `.basalt` models, on an NVIDIA RTX 50-series GPU (Blackwell,
 compute capability 12.0 or newer). On such a box the page offers **Install Basalt**, then **Update Basalt** and **Remove** (`swarmbox-models
 engine update --backend basalt`, `engine reset --backend basalt`). It comes from the official GitHub release, checked by its SHA-256, with
 its own Python environment and CUDA 13 runtime in `models/.engine/basalt/`, so nothing is installed in the box's system. On an older
 NVIDIA GPU the page says what Basalt needs and what GPU the box has. A `.basalt` file of Hugging Face is added like a GGUF
-(`swarmbox-models add`, below) and runs on Basalt; the plan, Parameters and Tune below are llama.cpp's.
+(`swarmbox model add`, below) and runs on Basalt; the plan, Parameters and Tune below are llama.cpp's.
 
 On an RTX 5070 Ti (16 GB), `qwen3-8b` loaded in about 4 s, generated 136 tokens per second, and its tool calls worked (OpenCode needs
 them). The engine exists for x86-64 only. On a Mac, run Ollama, llama.cpp or MLX on the host, reach it with `HOST_ACCESS=1`, and give
@@ -65,7 +65,7 @@ its address to OpenCode with `LOCAL_LLM_URL` and `LOCAL_LLM_MODEL` ([design.md](
   is read first. If it cannot hold what the plan takes, the answer is a 503 that says so, and nothing is loaded. A game or another
   model may hold the memory.
 - **Idle:** after `models.idle` seconds with no request (default 600), `llama-server` stops and the GPU memory is free again. The next
-  request loads the model again. **Unload** in Settings › Local models (shown while a model is loaded) or `swarmbox-models stop`
+  request loads the model again. **Unload** in Settings › Local models (shown while a model is loaded) or `swarmbox model unload`
 unloads it now.
 - **The endpoint file:** `/tmp/swarmbox/local-llm.json` holds the URL, the model, its context, the output limit and the engine that
   serves the model (`engine`: `Basalt` or `llama.cpp`; OpenCode names its provider after it, `Basalt local`). OpenCode's
@@ -76,13 +76,13 @@ unloads it now.
 
 Settings › Local models applies them at once, in the box: the model in memory is unloaded, and the next request loads what was
 chosen. The addons are prepared again, so OpenCode's config names the new model. An OpenCode session that is already open keeps the
-old model until it is started again. The same from a terminal in the box: `swarmbox-models use --model NAME` (also `--device`,
+old model until it is started again. The same from a terminal in the box: `swarmbox model use NAME` (also `--device`,
 `--context`, `--idle` and `--vision`; `host` undoes one). These choices are kept in `models/params.json` and win over the host keys. The host
 keys (`swarmbox config set KEY VALUE`, then `swarmbox reset`) stay the defaults of a new box:
 
 | Key | Default | What it is |
 |---|---|---|
-| `models.model` | `auto` | a name of the catalogue (`swarmbox-models list`); `auto` is the largest that fits the GPU, else `qwen3-4b` |
+| `models.model` | `auto` | a name of the catalogue (`swarmbox model list`); `auto` is the largest that fits the GPU, else `qwen3-4b` |
 | `models.device` | `auto` | `auto` (the GPU when the box has one and its engine is installed, else the CPU), `gpu` or `cpu` |
 | `models.context` | `auto` | context window in tokens, 2048 to 131072, for every model; `auto` is the largest that fits (below). A model's own `context` parameter wins |
 | `models.idle` | `600` | seconds with no request before the model is unloaded; `0` never unloads it |
@@ -102,20 +102,20 @@ Besides the catalogue, you can add any **GGUF model of a public repository**. In
 paste its address. In the box:
 
 ```sh
-swarmbox-models search "qwen3 8b"                     # ranked GGUF repositories of the Hub
-swarmbox-models files unsloth/Qwen3-8B-GGUF           # its models: address, quantization, size, how each fits this box
-swarmbox-models add https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/main/Qwen3-0.6B-Q8_0.gguf   # --name NAME to choose its name
+swarmbox model search "qwen3 8b"                     # ranked GGUF repositories of the Hub
+swarmbox model files unsloth/Qwen3-8B-GGUF           # its models: address, quantization, size, how each fits this box
+swarmbox model add https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/main/Qwen3-0.6B-Q8_0.gguf   # --name NAME to choose its name
 ```
 
 The box asks the Hub for the file's commit, size and SHA-256 and pins them, reads the file's header before downloading it (so that a
 file that is not a GGUF the engine reads costs nothing, and the GPU memory it needs is known), downloads it with the same checks as
 the catalogue, and lists it as yours. Choose it with `models.model NAME`. Its plan comes from the file's tensor table, like a model
-of the catalogue once it is downloaded, and it can be tuned. `swarmbox-models remove NAME` deletes it and takes it out of the list.
+of the catalogue once it is downloaded, and it can be tuned. `swarmbox model remove NAME` deletes it and takes it out of the list.
 
 **A model split in parts** (`NAME-00001-of-00002.gguf`, as llama.cpp's `gguf-split` writes a large one, and as Unsloth publishes
 every quantization of Qwen4) is added from the address of any of its parts. Every part must be in the same folder of the
 repository. Each part is pinned and checked by its own SHA-256, and kept as `user-NAME-0000i-of-0000N.gguf`, the names llama.cpp
-looks for beside the first part. A download that stops keeps the parts already checked: `swarmbox-models fetch NAME` downloads only
+looks for beside the first part. A download that stops keeps the parts already checked: `swarmbox model fetch NAME` downloads only
 the missing ones. The plan reads the tensors of every part.
 
 Not accepted: a repository that needs a login (gated, such as Meta's Llama repositories, or private; look for an ungated GGUF copy),
@@ -181,7 +181,7 @@ file, its parameters or the headroom change.
 **Parameters** sets any of these by hand for one model: context, experts in RAM, batch, KV type and MTP. Each one is `auto` or a
 value. They are kept in the box (`models/params.json`), not as host keys: the next load uses them, with no `swarmbox reset`.
 
-**Tune** (or `swarmbox-models tune NAME`) measures instead of estimating. It unloads the model. Then it asks llama.cpp what fits
+**Tune** (or `swarmbox model tune NAME`) measures instead of estimating. It unloads the model. Then it asks llama.cpp what fits
 on the GPU. First it finds the floor: the fewest layers of experts in RAM at all, at a short context and `-ub 128`. Each layer
 above the floor costs speed. Inkling 2 Mini on an RTX 5070 Ti makes 52 tokens/s with 6 layers in RAM, 47 with 7, 38 with 9 and 20
 with 19. So tune looks for the longest context, from the plan's down, where some batch (`-ub` 2048 to 128) fits within two layers
@@ -209,26 +209,22 @@ A configuration is skipped as soon as it shows it cannot be the one:
 
 **Cancel** (or Ctrl-C) stops a tuning at once. The configuration that runs is stopped, and the model's parameters stay as they were.
 
-## Commands (in the box)
+## Commands
 
 ```
-swarmbox-models status            engine, models, settings, GPU memory, and whether a model is loaded
-swarmbox-models status --json     the same as one JSON object (what Settings › Local models reads)
-swarmbox-models list              the catalogue, what is downloaded and what auto chooses
-swarmbox-models fetch NAME        download a model of the catalogue
-swarmbox-models remove NAME       delete a downloaded model (one you added also leaves the list)
-swarmbox-models add REF           add a .gguf of Hugging Face by its address and download it (--name NAME); any part of a split model
-swarmbox-models search QUERY      GGUF repositories of the Hub ranked by relevance, popularity and trust (--limit N, --json)
-swarmbox-models files REPO        the models of one repository: address, quantization, size, how each fits this box (--json)
-swarmbox-models use --model NAME  choose the model in the box, now (--device, --context, --idle too; host undoes one)
-swarmbox-models params NAME       a model's parameters and its plan (JSON); --set KEY=VALUE (auto unsets), --reset, --headroom MB
-swarmbox-models tune NAME         measure configurations on the GPU and keep the fastest that fits (--quick: four of them;
-                                  --progress-json: its state as `@tune {json}` lines too, for Settings)
-swarmbox-models stop              unload the model now
-swarmbox-models engine [status|update|reset]
-                                  the engine: update to an official GitHub release (--version TAG), back to the pinned one;
-                                  --backend basalt for Basalt (update installs it, reset removes it), --device gpu|cpu
-swarmbox-models endpoint          what the endpoint file says
+swarmbox model show              what is loaded, and how; the engine and the GPU
+swarmbox model list              the models the box knows, what is downloaded and what auto chooses
+swarmbox model fetch NAME        download one of them
+swarmbox model remove NAME       delete it (one you added also leaves the list)
+swarmbox model add ADDRESS       add a .gguf of Hugging Face and download it (--name NAME); any part of a split model
+swarmbox model search WORDS      GGUF repositories of the Hub, ranked by relevance, popularity and trust
+swarmbox model files OWNER/NAME  the models of one repository: address, quantization, size, how each fits this box
+swarmbox model use NAME          choose the one the box runs, now (--device, --context, --idle too; `host` gives a choice back)
+swarmbox model set NAME KEY=VALUE   its parameters (auto unsets one)
+swarmbox model headroom MB       the memory of the GPU that is left free
+swarmbox model tune NAME         measure configurations on the GPU and keep the fastest that fits
+swarmbox model unload            unload the model now
+swarmbox model engine update     go to an official release from GitHub (--version TAG); `engine reset` goes back to the pinned one
 ```
 
 Logs: `~/.local/state/swarmbox/local-models/serve.log` (loads and unloads) and `llama-server.log` (the engine's own output).
@@ -263,4 +259,4 @@ Logs: `~/.local/state/swarmbox/local-models/serve.log` (loads and unloads) and `
 
 ## Remove it
 
-`swarmbox addon remove local-models` deletes the install with its models. The next `swarmbox-stack gc` frees the engine's store paths.
+`swarmbox addon remove local-models` deletes the install with its models. The next `swarmbox stack gc` frees the engine's store paths.

@@ -4,8 +4,8 @@
   swarmbox-disk status [--json]              filesystem usage, bucket breakdown and available cleanups
   swarmbox-disk clean TARGET                 free space: containers, nix, worktrees, caches, agents or safe
 
-clean containers   runs `swarmbox-podman prune all` (stopped containers and unused images; never volumes)
-clean nix          runs `swarmbox-stack gc` (unused Nix store paths and deduplication)
+clean containers   runs `swarmbox container prune all` (stopped containers and unused images; never volumes)
+clean nix          runs `swarmbox stack gc` (unused Nix store paths and deduplication)
 clean worktrees    runs `swarmbox-worktree cleanup --yes` (merged or idle worktrees held by nothing)
 clean agents       removes old self-updating agent binaries in ~/.local/share/<agent>/versions (keeps active + 1 previous)
 clean caches       clears package caches (~/.cache/{pnpm,npm,pip,nix,node} and pnpm store)
@@ -461,7 +461,7 @@ def cmd_status(args):
     else:
         note = "not available" + ((" (%s)" % c["detail"]) if c["detail"] else "")
     row("containers", c["size"], note)
-    row("nix", b["nix"]["size"], "run `swarmbox-disk clean nix` to collect" if b["nix"]["available"] else "not set up")
+    row("nix", b["nix"]["size"], "run `swarmbox storage clean nix` to collect" if b["nix"]["available"] else "not set up")
     w = b["worktrees"]
     if w["available"]:
         note = "%s can be freed (%s)" % (human(w["reclaimable"]), plural(w["count"], "candidate"))
@@ -522,9 +522,9 @@ def clean_containers():
     try:
         r = subprocess.run([prog, "prune", "all"], timeout=CLEAN_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise Fail("swarmbox-podman prune all failed: %s" % e)
+        raise Fail("swarmbox container prune all failed: %s" % e)
     if r.returncode != 0:
-        raise Fail("swarmbox-podman prune all failed (exit %d)" % r.returncode, r.returncode)
+        raise Fail("swarmbox container prune all failed (exit %d)" % r.returncode, r.returncode)
     free_after = disk_usage(home)["free"]
     size_after = bucket_containers()["size"]
     return max(0, free_after - free_before, size_before - size_after)
@@ -540,9 +540,9 @@ def clean_nix():
     try:
         r = subprocess.run([prog, "gc"], timeout=CLEAN_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise Fail("swarmbox-stack gc failed: %s" % e)
+        raise Fail("swarmbox stack gc failed: %s" % e)
     if r.returncode != 0:
-        raise Fail("swarmbox-stack gc failed (exit %d)" % r.returncode, r.returncode)
+        raise Fail("swarmbox stack gc failed (exit %d)" % r.returncode, r.returncode)
     free_after = disk_usage(home)["free"]
     size_after = bucket_nix()["size"]
     return max(0, free_after - free_before, size_before - size_after)
@@ -558,10 +558,10 @@ def clean_worktrees(dhome):
     try:
         r = subprocess.run([prog, "cleanup", "--yes"], capture_output=True, text=True, timeout=CLEAN_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise Fail("swarmbox-worktree cleanup failed: %s" % e)
+        raise Fail("swarmbox worktree clean failed: %s" % e)
     if r.returncode != 0:
         detail = (r.stderr or r.stdout).strip().splitlines()
-        raise Fail("swarmbox-worktree cleanup failed: %s" % (detail[-1] if detail else "exit %d" % r.returncode), r.returncode)
+        raise Fail("swarmbox worktree clean failed: %s" % (detail[-1] if detail else "exit %d" % r.returncode), r.returncode)
     free_after = disk_usage(home)["free"]
     wt_after = bucket_worktrees(dhome)["size"]
     return max(0, free_after - free_before, wt_before - wt_after)

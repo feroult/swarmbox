@@ -300,7 +300,6 @@ SLOW_ONLY_SUPPORT = (
 # Each entry is (pattern, kind, targets) where pattern ending with "/" matches by prefix, one ending with "*" matches the
 # paths that start with what comes before it, otherwise by exact match. kind is "areas" or "tests".
 PATH_RULES = (
-    ("container/addons/antigravity/statusline.sh", "tests", ("test_statusline.py",)),
     ("container/addons/claude/agent/usage.py", "tests", ("test_usage.py",)),
     ("container/addons/codex/agent/usage.py", "tests", ("test_usage.py",)),
     ("container/addons/antigravity/agent/usage.py", "tests", ("test_usage.py",)),

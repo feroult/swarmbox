@@ -1,4 +1,4 @@
-// A conversation as plain text, for what reads a tab's screen (swarmbox-tabs screen, the Sysop, its summaries): what was asked, what was
+// A conversation as plain text, for what reads a tab's screen (swarmbox session screen, the Sysop, its summaries): what was asked, what was
 // answered, one line per tool with a little of its output, and the request that waits for the person, with its options numbered.
 const OUTPUT_LINES = 12;
 

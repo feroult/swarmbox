@@ -22,7 +22,7 @@ ADDON = os.path.join(ROOT, "container", "addons", "claude")
 MCP_SH = os.path.join(ADDON, "agent", "mcp.sh")
 ADDON_SH = os.path.join(ROOT, "container", "scripts", "swarmbox-addon.sh")
 LIB = os.path.join(ROOT, "container", "scripts")
-STATUSLINE = {"type": "command", "command": "swarmbox-statusline"}
+STATUSLINE = {"type": "command", "command": "/usr/local/lib/swarmbox/bin/swarmbox-statusline"}
 TUI = "default"   # the classic renderer: the whole conversation scrolls, the input with it (not "fullscreen")
 
 

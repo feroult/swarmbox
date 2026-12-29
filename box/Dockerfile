@@ -129,7 +129,7 @@ RUN case "$(dpkg --print-architecture)" in \
 
 # Environment
 ENV LANG=C.UTF-8
-ENV BROWSER=/usr/local/bin/swarmbox-open
+ENV BROWSER=/usr/local/lib/swarmbox/bin/swarmbox-open
 ENV CHROME_BIN=/usr/bin/chromium
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
@@ -246,88 +246,86 @@ RUN cd /usr/local/share/swarmbox/herdr-web && \
 COPY container/scripts/dirs.sh /usr/local/lib/swarmbox/dirs.sh
 COPY container/scripts/mux/ /usr/local/lib/swarmbox/mux/
 COPY container/scripts/starship-init.sh /etc/swarmbox/scripts/starship-init.sh
-COPY container/scripts/messages.sh /etc/swarmbox/scripts/messages.sh
-COPY container/scripts/swarmbox-statusline.sh /usr/local/bin/swarmbox-statusline
-COPY container/scripts/ssh-key.sh /usr/local/bin/swarmbox-pubkey
+COPY container/scripts/swarmbox-statusline.sh /usr/local/lib/swarmbox/bin/swarmbox-statusline
+COPY container/scripts/ssh-key.sh /usr/local/lib/swarmbox/bin/swarmbox-pubkey
 COPY container/mcp/ /etc/swarmbox/mcp/
-COPY container/scripts/swarmbox-attach.sh /usr/local/bin/swarmbox-attach
-COPY container/scripts/swarmbox-open.py /usr/local/bin/swarmbox-open
+COPY container/scripts/swarmbox-attach.sh /usr/local/lib/swarmbox/bin/swarmbox-attach
+COPY container/scripts/swarmbox-open.py /usr/local/lib/swarmbox/bin/swarmbox-open
 # Usage: the tokens and estimated cost of the agents per worktree, read from their transcripts (Settings > Usage reads its JSON).
-COPY container/scripts/swarmbox-usage.py /usr/local/bin/swarmbox-usage
+COPY container/scripts/swarmbox-usage.py /usr/local/lib/swarmbox/bin/swarmbox-usage
 # Containers: what the nested Podman holds and freeing its space (Settings > Containers reads its JSON).
-COPY container/scripts/swarmbox-podman.py /usr/local/bin/swarmbox-podman
+COPY container/scripts/swarmbox-podman.py /usr/local/lib/swarmbox/bin/swarmbox-podman
 # Storage: fast disk usage summary and safe cleanups (Settings > Storage reads its JSON; docs/storage.md).
-COPY container/scripts/swarmbox-disk.py /usr/local/bin/swarmbox-disk
+COPY container/scripts/swarmbox-disk.py /usr/local/lib/swarmbox/bin/swarmbox-disk
 # What every agent session is told about showing the user a file or a server (swarmbox_agents.py _sb_with_notes).
 COPY container/config/agent-notes.md /usr/local/share/swarmbox/agent-notes.md
-COPY container/scripts/swarmbox-web.sh /usr/local/bin/swarmbox-web
-COPY container/scripts/swarmbox-addon.sh /usr/local/bin/swarmbox-addon
-COPY container/scripts/swarmbox-bus.py /usr/local/bin/swarmbox-bus
+COPY container/scripts/swarmbox-web.sh /usr/local/lib/swarmbox/bin/swarmbox-web
+COPY container/scripts/swarmbox-addon.sh /usr/local/lib/swarmbox/bin/swarmbox-addon
+COPY container/scripts/swarmbox-bus.py /usr/local/lib/swarmbox/bin/swarmbox-bus
 # Socket activation of the nested Podman service: started at the first connection, gone when idle (entrypoint step 8).
-COPY container/scripts/swarmbox-sockact.py /usr/local/bin/swarmbox-sockact
+COPY container/scripts/swarmbox-sockact.py /usr/local/lib/swarmbox/bin/swarmbox-sockact
 # An MCP server of the registry with "lazy": true starts at its first tool call, not with every agent session (swarmbox-mcp).
-COPY container/scripts/swarmbox-mcp-lazy.py /usr/local/bin/swarmbox-mcp-lazy
+COPY container/scripts/swarmbox-mcp-lazy.py /usr/local/lib/swarmbox/bin/swarmbox-mcp-lazy
 # The shared headless Chromium (docs/browser.md): started at its first use, stopped when idle; `swarmbox-browser mode shared`.
-COPY container/scripts/swarmbox-browser.py /usr/local/bin/swarmbox-browser
+COPY container/scripts/swarmbox-browser.py /usr/local/lib/swarmbox/bin/swarmbox-browser
 # The tabs of the box (list, active, screen, send): a capability of the host with its own command, separate from the bus.
-COPY container/scripts/swarmbox-tabs.py /usr/local/bin/swarmbox-tabs
+COPY container/scripts/swarmbox-tabs.py /usr/local/lib/swarmbox/bin/swarmbox-tabs
 COPY container/scripts/swarmbox_tabs_base.py container/scripts/swarmbox_chats.py /usr/local/lib/swarmbox/
 # The engine of the Chat: the conversations whose agents run in program mode (docs/chat-mode.md).
-COPY container/scripts/swarmbox-chat.sh /usr/local/bin/swarmbox-chat
+COPY container/scripts/swarmbox-chat.sh /usr/local/lib/swarmbox/bin/swarmbox-chat
 # The core of the box (box-v1, docs/core.md) and its bots (bots-v1, docs/bots.md), for every client, and the bridge of T3 Code (docs/t3.md): one launcher under
 # three names.
-COPY container/scripts/swarmbox-block.sh /usr/local/bin/swarmbox-core
-COPY container/scripts/swarmbox-block.sh /usr/local/bin/swarmbox-bots
-COPY container/scripts/swarmbox-block.sh /usr/local/bin/swarmbox-t3
+COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-core
+COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-bots
+COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-t3
 # The core for a program in Python.
 COPY container/scripts/swarmbox_core.py /usr/local/lib/swarmbox/swarmbox_core.py
 # Restart, reset or rebuild the box from inside it, through the host's warden (docs/warden-design.md).
-COPY container/scripts/swarmbox-box.py /usr/local/bin/swarmbox-box
-COPY container/scripts/swarmbox-worktree.py /usr/local/bin/swarmbox-worktree
+COPY container/scripts/swarmbox-box.py /usr/local/lib/swarmbox/bin/swarmbox-box
+COPY container/scripts/swarmbox-worktree.py /usr/local/lib/swarmbox/bin/swarmbox-worktree
 # The pass / warn / fail report of the box (`swarmbox doctor` on the host runs it after its own checks).
-COPY container/scripts/swarmbox-doctor.py /usr/local/bin/swarmbox-doctor
-COPY container/scripts/swarmbox-state.py /usr/local/bin/swarmbox-state
+COPY container/scripts/swarmbox-doctor.py /usr/local/lib/swarmbox/bin/swarmbox-doctor
+COPY container/scripts/swarmbox-state.py /usr/local/lib/swarmbox/bin/swarmbox-state
 # The command of the box, `swarmbox GROUP ACTION` (docs/commands.md): a client of the APIs of the box.
 COPY container/cli/swarmbox.py /usr/local/bin/swarmbox
 COPY container/cli/swarmbox_cli/ /usr/local/lib/swarmbox/cli/swarmbox_cli/
-COPY container/scripts/swarmbox-agents.py /usr/local/bin/swarmbox-agents
+COPY container/scripts/swarmbox-agents.py /usr/local/lib/swarmbox/bin/swarmbox-agents
 COPY container/scripts/swarmbox_settings.py /usr/local/lib/swarmbox/swarmbox_settings.py
 COPY container/scripts/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_agents.py
-COPY container/scripts/swarmbox-agent-auth.py /usr/local/bin/swarmbox-agent-auth
+COPY container/scripts/swarmbox-agent-auth.py /usr/local/lib/swarmbox/bin/swarmbox-agent-auth
 COPY container/scripts/swarmbox_agent_auth.py /usr/local/lib/swarmbox/swarmbox_agent_auth.py
-COPY container/scripts/swarmbox-shim.sh /usr/local/bin/swarmbox-shim
+COPY container/scripts/swarmbox-shim.sh /usr/local/lib/swarmbox/bin/swarmbox-shim
 # The host's GPU in the box and its nested containers (docs/gpu.md): serve runs `swarmbox-gpu setup` at step 6d.
-COPY container/scripts/swarmbox-gpu.sh /usr/local/bin/swarmbox-gpu
+COPY container/scripts/swarmbox-gpu.sh /usr/local/lib/swarmbox/bin/swarmbox-gpu
 # The GPU code the addons share (NVML, the driver's libraries, a pinned CUDA build from Nix): a few KB of Python, the builds are not here.
 COPY container/scripts/swarmbox_gpu.py /usr/local/lib/swarmbox/swarmbox_gpu.py
 # Stacks: the command, the hook that agents' commands load (BASH_ENV), the pins and the recipes.
-COPY container/scripts/swarmbox-stack.py /usr/local/bin/swarmbox-stack
+COPY container/scripts/swarmbox-stack.py /usr/local/lib/swarmbox/bin/swarmbox-stack
 COPY container/config/stack-env.sh /usr/local/lib/swarmbox/stack-env.sh
 COPY container/stack/ /usr/local/lib/swarmbox/stack/
 COPY container/addons/ /usr/local/lib/swarmbox/addons/
 # The box's MCP servers (docs/mcp.md): the registry, secrets, OAuth, the HTTP bridge and the list each agent gets.
-COPY container/scripts/swarmbox-mcp.py /usr/local/bin/swarmbox-mcp
+COPY container/scripts/swarmbox-mcp.py /usr/local/lib/swarmbox/bin/swarmbox-mcp
 COPY container/scripts/swarmbox_mcp.py container/scripts/swarmbox_mcp_remote.py /usr/local/lib/swarmbox/
 # The addon manifests are read-only data of the image; `swarmbox-addon link --system` below generates the shims,
 # the index and addon-ports from them. No agent is installed here: the first call of a shim installs it.
-COPY container/scripts/swarmbox-install.sh /usr/local/bin/swarmbox-install
+COPY container/scripts/swarmbox-install.sh /usr/local/lib/swarmbox/bin/swarmbox-install
 # The helper archive: what `swarmbox-entrypoint host-helper` writes. container/host/ holds swarmbox-host (the `swarmbox` command,
 # which `swarmbox-install` prints an installer for), VERSION and DEFAULTS; addon-ports is written by `swarmbox-addon link --system` below, always, empty
 # when no manifest has ports.
 COPY container/host/ /usr/local/share/swarmbox/host/
 COPY cloudflare-setup.py /usr/local/share/swarmbox/host/cloudflare-setup.py
-COPY container/entrypoint.sh /usr/local/bin/swarmbox-entrypoint
+COPY container/entrypoint.sh /usr/local/lib/swarmbox/bin/swarmbox-entrypoint
 RUN chmod 644 /etc/swarmbox/starship.toml /etc/swarmbox/bashrc.sh /etc/ssh/ssh_config.d/swarmbox.conf /etc/nix/nix.conf /usr/local/lib/swarmbox/stack-env.sh \
-        /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_settings.py /usr/local/lib/swarmbox/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_core.py /usr/local/lib/swarmbox/swarmbox_tabs_base.py /usr/local/lib/swarmbox/swarmbox_chats.py /usr/local/lib/swarmbox/swarmbox_agent_auth.py /usr/local/lib/swarmbox/swarmbox_gpu.py /usr/local/lib/swarmbox/swarmbox_mcp.py /usr/local/lib/swarmbox/swarmbox_mcp_remote.py /etc/swarmbox/scripts/starship-init.sh /etc/swarmbox/scripts/messages.sh && \
-    chmod 755 /usr/local/bin/swarmbox-statusline /usr/local/bin/swarmbox-pubkey \
-        /usr/local/bin/swarmbox-attach /usr/local/bin/swarmbox-open /usr/local/bin/swarmbox-usage /usr/local/bin/swarmbox-podman /usr/local/bin/swarmbox-disk /usr/local/bin/swarmbox-web /usr/local/bin/swarmbox-addon /usr/local/bin/swarmbox-bus /usr/local/bin/swarmbox-sockact /usr/local/bin/swarmbox-mcp-lazy /usr/local/bin/swarmbox-browser /usr/local/bin/swarmbox-tabs /usr/local/bin/swarmbox-chat /usr/local/bin/swarmbox-core /usr/local/bin/swarmbox-bots /usr/local/bin/swarmbox-t3 /usr/local/bin/swarmbox-box /usr/local/bin/swarmbox-worktree /usr/local/bin/swarmbox-doctor /usr/local/bin/swarmbox-state /usr/local/bin/swarmbox /usr/local/bin/swarmbox-agents /usr/local/bin/swarmbox-agent-auth /usr/local/bin/swarmbox-shim /usr/local/bin/swarmbox-gpu /usr/local/bin/swarmbox-stack /usr/local/bin/swarmbox-mcp /usr/local/bin/swarmbox-install /usr/local/bin/swarmbox-entrypoint && \
-    ln -sf /usr/local/bin/swarmbox-open /usr/local/bin/xdg-open && \
+        /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_settings.py /usr/local/lib/swarmbox/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_core.py /usr/local/lib/swarmbox/swarmbox_tabs_base.py /usr/local/lib/swarmbox/swarmbox_chats.py /usr/local/lib/swarmbox/swarmbox_agent_auth.py /usr/local/lib/swarmbox/swarmbox_gpu.py /usr/local/lib/swarmbox/swarmbox_mcp.py /usr/local/lib/swarmbox/swarmbox_mcp_remote.py /etc/swarmbox/scripts/starship-init.sh && \
+    chmod 755 /usr/local/lib/swarmbox/bin /usr/local/lib/swarmbox/bin/* /usr/local/bin/swarmbox && \
+    ln -sf /usr/local/lib/swarmbox/bin/swarmbox-open /usr/local/bin/xdg-open && \
     chmod 755 /usr/local/share/swarmbox/host/swarmbox-host /usr/local/share/swarmbox/herdr-web/server.mjs /usr/local/share/swarmbox/herdr-web/cockpit.mjs && \
     chmod 644 /usr/local/share/swarmbox/agent-notes.md /usr/local/share/swarmbox/host/cloudflare-setup.py /usr/local/share/swarmbox/host/VERSION /usr/local/share/swarmbox/host/DEFAULTS && \
     chmod -R a+rX /usr/local/share/swarmbox/host /usr/local/share/swarmbox/core /usr/local/share/swarmbox/bots /usr/local/share/swarmbox/t3 /usr/local/share/swarmbox/api /usr/local/share/swarmbox/herdr-web && \
     chmod -R a+rX /etc/swarmbox/mcp /usr/local/lib/swarmbox/cli /usr/local/lib/swarmbox/addons /usr/local/lib/swarmbox/mux /usr/local/lib/swarmbox/stack && \
     find /usr/local/lib/swarmbox/addons -name '*.sh' -exec chmod 755 {} + && \
-    swarmbox-addon link --system
+    /usr/local/lib/swarmbox/bin/swarmbox-addon link --system
 
 # Build-time preinstall: WITH_ADDONS is a comma list of addon names (default empty: no addon is baked). Each one is
 # installed by the same installer that an on-demand install runs, as agent (the owner of /opt/swarmbox/addons, so no chown -R and no
@@ -339,7 +337,7 @@ RUN install -d -o agent -g agent -m 755 /opt/swarmbox /opt/swarmbox/addons
 USER agent
 RUN set -eu; set -f; \
     for t in $(printf '%s' "$WITH_ADDONS" | tr ',' ' '); do \
-        swarmbox-addon install "$t" --image; \
+        /usr/local/lib/swarmbox/bin/swarmbox-addon install "$t" --image; \
     done
 USER root
 
@@ -359,5 +357,5 @@ RUN printf '%s\n' "$SWARMBOX_COMMIT" > /usr/local/share/swarmbox/COMMIT && chmod
 
 USER agent
 WORKDIR /home/agent
-ENTRYPOINT ["/usr/local/bin/swarmbox-entrypoint"]
+ENTRYPOINT ["/usr/local/lib/swarmbox/bin/swarmbox-entrypoint"]
 CMD ["serve"]

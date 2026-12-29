@@ -520,9 +520,9 @@ console.log(JSON.stringify({ all: m.previousOf(data).cost, a: m.previousOf(data,
 const data = { agents: ['claude', 'codex'], agent_info: { claude: { label: 'Claude Code' } } };
 console.log(JSON.stringify(['24h', '7d', '30d', ''].map((s) => m.emptyHint(data, s))));
 """)
-        self.assertEqual(got[0], {"agents": ["Claude Code", "codex"], "wider": "30d", "cli": "swarmbox-usage --since 24h"})
+        self.assertEqual(got[0], {"agents": ["Claude Code", "codex"], "wider": "30d", "cli": "swarmbox usage --since 24h"})
         self.assertEqual([(h["wider"], h["cli"]) for h in got[1:]],
-                         [("30d", "swarmbox-usage --since 7d"), ("", "swarmbox-usage --since 30d"), (None, "swarmbox-usage")])
+                         [("30d", "swarmbox usage --since 7d"), ("", "swarmbox usage --since 30d"), (None, "swarmbox usage")])
 
     def test_the_page_takes_the_studio_s_theme_and_an_unknown_one_is_the_default(self):
         got = page_js(self, "const th = await import('./app/themes.js'); console.log(JSON.stringify([m.themeOf('nord').css['--bg'] === th.THEMES.nord.css['--bg'],"

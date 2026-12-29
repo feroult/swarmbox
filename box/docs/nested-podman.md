@@ -18,7 +18,7 @@ podman run -d --name mongo --network dev -p 27017:27017 mongo:7   # inside Swarm
   The service starts on demand: `swarmbox-sockact` holds the socket, the first connection starts `podman system service`, and it ends
   after 120 s without a request (the containers keep running; they belong to conmon), so it holds no memory while nobody uses it.
   To keep it always on (a program that cannot bear the second the first connection takes), choose **Always on** in Settings > Containers >
-  Podman API, or run `swarmbox-podman api always` in the box (`swarmbox-podman api on-demand` goes back); it applies at once.
+  Podman API, or run `swarmbox container service always` in the box (`swarmbox container service on-demand` goes back); it applies at once.
   The socket is `<workspace>/.local/state/swarmbox/podman.sock`. When the workspace is on a shared file system (virtiofs, 9p, nfs, smb), serve puts the socket on the box's own disk (`/tmp/swarmbox-podman-<uid>.sock`) instead: a socket left behind on such a share cannot be removed or re-bound, and no host can use it through the share. A unix socket path holds at most 107 characters; when the workspace
   path makes it longer than 100, the helper connects through a short symlink in `~/.local/state/swarmbox/` instead, and a path that is
   still too long makes `swarmbox up` stop with exit 4.
@@ -36,11 +36,11 @@ podman run -d --name mongo --network dev -p 27017:27017 mongo:7   # inside Swarm
   freed) and frees it: the stopped containers (a pod in which nothing runs goes whole, even one only created; a stopped container of a
   pod that runs stays with its pod), the images without a name, the images no container uses, the volumes no container uses,
   or Free all (the stopped containers, then the unused images; never the volumes), each after a second click; or one image, container or
-  volume from its list. In a terminal the same is `swarmbox-podman`:
+  volume from its list. In a terminal the same is `swarmbox container`:
   ```bash
-  swarmbox-podman status            # the space, and how many of each kind a prune would take (--json for the Web Studio)
-  swarmbox-podman prune all         # or: stopped, dangling, unused, volumes
-  swarmbox-podman rm image mongo:7  # or: container NAME, volume NAME
+  swarmbox container            # the space, and how many of each kind a prune would take (--json for the Web Studio)
+  swarmbox container prune all         # or: stopped, dangling, unused, volumes
+  swarmbox container remove image mongo:7  # or: container NAME, volume NAME
   ```
   Nothing that runs or is in use goes: a prune takes only what Podman calls unused, and `rm` never forces (it refuses a running
   container, and Podman refuses an image or a volume a container uses). A volume no container uses can still hold data (a database

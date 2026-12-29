@@ -69,7 +69,7 @@ class NestedWithoutFuse(unittest.TestCase):
                 "-v", cls.vol + ":/home/agent/.local/share/containers", "-e", "SWARMBOX_WEB=0"]
         if SUBID_FIX:
             args += ["--entrypoint", "bash", TAG, "-c",
-                     "sudo sh -c 'echo agent:1001:60000 > /etc/subuid; echo agent:1001:60000 > /etc/subgid'; exec swarmbox-entrypoint serve"]
+                     "sudo sh -c 'echo agent:1001:60000 > /etc/subuid; echo agent:1001:60000 > /etc/subgid'; exec /usr/local/lib/swarmbox/bin/swarmbox-entrypoint serve"]
         else:
             args += [TAG, "serve"]
         r = podman(*args)

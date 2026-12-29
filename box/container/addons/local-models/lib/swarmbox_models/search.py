@@ -1,5 +1,5 @@
-"""Finding a GGUF on Hugging Face (swarmbox-models search, files): repositories ranked by a score, then the models of one repository with
-the address `swarmbox-models add` takes and how each would sit on this box.
+"""Finding a GGUF on Hugging Face (swarmbox model search, files): repositories ranked by a score, then the models of one repository with
+the address `swarmbox model add` takes and how each would sit on this box.
 
 search: GET /api/models?search=QUERY&filter=gguf (the Hub's own match, the most downloaded first, CANDIDATES of them), then each is
 scored here from 0 to 100 as SCORE_WEIGHTS of three parts, each from 0 to 1, shown beside the total so the ranking can be judged:

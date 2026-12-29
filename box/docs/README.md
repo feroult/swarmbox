@@ -17,7 +17,7 @@ they are in the git history.
 - [sidebar-order.md](sidebar-order.md): the agent list in your order: moving, folding, the Inbox, the last answer.
 - [last-prompt.md](last-prompt.md): the bar with the last prompt sent to an agent, and the way back to it in the history.
 - [stuck-detector.md](stuck-detector.md): how the box points at an agent that says it works but does not move.
-- [usage.md](usage.md): what the agents spent, per worktree, agent, model or session (`swarmbox-usage`).
+- [usage.md](usage.md): what the agents spent, per worktree, agent, model or session (`swarmbox usage`).
 - [theme.md](theme.md): the Studio's themes, the purple glow outside it, and schemes for your own terminal in [theme/](theme/).
 - [cockpit.md](cockpit.md): the Terminal Cockpit, the native terminal client of herdr-core.
 
@@ -27,7 +27,7 @@ they are in the git history.
 - [previews.md](previews.md): a dev server of the box at its own address, through the web port.
 - [browser.md](browser.md): the shared headless Chromium the agents drive, and the Browser page.
 - [mcp.md](mcp.md): the MCP servers every agent gets, configured once.
-- [stacks.md](stacks.md): each project brings its own programs with a Nix stack (`swarmbox-stack`).
+- [stacks.md](stacks.md): each project brings its own programs with a Nix stack (`swarmbox stack`).
 - [commands.md](commands.md): `swarmbox GROUP ACTION`, the command inside the box.
 - [power.md](power.md): `swarmbox power`, for a host that suspends the VM the box runs in.
 

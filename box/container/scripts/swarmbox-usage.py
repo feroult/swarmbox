@@ -5,7 +5,7 @@ THE LEDGER. Each agent keeps its own transcripts, and some delete them (Claude C
 swarmbox-usage copies every request it finds into a ledger of its own, a SQLite file at $SB_DATA_DIR/usage.db (default
 ~/.local/share/swarmbox/usage.db, or $SWARMBOX_USAGE_LEDGER), one row per request with the folder and branch it ran in, and reports from
 the ledger: what an agent forgot, a removed worktree or an agent uninstalled stay counted. A report first copies what is new (`ingest`:
-a transcript unchanged since the last time is not read again); `swarmbox-worktree remove` does it before a worktree goes, and the Web
+a transcript unchanged since the last time is not read again); `swarmbox worktree remove` does it before a worktree goes, and the Web
 Studio every hour. A ledger that cannot be written is kept in memory for the run.
 
 THE ADAPTERS. How to read an agent's transcripts is that agent's own knowledge: the usage adapter `usage.py` of its addon

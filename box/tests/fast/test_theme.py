@@ -108,13 +108,6 @@ class OnePalette(unittest.TestCase):
                     self.assertFalse(30 <= c <= 37 or 40 <= c <= 47 or 90 <= c <= 97, "%s %s: a color of the terminal's own palette, which each scheme paints its own way" % (var, entry))
                     i += 1
 
-    def test_the_messages_of_the_scripts_use_two_fixed_grays(self):
-        text = read("container", "scripts", "messages.sh")
-        for name in ("GRAY", "WHITE"):
-            self.assertIn("%s='\\033[38;5;" % name, text)
-        self.assertNotIn("[0;90m", text)
-        self.assertNotIn("[0;37m", text)
-
     def test_the_doc_exists_and_every_file_it_links_exists(self):
         doc = read("docs", "theme.md")
         for target in re.findall(r"\]\((theme/[^)]+)\)", doc):

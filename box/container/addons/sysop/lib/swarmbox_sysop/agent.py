@@ -263,7 +263,7 @@ class HerdrBridge:
         self.pth = pth
         self.log = log
         self.hc_bin = hc_bin or os.environ.get("SWARMBOX_TEST_HC_BIN") or "hc"
-        self.sysop_bin = sysop_bin or os.environ.get("SWARMBOX_TEST_SYSOP_BIN") or shutil.which("swarmbox-sysop") or "swarmbox-sysop"
+        self.sysop_bin = sysop_bin or os.environ.get("SWARMBOX_TEST_SYSOP_BIN") or os.path.abspath(sys.argv[0])
         self.interval = interval
         self.env = env
         self._stop = threading.Event()

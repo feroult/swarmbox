@@ -1492,7 +1492,7 @@ export function renderVoiceSection() {
 // The install of an addon, on the page of what it does: a coding agent in Agents (a list), local-models, sysop and voice on their own
 // page (a card at the top, renderAddonCard), any other addon under System (a list). Install, update and remove (the install only:
 // logins and settings stay). How an addon gets a new version (`update`): `self`, its own updater; `latest`, Update installs the
-// newest release again; `image`, pinned, the version comes with the box's image and the box start brings it (swarmbox-addon sync,
+// newest release again; `image`, pinned, the version comes with the box's image and the box start brings it (swarmbox addon update,
 // its downloaded data kept), so Update shows only when that has not happened yet.
 const ADDON_ACTION_TEXT = {
   install: { busy: t('settings.addon_install_busy'), done: t('settings.addon_install_done'), failed: t('settings.addon_install_failed') },

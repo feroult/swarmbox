@@ -644,7 +644,7 @@ _HC_KEYS = {
 
 
 def _hc_key_name(key):
-    """Map a normalized swarmbox-tabs key name (KEYS / C-x / M-x / F1..F12) to herdr-core's key spelling."""
+    """Map a normalized swarmbox session keys name (KEYS / C-x / M-x / F1..F12) to herdr-core's key spelling."""
     if key in _HC_KEYS:
         return _HC_KEYS[key]
     if key.startswith("C-") and len(key) == 3:

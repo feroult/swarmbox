@@ -10,7 +10,7 @@
 #     itself is run with BASH_ENV empty;
 #   - interactive shells are left to the prompt hook;
 #   - no .envrc between $PWD and / : nothing runs but a few tests of the shell (no process);
-#   - direnv decides what loads: an .envrc that was not allowed (`swarmbox-stack trust`) loads nothing;
+#   - direnv decides what loads: an .envrc that was not allowed (`swarmbox stack trust`) loads nothing;
 #   - a fresh environment (no DIRENV_DIR inherited) is served from a cache keyed by the project folder, PATH and the
 #     size and time of the files the environment is built from, so a command pays a few milliseconds, not a direnv
 #     evaluation (about 130 ms in the spike). An inherited DIRENV_DIR means the caller already loaded something: then

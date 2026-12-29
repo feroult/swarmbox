@@ -4,8 +4,8 @@
 usage: swarmbox-doctor [--json] [--no-color]
 
 Checks: nested Podman, workspace disk, memory, the box's health file, the Web Studio and the bus (how often their supervisor restarted
-them in the last hour, from its markers in web-terminal.log and bus.log), addons (swarmbox-addon doctor), agents
-(swarmbox-agents), stacks (swarmbox-stack doctor --json), worktrees (swarmbox-worktree scan: orphan folders) and previews (the
+them in the last hour, from its markers in web-terminal.log and bus.log), addons (swarmbox addon check), agents
+(swarmbox-agents), stacks (swarmbox stack check --json), worktrees (swarmbox-worktree scan: orphan folders) and previews (the
 registry's ports that nothing listens on) and usage (swarmbox-usage --check: an agent whose transcripts its adapter no longer
 reads). Read-only: it changes nothing; the fixes are commands for you to run.
 
@@ -118,7 +118,7 @@ def parse_meminfo(text):
 
 
 def parse_addon_table(text):
-    """{addon: (state, detail)} of `swarmbox-addon doctor` (a header, then NAME STATE DETAIL in columns; a state may hold a space)."""
+    """{addon: (state, detail)} of `swarmbox addon check` (a header, then NAME STATE DETAIL in columns; a state may hold a space)."""
     out = {}
     for line in text.splitlines()[1:]:
         m = re.match(r"^(\S+)\s+(ok|missing|needs reinstall|update pending|broken)\b\s*(.*)$", line)
@@ -154,7 +154,7 @@ def check_disk():
     except OSError as e:
         return check("disk", WARN, "cannot read the free space of %s: %s" % (path, e.strerror), "check that the workspace is mounted")
     return check("disk", grade_disk(free), "%s free in the workspace (%s)" % (human(free), path),
-                 "free space: `swarmbox-stack gc`, unused images (`podman images`), old worktrees and build folders")
+                 "free space: `swarmbox stack gc`, unused images (`podman images`), old worktrees and build folders")
 
 
 def check_memory():
@@ -237,12 +237,12 @@ def check_addons():
     rc, out, err = run(["swarmbox-addon", "doctor"])
     table = parse_addon_table(out)
     if not table:
-        return check("addons", WARN, "`swarmbox-addon doctor` gave no report (exit %d)" % rc, "run `swarmbox-addon doctor` to see why")
+        return check("addons", WARN, "`swarmbox addon check` gave no report (exit %d)" % rc, "run `swarmbox addon check` to see why")
     bad = {n: s for n, s in table.items() if s[0] not in ("ok", "missing")}
     ok = sorted(n for n, s in table.items() if s[0] == "ok")
     if bad:
         detail = ", ".join("%s: %s" % (n, s[0]) for n, s in sorted(bad.items()))
-        return check("addons", WARN, detail, "`swarmbox addon doctor --fix`")
+        return check("addons", WARN, detail, "`swarmbox addon repair`")
     return check("addons", PASS, "%d installed and ok%s" % (len(ok), " (%s)" % ", ".join(ok) if ok else ""))
 
 
@@ -253,7 +253,7 @@ def check_agents():
     except ValueError:
         agents = None
     if not isinstance(agents, list):
-        return check("agents", WARN, "`swarmbox-agents list` failed", "run `swarmbox-agents list` to see why")
+        return check("agents", WARN, "`swarmbox agent list` failed", "run `swarmbox agent list` to see why")
     installed = sorted(a.get("id", "?") for a in agents if isinstance(a, dict) and a.get("installed"))
     rc, out, err = run(["swarmbox-agents", "default"])
     default = out.strip() if rc == 0 else ""
@@ -272,7 +272,7 @@ def check_stacks():
     try:
         data = json.loads(out)
     except ValueError:
-        return check("stacks", WARN, "`swarmbox-stack doctor` gave no report (exit %d)" % rc, "run `swarmbox-stack doctor`")
+        return check("stacks", WARN, "`swarmbox stack check` gave no report (exit %d)" % rc, "run `swarmbox stack check`")
     checks = data.get("checks") or []
     fails = [c for c in checks if c.get("status") == "fail"]
     warns = [c for c in checks if c.get("status") == "warn"]
@@ -281,7 +281,7 @@ def check_stacks():
             first = group[0]
             more = " (+%d more)" % (len(group) - 1) if len(group) > 1 else ""
             return check("stacks", status, "%s: %s%s" % (first.get("check"), first.get("detail"), more),
-                         first.get("fix") or "`swarmbox-stack doctor`")
+                         first.get("fix") or "`swarmbox stack check`")
     return check("stacks", PASS, "ready" if data.get("state") == "ready" else "not set up yet (Nix installs on first use)")
 
 

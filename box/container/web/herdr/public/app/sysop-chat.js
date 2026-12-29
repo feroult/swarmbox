@@ -2057,9 +2057,9 @@ function goalErrorText(code, sentence, source, turn = null) {
 }
 
 // the command a down panel names: how to install it, how to start it again after a crash loop, how to see why it is not running
-const PANEL_CMDS = { absent: 'swarmbox addon install sysop', crashloop: 'swarmbox-addon prepare' };
+const PANEL_CMDS = { absent: 'swarmbox addon install sysop', crashloop: 'swarmbox addon repair' };
 function panelBody(panel) {
-  return t(panel.body, { cmd: `<code>${PANEL_CMDS[panel.name] || 'swarmbox addon doctor'}</code>` });
+  return t(panel.body, { cmd: `<code>${PANEL_CMDS[panel.name] || 'swarmbox addon check'}</code>` });
 }
 
 // the way out of a down panel, as a button: Sysop settings, or the service's log (its last lines say why it keeps crashing)

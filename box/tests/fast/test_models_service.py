@@ -178,7 +178,7 @@ class Service(Base):
         os.unlink(catalogue.path("qwen3-8b", engine.models_dir()))
         status, body = self.call("POST", "/v1/chat/completions", {})
         self.assertEqual((status, body["error"]["code"]), (503, "no_model"))
-        self.assertIn("swarmbox-models fetch qwen3-8b", body["error"]["message"])
+        self.assertIn("swarmbox model fetch qwen3-8b", body["error"]["message"])
         open(catalogue.path("qwen3-8b", engine.models_dir()), "w").close()
         os.environ["FAKE_LLAMA_EXIT"] = "1"
         status, body = self.call("POST", "/v1/chat/completions", {})

@@ -4,7 +4,7 @@
 # under dash, busybox sh, bash in POSIX mode and macOS /bin/sh. No shell function and no startup file is involved.
 #
 #   (no command), attach, any other word   up, then run it in the box: `podman exec -it ... swarmbox-entrypoint attach ...`
-#   pubkey | addon | bus | tabs                 forwarded into the box with `podman exec`
+#   a group of the box (session, addon...)  its own `swarmbox GROUP ACTION`, run in it with `podman exec`
 #   addon prefetch [--with] [NAME...]      fill the host's addon cache in a throwaway container of the image (no box, no workspace)
 #   version | help                         the version of this script | the command list
 #   config get|set|unset|list|path|seed    the settings (the tunnel token is read from the terminal, never argv)
@@ -29,6 +29,7 @@
 # The file mode is read as an octal number (stat -c %a, then stat -f %Lp, then find -perm); `ls` output is never parsed.
 
 SCRIPT_VERSION=0.6.2
+BOX_ENTRY=/usr/local/lib/swarmbox/bin/swarmbox-entrypoint    # the entry point of the image: not on the PATH of the box
 
 # shellcheck disable=SC2154  # some variables are assigned through eval (keys are validated names, never user text)
 USER_LOCALE=${LC_ALL:-${LC_CTYPE:-${LANG:-}}}
@@ -85,16 +86,10 @@ usage: swarmbox [--plain] [command [args...]]
   config unset KEY      remove KEY from the config file (its default applies again)
   config path           print where the config file is
   env add|rm NAME       pass a variable of yours into the box (env list shows them)
-  pubkey                the box's git SSH key
-  addon list|install|use|remove NAME  the addons of the box
+  GROUP ACTION ...                    a part of the box: session, job, event, worktree, repo, agent, addon, stack, package, container, storage,
+                                      browser, setting, usage, mcp, model, voice, bot, preview, power, box, status (swarmbox session --help)
   addon prefetch [--with] [NAME...]   download addons into this host's cache, so that new boxes install them from it (no box needed)
   addon status [--json] [--wait SECS] the installs of WITH at box start: queued, installing, installed or failed (exit 0 when all done)
-  bus pub|sub ...                     the box's message bus (swarmbox-bus --help in the box)
-  tabs list|active|stuck|screen|send  the tabs of the box (swarmbox-tabs --help in the box)
-  worktree recap|cleanup ...          what changed in each worktree since you last looked | the merged or idle ones (dry run without --yes)
-  usage [--since 7d] [--by agent]     the agents' tokens per worktree, and what they would cost at API prices
-  mcp list|add|login|test ...         the MCP servers every agent of the box gets (swarmbox-mcp --help in the box)
-  power state|prepare|abort|resumed [--json] [--mode M] [--min-sleep D] | hold DURATION | release ID  may the box sleep now (for a host that suspends its VM)
   remote setup|status|off|token       remote access through Cloudflare (--dry-run shows the changes; --mobile: the phone app too)
   help                  this list
 USAGE
@@ -762,7 +757,7 @@ validate_value() {
             ;;
         models.model)
             case $V_OUT in
-                [!a-z0-9]*|*[!a-z0-9._-]*) _bad "it must be auto or a model of the local-models catalogue such as qwen3-8b (swarmbox-models list in the box)."; return 1 ;;
+                [!a-z0-9]*|*[!a-z0-9._-]*) _bad "it must be auto or a model of the local-models catalogue such as qwen3-8b (swarmbox model list in the box)."; return 1 ;;
             esac
             ;;
         models.device)
@@ -1619,7 +1614,7 @@ cmd_create_flags() {
             ;;
     esac
     # the host's /dev/kvm (detect_kvm); through a group of the host, the box keeps the user's groups, the only way rootless Podman
-    # lets it open the device (crun: runc ignores it and the box sees a device it cannot open, which `swarmbox-stack doctor` says)
+    # lets it open the device (crun: runc ignores it and the box sees a device it cannot open, which `swarmbox stack check` says)
     if [ -n "$KVM_HOW" ]; then
         emit --device
         emit /dev/kvm
@@ -3511,7 +3506,7 @@ cmd_warden_on() {
     WD_STATE=on
     WD_REASON=
     wd_status_write
-    printf 'the box %s can be restarted from inside now (Settings > System, or swarmbox-box in the box)\n' "$BOX"
+    printf 'the box %s can be restarted from inside now (Settings > System, or swarmbox box in the box)\n' "$BOX"
     if [ -f "$WD_DEV" ]; then
         printf 'dev: on, the box can also rebuild itself from a checkout (swarmbox warden on --no-dev turns it off)\n'
     else
@@ -3986,7 +3981,7 @@ dr_line() {
 }
 
 # doctor [--no-color]: check the host (Podman, its version, /dev/net/tun, the box's container), then, when the box runs, the box
-# itself (`swarmbox-doctor` in it: disk, memory, nested Podman, addons, agents, stacks, worktrees, previews). It never starts,
+# itself (`swarmbox doctor` in it: disk, memory, nested Podman, addons, agents, stacks, worktrees, previews). It never starts,
 # creates or changes anything. Exit 0 when no check failed (warnings allowed), 1 when one did.
 # shellcheck disable=SC2016  # the backticks in the messages are literal
 cmd_doctor() {
@@ -4037,9 +4032,9 @@ cmd_doctor() {
         d_t=
         if [ "$DR_COLOR" = 1 ]; then d_t=-t; fi
         # shellcheck disable=SC2086  # d_t and d_args are empty or one word
-        d_out=$(podman exec $d_t -e TERM -e NO_COLOR "$BOX" swarmbox-entrypoint doctor $d_args 2>&1 < /dev/null) || d_rc=$?
+        d_out=$(podman exec $d_t -e TERM -e NO_COLOR "$BOX" swarmbox doctor $d_args 2>&1 < /dev/null) || d_rc=$?
         if [ "$d_rc" = 127 ] || [ "$d_rc" = 126 ]; then
-            dr_line warn "box doctor" "the box's image has no swarmbox-doctor (an older release)" 'run `swarmbox update`, then `swarmbox reset`'
+            dr_line warn "box doctor" "the box's image has no doctor (an older release)" 'run `swarmbox update`, then `swarmbox reset`'
             d_rc=0
             d_out=
         fi
@@ -4667,12 +4662,12 @@ cmd_power() {
     p_t=
     if [ -t 0 ] && [ -t 1 ]; then p_t=-it; fi
     # shellcheck disable=SC2086  # p_t is empty or one word
-    exec podman exec $p_t -e TERM "$BOX" swarmbox-entrypoint power "$@"
+    exec podman exec $p_t -e TERM "$BOX" swarmbox power "$@"
 }
 
 # addon status [--json] [--wait SECS]: the record of the box start's installs (box:/tmp/swarmbox/addons.json, docs/design.md, "Step 12
 # and its record"), read in the running box; a box that is not running is not started (exit 3, as `power`). The other exit codes are
-# swarmbox-addon status's: 0 done, 1 done with a failure, 2 no record, 4 still installing.
+# swarmbox addon status's: 0 done, 1 done with a failure, 2 no record, 4 still installing.
 cmd_addon_status() {
     init_paths
     a_st=$(podman container inspect --format '{{.State.Status}}' "$BOX" 2> /dev/null) || a_st=
@@ -4683,7 +4678,7 @@ cmd_addon_status() {
         esac
         exit 3
     fi
-    exec podman exec "$BOX" swarmbox-entrypoint addon status "$@"
+    exec podman exec "$BOX" "$BOX_ENTRY" addon status "$@"
 }
 
 # ---------------------------------------------------------------- the host's addon cache
@@ -4701,7 +4696,7 @@ owned_by_me() {
     [ "$_ob_u" = "$(id -u)" ]
 }
 
-# addon prefetch [--with] [--image REF] [NAME...]: runs `swarmbox-addon prefetch` in a throwaway container of the image (IMAGE, the
+# addon prefetch [--with] [--image REF] [NAME...]: runs `swarmbox addon prefetch` in a throwaway container of the image (IMAGE, the
 # one the boxes run), with the cache mounted read-write and the same user mapping as a box, so the files are yours. No box and no
 # workspace: it can run before `setup`, on a machine that is being made into a VM image. Exit 1 when an addon could not be fetched.
 cmd_addon_prefetch() {
@@ -4772,7 +4767,7 @@ cmd_addon_prefetch() {
 
 # attach_main WORDS...: for every first word that is not handled above. Start the box if needed (a separate shell: `up` holds the
 # lock until it ends, and the session below must not), then `podman exec` into it. -t only when standard input and output are
-# both terminals; TERM and COLORTERM are passed. pubkey, addon, bus and tabs go to swarmbox-entrypoint as they are; a leading `attach` is a
+# both terminals; TERM and COLORTERM are passed. A group of the box's own command goes to it as it is; a leading `attach` is a
 # prefix, not an argument; the exit status is the command's.
 attach_main() {
     ( cmd_up ) || exit $?
@@ -4780,10 +4775,12 @@ attach_main() {
     a_t=-i
     if [ -t 0 ] && [ -t 1 ]; then a_t=-it; fi
     case ${1-} in
-        pubkey|addon|bus|tabs|worktree|state|usage|mcp) exec podman exec "$a_t" -e TERM -e COLORTERM "$a_name" swarmbox-entrypoint "$@" ;;
+        # the groups of container/cli (tests/fast/test_swarmbox_command.py keeps the list whole); `open` is for who is in the box
+        addon|agent|bot|box|browser|container|event|job|mcp|model|package|preview|repo|session|setting|stack|status|storage|t3|usage|voice|worktree)
+            exec podman exec "$a_t" -e TERM -e COLORTERM "$a_name" swarmbox "$@" ;;
         attach) shift ;;
     esac
-    exec podman exec "$a_t" -e TERM -e COLORTERM "$a_name" swarmbox-entrypoint attach "$@"
+    exec podman exec "$a_t" -e TERM -e COLORTERM "$a_name" "$BOX_ENTRY" attach "$@"
 }
 
 # sub_help WORD: the help of one word handled here: its usage line, then its lines of the command list (or one line for the
@@ -4799,7 +4796,7 @@ sub_help() {
         connection) sh_u=connection; sh_d='register `podman -c NAME` for the box (`up` runs it)' ;;
         warden) sh_u='warden on [--dev|--no-dev] | off | status' ;;
         doctor) sh_u='doctor [--no-color]' ;;
-        power) sh_u='power [show] | state|prepare|abort|resumed [--json] [--mode M] [--min-sleep D] | hold DURATION [WHY] | wake (--in D|--at T) --session S TEXT | wait WHY | release ID|--all | log' ;;
+        power) sh_u='power [show] | state|prepare|abort|resumed [--json] [--mode M] [--min-sleep D] | hold DURATION [WHY] | wake (--in D|--at T) --session S TEXT | wait WHY | release ID|--all | log'; sh_d='may the box sleep now (for a host that suspends its VM)' ;;
         update) sh_u='update [--to TAG | --latest] | update --local' ;;
         remote) sh_u='remote setup|status|off|token [options]   (swarmbox remote setup --help lists the options)' ;;
         setup) sh_u='setup --image REF [--default AGENT] [--with LIST] [--no-start]'; sh_d='what the installers run after they write this command (not for people)' ;;

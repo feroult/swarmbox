@@ -51,6 +51,9 @@ IMAGE_MODE=0
 # The host's addon cache (`swarmbox addon prefetch`), mounted read-only by the host only when it has one (docs/addons.md, "The addon cache")
 ADDON_CACHE_ROOT=${SWARMBOX_TEST_ADDON_CACHE:-/run/swarmbox-addon-cache}
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
+# the box's own programs are off the PATH: this one and the prepare.sh of the addons find them, the program that `run` starts does not
+OUTSIDE_PATH=$PATH
+PATH=$PATH:${SWARMBOX_BIN_DIR:-/usr/local/lib/swarmbox/bin}
 # dir_of PATH: sets DIR_V to what `dirname PATH` prints, without a process
 dir_of() {
     local p=$1
@@ -388,7 +391,7 @@ cmd_validate() {
     local udir
     if [ $# -eq 1 ]; then
         if [ ! -d "$1" ]; then
-            echo "swarmbox-addon validate: $1 is not a folder" >&2
+            echo "swarmbox addon check: $1 is not a folder" >&2
             exit 64
         fi
         validate_level image "$1"
@@ -397,15 +400,15 @@ cmd_validate() {
         if udir=$(user_addons_dir); then
             validate_level user "$udir"
         else
-            echo "swarmbox-addon validate: cannot find dirs.sh, the user level was not checked" >&2
+            echo "swarmbox addon check: cannot find dirs.sh, the user level was not checked" >&2
         fi
     fi
     local i
     for ((i = 0; i < ${#NOTES[@]}; i++)); do echo "${NOTES[$i]}"; done
     if [ "$TOTAL" -eq 1 ]; then
-        echo "swarmbox-addon validate: 1 manifest checked, $FAILED with errors"
+        echo "swarmbox addon check: 1 manifest checked, $FAILED with errors"
     else
-        echo "swarmbox-addon validate: $TOTAL manifests checked, $FAILED with errors"
+        echo "swarmbox addon check: $TOTAL manifests checked, $FAILED with errors"
     fi
     [ "$FAILED" -eq 0 ]
 }
@@ -420,7 +423,7 @@ cmd_validate() {
 # temporary name and renamed over, so an existing link is replaced atomically), then the index (temporary file and rename),
 # then the stale links. A stale link is a symlink whose target is exactly $SHIM_PATH and whose command is no longer provided;
 # anything else in the folder is left alone, and a command name taken by a file that is not such a link is reported and skipped.
-SHIM_PATH=/usr/local/bin/swarmbox-shim
+SHIM_PATH=/usr/local/lib/swarmbox/bin/swarmbox-shim
 link_level() {
     rp_forget
     local level=$1 root=$2 shims=$3 ports_file=$4 d name c p schema dup=0 rc=0
@@ -476,6 +479,7 @@ link_level() {
     fi
     mkdir -p "$shims" || { echo "swarmbox-addon: cannot create $shims" >&2; return 1; }
     for c in "${!owner[@]}"; do
+        case $c in swarmbox-*) unset 'owner[$c]'; continue ;; esac     # a program of the box itself: `run` and `where` find it, nobody types it
         if [ -L "$shims/$c" ] && [ "$(readlink "$shims/$c")" = "$SHIM_PATH" ]; then
             :
         elif [ -e "$shims/$c" ] || [ -L "$shims/$c" ]; then
@@ -581,7 +585,7 @@ find_manifest() {
         fi
         [ -f "$dir/addon.conf" ] || continue
         if ! load_manifest "$dir"; then
-            FIND_ERR="the $lvl manifest of '$name' is broken: $LOAD_ERR (run swarmbox-addon validate)"
+            FIND_ERR="the $lvl manifest of '$name' is broken: $LOAD_ERR (run swarmbox addon check)"
             return 1
         fi
         schema=${M[SCHEMA]:-}
@@ -590,28 +594,28 @@ find_manifest() {
             return 1
         fi
         if [ -z "${M[COMMANDS]:-}" ] || [ -z "${M[VERSION]:-}" ]; then
-            FIND_ERR="the $lvl manifest of '$name' lacks COMMANDS or VERSION (run swarmbox-addon validate)"
+            FIND_ERR="the $lvl manifest of '$name' lacks COMMANDS or VERSION (run swarmbox addon check)"
             return 1
         fi
         if ! version_ok "${M[VERSION]}"; then
-            FIND_ERR="the $lvl manifest of '$name' has VERSION '${M[VERSION]}', which is not a plain version name (run swarmbox-addon validate)"
+            FIND_ERR="the $lvl manifest of '$name' has VERSION '${M[VERSION]}', which is not a plain version name (run swarmbox addon check)"
             return 1
         fi
         for c in ${M[COMMANDS]}; do
             if [[ ! "$c" =~ $COMMAND_RE ]]; then
-                FIND_ERR="the $lvl manifest of '$name' has COMMANDS entry '$c', which is not a plain command name (run swarmbox-addon validate)"
+                FIND_ERR="the $lvl manifest of '$name' has COMMANDS entry '$c', which is not a plain command name (run swarmbox addon check)"
                 return 1
             fi
         done
         if [ ! -x "$dir/install.sh" ]; then
-            FIND_ERR="the $lvl manifest of '$name' has no executable install.sh (run swarmbox-addon validate)"
+            FIND_ERR="the $lvl manifest of '$name' has no executable install.sh (run swarmbox addon check)"
             return 1
         fi
         MDIR=$dir
         MLEVEL=$lvl
         return 0
     done
-    FIND_ERR="no addon named '$name' (swarmbox-addon list shows the addons)"
+    FIND_ERR="no addon named '$name' (swarmbox addon list shows the addons)"
     return 1
 }
 
@@ -1322,11 +1326,12 @@ cmd_run() {
     fi
     if [ "${M[UPDATE]:-managed}" != self ]; then
         root_of "$name"
-        export PATH="$ROOT_V/$name/current/bin:$PATH"
+        OUTSIDE_PATH="$ROOT_V/$name/current/bin:$OUTSIDE_PATH"
     fi
     cleanup
     WORK=
     exec 9>&-
+    export PATH=$OUTSIDE_PATH
     exec "$real" "$@"
 }
 
@@ -1356,14 +1361,14 @@ cmd_update() {
     need_manifest "$name"
     if [ "${M[UPDATE]:-managed}" != self ]; then
         if [ "${M[VERSION]:-latest}" = latest ]; then
-            echo "swarmbox-addon: $name is a managed addon that follows the newest release: \`swarmbox addon install $name --force\` installs it again." >&2
+            echo "swarmbox-addon: $name is a managed addon that follows the newest release: \`swarmbox addon repair\` installs it again." >&2
         else
-            echo "swarmbox-addon: $name is pinned: its version comes with the image, and the box start updates it after \`swarmbox update\` (now: \`swarmbox addon sync $name\`)." >&2
+            echo "swarmbox-addon: $name is pinned: its version comes with the image, and the box start updates it after \`swarmbox update\` (now: \`swarmbox-addon sync $name\`)." >&2
         fi
         exit 1
     fi
     if ! is_installed "$name"; then
-        echo "swarmbox-addon: $name is not installed: nothing to update (swarmbox-addon install $name)" >&2
+        echo "swarmbox-addon: $name is not installed: nothing to update (swarmbox addon install $name)" >&2
         exit 1
     fi
     # shellcheck disable=SC2206  # the manifest's own words, split on blanks on purpose
@@ -1534,7 +1539,7 @@ cmd_prepare() {
             ldir=$IMAGE_ADDONS/$name
             [ -n "$udir" ] && [ -f "$udir/$name/addon.conf" ] && ldir=$udir/$name
             if [ -f "$ldir/prepare.sh" ]; then
-                echo "prepare-failed: $name: its manifest is broken (run swarmbox-addon validate)" >&2
+                echo "prepare-failed: $name: its manifest is broken (run swarmbox addon check)" >&2
                 failed=1
             fi
             continue
@@ -1543,7 +1548,7 @@ cmd_prepare() {
         [ "$PREPARE_MCP_ONLY" -eq 0 ] || [ -f "$MDIR/agent/mcp.sh" ] || continue
         if behind "$name" && [ "$PREPARE_BEHIND" -eq 0 ]; then
             # its update runs in the background (sync, serve step 12), which prepares it after: no service of it on the old files meanwhile
-            echo "swarmbox-addon: $name waits for its update ($BEHIND_CUR to ${M[VERSION]}): swarmbox-addon sync prepares it" >&2
+            echo "swarmbox-addon: $name waits for its update ($BEHIND_CUR to ${M[VERSION]}): swarmbox addon update prepares it" >&2
             continue
         fi
         if declared_with "$name" || is_installed "$name"; then
@@ -1771,7 +1776,7 @@ fp_warn_once() {
     if dirs_values; then wd=$D_STATE/addon-warned; else wd=""; fi
     marker=$wd/$1
     if [ -n "$wd" ] && [ -e "$marker" ]; then return 0; fi
-    echo "swarmbox-addon: warning: $1 was installed in a different environment ($FP_WARN); it may still work. To rebuild it: swarmbox-addon install $1 --force (shown once per entry)" >&2
+    echo "swarmbox-addon: warning: $1 was installed in a different environment ($FP_WARN); it may still work. To rebuild it: swarmbox addon repair (shown once per entry)" >&2
     if [ -n "$wd" ]; then
         if mkdir -p "$wd" 2>/dev/null; then : >"$marker" 2>/dev/null || true; fi
     fi
@@ -1782,7 +1787,7 @@ fp_warn_once() {
 fp_gate() {
     fp_check "$1" || return 0
     if [ -n "$FP_ARCH" ]; then
-        echo "swarmbox-addon: $1 was installed for another CPU architecture ($FP_ARCH) and cannot run here. Reinstall it: swarmbox-addon install $1 --force (or swarmbox-addon doctor --fix)" >&2
+        echo "swarmbox-addon: $1 was installed for another CPU architecture ($FP_ARCH) and cannot run here. Reinstall it: swarmbox addon repair" >&2
         return 1
     fi
     [ -z "$FP_WARN" ] || fp_warn_once "$1"
@@ -1805,7 +1810,7 @@ fp_scan_entry() {
         find_manifest "$name" 2>/dev/null || continue
         fp_check "$name" || continue
         if [ -n "$FP_ARCH" ]; then
-            echo "swarmbox-addon: $name was installed for another CPU architecture ($FP_ARCH) and cannot run here, reinstall it: swarmbox-addon install $name --force (or swarmbox-addon doctor --fix)" >&2
+            echo "swarmbox-addon: $name was installed for another CPU architecture ($FP_ARCH) and cannot run here, reinstall it: swarmbox addon repair" >&2
         elif [ -n "$FP_WARN" ]; then
             fp_warn_once "$name"
         fi
@@ -1834,7 +1839,7 @@ cmd_use() {
     take_lock "$name" || exit 69
     if [ ! -d "$TDIR/$name/$version" ] || [ ! -f "$TDIR/$name/$version/.swarmbox-env" ] || ! version_dir_complete "$TDIR/$name/$version"; then
         drop_lock
-        echo "swarmbox-addon: $name $version is not installed (swarmbox-addon install $name --version $version)" >&2
+        echo "swarmbox-addon: $name $version is not installed (swarmbox addon install $name --version $version)" >&2
         exit 1
     fi
     if [ "$(readlink "$TDIR/$name/current" 2>/dev/null)" = "$version" ]; then
@@ -1973,7 +1978,7 @@ cmd_new() {
     esac
     udir=$(user_addons_dir 2>/dev/null) || udir=""
     if [ -e "$base/$name" ] || [ -e "$IMAGE_ADDONS/$name" ] || { [ -n "$udir" ] && [ -e "$udir/$name" ]; }; then
-        echo "swarmbox-addon: an addon named '$name' already exists (swarmbox-addon list)" >&2
+        echo "swarmbox-addon: an addon named '$name' already exists (swarmbox addon list)" >&2
         exit 1
     fi
     if prov=$(provider_of "$name"); then
@@ -1998,11 +2003,11 @@ EOF
 # stdin closed. Write only below $ADDON_PREFIX; put each command of COMMANDS in $ADDON_PREFIX/bin; never use the system package
 # manager or root; verify a download against ADDON_SHA256 when the manifest has SHA256_amd64 and SHA256_arm64.
 set -euo pipefail
-echo "swarmbox-addon: this installer is the skeleton written by 'swarmbox-addon new': edit $0 first" >&2
+echo "swarmbox-addon: this installer is the skeleton written by 'swarmbox addon new': edit $0 first" >&2
 exit 1
 EOF
     chmod 755 "$base/$name/install.sh"
-    echo "swarmbox-addon: wrote $base/$name (addon.conf, install.sh): edit both, then run swarmbox-addon validate" >&2
+    echo "swarmbox-addon: wrote $base/$name (addon.conf, install.sh): edit both, then run swarmbox addon check" >&2
     echo "$base/$name"
 }
 
@@ -2039,7 +2044,7 @@ doctor_classify() {
             return 0
         elif behind "$name"; then
             DS="update pending"
-            DD="$DCUR, the image names ${M[VERSION]} (swarmbox-addon sync)"
+            DD="$DCUR, the image names ${M[VERSION]} (swarmbox addon update)"
             return 0
         fi
     fi

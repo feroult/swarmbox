@@ -89,9 +89,9 @@ class Image(unittest.TestCase):
                     self.assertIn("container/web/herdr/" + dep, copied_web, name + " imports " + dep + ", which the Dockerfile does not COPY")
 
     def test_entrypoint_cmd_and_every_copy_source(self):
-        self.assertIn('ENTRYPOINT ["/usr/local/bin/swarmbox-entrypoint"]', INS)
+        self.assertIn('ENTRYPOINT ["/usr/local/lib/swarmbox/bin/swarmbox-entrypoint"]', INS)
         self.assertIn('CMD ["serve"]', INS)
-        self.assertIn("COPY container/entrypoint.sh /usr/local/bin/swarmbox-entrypoint", CODE)
+        self.assertIn("COPY container/entrypoint.sh /usr/local/lib/swarmbox/bin/swarmbox-entrypoint", CODE)
         for i in INS:
             if i.startswith("COPY "):
                 for src in [p for p in i.split()[1:] if not p.startswith("--")][:-1]:
@@ -101,20 +101,19 @@ class Image(unittest.TestCase):
                     else:
                         self.assertTrue(os.path.exists(full), "COPY source missing: %s" % src)
 
-    def test_every_script_copied_to_usr_local_bin_is_made_executable_and_attach_is_one(self):
-        copied = [i.split()[-1] for i in INS if i.startswith("COPY ") and i.split()[-1].startswith("/usr/local/bin/")]
-        self.assertIn("/usr/local/bin/swarmbox-attach", copied)
-        run = [i for i in INS if i.startswith("RUN chmod 644") and "swarmbox-entrypoint" in i]
+    def test_one_command_is_on_the_path_and_the_programs_are_executable(self):
+        self.assertEqual([i.split()[-1] for i in INS if i.startswith("COPY ") and i.split()[-1].startswith("/usr/local/bin/")], ["/usr/local/bin/swarmbox"],
+                         "the box has one command; its other programs are off the PATH")
+        copied = [i.split()[-1] for i in INS if i.startswith("COPY ") and i.split()[-1].startswith("/usr/local/lib/swarmbox/bin/")]
+        self.assertIn("/usr/local/lib/swarmbox/bin/swarmbox-attach", copied)
+        run = [i for i in INS if i.startswith("RUN chmod 644") and "swarmbox/bin/*" in i]
         self.assertEqual(len(run), 1)
-        m = re.search(r"chmod 755 ((?:/\S+\s+)+)", run[0] + " ")
-        self.assertTrue(m)
-        for dst in copied:
-            self.assertIn(dst, m.group(1).split(), "not made executable: %s" % dst)
+        self.assertIn("chmod 755 /usr/local/lib/swarmbox/bin /usr/local/lib/swarmbox/bin/* /usr/local/bin/swarmbox ", run[0])
 
     def test_the_host_helper_archive_folder_is_copied_readable_with_the_host_script_executable(self):
         self.assertIn("COPY container/host/ /usr/local/share/swarmbox/host/", INS)
         self.assertIn("COPY cloudflare-setup.py /usr/local/share/swarmbox/host/cloudflare-setup.py", INS)
-        chmod = [i for i in INS if i.startswith("RUN chmod") and "swarmbox-entrypoint" in i]
+        chmod = [i for i in INS if i.startswith("RUN chmod") and "swarmbox/bin/*" in i]
         self.assertEqual(len(chmod), 1)
         self.assertRegex(chmod[0], r"chmod 755 /usr/local/share/swarmbox/host/swarmbox-host")
         self.assertRegex(chmod[0], r"chmod -R a\+rX /usr/local/share/swarmbox/host")
@@ -213,7 +212,7 @@ class SmokeData(unittest.TestCase):
             text = read("container/addons/%s/addon.conf" % name)
             m = re.search(r'^COMMANDS="([^"]*)"', text, re.M)
             self.assertIsNotNone(m, "%s has no COMMANDS" % name)
-            found[re.search(r"^NAME=(\S+)", text, re.M).group(1)] = m.group(1).split()
+            found[re.search(r"^NAME=(\S+)", text, re.M).group(1)] = [c for c in m.group(1).split() if not c.startswith("swarmbox-")]     # a program of the box itself is not on the PATH
         self.assertEqual(commands, found)
 
 

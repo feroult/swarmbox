@@ -17,11 +17,11 @@ In `shared` mode the agents see each other's tabs: one may select a page another
 shows what the agents do; choose `isolated` when parallel agents must not touch each other's pages.
 
 ```
-swarmbox-browser mode isolated   # saved in ~/.config/swarmbox/browser.json; swarmbox-mcp sync gives the agents the new list
-swarmbox-browser status          # running, port, connections, pages, memory
-swarmbox-browser start | stop
-swarmbox-browser set idle-minutes 30   # 0 never stops it; a running browser follows the change
-swarmbox-browser set profile kept      # keep cookies and logins between starts (fresh: a new profile each time)
+swarmbox browser mode isolated   # saved in ~/.config/swarmbox/browser.json; swarmbox-mcp sync gives the agents the new list
+swarmbox browser show          # running, port, connections, pages, memory
+swarmbox browser start | stop
+swarmbox browser set idle-minutes 30   # 0 never stops it; a running browser follows the change
+swarmbox browser set profile kept      # keep cookies and logins between starts (fresh: a new profile each time)
 ```
 
 An agent session that is running keeps the browser it had; the next one gets the new mode.
@@ -176,7 +176,7 @@ and asks for the languages of the person's browser (the setting `language.seen`,
 
 ## Measured
 
-- Memory (Pss of the whole group, `swarmbox-browser status`): about 345 MB with one blank tab, 390 MB with a Wikipedia page and the MCP
+- Memory (Pss of the whole group, `swarmbox browser show`): about 345 MB with one blank tab, 390 MB with a Wikipedia page and the MCP
   server attached. In `isolated` mode each agent session that used the browser holds its own Chromium.
 - The still frame is a JPEG of quality 92, not a PNG: a PNG screenshot of a page of photos was 1.7 MB at 2x and 3.2 MB at 3x in one
   websocket message, which the tunnel dropped; the JPEG is 0.43 and 0.8 MB, faster to take, and as legible. Screencast frames come at 1x

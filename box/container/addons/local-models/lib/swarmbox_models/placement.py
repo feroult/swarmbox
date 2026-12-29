@@ -140,7 +140,7 @@ def tune_lock_path():
 
 
 def tuning():
-    """A tuning holds the GPU now (swarmbox-models tune): its lock is taken."""
+    """A tuning holds the GPU now (swarmbox model tune): its lock is taken."""
     try:
         f = open(tune_lock_path())
     except OSError:

@@ -1,4 +1,4 @@
-// The box has one active tab for all its pages. When it moves elsewhere (the Sysop's focus_tab, `swarmbox-tabs open --focus`, the
+// The box has one active tab for all its pages. When it moves elsewhere (the Sysop's focus_tab, `swarmbox session open --front`, the
 // cockpit, another page) this page follows it, but another page's switch never takes the terminal from under the person's keys.
 // The server says who moved it (`active_by`, hc-client.mjs activeTab): a page's id, 'studio' or 'mobile' for their requests, '' for
 // a program of the box, which acts for the person and is followed at once.

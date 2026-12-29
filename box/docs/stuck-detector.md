@@ -52,8 +52,8 @@ settles it.
   `stuck_minutes`.
 - **The core of the box** says it of a session (`stuck_since`, and the event `session.stuck`) to every client, the sysop too: it is what a trigger
   `when: stalled` waits for, and `stalled` in the sysop's `box_state` (`docs/sysop.md`). The core looks at least once a minute.
-- **CLI:** `swarmbox-tabs list` adds `"stuck": {"since_ms", "idle_s"}` to such a tab; `swarmbox-tabs stuck [--minutes N]` (from the host:
-  `swarmbox tabs stuck`) lists only them, as JSON.
+- **The command:** `swarmbox session list` says it of a session (with `--json`: `stuck_since`).
+
 
 ## Code
 

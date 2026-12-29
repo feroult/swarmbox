@@ -60,7 +60,7 @@ nothing it does reaches the box outside the MCP server.
   socket is in the private run folder, mode 0600, and takes one connection.
 - **The real program, not the shim.** An agent's command in the box is a shim (install on first use, then exec through `swarmbox-addon run`).
   Inside the sandbox and with HOME the brain home it can neither take the addon lock nor find the user's install. So the service resolves
-  the program first, outside both (`brain.real_program`: `swarmbox-addon where`, after `swarmbox-addon install` when needed), and puts its
+  the program first, outside both (`brain.real_program`: `swarmbox-addon where`, after `swarmbox addon install` when needed), and puts its
   folder first in the brain's PATH.
 - **Connect: a token of its own, never a copied `.credentials.json`.** An OAuth refresh rotates the refresh token, so a copy of a login file
   would log the other side out. A user who logged in only in a tab gets a token of the brain's own from the agent's `BRAIN_CONNECT` (Claude
@@ -166,7 +166,7 @@ data with a nonce.
 ## Events and stalls
 
 The Sysop does not watch the tabs: the core of the box does ([core.md](core.md)). `feed.py`, a thread of the service, asks the core for its events
-one held page after another (`GET /v1/events?after=…&wait_s=50`), finds the tab of each session (`swarmbox-tabs list`, by the session it names) and
+one held page after another (`GET /v1/events?after=…&wait_s=50`), finds the tab of each session (`swarmbox session list`, by the session it names) and
 gives each part what concerns a tab: `start`, `status`, `blocked`, `resumed`, `stalled`, `cwd`, `gone`. The triggers and the follow-ups, the names, the
 summaries and the digests follow it in the same process; a shell is told only to the triggers. No model, no Web Studio and no bus are in the way.
 

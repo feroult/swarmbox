@@ -7,7 +7,7 @@
 # runs the native program on that package (COPILOT_CLI_DIST_DIR, the program's own switch for an explicit package): no workspace gets a
 # copy, the first start is not slower, and the version that runs is the one installed here, never a newer one its updater downloaded.
 # Nothing of the program is changed: its files are run as they come.
-# Called by `swarmbox-addon install copilot` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH. Writes only below $ADDON_PREFIX (npm's
+# Called by `swarmbox addon install copilot` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH. Writes only below $ADDON_PREFIX (npm's
 # cache and the program's first run are in a scratch folder, removed at the end). Progress goes to stderr only: stdout belongs to the
 # addon being run.
 #
@@ -75,7 +75,7 @@ dist="$ADDON_PREFIX/lib/copilot-dist"
 rm -rf "$dist"
 mv "$unpacked" "$dist"
 
-# bin/copilot: the launcher. Paths are found from its own place, so a prefix that is moved (swarmbox-addon refresh swaps a new install in)
+# bin/copilot: the launcher. Paths are found from its own place, so a prefix that is moved (swarmbox addon update swaps a new install in)
 # still works. The user's own COPILOT_CLI_DIST_DIR or COPILOT_AUTO_UPDATE wins.
 rel_native=${native#"$ADDON_PREFIX/"}
 rm -f "$ADDON_PREFIX/bin/copilot"

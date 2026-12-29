@@ -88,8 +88,7 @@ connection goes through the short link `host:~/.local/state/swarmbox/<name>.sock
 
 The script's own words win and are reserved: `version`, `config`, `env`, `fingerprint`, `up`, `reset`, `stop`, `restart`, `warden`,
 `url`, `doctor`, `update`, `remote`, `power`, `help`, `--help`, `-h` (and the internal `create-flags`, `connection`, `setup`); `addon
-prefetch` and `addon status` also run on the host. `pubkey`, `addon`, `bus`, `tabs`, `worktree`, `state`, `usage` and
-`mcp` go to `swarmbox-entrypoint` in the box as they are; `attach` and any other first word run `up` and then `podman exec` into the box
+prefetch` and `addon status` also run on the host. A group of the box's own command ([commands.md](commands.md)) goes to it as it is; `attach` and any other first word run `up` and then `podman exec` into the box
 (`-t` only when stdin and stdout are terminals). A program of the box with a reserved name runs as `swarmbox attach <name>`.
 
 | Command | What it does |
@@ -101,14 +100,12 @@ prefetch` and `addon status` also run on the host. `pubkey`, `addon`, `bus`, `ta
 | `url`, `doctor` | the web terminal address (and the public one); check the host and the box, with a fix for each problem |
 | `update [--to TAG \| --latest \| --local]` | refresh the image, the script and the support files, then tell you to `reset` (section 13) |
 | `config get\|set\|unset\|list\|path`, `env add\|rm\|list` | the host configuration (section 9); variables passed into the box (section 10) |
-| `addon ...` | the addons (section 8); `prefetch` and `status` on the host |
-| `bus`, `tabs` | the message bus and the tabs (section 6) |
-| `pubkey`, `worktree`, `state` | the git SSH key; worktrees ([worktrees-design.md](worktrees-design.md)); a JSON model of the box |
-| `usage`, `mcp`, `power` | tokens and cost ([usage.md](usage.md)); MCP servers ([mcp.md](mcp.md)); may the box sleep ([power.md](power.md)) |
+| `addon prefetch`, `addon status` | fill the host's addon cache; the installs of the box start (section 8) |
+| `session`, `worktree`, `addon`, `bot`, ... | the groups of the box ([commands.md](commands.md)) |
 | `remote setup\|status\|off\|token` | remote access through Cloudflare ([cloudflare.md](cloudflare.md)) |
 
-Inside the box: the agent shims (`claude`, `agy`, ...), `yolo` (the default agent), `swarmbox-web restart`, `swarmbox-addon`,
-`swarmbox-bus`, `swarmbox-tabs`, `swarmbox-box status|restart|reset|release|rebuild` (through the host's warden). There is no
+Inside the box: the agent shims (`claude`, `agy`, ...), `yolo` (the default agent) and `swarmbox`, with every group. The programs of the
+box itself are off the PATH, in `/usr/local/lib/swarmbox/bin`: `serve` and the core run them. There is no
 `swarmbox uninstall`: [uninstall.md](uninstall.md).
 
 **Exit codes of the script.** 0 ok; 1 a Podman or file failure; 2 usage or an invalid value; 3 a prerequisite (Podman missing or older
@@ -165,7 +162,7 @@ and continue (a line in `serve.log` and `health`, counted in the ready marker). 
 | 1 | the workspace is a directory the agent user can write in | F |
 | 2 | `/dev/net/tun` exists | F |
 | 3 | create the XDG folders and `box:/tmp/swarmbox`; clear `health` | F |
-| 5 | ensure the SSH key (`swarmbox-pubkey --ensure`) | W |
+| 5 | ensure the SSH key (`swarmbox-pubkey`) | W |
 | 6 | `swarmbox-addon link --user` (shims and index of the user level) | W |
 | 6c | the agent registry, `/tmp/swarmbox/agents.json` (`swarmbox-agents generate`); an `AGENT` that names no agent is a W line | W |
 | 6b | start and supervise the bus broker, wait up to 2 s for it | W |
@@ -333,7 +330,7 @@ default. The file is never sourced. `NAME` comes only from `SWARMBOX_NAME`. The 
 | `sysop.max_seconds` | `0` | seconds of one goal: `0` (unlimited) or 10 to 3600; `SWARMBOX_SYSOP_MAX_SECONDS` |
 | `sysop.topic` | `goal` | the bus topic the sysop listens on; `SWARMBOX_SYSOP_TOPIC` |
 | `sysop.group` | `sysop` | the group it subscribes with, so several sysops share the goals; `SWARMBOX_SYSOP_GROUP` |
-| `models.model` | `auto` | the `local-models` model: `auto` or a name of `swarmbox-models list` ([local-models.md](local-models.md)); `SWARMBOX_MODELS_MODEL` |
+| `models.model` | `auto` | the `local-models` model: `auto` or a name of `swarmbox model list` ([local-models.md](local-models.md)); `SWARMBOX_MODELS_MODEL` |
 | `models.device` | `auto` | `auto`, `gpu` or `cpu`; `SWARMBOX_MODELS_DEVICE` |
 | `models.context` | `auto` | `auto` or 2048 to 131072 tokens; `SWARMBOX_MODELS_CONTEXT` |
 | `models.idle` | `600` | seconds idle before the model is unloaded, 0 (never) to 86400; `SWARMBOX_MODELS_IDLE` |
@@ -419,7 +416,7 @@ SwarmBox release, and reaching Cloudflare for `remote`. Logs stay local. Third-p
 
 The image is `box/Dockerfile` (no agent inside): `node:24-trixie-slim` (Debian 13), user `agent` UID/GID 1000 (passwordless `sudo` on
 purpose), Podman, Chromium, `chrome-devtools-mcp`, `uv`, herdr-core (linked as `hc`), Starship, the Web Studio, the `container/` scripts
-and the addon manifests. `ENTRYPOINT swarmbox-entrypoint`, `CMD serve`; its other words are `host-helper` (the support files as a tar
+and the addon manifests. `ENTRYPOINT /usr/local/lib/swarmbox/bin/swarmbox-entrypoint`, `CMD serve`; its other words are `host-helper` (the support files as a tar
 archive) and the forwarded words of section 4. Every version is an `ARG`; a program not in Debian is fetched with its checksum verified.
 
 **Distribution.** `ghcr.io/feroult/swarmbox`, amd64 and arm64, tags `X.Y.Z`, `X.Y` and `latest`. `.github/workflows/release.yml` runs
@@ -435,7 +432,7 @@ tags the image `<repo>:X.Y.Z` locally, renames the folder over the old support f
 `reset` work offline. `--local` installs the script of the image the box runs, after showing the diff.
 **Rollback:** `swarmbox update --to <older tag>` (the newer script stays), or the older tag's `install`.
 
-`swarmbox-box check` looks for a newer release at most every 6 hours, and the Studio says so. *Update* in Settings › System › Box asks the
+`swarmbox box check` looks for a newer release at most every 6 hours, and the Studio says so. *Update* in Settings › System › Box asks the
 host's warden for `swarmbox update --latest` and a reset with rollback ([warden-design.md](warden-design.md)).
 
 ## 14. Repository layout

@@ -474,8 +474,8 @@ def find_token(raw, pattern):
 
 
 def _cli_path():
-    if os.path.isfile("/usr/local/bin/swarmbox-agent-auth"):
-        return "/usr/local/bin/swarmbox-agent-auth"
+    if os.path.isfile("/usr/local/lib/swarmbox/bin/swarmbox-agent-auth"):
+        return "/usr/local/lib/swarmbox/bin/swarmbox-agent-auth"
     return os.path.join(_HERE, "swarmbox-agent-auth.py")
 
 

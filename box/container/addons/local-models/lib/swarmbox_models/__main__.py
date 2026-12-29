@@ -215,7 +215,7 @@ def cmd_use(args, cfg):
     try:
         config.check(changes, args.host_cfg)
         if changes.get("model") and catalogue.MODELS.get(changes["model"]) and not catalogue.downloaded(changes["model"], folder):
-            raise config.ConfigError("%s is not downloaded: run `swarmbox-models fetch %s`" % (changes["model"], changes["model"]))
+            raise config.ConfigError("%s is not downloaded: run `swarmbox model fetch %s`" % (changes["model"], changes["model"]))
         params.set_settings(folder, changes)
     except (config.ConfigError, params.ParamError) as e:
         err(str(e))
@@ -394,7 +394,7 @@ def cmd_add(args, cfg):
             entry.update(layers=shape["layers"], kv_heads=shape["kv_heads"], head_dim=shape["head_dim"],
                          context=shape["trained_context"], trained_context=shape["trained_context"])
         catalogue.add_custom(folder, name, entry)
-        err("%s is added: %s on this box; choose it with models.model %s, tune it with swarmbox-models tune %s"
+        err("%s is added: %s on this box; choose it with models.model %s, tune it with swarmbox model tune %s"
             % (name, tune.describe(placement.plan_for(name, cfg, folder=folder)), name, name))
         return 0
     except (hf.HfError, gguf.GgufError, catalogue.ModelError, OSError, KeyboardInterrupt) as e:
@@ -422,7 +422,7 @@ def cmd_search(args, cfg):
     for r in rows:
         print("%3d  %-56s %9s dl  %5d likes  %-10s%s" % (r["score"], r["repo"], _count(r["downloads"]), r["likes"], r["trust_why"],
                                                         "  gated: cannot be added" if r["gated"] else ""))
-    err("score = %d%% relevance + %d%% popularity + %d%% trust; the files of one: swarmbox-models files REPO"
+    err("score = %d%% relevance + %d%% popularity + %d%% trust; the files of one: swarmbox model files REPO"
         % tuple(round(100 * search.SCORE_WEIGHTS[k]) for k in ("relevance", "popularity", "trust")))
     return 0
 
@@ -449,7 +449,7 @@ def cmd_files(args, cfg):
     if not out["models"]:
         err("%s has no .gguf model" % args.repo)
     else:
-        err("fit is a guess from the size (gpu: all on the GPU; offload: some in RAM, slower); add one with swarmbox-models add ADDRESS")
+        err("fit is a guess from the size (gpu: all on the GPU; offload: some in RAM, slower); add one with swarmbox model add ADDRESS")
     return 0
 
 

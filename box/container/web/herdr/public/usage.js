@@ -309,7 +309,7 @@ export function emptyHint(data, since) {
   const info = (data && data.agent_info) || {};
   const agents = ((data && data.agents) || []).map((a) => agentLabel(info, a));
   const wider = since === '24h' || since === '7d' ? '30d' : since === '30d' ? '' : null;
-  return { agents, wider, cli: `swarmbox-usage${since ? ` --since ${since}` : ''}` };
+  return { agents, wider, cli: `swarmbox usage${since ? ` --since ${since}` : ''}` };
 }
 
 // "5:12 PM" or "17:12": the hour as the language of the page writes it, without a leading zero

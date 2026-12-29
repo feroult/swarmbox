@@ -50,9 +50,9 @@ Tabs running inside a worktree show a branch badge (`⎇ <branch> → <base>`) i
 2. **Clean worktree & 0 conflicts (and clean base repo):** primary action **`Merge into <base> & clean`** (1-click merge on `<base>`, closes the tab, removes the worktree and deletes the merged branch), plus secondary actions **`Merge & keep tab`** and **`Open PR`**.
 3. **Merge conflict detected:** primary action **`Resolve conflict with agent`** — sends a prompt to the **worktree's own agent** to pull `<base>` into the worktree, resolve conflicts with full context, run tests, and commit. The main repository is never left conflicted. Once committed, the branch is fast-forwardable and flips to the 1-click clean merge state.
 4. **Main repository dirty:** blocks local merge cleanly and suggests committing in the main folder first or opening a PR.
-5. **Already merged upstream** (`landed_upstream`: the branch's changes are all in the base's upstream, as when GitHub merged its pull request, while the local base is behind): no merge, which would fork main from `origin`; primary action **`Pull <base> from <upstream>`** (`swarmbox-worktree pull`: fetch, then fast-forward only), after which the worktree reads as landed and can be closed. When main cannot fast-forward (commits of its own, another branch checked out, a tracked change) the reason is said in its place.
+5. **Already merged upstream** (`landed_upstream`: the branch's changes are all in the base's upstream, as when GitHub merged its pull request, while the local base is behind): no merge, which would fork main from `origin`; primary action **`Pull <base> from <upstream>`** (`swarmbox repo pull`: fetch, then fast-forward only), after which the worktree reads as landed and can be closed. When main cannot fast-forward (commits of its own, another branch checked out, a tracked change) the reason is said in its place.
 
-"Dirty" for the main checkout means a change Git tracks (staged, modified, deleted, unmerged): only that blocks a merge, pull, push or undo there. Untracked files stay where they are through all four; one at a path the operation would write is named and refused (`untracked_in_the_way`). Folders holding only worktrees registered in the repository (an agent's own, such as Claude Code's `.claude/worktrees/agent-*`) are not counted at all, in main or in a worktree. `repo-status` reports untracked files apart (`untracked_count`). While a git popover is open, the core fetches the repository's remote in the background at most once a minute (`swarmbox-worktree fetch`: no prompt, no tty, no auto-maintenance), so "behind origin" and "already in origin" are true; whenever main is behind its upstream and can fast-forward, the popovers offer the same pull.
+"Dirty" for the main checkout means a change Git tracks (staged, modified, deleted, unmerged): only that blocks a merge, pull, push or undo there. Untracked files stay where they are through all four; one at a path the operation would write is named and refused (`untracked_in_the_way`). Folders holding only worktrees registered in the repository (an agent's own, such as Claude Code's `.claude/worktrees/agent-*`) are not counted at all, in main or in a worktree. `repo-status` reports untracked files apart (`untracked_count`). While a git popover is open, the core fetches the repository's remote in the background at most once a minute (`swarmbox repo check`: no prompt, no tty, no auto-maintenance), so "behind origin" and "already in origin" are true; whenever main is behind its upstream and can fast-forward, the popovers offer the same pull.
 
 The prompts these buttons type are in the box's language for agents: [web-terminal.md](web-terminal.md#language).
 
@@ -68,7 +68,7 @@ The prompts these buttons type are in the box's language for agents: [web-termin
 
 A worktree tab open when the box stops comes back at its start, or parked ([sessions-design.md](sessions-design.md)).
 
-**Cleanup assistant.** `swarmbox-worktree cleanup [REPO_DIR] [--days N] [--yes] [--table]` sweeps what the rows above leave behind. It lists every managed worktree with its size on disk and marks one for removal when it is **merged** (its `HEAD` is already in its base) or **idle** (no commit, checkout or reset for `N` days, 14 by default) and nothing holds it: no uncommitted or untracked change, no open tab (agent or shell) inside it, no pin (open or `PARKED`), and not the current directory. If `swarmbox-tabs` cannot list the tabs, every worktree is held. Local `sb/*` branches that no worktree checks out and that are already in the base are listed too. It is a dry run unless `--yes` is given. A merged worktree goes with its `sb/*` branch. An idle unmerged worktree goes but keeps its branch, so no commit is lost. `git worktree remove` runs without `--force`, so a worktree that changed after the scan is refused, not discarded.
+**Cleanup assistant.** `swarmbox worktree clean [REPO_DIR] [--days N] [--yes] [--table]` sweeps what the rows above leave behind. It lists every managed worktree with its size on disk and marks one for removal when it is **merged** (its `HEAD` is already in its base) or **idle** (no commit, checkout or reset for `N` days, 14 by default) and nothing holds it: no uncommitted or untracked change, no open tab (agent or shell) inside it, no pin (open or `PARKED`), and not the current directory. If `swarmbox-tabs` cannot list the tabs, every worktree is held. Local `sb/*` branches that no worktree checks out and that are already in the base are listed too. It is a dry run unless `--yes` is given. A merged worktree goes with its `sb/*` branch. An idle unmerged worktree goes but keeps its branch, so no commit is lost. `git worktree remove` runs without `--force`, so a worktree that changed after the scan is refused, not discarded.
 
 ---
 
@@ -84,14 +84,14 @@ The sysop's MCP server ([sysop.md](sysop.md)) adds little:
 
 ## 7. Recap (returning after hours away)
 
-`swarmbox-worktree recap [REPO_DIR] [--since EPOCH] [--peek] [--text]` summarizes each managed worktree since the user last looked:
-the agents open in it (from `swarmbox-tabs list`), the commits newer than the mark and the files they touched, the last `verify`
+`swarmbox worktree list [REPO_DIR] [--since EPOCH] [--peek] [--text]` summarizes each managed worktree since the user last looked:
+the agents open in it (from `swarmbox session list`), the commits newer than the mark and the files they touched, the last `verify`
 result, uncommitted changes and how far it is ahead of its base. Worktrees with no new commit and no new verify run are *quiet* and
 share one line in `--text`.
 
 - **The mark** is `$XDG_DATA_HOME/swarmbox/recap-seen.json` (`{"seen_at": epoch}`); each recap moves it to now, except with `--peek`
   or `--since`. The first recap looks back 24 hours.
-- **Test status** is the last `swarmbox-worktree verify` run in that worktree, kept as `last_verify` (`ok`, `exit_code`, `cmd`, `at`,
+- **Test status** is the last `swarmbox repo verify` run in that worktree, kept as `last_verify` (`ok`, `exit_code`, `cmd`, `at`,
   `head`) in its record under `.meta/`; it is flagged `stale` once HEAD moves past the commit it ran on. Tests an agent runs by hand
   are not seen.
 

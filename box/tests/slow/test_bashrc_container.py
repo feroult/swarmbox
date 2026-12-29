@@ -142,12 +142,12 @@ class FragmentInContainer(unittest.TestCase):
 
     def test_attach_command_without_a_terminal_gets_function_and_path_and_no_banner(self):
         self.write_fake_agent()
-        r = podman("exec", self.name, "swarmbox-entrypoint", "attach", "sh", "-c", "true")
+        r = podman("exec", self.name, "/usr/local/lib/swarmbox/bin/swarmbox-entrypoint", "attach", "sh", "-c", "true")
         self.assertEqual(r.returncode, 0)
-        r = podman("exec", self.name, "swarmbox-entrypoint", "attach", "type", "fakeagent")
+        r = podman("exec", self.name, "/usr/local/lib/swarmbox/bin/swarmbox-entrypoint", "attach", "type", "fakeagent")
         self.assertIn("fakeagent is a function", r.stdout.decode())
         self.assertEqual(r.stderr.decode(), "")
-        r = podman("exec", self.name, "swarmbox-entrypoint", "attach", "printenv", "PATH")
+        r = podman("exec", self.name, "/usr/local/lib/swarmbox/bin/swarmbox-entrypoint", "attach", "printenv", "PATH")
         self.assertTrue(r.stdout.decode().startswith("/home/agent/.local/share/swarmbox/shims:"), r.stdout)
         self.assertNotIn(BANNER_MARK, plain(r.stdout.decode()))
         self.assertEqual(r.stderr.decode(), "")

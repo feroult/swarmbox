@@ -161,6 +161,7 @@ export default (box) => {
         const dir = await find(target);
         const people = around(dir);
         let r;
+        if (await Promise.resolve(tidying.get(dir)).catch(() => false)) return { ok: true, path: dir }; // its last agent just left, and the box is removing it already
         try { r = await git(['remove', dir, ...(force === true ? ['--force'] : [])]); } catch (err) { if (!again || err.code !== 'not_a_worktree') throw err; r = { ok: true, path: dir }; }
         waiting.delete(real(dir));
         save();

@@ -9,7 +9,7 @@ THE FILE FORMAT of agent.conf is a small subset of shell assignments that a pars
   * one `KEY=value` per line; blank lines and lines starting with `#` are skipped;
   * the value may be wrapped in double quotes; inside, no `"`, `$`, backslash or backtick (no expansion, no escapes);
   * lists are words separated by spaces.
-An unknown key is ignored at run time and reported by `check` (swarmbox-addon validate runs it).
+An unknown key is ignored at run time and reported by `check` (swarmbox addon check runs it).
 
 THE LEVELS. The image level is SWARMBOX_TEST_IMAGE_ADDONS / SWARMBOX_IMAGE_ADDONS_DIR, else the `addons` folder next to this file (the
 image: /usr/local/lib/swarmbox/addons) or one level up (the repository: container/addons). The user level is SWARMBOX_TEST_USER_ADDONS,
@@ -471,7 +471,7 @@ def detect(term, env=None, live=False):
     """The agent a terminal runs, by the one detection order of docs/addons.md, "Which agent runs": the OSC 7501 `app` it reports, then its
     foreground process, then (not for `live`) the `swarmbox.agent` label, trusted only when the terminal is not a bare login shell (its
     argv is longer than `bash -l`, or its foreground is a program that is not a shell: an agent that runs as `node`).
-    Never the tab name. `term` is a herdr-core terminal object or a row of `swarmbox-tabs list` (keys status, foreground/cmd, labels/agent)."""
+    Never the tab name. `term` is a herdr-core terminal object or a row of `swarmbox session list` (keys status, foreground/cmd, labels/agent)."""
     if not isinstance(term, dict):
         return ""
     st = term.get("status")
@@ -925,7 +925,7 @@ SHELL_HELPER = r"""_sb_wait() (
                 IFS="$(printf '\t')" read -r _w_repo _w_raw < "$1/$2.wait" || :
                 _w_repo=${_w_repo//[[:cntrl:]]/}
                 case "$_w_raw" in prefetch|new) _w_why='first time' ;; behind) _w_why='many files or its docs changed since the last one' ;; stale) _w_why='the last one is old' ;; changed) _w_why='many files changed' ;; *) _w_why='' ;; esac
-                _w_cols=$(command stty size 2>/dev/null <&2) || _w_cols=
+                _w_cols=$(command stty size <&2 2>/dev/null) || _w_cols=
                 _w_cols=${_w_cols##* }
                 case "$_w_cols" in ""|*[!0-9]*) _w_cols=${COLUMNS:-80} ;; esac
                 if [ "$_w_raw" = behind ]; then
@@ -962,6 +962,7 @@ SHELL_HELPER = r"""_sb_wait() (
     [ -z "$_w_shown" ] || printf '\r\033[2K' >&2
     return 0
 )
+_sb_bus() ( PATH=$PATH:${SWARMBOX_BIN_DIR:-/usr/local/lib/swarmbox/bin}; exec swarmbox-bus "$@" )
 _sb_context() {
     # _sb_context ID: the digest of the commit a session of agent ID starts on, in _sb_context_file (empty: none), told to the box
     local _c_head _c_dir _c_file _c_cwd _c_tab _c_msg _c_skip=
@@ -980,13 +981,13 @@ _sb_context() {
     if [ "${SWARMBOX_CONTEXT:-1}" = 0 ]; then
         _c_file=
         _c_msg="$_c_msg,\"off\":true"
-    elif { [ ! -s "$_c_file" ] || [ -e "$_c_dir/$_c_head.wait" ]; } && command swarmbox-bus pub --source launcher tab.events "{\"event\":\"prepare\",$_c_msg}" >/dev/null 2>&1; then
+    elif { [ ! -s "$_c_file" ] || [ -e "$_c_dir/$_c_head.wait" ]; } && _sb_bus pub --source launcher tab.events "{\"event\":\"prepare\",$_c_msg}" >/dev/null 2>&1; then
         _sb_wait "$_c_dir" "$_c_head" || _c_skip=1
     fi
     [ -n "$_c_file" ] && [ -f "$_c_file" ] && [ -s "$_c_file" ] || _c_file=
     _c_msg="$_c_msg,\"context\":\"$_c_file\""
     [ -z "$_c_skip" ] || _c_msg="$_c_msg,\"skipped\":true"
-    ( command swarmbox-bus pub --allow-none --source launcher tab.events "{\"event\":\"session\",$_c_msg}" >/dev/null 2>&1 & ) 2>/dev/null
+    ( _sb_bus pub --allow-none --source launcher tab.events "{\"event\":\"session\",$_c_msg}" >/dev/null 2>&1 & ) 2>/dev/null
     _sb_context_file=$_c_file
 }
 _sb_with_notes() {

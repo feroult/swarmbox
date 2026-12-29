@@ -410,7 +410,7 @@ export function registryJson(env = process.env) {
 }
 
 // browserRegistry(env): what the page receives (window.SWARMBOX_AGENTS, /api/agents): the registry with each agent's icon inlined as
-// icon_svg (its icon.svg, checked by swarmbox-addon validate: small, one <svg>, no script). An agent without one gets ''.
+// icon_svg (its icon.svg, checked by swarmbox addon check: small, one <svg>, no script). An agent without one gets ''.
 export function browserRegistry(env = process.env) {
   const reg = registryJson(env);
   for (const a of reg.agents) {
