@@ -8,9 +8,11 @@
   "diffs": [],
   "text": null,
   "options": [
-    { "id": "allow", "label": "Allow", "role": "allow" },
-    { "id": "always", "label": "Always allow pytest", "role": "always" },
-    { "id": "deny", "label": "Deny", "role": "deny" }
+    { "id": "allow", "label": "Allow", "role": "allow", "code": "allow", "what": null },
+    { "id": "always", "label": "Always allow pytest", "role": "always", "code": "always", "what": "pytest" },
+    { "id": "deny", "label": "Deny", "role": "deny", "code": "deny", "what": null }
   ],
-  "questions": []
+  "questions": [],
+  "name": "Bash",
+  "input": null
 }

@@ -6,7 +6,7 @@
   "$defs": {
     "user": {
       "type": "object",
-      "required": ["id", "at", "parent", "type", "text", "images", "by", "message_id"],
+      "required": ["id", "at", "parent", "type", "text", "images", "by", "message_id", "request_id"],
       "properties": {
         "id": { "$ref": "common.schema.json#/$defs/item_id" },
         "at": { "$ref": "common.schema.json#/$defs/timestamp" },
@@ -30,13 +30,17 @@
           "description": "null when it did not come through this API: typed in the agent's own terminal, for one.",
           "anyOf": [{ "$ref": "common.schema.json#/$defs/author" }, { "type": "null" }]
         },
-        "message_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/message_id" }, { "type": "null" }] }
+        "message_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/message_id" }, { "type": "null" }] },
+        "request_id": {
+          "description": "The request that sent it: who sent it knows its own message by this.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/request_id" }, { "type": "null" }]
+        }
       },
       "additionalProperties": false
     },
     "text": {
       "type": "object",
-      "required": ["id", "at", "parent", "type", "text", "live"],
+      "required": ["id", "at", "parent", "type", "text", "live", "images", "looking"],
       "properties": {
         "id": { "$ref": "common.schema.json#/$defs/item_id" },
         "at": { "$ref": "common.schema.json#/$defs/timestamp" },
@@ -46,7 +50,18 @@
         },
         "type": { "const": "text" },
         "text": { "description": "Markdown.", "type": "string" },
-        "live": { "description": "It still grows.", "type": "boolean" }
+        "live": { "description": "It still grows.", "type": "boolean" },
+        "images": {
+          "type": "array",
+          "items": {
+            "description": "GET /v1/sessions/ID/images/IMAGE",
+            "type": "object",
+            "required": ["id", "mime"],
+            "properties": { "id": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" }, "mime": { "type": "string", "pattern": "^image/" } },
+            "additionalProperties": false
+          }
+        },
+        "looking": { "description": "The answer to a command, on its way: it has no words yet.", "type": "boolean" }
       },
       "additionalProperties": false
     },
@@ -83,7 +98,12 @@
         "exit_code",
         "diffs",
         "images",
-        "background"
+        "background",
+        "about",
+        "seconds",
+        "created",
+        "links",
+        "answers"
       ],
       "properties": {
         "id": { "$ref": "common.schema.json#/$defs/item_id" },
@@ -93,14 +113,21 @@
           "anyOf": [{ "$ref": "common.schema.json#/$defs/item_id" }, { "type": "null" }]
         },
         "type": { "const": "tool" },
-        "name": { "description": "The agent's own name for it; mcp__SERVER__NAME for what it asks of an MCP server, whatever the agent.", "type": "string", "minLength": 1 },
+        "name": {
+          "description": "The agent's own name for it; mcp__SERVER__NAME for what it asks of an MCP server, whatever the agent.",
+          "type": "string",
+          "minLength": 1
+        },
         "kind": { "enum": ["read", "edit", "execute", "search", "fetch", "agent", "mcp", "question", "plan", "other"] },
         "title": { "type": "string" },
         "status": {
           "description": "writing: the agent still writes the call. pending: it waits for an answer.",
           "enum": ["writing", "pending", "running", "done", "failed", "denied", "stopped"]
         },
-        "input": { "description": "What it was given, as text to show. While status is writing: what the agent wrote of it so far, JSON that may end anywhere.", "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "input": {
+          "description": "What it was given, as text to show. While status is writing: what the agent wrote of it so far, JSON that may end anywhere.",
+          "anyOf": [{ "type": "string" }, { "type": "null" }]
+        },
         "output": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
         "output_cut": { "description": "The output was longer than what is here.", "type": "boolean" },
         "exit_code": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
@@ -142,7 +169,33 @@
             "additionalProperties": false
           }
         },
-        "background": { "description": "It goes on after the turn.", "type": "boolean" }
+        "background": { "description": "It goes on after the turn.", "type": "boolean" },
+        "about": { "description": "What it is for, in the agent's words.", "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "seconds": {
+          "description": "How long it has run, when the agent says it.",
+          "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }]
+        },
+        "created": { "description": "The file was not there before.", "type": "boolean" },
+        "links": {
+          "description": "What a search found.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["title", "url"],
+            "properties": { "title": { "type": "string", "minLength": 1 }, "url": { "type": "string", "pattern": "^https?://" } },
+            "additionalProperties": false
+          }
+        },
+        "answers": {
+          "description": "Of a question: each thing it asked and what was answered; null while nothing was.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["question", "answer"],
+            "properties": { "question": { "type": "string", "minLength": 1 }, "answer": { "anyOf": [{ "type": "string" }, { "type": "null" }] } },
+            "additionalProperties": false
+          }
+        }
       },
       "additionalProperties": false
     },

@@ -4,5 +4,7 @@
   "parent": "i5",
   "type": "text",
   "text": "Done: `total()` now refuses an empty list.",
-  "live": false
+  "live": false,
+  "images": [],
+  "looking": false
 }

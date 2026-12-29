@@ -12,10 +12,7 @@
     "box": {
       "type": "object",
       "required": ["id", "name"],
-      "properties": {
-        "id": { "type": "string", "pattern": "^box_[0-9A-HJKMNP-TV-Z]{10,26}$" },
-        "name": { "type": "string", "minLength": 1 }
-      },
+      "properties": { "id": { "type": "string", "pattern": "^box_[0-9A-HJKMNP-TV-Z]{10,26}$" }, "name": { "type": "string", "minLength": 1 } },
       "additionalProperties": false
     },
     "capabilities": {
@@ -50,14 +47,15 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["id", "name", "role"],
+              "required": ["id", "name", "role", "about"],
               "properties": {
                 "id": { "type": "string", "minLength": 1 },
                 "name": { "type": "string", "minLength": 1 },
                 "role": {
                   "description": "What the mode means for any agent; a client translates this, not name.",
                   "enum": ["ask", "edits", "plan", "auto", "bypass"]
-                }
+                },
+                "about": { "description": "The same in English words.", "anyOf": [{ "type": "string" }, { "type": "null" }] }
               },
               "additionalProperties": false
             }

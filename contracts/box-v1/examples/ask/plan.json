@@ -8,8 +8,10 @@
   "diffs": [],
   "text": "1. Read `calc.py`.\n2. Add a check.",
   "options": [
-    { "id": "approve", "label": "Approve", "role": "approve" },
-    { "id": "keep", "label": "Keep planning", "role": "keep_planning" }
+    { "id": "acceptEdits", "label": "Approve, accept edits", "role": "approve", "code": "plan_edits", "what": null },
+    { "id": "keep", "label": "Keep planning", "role": "keep_planning", "code": "plan_keep", "what": null }
   ],
-  "questions": []
+  "questions": [],
+  "name": null,
+  "input": null
 }

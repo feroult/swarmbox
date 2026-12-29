@@ -1,0 +1,22 @@
+{
+  "id": "i7",
+  "at": "2026-12-28T22:09:21Z",
+  "parent": null,
+  "type": "tool",
+  "name": "AskUserQuestion",
+  "kind": "question",
+  "title": "Color",
+  "status": "done",
+  "input": null,
+  "output": "Which color should the button have?: Blue",
+  "output_cut": false,
+  "exit_code": null,
+  "diffs": [],
+  "images": [],
+  "background": false,
+  "about": null,
+  "seconds": null,
+  "created": false,
+  "links": [],
+  "answers": [{ "question": "Which color should the button have?", "answer": "Blue" }]
+}

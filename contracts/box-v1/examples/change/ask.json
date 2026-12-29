@@ -11,10 +11,12 @@
     "diffs": [],
     "text": null,
     "options": [
-      { "id": "allow", "label": "Allow", "role": "allow" },
-      { "id": "always", "label": "Always allow pytest", "role": "always" },
-      { "id": "deny", "label": "Deny", "role": "deny" }
+      { "id": "allow", "label": "Allow", "role": "allow", "code": null, "what": null },
+      { "id": "always", "label": "Always allow pytest", "role": "always", "code": null, "what": null },
+      { "id": "deny", "label": "Deny", "role": "deny", "code": null, "what": null }
     ],
-    "questions": []
+    "questions": [],
+    "name": null,
+    "input": null
   }
 }

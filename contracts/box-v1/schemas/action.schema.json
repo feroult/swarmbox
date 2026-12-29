@@ -8,14 +8,19 @@
   "properties": {
     "request": { "$ref": "common.schema.json#/$defs/request" },
     "action": {
-      "description": "stop ends the turn, not the session. park ends the program of a terminal and keeps the session, also over a restart of the box; resume brings it back where it was. unqueue takes back a message that was not given to the agent yet.",
-      "enum": ["stop", "close", "park", "resume", "to_terminal", "to_chat", "unqueue"]
+      "description": "stop ends the turn, not the session. park ends the program of a terminal and keeps the session, also over a restart of the box; resume brings it back where it was. unqueue takes back a message that was not given to the agent yet. stop_task ends one of the things it left running (live.tasks).",
+      "enum": ["stop", "close", "park", "resume", "to_terminal", "to_chat", "unqueue", "stop_task"]
     },
-    "message_id": { "description": "With unqueue only.", "$ref": "common.schema.json#/$defs/message_id" }
+    "message_id": { "description": "With unqueue only.", "$ref": "common.schema.json#/$defs/message_id" },
+    "task_id": { "description": "With stop_task only.", "type": "string", "minLength": 1 }
   },
   "additionalProperties": false,
   "oneOf": [
-    { "required": ["message_id"], "properties": { "action": { "const": "unqueue" } } },
-    { "not": { "required": ["message_id"] }, "properties": { "action": { "enum": ["stop", "close", "park", "resume", "to_terminal", "to_chat"] } } }
+    { "required": ["message_id"], "not": { "required": ["task_id"] }, "properties": { "action": { "const": "unqueue" } } },
+    { "required": ["task_id"], "not": { "required": ["message_id"] }, "properties": { "action": { "const": "stop_task" } } },
+    {
+      "not": { "anyOf": [{ "required": ["message_id"] }, { "required": ["task_id"] }] },
+      "properties": { "action": { "enum": ["stop", "close", "park", "resume", "to_terminal", "to_chat"] } }
+    }
   ]
 }

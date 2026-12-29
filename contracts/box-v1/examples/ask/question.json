@@ -14,7 +14,9 @@
       "text": "Which color should the button have?",
       "many": false,
       "free": true,
-      "options": [{ "label": "Blue", "about": "Matches the logo" }, { "label": "Green", "about": null }]
+      "options": [{ "label": "Blue", "about": "Matches the logo", "preview": null }, { "label": "Green", "about": null, "preview": null }]
     }
-  ]
+  ],
+  "name": null,
+  "input": null
 }

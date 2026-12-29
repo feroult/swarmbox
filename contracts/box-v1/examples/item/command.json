@@ -13,5 +13,10 @@
   "exit_code": 0,
   "diffs": [],
   "images": [],
-  "background": false
+  "background": false,
+  "about": "Run the tests",
+  "seconds": 3,
+  "created": false,
+  "links": [],
+  "answers": []
 }

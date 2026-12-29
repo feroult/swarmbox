@@ -23,5 +23,10 @@
     }
   ],
   "images": [],
-  "background": false
+  "background": false,
+  "about": null,
+  "seconds": null,
+  "created": false,
+  "links": [],
+  "answers": []
 }

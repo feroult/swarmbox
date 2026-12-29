@@ -10,7 +10,8 @@
       "text": "Now run the tests.",
       "images": [],
       "by": { "client": "studio", "device": null, "actor": null },
-      "message_id": "msg_01JG8ZZ9C1"
+      "message_id": "msg_01JG8ZZ9C1",
+      "request_id": "req_01KDQ7Z3M9X4B2"
     },
     {
       "id": "i2",
@@ -38,7 +39,12 @@
         }
       ],
       "images": [],
-      "background": false
+      "background": false,
+      "about": null,
+      "seconds": null,
+      "created": false,
+      "links": [],
+      "answers": []
     },
     {
       "id": "i3",
@@ -46,7 +52,9 @@
       "parent": null,
       "type": "text",
       "text": "Done: `total()` now refuses an empty list.",
-      "live": false
+      "live": false,
+      "images": [],
+      "looking": false
     }
   ],
   "older": 0,
@@ -58,10 +66,12 @@
     "mode": "default",
     "model": "sonnet",
     "effort": null,
-    "models": [{ "id": "sonnet", "name": "Sonnet", "efforts": ["low", "high"] }],
+    "models": [{ "id": "sonnet", "name": "Sonnet", "efforts": ["low", "high"], "about": null }],
     "commands": [{ "name": "compact", "about": "Shorten the conversation" }],
     "context": { "used": 21400, "size": 200000 },
     "cost_usd": 0.12,
-    "tasks": []
+    "tasks": [],
+    "since": null,
+    "efforts": []
   }
 }

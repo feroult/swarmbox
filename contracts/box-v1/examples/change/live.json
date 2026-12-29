@@ -7,10 +7,12 @@
     "mode": "default",
     "model": "sonnet",
     "effort": null,
-    "models": [{ "id": "sonnet", "name": "Sonnet", "efforts": ["low", "high"] }],
+    "models": [{ "id": "sonnet", "name": "Sonnet", "efforts": ["low", "high"], "about": null }],
     "commands": [{ "name": "compact", "about": "Shorten the conversation" }],
     "context": { "used": 21400, "size": 200000 },
     "cost_usd": 0.12,
-    "tasks": []
+    "tasks": [],
+    "since": null,
+    "efforts": []
   }
 }

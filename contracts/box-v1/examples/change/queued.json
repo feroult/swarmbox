@@ -5,6 +5,8 @@
     "message_id": "msg_01JG8ZZ9C2",
     "text": "Then update the README.",
     "by": { "client": "mobile", "device": "dev_8c1f", "actor": null },
-    "at": "2026-12-28T22:09:00Z"
+    "at": "2026-12-28T22:09:00Z",
+    "request_id": "req_01KDQ7Z3M9X4B2",
+    "images": []
   }
 }

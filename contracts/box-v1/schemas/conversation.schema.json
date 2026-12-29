@@ -6,7 +6,7 @@
   "$defs": {
     "live": {
       "type": "object",
-      "required": ["turn", "activity", "mode", "model", "effort", "models", "commands", "context", "cost_usd", "tasks"],
+      "required": ["turn", "activity", "mode", "model", "effort", "models", "commands", "context", "cost_usd", "tasks", "since", "efforts"],
       "properties": {
         "turn": { "type": "boolean" },
         "activity": {
@@ -20,11 +20,12 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["id", "name", "efforts"],
+            "required": ["id", "name", "efforts", "about"],
             "properties": {
               "id": { "type": "string", "minLength": 1 },
               "name": { "type": "string", "minLength": 1 },
-              "efforts": { "type": "array", "items": { "type": "string" } }
+              "efforts": { "type": "array", "items": { "type": "string" } },
+              "about": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
             },
             "additionalProperties": false
           }
@@ -59,18 +60,40 @@
             "properties": { "id": { "type": "string", "minLength": 1 }, "name": { "type": "string" } },
             "additionalProperties": false
           }
-        }
+        },
+        "since": {
+          "description": "When the turn began, or the last one ended.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }]
+        },
+        "efforts": { "description": "What effort takes with the model it runs.", "type": "array", "items": { "type": "string" } }
       },
       "additionalProperties": false
     },
     "queued": {
       "type": "object",
-      "required": ["message_id", "text", "by", "at"],
+      "required": ["message_id", "text", "by", "at", "request_id", "images"],
       "properties": {
         "message_id": { "$ref": "common.schema.json#/$defs/message_id" },
         "text": { "type": "string" },
-        "by": { "description": "null: written by something that did not come through this API.", "anyOf": [{ "$ref": "common.schema.json#/$defs/author" }, { "type": "null" }] },
-        "at": { "$ref": "common.schema.json#/$defs/timestamp" }
+        "by": {
+          "description": "null: written by something that did not come through this API.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/author" }, { "type": "null" }]
+        },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "request_id": {
+          "description": "The request that sent it: who sent it knows its own message by this.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/request_id" }, { "type": "null" }]
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "description": "GET /v1/sessions/ID/images/IMAGE",
+            "type": "object",
+            "required": ["id", "mime"],
+            "properties": { "id": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" }, "mime": { "type": "string", "pattern": "^image/" } },
+            "additionalProperties": false
+          }
+        }
       },
       "additionalProperties": false
     }
@@ -79,10 +102,7 @@
   "required": ["session_id", "cursor", "items", "older", "asks", "queue", "live"],
   "properties": {
     "session_id": { "$ref": "common.schema.json#/$defs/session_id" },
-    "cursor": {
-      "description": "A sequence of its own: it has nothing to do with the journal's.",
-      "$ref": "common.schema.json#/$defs/cursor"
-    },
+    "cursor": { "description": "A sequence of its own: it has nothing to do with the journal's.", "$ref": "common.schema.json#/$defs/cursor" },
     "items": { "type": "array", "items": { "$ref": "item.schema.json" }, "maxItems": 500 },
     "older": { "description": "How many items came before these.", "type": "integer", "minimum": 0 },
     "asks": { "type": "array", "items": { "$ref": "ask.schema.json" } },

@@ -4,16 +4,13 @@
   "title": "What an agent waits for",
   "description": "A permission, one or more questions, or a plan to approve.",
   "type": "object",
-  "required": ["id", "at", "kind", "title", "item_id", "command", "diffs", "text", "options", "questions"],
+  "required": ["id", "at", "kind", "title", "item_id", "command", "diffs", "text", "options", "questions", "name", "input"],
   "properties": {
     "id": { "$ref": "common.schema.json#/$defs/item_id" },
     "at": { "$ref": "common.schema.json#/$defs/timestamp" },
     "kind": { "enum": ["permission", "question", "plan"] },
     "title": { "type": "string" },
-    "item_id": {
-      "description": "The tool item it is about.",
-      "anyOf": [{ "$ref": "common.schema.json#/$defs/item_id" }, { "type": "null" }]
-    },
+    "item_id": { "description": "The tool item it is about.", "anyOf": [{ "$ref": "common.schema.json#/$defs/item_id" }, { "type": "null" }] },
     "command": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
     "diffs": {
       "type": "array",
@@ -30,11 +27,7 @@
               "properties": {
                 "old_start": { "type": "integer", "minimum": 0 },
                 "new_start": { "type": "integer", "minimum": 0 },
-                "lines": {
-                  "description": "Each begins with a space, + or -.",
-                  "type": "array",
-                  "items": { "type": "string", "pattern": "^[ +-]" }
-                }
+                "lines": { "description": "Each begins with a space, + or -.", "type": "array", "items": { "type": "string", "pattern": "^[ +-]" } }
               },
               "additionalProperties": false
             }
@@ -48,17 +41,23 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "label", "role"],
+        "required": ["id", "label", "role", "code", "what"],
         "properties": {
           "id": { "type": "string", "minLength": 1 },
           "label": { "type": "string", "minLength": 1 },
           "role": {
             "description": "What a client translates and colours.",
             "enum": ["allow", "always", "deny", "approve", "keep_planning", "choice"]
-          }
+          },
+          "code": {
+            "description": "The same choice, closer: always may be edits or folder, approve plan_edits or plan_ask. What a client translates when it knows it. An open word.",
+            "anyOf": [{ "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }, { "type": "null" }]
+          },
+          "what": { "description": "What always is about: the tools or the commands.", "anyOf": [{ "type": "string" }, { "type": "null" }] }
         },
         "additionalProperties": false
-      }
+      },
+      "description": "Of a question none: its answers are in questions, and the option cancel skips it."
     },
     "questions": {
       "type": "array",
@@ -74,10 +73,11 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["label", "about"],
+              "required": ["label", "about", "preview"],
               "properties": {
                 "label": { "type": "string", "minLength": 1 },
-                "about": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                "about": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "preview": { "description": "What it would look like, as text.", "anyOf": [{ "type": "string" }, { "type": "null" }] }
               },
               "additionalProperties": false
             }
@@ -85,6 +85,11 @@
         },
         "additionalProperties": false
       }
+    },
+    "name": { "description": "The tool it is about, as in its item.", "anyOf": [{ "type": "string" }, { "type": "null" }] },
+    "input": {
+      "description": "What the tool was given, as text to show, when it is not a command.",
+      "anyOf": [{ "type": "string" }, { "type": "null" }]
     }
   },
   "additionalProperties": false,

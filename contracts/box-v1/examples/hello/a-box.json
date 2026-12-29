@@ -12,9 +12,9 @@
       "installed": true,
       "views": ["chat", "terminal"],
       "modes": [
-        { "id": "default", "name": "Ask", "role": "ask" },
-        { "id": "plan", "name": "Plan", "role": "plan" },
-        { "id": "bypassPermissions", "name": "Auto-approve", "role": "bypass" }
+        { "id": "default", "name": "Ask", "role": "ask", "about": null },
+        { "id": "plan", "name": "Plan", "role": "plan", "about": null },
+        { "id": "bypassPermissions", "name": "Auto-approve", "role": "bypass", "about": null }
       ],
       "can": ["images", "plan", "cost", "helpers"]
     },
