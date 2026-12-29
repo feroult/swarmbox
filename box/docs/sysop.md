@@ -15,9 +15,8 @@ brain -> tool calls (MCP) -> host policy -> swarmbox-tabs -> herdr-core tab     
 
 1. A goal is a line of text published on the topic of `sysop.topic` (default `goal`) of the bus ([design.md](design.md), section 6, "The
    bus"). It comes from `swarmbox bot ask "text"` in the box, `Ctrl+A g` in the cockpit, the Sysop panel of the Web Studio (`Alt+G` puts
-   the cursor in its composer), or any program that runs `swarmbox-bus pub goal`. The `voice` addon publishes where
-   `voice.topic` says: when that is the same name as `sysop.topic`, what you say into the microphone arrives as a goal. The two addons know
-   nothing of each other; the shared name is the only connection. The sysop subscribes as a member of the group `sysop.group` (default
+   the cursor in its composer), or any program that runs `swarmbox-bus pub goal`. What you say
+   into the microphone of the Studio is sent there too, marked as spoken ([voice.md](voice.md)). The sysop subscribes as a member of the group `sysop.group` (default
    `sysop`): two sysops in one group handle a goal once between them. Each goal carries a `source`, a label such as `panel`, `voice` or `cli`,
    and a `session` (default `default`, see "Sessions").
 2. The resident `swarmbox-sysop serve` queues the goal in its session (at most `SWARMBOX_SYSOP_MAX_GOALS` wait, default 5; the next is
@@ -426,7 +425,7 @@ shows the tabs the sysop sees. `swarmbox bot ask` exits 3 when nobody listens (t
 | `sysop.max_seconds` | `0` | seconds of one goal, `0` (unlimited) or `10` to `3600` |
 | `SWARMBOX_SYSOP_APPROVAL_TIMEOUT` | `60` | seconds a high-risk action waits for your Allow before it is refused, 1 to 3600 (an environment variable of the box, not a `swarmbox config` key) |
 | `SWARMBOX_SYSOP_MAX_GOALS` | `5` | goals that may wait in the queue of a session, 1 to 100 (an environment variable of the box, not a `swarmbox config` key) |
-| `sysop.topic` | `goal` | the bus topic the sysop listens on (`[a-z0-9][a-z0-9._-]{0,62}`); it hears voice when `voice.topic` is the same name |
+| `sysop.topic` | `goal` | the bus topic the sysop listens on (`[a-z0-9][a-z0-9._-]{0,62}`) |
 | `sysop.group` | `sysop` | the group the sysop subscribes with (same charset); members of a group share the goals, one each |
 
 A setting that equals its default is not passed to the box. Inside the box the sysop reads `SWARMBOX_SYSOP_BRAIN`, `_MODEL`, `_AUTONOMY`,
@@ -456,9 +455,9 @@ Besides the settings, the service reads these from the box's environment (`swarm
 
 | What you see | Why | What to do |
 |---|---|---|
-| `swarmbox-sysop: no_subscriber (is the sysop service running? swarmbox bot show)` (exit 3), or "Nobody is listening." on the microphone | nobody listens on the goal topic: the addon is not installed, the service is down, or the topics differ (`voice.topic` is not `sysop.topic`) | `swarmbox bot show`; `swarmbox-bus topics`; `swarmbox-addon prepare` starts the service; `swarmbox addon install sysop` when the command is missing |
+| `swarmbox-sysop: no_subscriber (is the sysop service running? swarmbox bot show)` (exit 3) | nobody listens on the goal topic: the addon is not installed or the service is down | `swarmbox bot show`; `swarmbox-bus topics`; `swarmbox-addon prepare` starts the service; `swarmbox addon install sysop` when the command is missing |
 | `sysop: not running (...)` | the service is down | `swarmbox-addon prepare`. When it keeps crashing (five abnormal exits in a minute), the cause is in `serve.log` of the sysop in the state folder; `swarmbox-sysop --self-test` checks the install |
-| `swarmbox-sysop: ...` with exit 4, or "The bus of the box is not answering" on the microphone | the bus is away | `swarmbox-bus ping`; `swarmbox-bus restart` |
+| `swarmbox-sysop: ...` with exit 4 | the bus is away | `swarmbox-bus ping`; `swarmbox-bus restart` |
 | `failed: the brain has no agent: install one that can be it (...)` | `sysop.brain` is `auto` and no installed agent can be closed | install one it names (`swarmbox addon install claude`) |
 | `failed: the brain cannot be ...: it cannot be closed ...` | `sysop.brain` names an agent that has calls of its own nobody can take away | choose one of those it names |
 | `failed: the brain cannot start: ...` | its program is not there, or the kernel has no Landlock | the words say which: install its addon, or see `SWARMBOX_SYSOP_SANDBOX` above |

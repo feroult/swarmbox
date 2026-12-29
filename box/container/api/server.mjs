@@ -8,7 +8,8 @@ import { accept } from './ws.mjs';
 const MAX_BODY = 40 << 20;
 const REQUEST = /^req_[0-9A-HJKMNP-TV-Z]{10,26}$/;
 
-async function bodyOf(req) {
+/** All that was sent, as bytes. */
+export async function bytesOf(req) {
   const parts = [];
   let size = 0;
   for await (const c of req) {
@@ -16,21 +17,44 @@ async function bodyOf(req) {
     if (size > MAX_BODY) throw new Refusal('too_big', 'the request is too big', 413);
     parts.push(c);
   }
-  try { return JSON.parse(Buffer.concat(parts).toString('utf8')); } catch (_) { throw badRequest('the body is not JSON'); }
+  return Buffer.concat(parts);
+}
+export function jsonOf(bytes) { try { return JSON.parse(bytes.toString('utf8')); } catch (_) { throw badRequest('the body is not JSON'); } }
+/** The words of an address, as a block reads them: what is sent on is written again from these, so that nobody reads it in another way. */
+export const wordsOf = (pathname) => pathname.split('/').map((p) => { try { return decodeURIComponent(p); } catch (_) { throw badRequest('the address cannot be read'); } });
+/** The name of a request that has one. */
+export const nameOf = (o) => (REQUEST.test(o?.request?.id) ? o.request.id : null);
+
+export function give(res, o) {
+  if (o && o.raw) {
+    res.writeHead(200, { 'Content-Type': o.type, 'Content-Length': o.raw.length });
+    res.end(o.raw);
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(o));
+}
+
+export function refuse(req, res, err, { request = null, log = () => {} } = {}) {
+  const r = refusalOf(err);
+  if (r.status >= 500 && r.code === 'internal') log(err.stack || String(err));
+  if (res.headersSent) { res.destroy(); return; }
+  res.writeHead(r.status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(req.complete ? {} : { Connection: 'close' }) });
+  res.end(JSON.stringify({ error: { code: r.code, message: r.message || r.code, retryable: r.retryable, request_id: request, ...(r.fields ? { fields: r.fields } : {}) } }));
 }
 
 /**
  * `answer({ method, parts, query, body })`: `parts` are the words of the address after /v1; `body(schema)` is what was sent, checked. It gives an
- * object, or { type, raw } for bytes. `channels`: what the WebSocket gives besides the events of `journal` (listen.mjs).
+ * object, or { type, raw } for bytes. `channels`: what the WebSocket gives besides the events of `journal` (listen.mjs); without a journal there is no WebSocket.
  */
 export function createServer({ answer, journal, check, channels = {}, listening = {}, log = () => {} }) {
   async function take(req, given) {
     const url = new URL(req.url, 'http://box');
-    const [, v, ...parts] = url.pathname.split('/').map((p) => { try { return decodeURIComponent(p); } catch (_) { throw badRequest('the address cannot be read'); } });
+    const [, v, ...parts] = wordsOf(url.pathname);
     if (v !== 'v1') throw new Refusal('not_found', 'no such address', 404);
     const body = async (schema) => {
-      const o = await bodyOf(req);
-      if (REQUEST.test(o?.request?.id)) given.request = o.request.id;
+      const o = jsonOf(await bytesOf(req));
+      given.request = nameOf(o);
       const wrong = check(schema, o);
       if (wrong) throw badRequest(wrong);
       return o;
@@ -40,27 +64,12 @@ export function createServer({ answer, journal, check, channels = {}, listening 
 
   const server = http.createServer(async (req, res) => {
     const given = { request: null };
-    try {
-      const o = await take(req, given);
-      if (o && o.raw) {
-        res.writeHead(200, { 'Content-Type': o.type, 'Content-Length': o.raw.length });
-        res.end(o.raw);
-        return;
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify(o));
-    } catch (err) {
-      const r = refusalOf(err);
-      if (r.status >= 500 && r.code === 'internal') log(err.stack || String(err));
-      if (res.headersSent) { res.destroy(); return; }
-      res.writeHead(r.status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(req.complete ? {} : { Connection: 'close' }) });
-      res.end(JSON.stringify({ error: { code: r.code, message: r.message || r.code, retryable: r.retryable, request_id: given.request, ...(r.fields ? { fields: r.fields } : {}) } }));
-    }
+    try { give(res, await take(req, given)); } catch (err) { refuse(req, res, err, { ...given, log }); }
   });
   server.requestTimeout = 120000;
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
-    if (new URL(req.url, 'http://box').pathname !== '/v1/listen') { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); return; }
+    if (!journal || new URL(req.url, 'http://box').pathname !== '/v1/listen') { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); return; }
     if (head.length) socket.unshift(head);
     const ws = accept(req, socket);
     if (ws) listen(ws, { journal, channels, check, ...listening });

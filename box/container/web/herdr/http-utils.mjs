@@ -33,8 +33,8 @@ export const VENDOR_ASSETS = new Map([
   ['/vendor/fonts/nerd-symbols.woff2', path.join(NODE_MODULES, '@azurity/pure-nerd-font/PureNerdFont.woff2')],
 ]);
 
-// The headers server.mjs sets on every answer of the Studio before any route runs (a preview's answer has its own:
-// preview-proxy.mjs, which adds these only to the pages it writes itself).
+// The headers server.mjs sets on every answer of the Studio before any route runs (a preview's answer is its
+// app's: container/gateway/previews.mjs).
 // - No other origin may frame a page of the Studio: a click in a frame would press a button of the page.
 // - Referrer-Policy: a link out of the Studio (a terminal URL, a preview opened in a tab) does not tell that site the Studio's
 //   address or path; the Studio's own requests keep it.
@@ -68,8 +68,7 @@ export const SECURITY_HEADERS = {
 //   another origin of the box chosen at run time (<name>.localhost at home, a name of the tunnel's domain), shown in a sandboxed
 //   frame, so any web address;
 // - style-src 'unsafe-inline': xterm, Mermaid and the Studio set inline styles.
-// The 404 page (NOT_FOUND_CSP) and a raw file of the viewer (file-preview.mjs) have their own, stricter policies, and a preview's
-// answer keeps its app's own (preview-proxy.mjs).
+// The 404 page (NOT_FOUND_CSP) and a raw file of the viewer (file-preview.mjs) have their own, stricter policies.
 const HOST_RE = /^[a-z0-9.-]+(:\d{1,5})?$|^\[[0-9a-f:.]+\](:\d{1,5})?$/i;
 
 export function studioPageCsp(hostHeader) {
@@ -179,6 +178,9 @@ export function checkSameOrigin(req) {
     return false;
   }
 }
+
+/** Where a request came from: the gateway says it, as its own socket is all that this server sees. A program of the box may ask at the socket itself. */
+export const clientAddress = (req) => (req.socket && req.socket.remoteAddress) || (req.headers || {})['x-swarmbox-client'] || '127.0.0.1';
 
 export function isLoopbackAddress(addr) {
   const ip = String(addr || '').trim().toLowerCase();

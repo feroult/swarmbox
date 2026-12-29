@@ -6,6 +6,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { clientAddress } from './http-utils.mjs';
 
 function localStamp(d = new Date()) {
   const pad = (n, w = 2) => String(n).padStart(w, '0');
@@ -72,7 +73,7 @@ export function clientOrigin(req) {
   const h = req.headers || {};
   const cf = typeof h['cf-connecting-ip'] === 'string' ? h['cf-connecting-ip'] : '';
   const xff = typeof h['x-forwarded-for'] === 'string' ? h['x-forwarded-for'].split(',')[0].trim() : '';
-  const sock = req.socket && req.socket.remoteAddress ? String(req.socket.remoteAddress).replace(/^::ffff:/, '') : '';
+  const sock = clientAddress(req).replace(/^::ffff:/, '');
   return {
     via: cf ? 'tunnel' : 'direct',
     ip: cf || xff || sock,

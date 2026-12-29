@@ -3,7 +3,7 @@
 //
 //   - After a quiet spell, or with a connection in doubt, it first asks the box for a sign of life (GET /api/health) and sends the
 //     action only once there is one. Meanwhile the connection card shows, names what waits, and offers Cancel.
-//   - An answer counts only when it is the box's: X-SwarmBox-Instance is on each one (box-actions.mjs). Anything else (no network, a
+//   - An answer counts only when it is the box's: X-SwarmBox-Instance is on each one (box-actions.mjs, and the gateway's). Anything else (no network, a
 //     proxy's error, a sign-in page) is "the box did not answer", whoever wrote it.
 //   - An action whose answer did not come is sent again with the same id, so the box runs it once and gives the first answer. A box
 //     that restarted meanwhile cannot know, and says so (409 action_unknown): it is not run again by itself. What a block of the box is asked
@@ -34,6 +34,8 @@ const STALE_MS = 1000;       // the box is heard while a sign of life has hung f
 const NOW_MS = 5000;         // boxNow: later than this is not now
 const PAUSES = [500, 1000, 2000, 3000, 5000];
 
+const GATEWAY = 'gateway';   // what the door of the box says in the place of an id (container/gateway/door.mjs)
+
 let on = false;
 let instance = '';
 let heardAt = 0;
@@ -44,7 +46,7 @@ const lanes = new Map();     // address -> the last change on its way there
 function fromBox(r) {
   const id = r.headers.get('X-SwarmBox-Instance');
   if (!id) return false;
-  instance = id;
+  if (id !== GATEWAY) instance = id;   // the Studio's own server is the one that knows which actions it ran
   heardAt = Date.now();
   return true;
 }

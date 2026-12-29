@@ -1,14 +1,14 @@
-"""How the web server decides on the voice front, how the addon follows `swarmbox update`, and the Studio's voice client.
+"""Where an addon's program is, how the voice addon follows `swarmbox update`, and the Studio's voice client.
 
-Real programs: container/scripts/swarmbox-web.sh with the real herdr backend (container/scripts/mux/herdr.sh) over a fake hc, a fake web
-server and a fake `swarmbox-voice` that record their arguments, the real
-swarmbox-addon.sh (its `where` command and `prepare`) over the real manifests of container/addons, and the real voice prepare.sh. Everything
-lives in a mktemp tree; nothing is served. The client (public/app/voice.js) runs under node with a fake page, microphone and fetch. Run with: python3 -W error tests/fast/test_voice_web.py
+Real programs: the real swarmbox-addon.sh (its `where` command and `prepare`) over the real manifests of container/addons, and the real voice
+prepare.sh, with a fake `swarmbox-speech` that records its arguments. Everything lives in a mktemp tree; nothing is served. The client
+(public/app/voice.js) runs under node with a fake page, microphone and fetch. Run with: python3 -W error tests/fast/test_voice_web.py
 """
 import ast
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -79,24 +79,19 @@ class Base(unittest.TestCase):
     def addon(self, *args, **extra):
         return subprocess.run(["bash", ADDON_SH, *args], env=self.env(**extra), capture_output=True, text=True, timeout=60, cwd=self.tmp)
 
-    def install_fake(self, root=None, with_front=True):
-        """A complete install of voice (.swarmbox-env, current link, launcher) with, unless with_front is False, the front."""
+    def install_fake(self, root=None):
+        """A complete install of voice (.swarmbox-env, current link, launcher)."""
         prefix = self.prefix if root is None else os.path.join(root, "voice", "1.9.5")
         shutil.copytree(VOICE, prefix, ignore=shutil.ignore_patterns("__pycache__", "install.sh", "prepare.sh", "addon.conf"))
         os.makedirs(os.path.join(prefix, "bin"))
         write_exec(os.path.join(prefix, "bin", "swarmbox-voice"), FAKE_VOICE)
         with open(os.path.join(prefix, ".swarmbox-env"), "w") as f:
             f.write("ARCH=amd64\nVERSION=1.9.5\n")
-        if not with_front:
-            os.remove(os.path.join(prefix, "lib", "swarmbox_voice", "front.py"))
         os.symlink("1.9.5", os.path.join(os.path.dirname(prefix), "current"))
         return prefix
 
     def server_argv(self):
         return read(os.path.join(self.tmp, "server.argv")).splitlines()
-
-    def voice_argv(self):
-        return read(os.path.join(self.tmp, "voice.argv")).splitlines()
 
 
 class WhereTests(Base):
@@ -127,64 +122,6 @@ class WhereTests(Base):
         self.assertFalse(os.path.exists(self.addons))
 
 
-class Disabled(Base):
-    """No front: the web server itself is on the web port."""
-
-    def check_plain(self, **extra):
-        r = self.web("run", **extra)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.server_argv(), ["-p", "29541", "-i", "lo"])
-        self.assertFalse(os.path.exists(os.path.join(self.tmp, "voice.argv")))
-
-    def test_not_installed(self):
-        self.check_plain()
-
-    def test_installed_but_the_setting_is_off(self):
-        self.install_fake()
-        self.check_plain(SWARMBOX_VOICE_WEB="0")
-
-    def test_installed_without_the_front_in_it_yet(self):
-        self.install_fake(with_front=False)
-        self.check_plain()
-
-    def test_no_swarmbox_addon_at_all(self):
-        self.install_fake()
-        os.remove(os.path.join(self.fake, "swarmbox-addon"))
-        self.check_plain()
-
-    def test_render_is_gone(self):
-        self.assertEqual(self.web("render").returncode, 2)
-
-
-class Enabled(Base):
-    def setUp(self):
-        super().setUp()
-        self.install_fake()
-
-    def test_run_execs_the_front_with_the_web_server_command_after_the_dashes(self):
-        r = self.web("run")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertFalse(os.path.exists(os.path.join(self.tmp, "server.argv")), "the server is started by the front, not exec'd")
-        argv = self.voice_argv()
-        self.assertEqual(argv, ["front", "--listen", "lo:29541", "--server-port", "7680", "--", self.server, "-p", "29541", "-i", "lo"])
-
-    def test_the_default_front_address_is_every_interface_on_7681(self):
-        r = subprocess.run(["bash", WEB, "run"], env={k: v for k, v in self.env().items() if k not in ("SWARMBOX_TEST_WEB_PORT", "SWARMBOX_TEST_WEB_IFACE")},
-                           capture_output=True, text=True, timeout=60)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.voice_argv()[:3], ["front", "--listen", "0.0.0.0:7681"])
-
-    def test_test_ports_are_passed(self):
-        self.web("run", SWARMBOX_TEST_WEB_SERVER_PORT="29542", SWARMBOX_TEST_VOICE_PORT="29543")
-        argv = self.voice_argv()
-        self.assertEqual(argv[argv.index("--server-port") + 1], "29542")
-        self.assertEqual(argv[argv.index("--service-listen") + 1], "127.0.0.1:29543")
-
-    def test_explicit_on_is_enabled_too(self):
-        self.assertEqual(self.web("run", SWARMBOX_VOICE_WEB="1").returncode, 0)
-        self.assertEqual(self.voice_argv()[0], "front")
-
-
 class PrepareCase(Base):
     """`swarmbox update` brings a new image with the same whisper.cpp version: the install keeps its files, prepare refreshes them."""
 
@@ -194,32 +131,22 @@ class PrepareCase(Base):
         self.old_lib = os.path.join(self.prefix, "lib", "swarmbox_voice")
 
     def staleness(self):
-        # an old service: no front, an old server, the page parts of the old ttyd web terminal, the planners folder of an install from
-        # before voice became an input
-        os.remove(os.path.join(self.old_lib, "front.py"))
+        # an old service: an old server and a module that is no more
+        with open(os.path.join(self.old_lib, "gone.py"), "w") as f:
+            f.write("# old\n")
         with open(os.path.join(self.old_lib, "server.py"), "a") as f:
             f.write("# old\n")
-        os.makedirs(os.path.join(self.prefix, "web"))
-        with open(os.path.join(self.prefix, "web", "page.js"), "w") as f:
-            f.write("old page")
-        os.makedirs(os.path.join(self.prefix, "planners"))
-        with open(os.path.join(self.prefix, "planners", "planner-gone"), "w") as f:
-            f.write("x")
 
 
 class PrepareTests(PrepareCase):
     """The refresh of the files of the install."""
 
-    def test_prepare_refreshes_lib_from_the_image_copy_and_drops_the_old_planners_and_page(self):
+    def test_prepare_refreshes_lib_from_the_image_copy(self):
         self.staleness()
         r = self.addon("prepare")
         self.assertEqual(r.returncode, 0, r.stderr)
         same = subprocess.run(["diff", "-rq", "-x", "__pycache__", os.path.join(VOICE, "lib"), os.path.join(self.prefix, "lib")], capture_output=True, text=True)
         self.assertEqual(same.stdout, "")
-        self.assertFalse(os.path.exists(os.path.join(self.prefix, "web")), "the page parts of an old install are removed")
-        self.assertFalse(os.path.exists(os.path.join(VOICE, "web")), "and the image has none")
-        self.assertFalse(os.path.exists(os.path.join(self.prefix, "planners")), "the planners of an old install are removed")
-        self.assertFalse(os.path.exists(os.path.join(VOICE, "planners")), "and the image has none")
         self.assertEqual(sorted(f for f in os.listdir(self.prefix) if f.startswith(".")), [".swarmbox-env"], "no scratch folder is left")
 
     def test_it_leaves_whisper_the_models_and_the_launcher_alone(self):
@@ -237,7 +164,7 @@ class PrepareTests(PrepareCase):
     def test_it_is_idempotent_and_writes_nothing_when_the_install_is_current(self):
         self.staleness()
         self.assertEqual(self.addon("prepare").returncode, 0)
-        marker = os.path.join(self.old_lib, "front.py")
+        marker = os.path.join(self.old_lib, "server.py")
         before = os.stat(marker).st_ino
         r = self.addon("prepare")
         self.assertEqual((r.returncode, "refreshed" in r.stderr), (0, False), r.stderr)
@@ -254,39 +181,34 @@ class PrepareTests(PrepareCase):
         os.remove(os.path.join(self.addons, "voice", "current"))
         r = self.addon("prepare")
         self.assertEqual((r.returncode, r.stderr), (0, ""))
-        self.assertFalse(os.path.exists(os.path.join(self.prefix, "lib", "swarmbox_voice", "front.py.new")))
+        self.assertFalse(os.path.exists(os.path.join(self.prefix, "lib", "swarmbox_voice", "server.py.new")))
 
 
-class PrepareAndTheWebServer(PrepareCase):
-    """The restart of the web server that prepare asks for, a refresh that fails, and the front after the refresh."""
+class PrepareAndTheService(PrepareCase):
+    """The start of the speech service that prepare asks for, and a refresh that fails."""
 
-    def web_restart_world(self, server=True, front=False):
-        """Fake pgrep (which processes 'run') and a fake swarmbox-web that records its arguments."""
-        write_exec(os.path.join(self.fake, "pgrep"), '#!/bin/sh\nfor a in "$@"; do case "$a" in herdr-web/server.mjs) [ "$FAKE_SERVER" = 1 ] && exit 0 ;; '
-                   '"swarmbox_voice front") [ "$FAKE_FRONT" = 1 ] && exit 0 ;; esac; done\nexit 1\n')
-        write_exec(os.path.join(self.fake, "swarmbox-web"), '#!/bin/sh\nprintf "%s\\n" "$@" >> "$FAKE_DIR/web.calls"\n')
-        return dict(FAKE_SERVER="1" if server else "0", FAKE_FRONT="1" if front else "0")
+    def prepare(self, listening=True, **extra):
+        write_exec(os.path.join(self.fake, "swarmbox-speech"), '#!/bin/sh\nprintf "%s\\n" "$@" >> "$FAKE_DIR/speech.calls"\n')
+        run = os.path.join(self.tmp, "r")
+        os.makedirs(os.path.join(run, "voice"), exist_ok=True)
+        s = socket.socket(socket.AF_UNIX)
+        self.addCleanup(s.close)
+        if listening:
+            s.bind(os.path.join(run, "voice", "voice.sock"))
+        r = self.addon("prepare", SB_RUN_DIR=run, **extra)
+        calls = os.path.join(self.tmp, "speech.calls")
+        return r, read(calls).split() if os.path.exists(calls) else []
 
-    def web_calls(self):
-        p = os.path.join(self.tmp, "web.calls")
-        return read(p).split() if os.path.exists(p) else []
+    def test_just_installed_or_with_new_files_the_service_starts_again(self):
+        r, calls = self.prepare(listening=False)
+        self.assertEqual((r.returncode, calls), (0, ["restart"]), r.stderr)
+        self.assertIn("speech to text starts", r.stderr)
+        os.remove(os.path.join(self.tmp, "speech.calls"))
+        self.staleness()
+        self.assertEqual(self.prepare()[1], ["restart"])
 
-    def test_installed_while_the_web_server_runs_without_the_front_it_asks_for_a_restart_once(self):
-        extra = self.web_restart_world(server=True, front=False)
-        r = self.addon("prepare", **extra)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.web_calls(), ["restart"])
-        self.assertIn("microphone", r.stderr)
-
-    def test_no_restart_when_the_front_runs_when_there_is_no_web_terminal_or_voice_web_is_off(self):
-        for what, extra in (("the front runs", dict(server=True, front=True)), ("no web server", dict(server=False, front=False))):
-            with self.subTest(what):
-                env = self.web_restart_world(**extra)
-                self.assertEqual(self.addon("prepare", **env).returncode, 0)
-                self.assertEqual(self.web_calls(), [], what)
-        env = self.web_restart_world(server=True, front=False)
-        self.assertEqual(self.addon("prepare", SWARMBOX_VOICE_WEB="0", **env).returncode, 0)
-        self.assertEqual(self.web_calls(), [], "voice.web is 0")
+    def test_a_service_that_runs_the_files_of_the_image_is_left_alone(self):
+        self.assertEqual(self.prepare()[1], [])
 
     def test_an_unwritable_install_is_one_prepare_failed_line_and_the_old_files_stay(self):
         if os.geteuid() == 0:
@@ -298,20 +220,6 @@ class PrepareAndTheWebServer(PrepareCase):
         self.assertEqual(r.returncode, 1)
         self.assertEqual([l for l in r.stderr.splitlines() if l.startswith("prepare-failed: ")], ["prepare-failed: voice: prepare.sh failed (exit 1)"])
         self.assertIn("# old", read(os.path.join(self.old_lib, "server.py")))
-
-    def test_after_the_refresh_the_web_server_takes_the_front(self):
-        self.staleness()
-        self.assertEqual(self.web("run").returncode, 0)
-        self.assertFalse(os.path.exists(os.path.join(self.tmp, "voice.argv")), "an install from before the front is not used")
-        self.assertEqual(self.addon("prepare").returncode, 0)
-        self.assertEqual(self.web("run").returncode, 0)
-        self.assertEqual(self.voice_argv()[0], "front")
-
-    def test_the_prepare_script_is_where_swarmbox_addon_looks_for_it(self):
-        self.assertTrue(os.path.isfile(os.path.join(VOICE, "prepare.sh")))
-        entry = read(os.path.join(ROOT, "container", "entrypoint.sh"))
-        self.assertIn("swarmbox-addon prepare", entry)
-        self.assertLess(entry.index("step 7"), entry.index("step 10"), "prepare runs before the web server starts")
 
 
 # a page of fake elements (by id, focusable), a microphone whose streams and tracks are counted, an AudioContext that can be fed
@@ -369,31 +277,33 @@ const feed = (seconds) => {
 const grant = async () => { for (const go of mic.pending.splice(0)) go(); await tick(); };
 const tick = (ms = 0) => new Promise((r) => realTimeout(r, ms));
 globalThis.level = 0.05;   // what the microphone hears: 0 is a microphone that gives no sound at all
-globalThis.answer = { ok: true, state: 'sent' };
-globalThis.voiceUp = true;   // what /voice/health answers: the voice front runs (a failed probe clears voiceAddonAvailable)
+globalThis.answer = { text: 'open the tests', confidence: 0.9 };
+globalThis.goals = [];   // what the page sent to the bot of the panel
+globalThis.voiceUp = true;   // what /voice/v1 answers: the box's recognizer is there (a failed probe clears voiceAddonAvailable)
 globalThis.events = [];   // what the trace of Speak posted (voice.js reportVoice)
 globalThis.fetch = async (url, opts = {}) => {
-  if (url === '/voice/health') {
+  if (url === '/voice/v1') {
     if (globalThis.healthGate) await globalThis.healthGate;   // a box that has not answered yet (a test sets it before the page loads)
-    return { ok: globalThis.voiceUp, json: async () => ({}) };
+    return { ok: globalThis.voiceUp, json: async () => ({ ready: true, runs_on: 'cpu' }) };
   }
   if (url === '/api/voice/event') { globalThis.events.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({ ok: true }) }; }
-  if (url !== '/voice/audio') return { ok: false, json: async () => ({}) };
+  if (url !== '/voice/v1/transcriptions') return { ok: false, json: async () => ({}) };
   const a = globalThis.answer;
   if (typeof a === 'function') return a();
   if (a === 'fail') throw new TypeError('Failed to fetch');
   if (a === 'hang') return new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
-  return { ok: !!a.ok, json: async () => a };
+  return { ok: !a.error, json: async () => a };
 };
 const i18n = await import('./i18n.js');
-const { state, dom } = await import('./state.js');
+const { state, dom, actions } = await import('./state.js');
+actions.sendGoal = async (text, opts) => { globalThis.goals.push([text, opts && opts.source]); return true; };
 const voice = await import('./voice.js');
 const region = () => document.body.children.find((c) => c.getAttribute('role') === 'status');
 const said = async () => { await tick(80); return region() ? region().textContent : ''; };
 dom.sysopFeedEl = null;   // the Sysop's conversation is not drawn: the words are read from the status region
 state.voiceAddonAvailable = true;
 voice.initVoice();
-await tick(5);   // a page that has loaded: the box answered /voice/health
+await tick(5);   // a page that has loaded: the box answered /voice/v1
 """
 
 
@@ -405,28 +315,19 @@ def run_client(test, body, before=""):
 
 
 def service_codes():
-    """The codes /voice/audio answers with as `error` or `state`: the service's (server.py) and the front's (front.py) own."""
-    lib = os.path.join(VOICE, "lib", "swarmbox_voice")
-    codes = set()
-    tree = ast.parse(read(os.path.join(lib, "server.py")))
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and node.targets[0].id in ("AUDIO_MESSAGES", "STATES"):
-            codes |= {k.value for k in node.value.keys}
-    # nothing_heard and no_listener are states with words of their own (voice.nothing_heard, voice.no_listener)
-    codes -= {"nothing_heard", "no_listener"}
-    for node in ast.walk(ast.parse(read(os.path.join(lib, "front.py")))):
-        if isinstance(node, ast.FunctionDef) and node.name in ("_voice", "_forward"):
-            for call in ast.walk(node):
-                if isinstance(call, ast.Call) and getattr(call.func, "id", "") in ("BadRequest", "send_error"):
-                    codes |= {a.value for a in call.args if isinstance(a, ast.Constant) and isinstance(a.value, str) and a.value.isidentifier()}
+    """The codes a refusal of voice-v1 can carry: the service's own (server.py) and the two the gateway adds for a block that is away."""
+    codes = {"unavailable", "internal"}
+    for node in ast.walk(ast.parse(read(os.path.join(VOICE, "lib", "swarmbox_voice", "server.py")))):
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "ERRORS":
+            codes |= {v.elts[1].value for v in node.value.values}
     return codes
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class VoiceClient(unittest.TestCase):
-    def test_every_code_of_the_service_and_the_front_has_words_in_both_locales(self):
+    def test_every_code_of_the_service_has_words_in_both_locales(self):
         codes = service_codes()
-        self.assertTrue({"stt_busy", "stt_timeout", "bus_down", "busy", "voice_timeout", "voice_unavailable"} <= codes, codes)
+        self.assertTrue({"busy", "too_slow", "no_model", "bad_audio"} <= codes, codes)
         r = subprocess.run(["node", "--input-type=module", "-e",
                             "const c = (await import('./i18n/voice.js')).default; console.log(JSON.stringify(Object.fromEntries("
                             "Object.entries(c).map(([l, k]) => [l, Object.keys(k)]))));"], cwd=APP, capture_output=True, text=True, timeout=30)
@@ -557,16 +458,16 @@ globalThis.answer = 'hang'; globalThis.fastUpload = true;
 await record(); await tick(5);
 dom.btnMic.click(); out.tap = await said();
 await tick(100); out.timeout = await said();
-for (const a of [{ error: 'stt_busy', message: 'The speech recognizer is busy: try again in a moment.' }, { ok: false, state: 'bus_down', message: 'x' }]) {
-  globalThis.answer = a;
-  await record(); out[a.error || a.state] = await said();
+for (const code of ['busy', 'a_code_of_tomorrow']) {
+  globalThis.answer = { error: { code, message: 'the speech recognizer is busy', retryable: true, request_id: null } };
+  await record(); out[code] = await said();
 }
-console.log(JSON.stringify({ out, calls: mic.calls, want: Object.fromEntries(['request_failed', 'still_sending', 'upload_timeout', 'code_stt_busy', 'code_bus_down'].map((k) => [k, i18n.t('voice.' + k)])) }));
+console.log(JSON.stringify({ out, calls: mic.calls, want: Object.fromEntries(['request_failed', 'still_sending', 'upload_timeout', 'code_busy', 'service_failed'].map((k) => [k, i18n.t('voice.' + k)])) }));
 """)
         out, want = got["out"], got["want"]
         # what was read last (a quick fake upload reads "Listening Transcribing" in the same breath)
-        for case, key in (("fail", "request_failed"), ("tap", "still_sending"), ("timeout", "upload_timeout"), ("stt_busy", "code_stt_busy"),
-                          ("bus_down", "code_bus_down")):
+        for case, key in (("fail", "request_failed"), ("tap", "still_sending"), ("timeout", "upload_timeout"), ("busy", "code_busy"),
+                          ("a_code_of_tomorrow", "service_failed")):
             self.assertTrue(out[case].endswith(want[key]), (case, out[case]))
         self.assertEqual(got["calls"], 4, "the tap during the upload opened no microphone")
 
@@ -578,13 +479,13 @@ dom.btnMic.focus();
 dom.btnMic.click(); await grant();
 out.rec = { pressed: dom.btnMic.getAttribute('aria-pressed'), focus: document.activeElement === send, said: await said() };
 let answer;
-globalThis.answer = () => new Promise((r) => { answer = () => r({ ok: true, json: async () => ({ ok: true, state: 'sent' }) }); });
+globalThis.answer = () => new Promise((r) => { answer = () => r({ ok: true, json: async () => ({ text: 'open the tests', confidence: 0.9 }) }); });
 feed(61);
 out.auto = await said();
 answer();
 await tick(20);
 out.end = { pressed: dom.btnMic.getAttribute('aria-pressed'), focus: document.activeElement === dom.btnMic, said: await said() };
-console.log(JSON.stringify({ out, regions: document.body.children.filter((c) => c.getAttribute('role') === 'status').map((c) => c.className),
+console.log(JSON.stringify({ out, goals, regions: document.body.children.filter((c) => c.getAttribute('role') === 'status').map((c) => c.className),
   want: [i18n.t('voice.mic_listening'), i18n.t('voice.auto_stopped') + ' ' + i18n.t('sysop.voice_transcribing'), i18n.t('sysop.voice_sent')] }));
 """)
         out, want = got["out"], got["want"]
@@ -592,6 +493,7 @@ console.log(JSON.stringify({ out, regions: document.body.children.filter((c) => 
         self.assertEqual(out["rec"], {"pressed": "true", "focus": True, "said": want[0]})
         self.assertEqual(out["auto"], want[1])
         self.assertEqual(out["end"], {"pressed": "false", "focus": True, "said": want[2]})
+        self.assertEqual(got["goals"], [["open the tests", "voice"]], "the page sends the words, as anything typed there")
         self.assertEqual(got["regions"], ["sr-only"], "one visually hidden region, made by voice.js")
 
 
@@ -678,7 +580,7 @@ console.log(JSON.stringify({ tab: mic.calls }));
         got = run_client(self, r"""
 const uploads = [];
 const f0 = globalThis.fetch;
-globalThis.fetch = (url, opts) => { if (url === '/voice/audio') uploads.push(url); return f0(url, opts); };
+globalThis.fetch = (url, opts) => { if (url === '/voice/v1/transcriptions') uploads.push(url); return f0(url, opts); };
 globalThis.level = 0;
 dom.btnMic.click(); await grant(); feed(2);
 voice.stopVoiceCapture(true);
@@ -689,7 +591,7 @@ voice.stopVoiceCapture(true); await tick(20);
 console.log(JSON.stringify({ words, uploads, events: events.map((e) => [e.event, e.engine]) }));
 """)
         self.assertIn("sent no sound at all", got["words"])
-        self.assertEqual(got["uploads"], ["/voice/audio"])   # only the second one, which had sound
+        self.assertEqual(got["uploads"], ["/voice/v1/transcriptions"])   # only the second one, which had sound
         self.assertEqual(got["events"], [["start", "box"], ["mic_silent", "box"], ["start", "box"]])
 
     def test_the_microphone_test_shows_the_level_and_says_whether_sound_came(self):

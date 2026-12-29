@@ -117,6 +117,7 @@ export function errorText(d, fallback = '') {
   // dirty_worktree empty empty_answer empty_goal empty_image engine_reset_failed engine_update_failed folder_exists folder_failed folder_gone forbidden
   // git_init_failed in_terminal in_use in_use_tab internal interrupted invalid_path invalid_url job_busy job_lost login mcp_registry_unavailable
   // merge_conflict missing_cwd missing_path model_add_failed model_in_use model_search_failed model_unload_failed models_not_installed
+  // no_notices notice_failed
   // models_status_failed moving no_agent_here no_answer_keys no_chat no_commits no_context no_failed_push no_folder no_git no_main_agent no_remote
   // no_repo no_start no_such_chat no_such_session no_such_tab no_verify_cmd not_a_directory not_a_file not_a_folder not_a_git_repo not_a_worktree
   // not_an_orphan not_carried not_found not_ready not_told note_failed nothing_to_merge orphan_project outcome_unknown outside_root packages_list_failed

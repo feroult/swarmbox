@@ -19,8 +19,8 @@ https://hello-mybox.example.com/     the name given with --name hello
 ```
 
 ```
-browser ── 3030.example.com     ──> Cloudflare Access ──> tunnel ──> 7681 (Web Studio) ──> 127.0.0.1:3030 in the box
-browser ── web.example.com      ──> Cloudflare Access ──> tunnel ──> 7681 (Web Studio)
+browser ── 3030.example.com     ──> Cloudflare Access ──> tunnel ──> 7681 (gateway) ──> 127.0.0.1:3030 in the box
+browser ── web.example.com      ──> Cloudflare Access ──> tunnel ──> 7681 (gateway) ──> the Web Studio
 ```
 
 ## Use
@@ -54,7 +54,7 @@ full-screen sheet on a phone, and `/previews` in a tab of its own) shows the gro
 - **Shared**: every shared port, with its name, the `<title>` of its page, the repository and branch (or worktree) of the
   program that listens on it, and **Open** / **Copy link** (the public address through the tunnel, the `*.localhost` one at home).
 - **Detected, not shared**: a port some program listens on (127.0.0.1 or every address) while it runs in a Git repository: a dev
-  server not shared yet, with **Share**, which shares it from the page (the Studio takes a request to a shared port only). It moves to
+  server not shared yet, with **Share**, which shares it from the page (the gateway takes a request to a shared port only). It moves to
   Shared, reached at `<port>.<domain>`; a name is given from a terminal (`swarmbox preview share <port> --name <name>`). The agents' own
   servers are left out: a port whose program is an agent of the box, a part of the box or of an addon, or a language or MCP server an agent started. They are read from the
   program and its parents in `/proc`, never from the port number; a dev server an agent starts (`npm run dev`) is listed, and a shared
@@ -84,10 +84,9 @@ shared port (`http://localhost:5173/docs`, as a dev server prints it) opens as t
 close it; a Ctrl/Cmd or middle click keeps the browser tab. In a browser tab nothing changes: links open a new tab, as before. Where
 the link goes is `public/app/link-router.js`.
 
-Who may frame what is decided by the web server, for every answer it gives (nothing in front of it, the voice front included,
-changes it):
+Who may frame what is decided by who answers, and nothing changes it on the way:
 
-- A page of the Studio (every route, the API, the files, the mobile API, a 404): the Studio only (`frame-ancestors 'self'`,
+- A page of the Studio (every route, the API, the files, a 404): the Studio only (`frame-ancestors 'self'`,
   `X-Frame-Options: SAMEORIGIN`), set before any route runs.
 - A preview: itself and the Studio. The proxy adds `Content-Security-Policy: frame-ancestors 'self' <the Studio's origins>` beside
   the app's own policy, which stays (a browser applies each one). The Studio's origins are, at home, `http://localhost:<web port>` and
@@ -114,7 +113,7 @@ a hidden frame, whether the box answers there. When something else does, a card 
   open in the frame.
 
 At home (`*.localhost`) no login stands in front of the box, and nothing is asked. Two paths of a shared preview are the box's own, never
-its app's, whether or not its server is up (`preview-proxy.mjs`; the page's side is `public/app/preview-signin.js`):
+its app's, whether or not its server is up (`container/gateway/previews.mjs`; the page's side is `public/app/preview-signin.js`):
 
 - `/__swarmbox/frame`: a page that only tells the Studio framing it that this address answers. The same `frame-ancestors` as the preview.
 - `/__swarmbox/return?studio=<host>`: a redirect to `https://<host>/?preview=signed-in`, for a Studio that may frame this preview; 404
@@ -196,8 +195,8 @@ curl -H 'Host: mybox.example.com' http://127.0.0.1:7681/          # the Studio
 
 ## What the Studio does
 
-A request whose `Host` is `<N>.<parent>` never reaches a route of the Studio (`preview-proxy.mjs`,
-checked first in `server.mjs`, for HTTP and websocket upgrades). It is proxied to `127.0.0.1:<N>` when `<N>` is shared and
+A request whose `Host` is `<N>.<parent>` never reaches the Studio (`container/gateway/previews.mjs`,
+checked first at the port, for HTTP and websocket upgrades). It is proxied to `127.0.0.1:<N>` when `<N>` is shared and
 `<parent>` is `localhost` or a listed domain; otherwise the page says what to run. The web port itself is never a preview, and
 an IPv4 address (`127.0.0.1:7681`) is the Studio, not port 127. A `Host` whose first label is the name of a shared port goes to its
 port the same way; any other name, the Studio's own hosts and the box's name are the Studio's.
@@ -205,7 +204,7 @@ port the same way; any other name, the Studio's own hosts and the box's name are
 - The app sees `Host`, `Origin` and `Referer` as `127.0.0.1:<N>` (what Vite's `allowedHosts` and similar checks accept), the
   public name in `X-Forwarded-Host`, and `X-Forwarded-Proto` / `-For`. A redirect to `http://127.0.0.1:<N>/...` comes back relative.
 - The login of the box stays with the box: the `CF_Authorization` cookie and `Cf-Access-Jwt-Assertion` are not forwarded.
-- `/__swarmbox/frame` and `/__swarmbox/return` are answered by the Studio's server ([Signing in to a preview](#signing-in-to-a-preview)).
+- `/__swarmbox/frame` and `/__swarmbox/return` are answered by the gateway ([Signing in to a preview](#signing-in-to-a-preview)).
 - A preview is a different origin from the Studio: its scripts cannot call the Studio's `/api/*` or open its terminals.
 - Websockets (hot reload, HMR) are piped both ways after the same-origin check of the Studio.
 - With the voice addon, its front sits on the web port and handles `/voice/*` itself, for every name: an app's own `/voice/...`

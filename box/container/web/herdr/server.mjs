@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// SwarmBox × herdr-core Web Gateway.
+// The Web Studio's server, on a unix socket behind the gateway of the box (container/gateway), which has the port.
 //
 // Multiplexes a single framed binary JSON-RPC 2.0 connection (`hc connect`) to serve:
 //   - Live xterm.js PTY streams (/ws/pty/:address) with CREDIT flow control & zero node-pty
 //   - Live OSC 7501 terminal status + real swarmbox-sysop state events (/ws/events)
 //   - Tab lifecycle, active-tab tracking, theme synchronization, and real Sysop controls (/api/*)
 //
-// Accepts `-p PORT` / `-i IFACE` so `swarmbox-voice front` can sit transparently in front
-// of it when the voice addon is installed, handling /voice/* and proxying everything else.
+// `--socket PATH`: where it listens.
 
+import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -44,8 +44,6 @@ import { CoreLink } from './core-link.mjs';
 import { createSessionsView } from './sessions-view.mjs';
 import { createWorktreesView } from './worktrees-view.mjs';
 import { createSessionHub } from './session-hub.mjs';
-import { createPreviewProxy } from './preview-proxy.mjs';
-import { createPreviewRoutes } from './preview-routes.mjs';
 import { createPresence } from './presence.mjs';
 import { handleBrowserUpgrade, setBrowserSizeLog } from './routes-browser.mjs';
 import { STUDIO_FRAME, WS_MAX_PAYLOAD } from './http-utils.mjs';
@@ -66,26 +64,6 @@ export {
   isTuiTerminal,
   tuiTimings,
 };
-
-export function parseCliArgs(argv) {
-  let port = Number(process.env.SWARMBOX_WEB_PORT || 7681);
-  let iface = process.env.SWARMBOX_WEB_IFACE || '0.0.0.0';
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if ((a === '-p' || a === '--port') && i + 1 < argv.length) {
-      port = Number(argv[++i]);
-    } else if (a.startsWith('--port=')) {
-      port = Number(a.slice('--port='.length));
-    } else if ((a === '-i' || a === '--interface') && i + 1 < argv.length) {
-      iface = argv[++i];
-    } else if (a.startsWith('--interface=')) {
-      iface = a.slice('--interface='.length);
-    }
-  }
-  if (iface === 'lo') iface = '127.0.0.1';
-  if (!Number.isInteger(port) || port < 1 || port > 65535) port = 7681;
-  return { port, iface };
-}
 
 // ---------------------------------------------------------------------------
 // Server factory (also exported for fast unit tests)
@@ -129,14 +107,13 @@ export function createGateway(options = {}) {
     broadcast: (payload) => hub.broadcast(payload),
     buildSnapshot: (extra) => hub.buildSnapshot(extra),
   });
-  const routes = createPreviewRoutes({ read: () => box.group('previews', 'routes') });
   const coreLink = options.hc ? null : new CoreLink({
-    types: ['session.opened', 'session.changed', 'session.turn_ended', 'session.closed', 'worktree.merged', 'worktree.merge_failed', 'job.started', 'job.ended', 'group.changed'],
-    told: (e) => { if (e.session_id && e.data.session) sessionsView.told(e); worktrees.told(e, hc.listSnapshot()); if (e.type === 'group.changed' && e.data.group === 'previews') routes.read(); },
+    types: ['session.opened', 'session.changed', 'session.turn_ended', 'session.closed', 'worktree.merged', 'worktree.merge_failed', 'job.started', 'job.ended'],
+    told: (e) => { if (e.session_id && e.data.session) sessionsView.told(e); worktrees.told(e, hc.listSnapshot()); },
     opened: () => presence.again(),
-    lost: () => { routes.read(); sessionsView.refresh(); worktrees.refresh(); worktrees.refreshRepositories(hc.listSnapshot()); },
+    lost: () => { sessionsView.refresh(); worktrees.refresh(); worktrees.refreshRepositories(hc.listSnapshot()); },
   });
-  // A page in the foreground, a preview visited: what the core counts as a person who is here (docs/power.md)
+  // A page in the foreground: what the core counts as a person who is here (docs/power.md)
   const presence = createPresence({ say: (m) => coreLink && coreLink.here(m) });
   if (coreLink) coreLink.start();
 
@@ -157,16 +134,8 @@ export function createGateway(options = {}) {
   });
   if (bots) bots.start();
   // Web UI HTTP gateway (/api/*, /agents*, /view, static & vendor assets)
-  const reservedPorts = [7681, ...(options.reservedPorts || [])];
   const httpHandler = createHttpHandler({ hc, hub, worktrees, sessions: sessionsView, ptyBridge, runWt });
-  // Previews (<N>.localhost, <N>.<domain>, <name>.<domain>): a port of the box by its own name, checked before any route of the Studio
-  const previews = createPreviewProxy({ routes, reservedPorts });
-  const server = http.createServer(async (req, res) => {
-    const m = await previews.find(req);
-    if (m) {
-      presence.traffic();
-      return previews.handleRequest(req, res, m);
-    }
+  const server = http.createServer((req, res) => {
     // Every answer of the Studio, whatever route gives it, may be framed by the Studio only (a route may set a stricter policy).
     for (const [k, v] of Object.entries(STUDIO_FRAME)) res.setHeader(k, v);
     return httpHandler(req, res);
@@ -186,18 +155,11 @@ export function createGateway(options = {}) {
   }, 25000);
   if (wsPingTimer.unref) wsPingTimer.unref();
 
-  server.on('upgrade', async (req, socket, head) => {
+  server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
-    // A preview is chosen by its name first, as for HTTP
-    const pm = await previews.find(req);
     if (!checkSameOrigin(req)) {
       socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       socket.destroy();
-      return;
-    }
-    if (pm) {
-      presence.traffic();
-      previews.handleUpgrade(req, socket, head, pm);
       return;
     }
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -244,8 +206,8 @@ export function createGateway(options = {}) {
 }
 
 // The log (web-terminal.log, where the web supervisor appends stdout and stderr): every line starts with the time, the component and
-// the process, as serve.log and bus.log write theirs ("2026-12-04T18:20:01 web[42]: listening on ..."), so a crash can be dated and
-// told from the voice front's lines. Local time, as theirs.
+// the process, as serve.log and bus.log write theirs ("2026-12-04T18:20:01 web[42]: listening on ..."), so a crash can be dated.
+// Local time, as theirs.
 export function logStamp(component, date = new Date(), pid = process.pid) {
   const p = (n) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())} ${component}[${pid}]:`;
@@ -276,14 +238,16 @@ export function installLogLines(component) {
 // Direct CLI entry point
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   installLogLines('web');
-  const { port, iface } = parseCliArgs(process.argv.slice(2));
+  const [flag, sock] = process.argv.slice(2);
+  if (flag !== '--socket' || !sock) { console.error('usage: server.mjs --socket PATH'); process.exit(2); }
   const xdgState = process.env.XDG_STATE_HOME;
   const stateDir = path.join(xdgState && xdgState.startsWith('/') ? xdgState : path.join(process.env.HOME || os.homedir(), '.local', 'state'), 'swarmbox');
-  const gw = createGateway({ reservedPorts: [port], sizeLogFile: path.join(stateDir, 'pty-size.log') });
+  const gw = createGateway({ sizeLogFile: path.join(stateDir, 'pty-size.log') });
   setBrowserSizeLog(path.join(stateDir, 'browser-size.log'));
 
   const onSignal = () => {
     gw.shutdown();
+    fs.rmSync(sock, { force: true });
     process.exit(0);
   };
   process.on('SIGTERM', onSignal);
@@ -291,9 +255,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 
   // Wait for herdr-core before listening, but not past its hello timeout (or a failed spawn): the Studio then answers, shows its
   // terminals offline, and the client's reconnect backoff brings them in when hc comes up.
-  const listen = () => gw.server.listen(port, iface, () => {
-    console.log(`listening on http://${iface}:${port}`);
-  });
+  process.umask(0o077);
+  fs.mkdirSync(path.dirname(sock), { recursive: true, mode: 0o700 });
+  fs.rmSync(sock, { force: true });
+  const listen = () => gw.server.listen(sock, () => console.log(`listening on ${sock}`));
   gw.hc
     .start()
     .then(listen, (err) => {

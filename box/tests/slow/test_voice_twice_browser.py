@@ -1,7 +1,7 @@
 """Speak twice in a row, in a real headless Chromium: the second recording must carry sound like the first.
 
 The Studio's own voice.js runs against a fake microphone (Chromium's --use-fake-device-for-media-stream with a WAV file looped as the
-input). The voice front is stood in for by the page itself (an init script answers /voice/health and /voice/audio and measures every WAV
+input). The box's voice is stood in for by the page itself (an init script answers /voice/v1 and measures every WAV
 the page posts), so what is asserted is what the browser records: each posted WAV has seconds of audio and a level above silence.
 
 Needs SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh sets it) and skips with a reason without hc, node or chromium.
@@ -23,7 +23,7 @@ MISSING = studio_support.missing()
 ROUNDS = 3
 SPEAK_SECONDS = 1.5
 
-# the page's stand-in for the voice front: health says Whisper runs on a CPU; every posted WAV is measured (peak and RMS of its 16-bit samples)
+# the page's stand-in for voice-v1: it says that Whisper runs on a CPU; every posted WAV is measured (peak and RMS of its 16-bit samples)
 STUB = """
 (() => {
   try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); localStorage.setItem('swarmbox-voice-engine', 'box'); } catch (_) {}
@@ -32,15 +32,15 @@ STUB = """
   const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
   window.fetch = async (url, opts) => {
     const u = typeof url === 'string' ? url : url.url;
-    if (u.startsWith('/voice/health')) return json({ ok: true, runs_on: 'cpu', language: 'en', vocabulary: '' });
-    if (u.startsWith('/voice/audio')) {
+    if (u === '/voice/v1') return json({ ready: true, recognizer: 'whisper', runs_on: 'cpu', language: 'en', vocabulary: '' });
+    if (u === '/voice/v1/transcriptions') {
       const buf = await opts.body.arrayBuffer();
       const v = new DataView(buf);
       let peak = 0, sum = 0;
       const n = (buf.byteLength - 44) >> 1;
       for (let i = 0; i < n; i++) { const x = v.getInt16(44 + i * 2, true) / 32768; peak = Math.max(peak, Math.abs(x)); sum += x * x; }
       window.__posts.push({ bytes: buf.byteLength, seconds: n / 16000, peak, rms: Math.sqrt(sum / Math.max(1, n)) });
-      return json({ ok: true, state: 'sent' });
+      return json({ text: '', confidence: null });   // nobody spoke: a tone
     }
     return real(url, opts);
   };

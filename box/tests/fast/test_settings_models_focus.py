@@ -270,16 +270,16 @@ await settings.applyBoxSettings({ TZ: 'UTC' });
 console.log(JSON.stringify({ voice, after: events }));
 """)
         self.assertEqual(got["voice"], ["swarmbox:voice-applied"])
-        self.assertEqual(got["after"], ["swarmbox:voice-applied"], "another setting does not make the page ask the voice front again")
+        self.assertEqual(got["after"], ["swarmbox:voice-applied"], "another setting does not make the page ask the voice again")
 
     def test_after_a_voice_setting_the_page_asks_the_box_again_and_names_the_new_recognizer(self):
         got = vw.run_client(self, r"""
 await tick(5);
 let probes = 0;
 globalThis.fetch = async (url) => {
-  if (url !== '/voice/health') return { ok: false, json: async () => ({}) };
-  probes += 1;   // the front is back, now with Whisper
-  return { ok: true, json: async () => ({ ok: true, runs_on: 'cpu', recognizer: probes > 1 ? 'whisper' : '' }) };
+  if (url !== '/voice/v1') return { ok: false, json: async () => ({}) };
+  probes += 1;   // the voice is back, now with Whisper
+  return { ok: true, json: async () => ({ ready: true, runs_on: 'cpu', recognizer: probes > 1 ? 'whisper' : '' }) };
 };
 state.voiceBox = { runsOn: 'cpu', recognizer: 'parakeet', language: '', vocabulary: '' };
 voice.VOICE_RESTART_PROBES_MS.splice(0, voice.VOICE_RESTART_PROBES_MS.length, 0, 30);
@@ -289,12 +289,12 @@ console.log(JSON.stringify({ probes, recognizer: state.voiceBox.recognizer }));
 """)
         self.assertEqual(got, {"probes": 2, "recognizer": "whisper"})
 
-    def test_the_probe_follows_the_front_and_a_refused_start_goes_back_to_idle(self):
+    def test_the_probe_follows_the_voice_and_a_refused_start_goes_back_to_idle(self):
         got = vw.run_client(self, r"""
 await tick(5);
 let probes = 0;
 const fetch0 = globalThis.fetch;
-globalThis.fetch = (url, opts) => { if (url === '/voice/health') probes += 1; return fetch0(url, opts); };
+globalThis.fetch = (url, opts) => { if (url === '/voice/v1') probes += 1; return fetch0(url, opts); };
 globalThis.voiceUp = false;
 dom.settingsNavEl.on.click.forEach((fn) => fn({ target: { closest: (sel) => (sel.includes('"voice"') ? {} : null) } }));
 await tick(5);

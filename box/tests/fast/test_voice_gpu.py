@@ -63,7 +63,7 @@ class Base(unittest.TestCase):
 
     def service(self, **env):
         self.logged = []
-        return Service(config.load(dict(WHISPER, **{"SWARMBOX_VOICE_" + k.upper(): v for k, v in env.items()})), publish=lambda text: "sent",
+        return Service(config.load(dict(WHISPER, **{"SWARMBOX_VOICE_" + k.upper(): v for k, v in env.items()})),
                        log=self.logged.append)
 
     def calls(self, which):
@@ -93,7 +93,7 @@ class WhereARecordingRuns(Base):
         self.assertEqual(stt.runs_now(whisper.stt_model, whisper.stt_device), ("gpu", "whisper"))
 
     def test_auto_with_a_free_gpu_runs_the_gpu_model_on_the_gpu_with_the_driver_libraries(self):
-        self.assertEqual(self.service().transcribe(wav_with("roda os testes")), "roda os testes")
+        self.assertEqual(self.service().transcribe(wav_with("roda os testes"))["text"], "roda os testes")
         [line] = self.calls("gpu")
         self.assertTrue(line.startswith("gpu %s " % gpu.DRIVER_LIB), line)
         self.assertTrue(self.arg(line, "-m").endswith("ggml-large-v3-turbo-q5_0.bin"))
@@ -124,20 +124,20 @@ class WhereARecordingRuns(Base):
 
     def test_a_failing_gpu_run_is_done_again_on_the_cpu_under_auto_and_is_an_error_under_gpu(self):
         os.environ["SWARMBOX_TEST_GPU_FAIL"] = "1"
-        self.assertEqual(self.service().transcribe(wav_with("hello")), "hello")
+        self.assertEqual(self.service().transcribe(wav_with("hello"))["text"], "hello")
         self.assertEqual(len(self.calls("gpu")), 1)
         self.assertTrue(self.arg(self.calls("cpu")[0], "-m").endswith("ggml-small.bin"))
         self.assertTrue(any("gpu recognizer failed" in m for m in self.logged), self.logged)
         with self.assertRaises(HttpError) as cm:
             self.service(stt_device="gpu").transcribe(wav_with("hello"))
-        self.assertEqual(cm.exception.code, "stt_failed")
+        self.assertEqual(cm.exception.code, "failed")
         self.assertEqual(len(self.calls("cpu")), 1, "gpu has no CPU try")
 
     def test_gpu_without_the_gpu_part_is_a_502_and_cpu_never_touches_the_gpu(self):
         os.environ["SWARMBOX_TEST_GPU_WHISPER"] = ""
         with self.assertRaises(HttpError) as cm:
             self.service(stt_device="gpu").transcribe(wav_with("hello"))
-        self.assertEqual((cm.exception.status, cm.exception.code), (502, "stt_no_gpu"))
+        self.assertEqual((cm.exception.status, cm.exception.code), (502, "no_recognizer"))
         os.environ["SWARMBOX_TEST_GPU_WHISPER"] = self.gpu_exe
         self.service(stt_device="cpu").transcribe(wav_with("hello"))
         self.assertEqual(self.calls("gpu"), [])
@@ -149,18 +149,13 @@ class WhereARecordingRuns(Base):
         self.assertTrue(self.arg(self.calls("gpu")[0], "-m").endswith("ggml-medium.bin"))
         self.assertTrue(all(self.arg(a, "-m").endswith("ggml-medium.bin") for a in self.calls("cpu")))
 
-    def test_the_preview_follows_the_same_choice(self):
-        status, body = self.service().preview(wav_with("hello there friend"))
-        self.assertEqual((status, body["text"]), (200, "hello there friend"))
-        self.assertEqual(len(self.calls("gpu")), 1)
-
     def test_the_health_says_where_a_recording_would_run_now(self):
-        self.assertEqual(self.service().health()["runs_on"], "gpu")
+        self.assertEqual(self.service().hello()["runs_on"], "gpu")
         os.environ["SWARMBOX_TEST_GPU_FREE_MB"] = "none"
-        self.assertEqual(self.service().health()["runs_on"], "cpu", "a GPU without the memory free is the CPU")
-        self.assertEqual(self.service(stt_device="cpu").health()["runs_on"], "cpu")
+        self.assertEqual(self.service().hello()["runs_on"], "cpu", "a GPU without the memory free is the CPU")
+        self.assertEqual(self.service(stt_device="cpu").hello()["runs_on"], "cpu")
         os.environ["SWARMBOX_TEST_GPU_WHISPER"] = ""
-        self.assertEqual(self.service(stt_device="gpu").health()["runs_on"], "", "gpu without its part cannot run")
+        self.assertEqual(self.service(stt_device="gpu").hello()["runs_on"], None, "gpu without its part cannot run")
 
     def test_the_cpu_threads_are_half_the_cpus_at_least_one_at_most_eight(self):
         for cpus, want in ((1, 1), (2, 1), (6, 3), (16, 8), (32, 8), (128, 8)):

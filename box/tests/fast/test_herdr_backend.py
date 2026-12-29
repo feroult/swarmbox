@@ -630,8 +630,6 @@ class HerdrShellBackendTest(unittest.TestCase):
         self.assertEqual(rc2, 0, err2)
         self.assertIn("detached; the command keeps running", err2)
 
-    # swarmbox-web.sh run with and without the voice front, and render gone: test_voice_web.py (Disabled, Enabled) with the real swarmbox-addon
-
 
 class HerdrSysopAndAssetsTest(unittest.TestCase):
     def test_sysop_snapshot_turns_are_the_recent_goals_as_a_conversation(self):

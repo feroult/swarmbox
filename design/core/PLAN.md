@@ -34,7 +34,7 @@ A stage is closed only when its fast tests, its slow tests in nested Podman and 
 - [x] Closed profile per agent, the old engine leaves; end to end with Claude and with Antigravity as the model
 
 ## 4. The edge
-- [ ] Gateway: port, identity, pairing, pushes, previews; voice returns text; Cloudflare setup
+- [x] Gateway: port, identity, pairing, notices, previews; voice returns text; Cloudflare setup
 
 ## New app
 - [ ] On the API

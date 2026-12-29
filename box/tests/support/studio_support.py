@@ -1,4 +1,4 @@
-"""An isolated Web Studio stack for browser tests: a private herdr-core, the worktree's server.mjs and a headless Chromium.
+"""An isolated Web Studio stack for browser tests: a private herdr-core, the worktree's services and server.mjs, and a headless Chromium.
 
 Nothing of it can reach the box it runs beside. Every process gets an environment built from nothing (never a copy of the caller's):
 HOME, every XDG_* folder, SB_RUN_DIR, SB_BUS_SOCKET and SB_STATE_DIR inside one short `mktemp -d` folder; no HC_* variable (with
@@ -303,24 +303,23 @@ class StudioStack:
         return web
 
     def _start_server(self):
+        """The Studio on its socket, and the gateway on the port the browser opens, as in a box."""
         web = self._web_dir()
-        # held until the server answers (it binds it with SO_REUSEADDR, as Node does): a port picked and closed can be taken first
-        port, hold = reserve_port()
-        try:
-            self._start_server_on(web, port)
-        finally:
-            hold.close()
-
-    def _start_server_on(self, web, port):
-        self.url = "http://127.0.0.1:%d" % port
         self._server_log = open(os.path.join(self.dir, "server.log"), "wb")
         # --lite-mode as the box runs it (mux/herdr.sh): no WebAssembly, so a server-side fetch fails here as it does there
         self.server = subprocess.Popen(
-            ["node", "--lite-mode", "--preserve-symlinks", "--preserve-symlinks-main", os.path.join(web, "server.mjs"), "-p", str(port),
-             "-i", "127.0.0.1"], env=self.env, cwd=web, stdin=subprocess.DEVNULL, stdout=self._server_log,
+            ["node", "--lite-mode", "--preserve-symlinks", "--preserve-symlinks-main", os.path.join(web, "server.mjs"), "--socket",
+             os.path.join(self.env["SB_RUN_DIR"], "studio", "studio.sock")], env=self.env, cwd=web, stdin=subprocess.DEVNULL, stdout=self._server_log,
             stderr=subprocess.STDOUT)
         env = wait_until(lambda: read_environ(self.server.pid), 5)
         self.check_isolated(env or {}, "the Web Studio server")
+        # held until the gateway listens (it binds it with SO_REUSEADDR, as Node does): a port picked and closed can be taken first
+        port, hold = reserve_port()
+        self.url = "http://127.0.0.1:%d" % port
+        try:
+            self._block("gateway", dict(self.env, SWARMBOX_TEST_WEB_PORT=str(port), SWARMBOX_TEST_WEB_IFACE="127.0.0.1"), "gateway.sock")
+        finally:
+            hold.close()
 
         def up():
             if self.server.poll() is not None:
@@ -332,6 +331,15 @@ class StudioStack:
                 return False
         if not wait_until(up, 20, 0.1):
             raise StackError("the Web Studio did not answer on %s: %s" % (self.url, self.server_log()[-2000:]))
+
+    def freeze(self):
+        """The box answers nothing, as one that is suspended: what it was asked waits until thaw()."""
+        for p in (self.services["gateway"], self.server):
+            os.kill(p.pid, signal.SIGSTOP)
+
+    def thaw(self):
+        for p in (self.server, self.services["gateway"]):
+            os.kill(p.pid, signal.SIGCONT)
 
     def start_engine(self):
         """The worktree's chat engine on the stack's folders: `demo` beside the worktree's own addons, so the page knows it."""
@@ -377,7 +385,7 @@ class StudioStack:
 
     def call(self, method, where, body=None, timeout=30):
         """What a page asks at the Studio's address, with its origin: the JSON of the answer."""
-        if body is not None and where.startswith(("/box/", "/bots/")):
+        if body is not None and where.startswith(("/box/", "/bots/", "/gateway/")):
             body = {"request": {"id": "req_" + "".join(random.choices("0123456789ABCDEFGHJKMNPQRSTVWXYZ", k=16)),
                                 "author": {"client": "studio", "device": None, "actor": None}}, **body}
         req = urllib.request.Request(self.url + where, method=method, data=None if body is None else json.dumps(body).encode(),

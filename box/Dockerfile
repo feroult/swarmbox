@@ -215,6 +215,8 @@ COPY container/core/ /usr/local/share/swarmbox/core/
 COPY container/api/ /usr/local/share/swarmbox/api/
 COPY container/bots/ /usr/local/share/swarmbox/bots/
 COPY container/t3/ /usr/local/share/swarmbox/t3/
+COPY container/gateway/ /usr/local/share/swarmbox/gateway/
+COPY container/speech/ /usr/local/share/swarmbox/speech/
 COPY container/web/herdr/*.mjs /usr/local/share/swarmbox/herdr-web/
 COPY container/web/herdr/chat/ /usr/local/share/swarmbox/herdr-web/chat/
 COPY container/web/herdr/public/ /usr/local/share/swarmbox/herdr-web/public/
@@ -273,11 +275,13 @@ COPY container/scripts/swarmbox-tabs.py /usr/local/lib/swarmbox/bin/swarmbox-tab
 COPY container/scripts/swarmbox_tabs_base.py container/scripts/swarmbox_chats.py /usr/local/lib/swarmbox/
 # The engine of the Chat: the conversations whose agents run in program mode (docs/chat-mode.md).
 COPY container/scripts/swarmbox-chat.sh /usr/local/lib/swarmbox/bin/swarmbox-chat
-# The core of the box (box-v1, docs/core.md) and its bots (bots-v1, docs/bots.md), for every client, and the bridge of T3 Code (docs/t3.md): one launcher under
-# three names.
+# The blocks of the box: its core (box-v1, docs/core.md), its bots (bots-v1, docs/bots.md), the gateway, which has the port (gateway-v1, docs/gateway.md), the
+# bridge of T3 Code (docs/t3.md) and speech to text (voice-v1, docs/voice.md): one launcher under the name of each.
 COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-core
 COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-bots
 COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-t3
+COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-gateway
+COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-speech
 # The core for a program in Python.
 COPY container/scripts/swarmbox_core.py /usr/local/lib/swarmbox/swarmbox_core.py
 # Shuts a closed agent in before it starts (docs/chat-mode.md).
@@ -324,7 +328,7 @@ RUN chmod 644 /etc/swarmbox/starship.toml /etc/swarmbox/bashrc.sh /etc/ssh/ssh_c
     ln -sf /usr/local/lib/swarmbox/bin/swarmbox-open /usr/local/bin/xdg-open && \
     chmod 755 /usr/local/share/swarmbox/host/swarmbox-host /usr/local/share/swarmbox/herdr-web/server.mjs /usr/local/share/swarmbox/herdr-web/cockpit.mjs && \
     chmod 644 /usr/local/share/swarmbox/agent-notes.md /usr/local/share/swarmbox/host/cloudflare-setup.py /usr/local/share/swarmbox/host/VERSION /usr/local/share/swarmbox/host/DEFAULTS && \
-    chmod -R a+rX /usr/local/share/swarmbox/host /usr/local/share/swarmbox/core /usr/local/share/swarmbox/bots /usr/local/share/swarmbox/t3 /usr/local/share/swarmbox/api /usr/local/share/swarmbox/herdr-web && \
+    chmod -R a+rX /usr/local/share/swarmbox/host /usr/local/share/swarmbox/core /usr/local/share/swarmbox/bots /usr/local/share/swarmbox/t3 /usr/local/share/swarmbox/gateway /usr/local/share/swarmbox/speech /usr/local/share/swarmbox/api /usr/local/share/swarmbox/herdr-web && \
     chmod -R a+rX /etc/swarmbox/mcp /usr/local/lib/swarmbox/cli /usr/local/lib/swarmbox/addons /usr/local/lib/swarmbox/mux /usr/local/lib/swarmbox/stack && \
     find /usr/local/lib/swarmbox/addons -name '*.sh' -exec chmod 755 {} + && \
     /usr/local/lib/swarmbox/bin/swarmbox-addon link --system

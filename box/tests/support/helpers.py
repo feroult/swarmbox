@@ -472,7 +472,7 @@ def reserve_port():
     connection can take it before the child binds (the child then fails with EADDRINUSE, or the test talks to someone else's server).
     Here the socket stays bound (SO_REUSEADDR, never listening): Linux gives the port to no bind(0) and to no connect() while it is held,
     and a plain bind() of it fails; only a socket that sets SO_REUSEADDR itself may bind it (and then listen on it), which every server
-    the tests start this way does (Python's HTTPServer, the voice front, the fake web server). While nobody listens a connect() to the
+    the tests start this way does (Python's HTTPServer). While nobody listens a connect() to the
     port is refused, so it is also a "dead port" no other test can bring to life. Close `sock` when the test is done (addCleanup)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

@@ -219,7 +219,7 @@ socket by `flock`). It knows nothing about tabs or what a message means, keeps n
 - Commands: `pub [--source S] [--allow-none] TOPIC [MESSAGE|-]`, `sub [--group NAME] [--raw] TOPIC`, `topics`, `watch`, `ping`,
   `restart`, `serve`. Exit codes: 0 ok, 1 error, 2 usage, 3 nobody received the message, 4 broker not running, 5 too large, 6 bad topic,
   group or request, 7 busy, 8 already running.
-- Topics are free names (1 to 64 of `A-Za-z0-9_.:-`); the addons take theirs from `voice.topic` and `sysop.topic`, both `goal`.
+- Topics are free names (1 to 64 of `A-Za-z0-9_.:-`); the sysop takes its own from `sysop.topic` (`goal`).
 - Delivery: to every subscriber listening at that moment; members of one `--group` share the messages round robin. Nothing is buffered,
   acknowledged or replayed; a subscriber that does not read is skipped (`busy` when a whole group is).
 - Protocol: one JSON line per request, at most 1 MiB; replies `{"ok":true,...}` or `{"ok":false,"err":CODE,"msg":TEXT}`. The envelope
@@ -247,18 +247,19 @@ The `sysop` addon ([sysop.md](sysop.md), [sysop-design.md](sysop-design.md)) tak
 routed by `sysop.autonomy` (default `full-auto`). Its panel is in the Studio and the cockpit; its own terminal is hidden from the tab
 lists ([cockpit.md](cockpit.md)). Its `prepare.sh` starts it under a watcher; the entrypoint knows nothing of it.
 
-The `voice` addon ([voice.md](voice.md)) is an input only: speech becomes text with Parakeet (the default, on the CPU) or Whisper (whisper.cpp,
-on the GPU when there is one), published on `voice.topic`. Its front owns the web port and passes all but `/voice/health` and `/voice/audio` to the Studio.
+The `voice` addon ([voice.md](voice.md)) is a recognizer only: a recording goes in and its words come out, with Parakeet (the default, on the CPU) or
+Whisper (whisper.cpp, on the GPU when there is one). Who asked decides what the words are for. It is a block of the box, `swarmbox-speech`, with no port.
 
 ## 7. Web terminal and remote access
 
 ```
-browser -> https://swarmbox.example.com -> Cloudflare Access (e-mail code) -> cloudflared (host) -> 127.0.0.1:7681 -> Web Studio -> herdr-core (box)
+browser -> https://swarmbox.example.com -> Cloudflare Access (e-mail code) -> cloudflared (host) -> 127.0.0.1:7681 -> gateway -> Web Studio -> herdr-core (box)
 ```
 
-The Herdr Web Studio (`container/web/herdr/server.mjs`) is a client of herdr-core over one `hc connect`. It listens only on
-`127.0.0.1:<WEB_PORT>` of the host, has no login of its own, refuses cross-origin websockets and mutating calls, and forbids framing by
-another origin ([web-terminal.md](web-terminal.md)). `swarmbox remote` runs `cloudflare-setup.py` on the host: the Access application with
+The Herdr Web Studio (`container/web/herdr/server.mjs`) is a client of herdr-core over one `hc connect`, on a socket of the box. The port,
+`127.0.0.1:<WEB_PORT>` of the host, is the **gateway**'s ([gateway.md](gateway.md)): it refuses cross-origin websockets and mutating calls, knows the
+paired devices and what each may do, serves the previews and passes the rest to the APIs of the blocks and to the Studio. There is no login of its own
+on that port ([web-terminal.md](web-terminal.md)). `swarmbox remote` runs `cloudflare-setup.py` on the host: the Access application with
 the one-time-code login, a tunnel, the DNS record, and the connector, a Podman container **on the host** (`<default name>-cloudflared`,
 `--restart=always`). The tunnel token is read on the host only (`SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN`, or the config key when the file has
 mode 600) and never enters the box ([cloudflare.md](cloudflare.md), [previews.md](previews.md)).
@@ -314,8 +315,6 @@ default. The file is never sourced. `NAME` comes only from `SWARMBOX_NAME`. The 
 | `voice.stt.model` | `parakeet-v3` | `parakeet-v3` (Parakeet, on the CPU with or without a GPU), or Whisper: `auto` (`large-v3-turbo-q5_0` on the GPU, `small` on the CPU) or a multilingual Whisper model (never `.en`) ([voice.md](voice.md)); `SWARMBOX_VOICE_STT_MODEL` |
 | `voice.stt.device` | `auto` | `auto` (the GPU when there is one with memory free), `gpu` or `cpu`; `SWARMBOX_VOICE_STT_DEVICE` |
 | `voice.stt.vocabulary` | empty | words given to Whisper as its initial prompt (at most 500 characters); `SWARMBOX_VOICE_STT_VOCABULARY` |
-| `voice.web` | `1` | `0` keeps the voice front off (no microphone); `SWARMBOX_VOICE_WEB` |
-| `voice.topic` | `goal` | the bus topic the voice addon publishes to; `SWARMBOX_VOICE_TOPIC` |
 | `previews.flat` | empty | the Studio's own hosts whose previews are flat (`3030-mybox.example.com`, [previews.md](previews.md)); `SWARMBOX_PREVIEWS_FLAT` |
 | `chat.enabled` | `0` | `1` shows the Chat in the Web Studio ([chat-mode.md](chat-mode.md)); its engine runs always; `SWARMBOX_CHAT_ENABLED` |
 | `chat.keep_days` | `30` | days the box keeps its log of a closed chat, 0 (deleted when closed) to 3650; the agent's own history is not touched; `SWARMBOX_CHAT_KEEP_DAYS` |
@@ -360,7 +359,7 @@ of [box-v1](../../contracts/box-v1/README.md). A value chosen there wins over th
 | `AGENT`, `TZ`, `BROWSER_URL`, `worktrees.*`, `language.agents` | the shells and agents opened after it |
 | `theme`, `language.people`, `sessions.at_start`, `chat.enabled` | at once |
 | `YOLO`, `chat.keep_days` | the Chat engine starts again, and its agents go on from where they were |
-| `voice.*` | the Web Studio and the voice front start again; a Whisper model the box lacks is downloaded first |
+| `voice.*` | the speech service starts again; a Whisper model the box lacks is downloaded first |
 | `WITH` | the missing addons are installed now; every start installs them |
 
 They are in one file, `$XDG_CONFIG_HOME/swarmbox/settings.json`, that only the core writes (`container/core/settings.mjs`). Beside it, `settings.env` has the

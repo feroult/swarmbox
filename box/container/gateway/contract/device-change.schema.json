@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/gateway-v1/device-change.schema.json",
+  "title": "What changes in a device",
+  "description": "PATCH /v1/devices/DEVICE. The owner gives the name and the permissions; the device gives its own name and how it is told.",
+  "type": "object",
+  "required": ["request"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "name": { "$ref": "common.schema.json#/$defs/device_name" },
+    "permissions": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/permission" }, "uniqueItems": true },
+    "notices": {
+      "description": "null: none from now on.",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["service", "token", "about", "language"],
+          "properties": {
+            "service": { "description": "Who carries them to the telephone.", "enum": ["expo"] },
+            "token": { "description": "Its address there. It goes in and never comes out.", "type": "string", "minLength": 1, "maxLength": 400 },
+            "about": {
+              "description": "What it is told while nobody has the box before them. needs: an agent or a bot waits for the person; ended: long work is over; said: a bot has something to tell.",
+              "type": "array",
+              "items": { "enum": ["needs", "ended", "said"] },
+              "uniqueItems": true
+            },
+            "language": { "description": "Of the words of a notice, which the telephone shows before the app runs.", "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$" }
+          },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "minProperties": 2
+}

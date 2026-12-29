@@ -224,7 +224,7 @@ def attempts(model, device, models=None, binary=None):
 def runs_now(model, device, models=None):
     """(where, recognizer) of a recording right now, the first of attempts(): where is `gpu` or `cpu`, recognizer `parakeet` or `whisper`
     (Whisper also while Parakeet is not downloaded or has too little memory free); ('', '') when it cannot run (device gpu without its
-    part). The page asks it through /voice/health to choose between the box and the browser's own recognition: Parakeet and Whisper on
+    part). The page asks it through voice-v1 to choose between the box and the browser's own recognition: Parakeet and Whisper on
     a GPU are fast, Whisper on the CPU is slow."""
     try:
         where, _, name = attempts(model, device, models)[0]

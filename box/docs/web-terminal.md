@@ -2,10 +2,10 @@
 
 The box serves its terminals in a browser: the **Herdr Web Studio** (`container/web/herdr/server.mjs`, installed as
 `/usr/local/share/swarmbox/herdr-web/`), a client of the herdr-core daemon (`hc`) of the box, so the terminals survive closing the
-page. It is on by default and listens on `127.0.0.1:<WEB_PORT>` of your machine, port 7681 unless you change it. `swarmbox url` prints
+page. It is on by default, behind the [gateway](gateway.md), which listens on `127.0.0.1:<WEB_PORT>` of your machine, port 7681 unless you change it. `swarmbox url` prints
 the address (and the public one, when `swarmbox remote setup` has been run). A second box needs its own port:
-`SWARMBOX_NAME=dev swarmbox config set WEB_PORT 7682`, then `SWARMBOX_NAME=dev swarmbox reset`. `swarmbox config set WEB 0` turns it off
-(the port is a creation setting: `swarmbox reset` applies it). Inside the box the server always uses port 7681; `WEB_PORT` is only the
+`SWARMBOX_NAME=dev swarmbox config set WEB_PORT 7682`, then `SWARMBOX_NAME=dev swarmbox reset`. `swarmbox config set WEB 0` turns it off,
+the port and all behind it included (the port is a creation setting: `swarmbox reset` applies it). Inside the box the gateway always uses port 7681; `WEB_PORT` is only the
 host side of the mapping.
 
 ## Same tabs everywhere
@@ -130,15 +130,14 @@ no sound when the app leaves the screen. The browser's own recognition opens the
 Home Screen app it starts and then hears nothing (WebKit bug 321436), so there Speak never takes it: the box's recognizer is the only way,
 and without it Speak says so ([voice.md](voice.md)). The first Speak of the Home Screen app (or the first after a refusal) asks in the
 conversation before the system's prompt comes, and its button opens the microphone inside that tap; a tap before the box answered
-`/voice/health` waits for it (4 s at most) instead of going another way; a recording in which the microphone gave no sound at all is not
+`/voice/v1` waits for it (4 s at most) instead of going another way; a recording in which the microphone gave no sound at all is not
 sent and says to open the app again. Settings › Voice › Microphone › Test opens the microphone for a few seconds and shows its level.
 Each start and failure of Speak is a line of `voice-client.log` ([voice.md](voice.md#troubleshooting)).
 
 ## Voice
 
-With the `voice` addon installed the page has a microphone button: hold it and speak, and what you said becomes a goal on the bus, which
-the `sysop` addon acts on when it is installed ([voice.md](voice.md)). The addon's front then owns the web port and passes everything but
-`/voice/health` and `/voice/audio` to the Studio.
+The page has a microphone button: speak, and what you said goes to the Sysop as if you had typed it. The words are made by the `voice` addon
+when it is installed, or by the browser ([voice.md](voice.md)).
 
 ## Language
 
@@ -204,8 +203,8 @@ card shows the command to run on the host. Details: [warden-design.md](warden-de
 
 ## That local port has no login
 
-It is published on `127.0.0.1` only, and the server refuses cross-origin websockets and mutating API calls and forbids framing by another
-origin, but anything running on your machine can open it, and the shell has `sudo`. To reach it from elsewhere, put Cloudflare Access in
+It is published on `127.0.0.1` only, and the [gateway](gateway.md) refuses cross-origin websockets and mutating API calls and the page forbids
+framing by another origin, but anything running on your machine can open it, and the shell has `sudo`. To reach it from elsewhere, put Cloudflare Access in
 front of it ([cloudflare.md](cloudflare.md)), and do not publish the port on `0.0.0.0`. Every answer also carries
 `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin` and a `Permissions-Policy` that allows only the microphone. The
 security model of the box: [design.md](design.md#12-security-model).
@@ -214,8 +213,7 @@ security model of the box: [design.md](design.md#12-security-model).
 
 `serve` supervises the web server and restarts it after 1, 2, 4 ... 30 seconds; after five exits within a minute it stops trying, writes
 "web terminal keeps crashing; see web-terminal.log; last error: ..." to the `health` file and waits for `swarmbox-web restart` (inside the
-box). The log is `<workspace>/.local/state/swarmbox/web-terminal.log`: every line of the web server (`web[pid]:`), the voice front
-(`voice-front[pid]:`) and the voice service (`voice[pid]:`) starts with the local time; an error nobody caught is one `uncaught ...` line
+box). The port itself is the gateway's, which stays and says that the Studio is starting (`gateway.log`). The log is `<workspace>/.local/state/swarmbox/web-terminal.log`: every line of the web server (`web[pid]:`) starts with the local time; an error nobody caught is one `uncaught ...` line
 with its first frame; and each exit leaves a supervisor line (`supervisor[pid]: web exited (code 1, signal -) after 42 s; restart 3 in the
 last hour; last error: ...`). `swarmbox doctor` warns when the web server (or the bus) restarted three times or more in the last hour.
 

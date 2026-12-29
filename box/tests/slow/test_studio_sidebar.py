@@ -195,7 +195,7 @@ class AgentListCase(unittest.TestCase):
 
     def tearDown(self):
         for page in self.pages:
-            self.assertEqual([e for e in page.errors if "/voice/health" not in e], [], "the page had no errors")
+            self.assertEqual([e for e in page.errors if "/voice/v1" not in e], [], "the page had no errors")
 
 
 @unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")

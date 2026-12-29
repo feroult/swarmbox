@@ -1,13 +1,13 @@
 """Settings of the sysop: the ONE place of the defaults and of the checks.
 
-The host passes the non-default values as SWARMBOX_SYSOP_* variables (the same way voice gets SWARMBOX_VOICE_*); missing or empty means the
+The host passes the non-default values as SWARMBOX_SYSOP_* variables; missing or empty means the
 default. A wrong value raises ConfigError with a line that names the variable: the service does not start with a setting it cannot honour.
 The ranges below are the ones `swarmbox config set` enforces (swarmbox-host, validate_value); where load() takes a wider range, it is said
 in brackets. APPROVAL_TIMEOUT and MAX_GOALS are not `swarmbox config` keys: only load() checks them.
 
   SWARMBOX_SYSOP_BRAIN             the agent the sysop thinks with: `auto` (default: agents.pick) or the name of one that can be closed (model.py)
-  SWARMBOX_SYSOP_TOPIC             the bus topic the sysop listens on for goals (default goal); voice publishes on its own voice.topic: they meet by
-                                   the same name. 1 to 63 characters of a-z 0-9 . _ - (a digit or a letter first)
+  SWARMBOX_SYSOP_TOPIC             the bus topic the sysop listens on for goals (default goal). 1 to 63 characters of a-z 0-9 . _ -
+                                   (a digit or a letter first)
   SWARMBOX_SYSOP_GROUP             the group the sysop subscribes with (default sysop; same characters): sysops of one group share the goals, one gets each
   SWARMBOX_SYSOP_MODEL             model name for the brain (default auto: the MODEL of the brain's agent, sonnet for Claude Code)
   SWARMBOX_SYSOP_AUTONOMY          full-auto (default) | auto | confirm-risky | confirm-all, see policy.py. The default only: the `autonomy` of

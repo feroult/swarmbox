@@ -17,7 +17,7 @@
 //   /__swarmbox/frame                 a page that tells the Studio framing it that this address answers in a frame
 //   /__swarmbox/return?studio=<host>  back to the Studio at <host>, one that may frame this preview: the window came here to sign in
 //
-// What is shared, and under which names and domains, is the core's to say (preview-routes.mjs).
+// What is shared, and under which names and domains, is the core's to say (routes.mjs).
 //
 // Flat previews (opt-in): a Studio host S = <label>.<parent> in the `flat` list of the routes also answers <N>-<label>.<parent> and <name>-<label>.<parent>: one level below
 // the parent, so one wildcard certificate (*.<parent>) covers the Studio and its previews. The preview part is what comes before
@@ -26,8 +26,8 @@
 
 import crypto from 'node:crypto';
 import http from 'node:http';
-import net from 'node:net';
-import { STUDIO_FRAME } from './http-utils.mjs';
+import { HOP_BY_HOP, join } from './blocks.mjs';
+import { escapeHtml, sendPage } from './page.mjs';
 
 const PORT_LABEL_RE = /^(\d{1,5})$/;
 const FLAT_PORT_RE = /^[1-9]\d{0,4}$/;
@@ -79,10 +79,6 @@ export function parseFlatHost(hostHeader, reg) {
   return { name: part, ...base };
 }
 
-const HOP_BY_HOP = new Set([
-  'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-authorization',
-]);
-
 // The Cloudflare Access login is the box's, not the app's: neither its cookie nor its assertion goes to the preview.
 function stripAccessCookie(value) {
   const kept = String(value || '').split(';').map((s) => s.trim()).filter((s) => s && !/^CF_Authorization=/i.test(s));
@@ -131,7 +127,7 @@ export function upstreamHeaders(req, match, { keepUpgrade = false } = {}) {
 }
 
 // Who may frame what (the web server decides it for every answer it gives; nothing in front of it changes that):
-// - a page of the Studio: the Studio only (STUDIO_FRAME of http-utils.mjs, set by server.mjs on every answer of the Studio);
+// - a page of the Studio: the Studio only (the Studio says it on each of its answers);
 // - a preview: itself and the Studio, whose Previews panel shows it (studioFrameOrigins). At home a preview is
 //   <name>.localhost:<web port>, so the Studio is localhost or 127.0.0.1 on that port; through the tunnel, the hosts of
 //   the routes. With none told, only the preview itself.
@@ -170,32 +166,6 @@ export function rewriteLocation(location, port) {
     }
   }
   return location;
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
-// sendPage(res, status, title, text, frameOrigins): a page of the proxy's own. A refused address may be framed by nothing else; the
-// page of a shared preview whose server is down or slow (frameOrigins: the Studios that may frame that preview) shows in the
-// Studio's frame as the preview would, instead of the browser's broken-frame page.
-function sendPage(res, status, title, text, frameOrigins = null) {
-  const body = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
-    + `<title>${escapeHtml(title)}</title><body style="font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 16px">`
-    + `<h1 style="font-size:1.2rem">${escapeHtml(title)}</h1><p>${text}</p></body>`;
-  const frame = { ...STUDIO_FRAME };
-  if (frameOrigins) {
-    frame['Content-Security-Policy'] = ["frame-ancestors 'self'"].concat(frameOrigins).join(' ');
-    delete frame['X-Frame-Options'];
-  }
-  res.writeHead(status, {
-    ...frame,
-    'Content-Type': 'text/html; charset=utf-8',
-    'Content-Length': Buffer.byteLength(body),
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-  });
-  res.end(body);
 }
 
 export const FRAME_PATH = '/__swarmbox/frame';
@@ -248,7 +218,7 @@ export const HEADER_TIMEOUT_MS = 60000;
 
 // createPreviewProxy({ routes, reservedPorts }): { find(req), handleRequest(req, res, m), handleUpgrade(req, socket, head, m) }.
 // find() answers null for a request of the Studio, { ok: true, port, host } for a preview it serves, { ok: false, ... } for a
-// preview name it refuses (the Studio never answers it). `routes`: preview-routes.mjs.
+// preview name it refuses (the Studio never answers it). `routes`: routes.mjs.
 export function createPreviewProxy(options = {}) {
   const { routes } = options;
   const reserved = new Set((options.reservedPorts || []).map(Number));
@@ -348,10 +318,10 @@ export function createPreviewProxy(options = {}) {
       const origins = studioFrameOrigins(req.headers.host, m, routes.now());
       if (slow) {
         return sendPage(res, 504, `Port ${m.port} answers too slowly`,
-          `A server is listening on ${code(`127.0.0.1:${m.port}`)} inside the box, but it sent no answer within ${Math.round(headerTimeoutMs / 1000)} seconds. If it is still starting, wait for it and reload.`, origins);
+          `A server is listening on ${code(`127.0.0.1:${m.port}`)} inside the box, but it sent no answer within ${Math.round(headerTimeoutMs / 1000)} seconds. If it is still starting, wait for it and reload.`, { frame: origins });
       }
       sendPage(res, 502, `Nothing answers on port ${m.port}`,
-        `Port ${m.port} is shared, but no server answers on ${code(`127.0.0.1:${m.port}`)} inside the box. Start it (bound to 127.0.0.1 or 0.0.0.0) and reload.`, origins);
+        `Port ${m.port} is shared, but no server answers on ${code(`127.0.0.1:${m.port}`)} inside the box. Start it (bound to 127.0.0.1 or 0.0.0.0) and reload.`, { frame: origins });
     });
     req.on('aborted', () => up.destroy());
     req.pipe(up);
@@ -362,31 +332,10 @@ export function createPreviewProxy(options = {}) {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
       return;
     }
-    const upstream = net.connect({ host: '127.0.0.1', port: m.port });
-    const fail = () => {
-      if (!socket.destroyed) socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
-      upstream.destroy();
-    };
-    upstream.setTimeout(connectTimeoutMs, fail);
-    upstream.once('error', fail);
-    upstream.once('connect', () => {
-      upstream.setTimeout(0);
-      upstream.removeListener('error', fail);
-      const headers = upstreamHeaders(req, m, { keepUpgrade: true });
-      let headText = `${req.method} ${req.url} HTTP/1.1\r\n`;
-      for (const [k, v] of Object.entries(headers)) {
-        for (const one of Array.isArray(v) ? v : [v]) headText += `${k}: ${String(one).replace(/[\r\n]/g, '')}\r\n`;
-      }
-      upstream.write(headText + '\r\n');
-      if (head && head.length) upstream.write(head);
-      upstream.pipe(socket);
-      socket.pipe(upstream);
-      const close = () => { upstream.destroy(); socket.destroy(); };
-      upstream.on('error', close);
-      socket.on('error', close);
-      upstream.on('close', () => socket.destroy());
-      socket.on('close', () => upstream.destroy());
-    });
+    const failed = () => { up.destroy(); if (!socket.destroyed) socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); };
+    const up = join({ to: { host: '127.0.0.1', port: m.port }, method: req.method, url: req.url, headers: upstreamHeaders(req, m, { keepUpgrade: true }), socket, head, failed });
+    up.setTimeout(connectTimeoutMs, failed);
+    up.once('connect', () => up.setTimeout(0));
   }
 
   return { find, handleRequest, handleUpgrade };

@@ -22,7 +22,7 @@ import { botsOf } from './bots-link.mjs';
 import { chatsOf } from './chat-link.mjs';
 import { createChat } from './routes-chat.mjs';
 import { enrichTerminalsWithRepo, normRealPath } from './repo-discovery.mjs';
-import { isLoopbackAddress, readBody, sendJson } from './http-utils.mjs';
+import { clientAddress, isLoopbackAddress, readBody, sendJson } from './http-utils.mjs';
 import { settingOf } from './settings-file.mjs';
 
 // The older titles of a tab (swarmbox.past_titles, a JSON list, newest first), as swarmbox-tabs keeps them (past_titles there): a rename
@@ -371,7 +371,7 @@ export async function handleTabRoutes(req, res, url, pathname, { hc, hub, worktr
       // A prompt a program of the box typed into the tab itself, past the Studio (the sysop's run, through swarmbox-tabs): it records it
       // here so the last-prompt bar shows it. Loopback only; only the sources that type past the Studio.
       if (action === 'prompts' && req.method === 'POST') {
-        if (!isLoopbackAddress(req.socket && req.socket.remoteAddress)) {
+        if (!isLoopbackAddress(clientAddress(req))) {
           sendJson(res, 403, { error: 'forbidden', message: 'loopback only' });
           return true;
         }

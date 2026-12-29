@@ -35,7 +35,6 @@ test_tabs.py
 test_tabs_chat.py
 test_usage.py
 test_voice_engines_web.py
-test_voice_front.py
 test_voice_web.py
 test_web_bundle.py
 test_web_static_cache.py

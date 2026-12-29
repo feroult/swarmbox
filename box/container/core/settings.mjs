@@ -41,7 +41,6 @@ const SETTINGS = [
   text('voice.stt.model', 'the name of a model of many languages, such as small', (v) => /^[a-z0-9][a-z0-9._-]*$/.test(v) && !v.endsWith('.en'), { default: 'parakeet-v3', effect: 'voice' }),
   choice('voice.stt.device', ['auto', 'gpu', 'cpu'], { effect: 'voice' }),
   text('voice.stt.vocabulary', 'at most 500 characters', (v) => v.length <= 500, { effect: 'voice', empty: true }), // an empty one is a choice too
-  toggle('voice.web', true, { effect: 'voice' }),
   // what made the box: only the host changes it
   text('NAME', '', null, { default: 'swarmbox', effect: 'host' }),
   toggle('WEB', true, { effect: 'host' }),

@@ -2731,12 +2731,6 @@ export function showVoiceTranscribing() {
   setVoiceItem({ phase: 'transcribing', text: t('sysop.voice_transcribing'), tone: '', known: new Set(lastTurns.keys()) }, 120000);
 }
 
-// the transcript went to the Sysop: the bubble says so (no more dots) until its turn is in the feed (a queued goal is in the queue strip instead)
-export function voiceGoalSent() {
-  if (!voiceItem || voiceItem.phase !== 'transcribing') return;
-  setVoiceItem({ ...voiceItem, phase: 'sent', text: t('sysop.voice_sent') }, 5000);
-}
-
 // a note about the voice or a goal in the conversation, in place of the bubble (no message: no note)
 export function showVoiceNote(msg, tone = '', ms = 4000) {
   if (!msg) {

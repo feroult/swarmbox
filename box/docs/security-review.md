@@ -55,7 +55,7 @@ Facts about the code today (2026-12-20), not findings: nothing below was reviewe
 
 - `container/host/swarmbox-host` changed in 62 commits since 2026-11-08 and is 4,850 lines. The warden (`warden on|off|serve`, its
   socket and the image laundering: [warden-design.md](warden-design.md)), `power`, `restart`, `update --local` and
-  `update --latest`, `remote setup --mobile` and the newer parts of `setup` are not covered by this review.
+  `update --latest`, `remote setup --app`, the gateway and its paired devices and the newer parts of `setup` are not covered by this review.
 - The script now has 19 `eval` lines (`grep -c 'eval "'`), not 13; SR-09's claim about them is not re-checked.
 - shellcheck runs in CI on the host script, the installers and the dev scripts (`.github/workflows/ci.yml`, "Shellcheck the new
   shell files").

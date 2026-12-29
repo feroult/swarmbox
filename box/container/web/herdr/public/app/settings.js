@@ -33,6 +33,7 @@ import { followContainersJob, loadContainers, renderContainersSection } from './
 import { followStorageJob, loadStorage, renderStorageSection } from './settings-storage.js';
 import { loadMcp, mcpBusy, renderMcpSection } from './settings-mcp.js';
 import { browserBusy, loadBrowser, renderBrowserSection } from './settings-browser.js';
+import { loadDevices, renderDevicesSection } from './settings-devices.js';
 import { startTour } from './tour.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
 import {
@@ -80,6 +81,7 @@ export const SECTION_META = {
   stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
   packages: { title: t('settings.section_packages_title'), sub: t('settings.section_packages_sub') },
   containers: { title: t('settings.section_containers_title'), sub: t('settings.section_containers_sub') },
+  devices: { title: t('settings.section_devices_title'), sub: t('settings.section_devices_sub') },
   storage: { title: t('settings.section_storage_title'), sub: t('settings.section_storage_sub') },
   system: { title: t('settings.section_system_title'), sub: t('settings.section_system_sub') },
 };
@@ -1481,13 +1483,9 @@ export function renderVoiceSection() {
         { value: 'cpu', label: t('settings.device_cpu') },
       ],
     }),
-    makeHostToggleRow('voice', 'voice.web', {
-      title: t('settings.voice_web_title_clean'),
-      desc: t('settings.voice_web_desc_clean'),
-    }),
   ]);
   frag.appendChild(makeAdvanced(t('settings.advanced_title'), advCard, {
-    open: hasCustomOrEdited('voice', ['voice.stt.device', 'voice.web']),
+    open: hasCustomOrEdited('voice', ['voice.stt.device']),
   }));
   return frag;
 }
@@ -1553,7 +1551,7 @@ async function followAddonJob(name, job) {
   }
   state.installingAddons.delete(name);
   renderSettingsBody();
-  // what the addon brings may have changed (the voice front, a service): its page asks again
+  // what the addon brings may have changed (the voice, a service): its page asks again
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
     window.dispatchEvent(new CustomEvent('swarmbox:addon-job-end', { detail: { name, state: end.state } }));
   }
@@ -2188,6 +2186,7 @@ function renderSectionInto() {
   else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
   else if (state.settingsSection === 'packages') dom.settingsBodyEl.appendChild(renderPackagesSection());
   else if (state.settingsSection === 'containers') dom.settingsBodyEl.appendChild(renderContainersSection());
+  else if (state.settingsSection === 'devices') dom.settingsBodyEl.appendChild(renderDevicesSection());
   else if (state.settingsSection === 'storage') dom.settingsBodyEl.appendChild(renderStorageSection());
   else if (state.settingsSection === 'models') dom.settingsBodyEl.appendChild(renderModelsSection());
   else dom.settingsBodyEl.appendChild(renderSystemSection());
@@ -2220,6 +2219,7 @@ export function openSettings(section = null) {
   if (state.settingsSection === 'packages') loadPackages();
   if (state.settingsSection === 'containers') loadContainers();
   if (state.settingsSection === 'storage') loadStorage();
+  if (state.settingsSection === 'devices') loadDevices();
   if (state.settingsSection === 'models') loadModels();
   if (state.settingsSection === 'system') loadBox(true);
   if (state.settingsSection === 'mcp') loadMcp();
@@ -2337,11 +2337,12 @@ export function initSettings() {
       if (state.settingsSection === 'packages') loadPackages();
       if (state.settingsSection === 'containers') loadContainers();
       if (state.settingsSection === 'storage') loadStorage();
+      if (state.settingsSection === 'devices') loadDevices();
       if (state.settingsSection === 'models') loadModels();
       if (state.settingsSection === 'system') loadBox(true);
       if (state.settingsSection === 'mcp') loadMcp();
       if (state.settingsSection === 'browser') loadBrowser();
-      if (!['appearance', 'stacks', 'packages', 'containers', 'storage'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
+      if (!['appearance', 'stacks', 'packages', 'containers', 'storage', 'devices'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
     });
   }
   // /?settings=<section> (the page after an MCP authorization links back so): that section opens, and the address loses the query

@@ -484,7 +484,7 @@ class BrowserPage(unittest.TestCase):
                 page.eval("%s.getElementById('b-url').blur(); %s.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),"
                           " true" % (frame, frame))
             page.wait_for("!(%s)" % opened, 5, "the panel to close by %s" % how)
-        self.no_errors(page, allow=("/voice/health",))   # the Studio asks for the voice addon, which this stack has not
+        self.no_errors(page, allow=("/voice/v1",))   # the Studio asks for the voice addon, which this stack has not
 
 
 if __name__ == "__main__":

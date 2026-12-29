@@ -109,34 +109,22 @@ mux_serve_shutdown_note() {
     log "leaving the herdr-core daemon to end with the container"
 }
 
-# mux_web_run PORT IFACE VOICE_BIN: launch the native SwarmBox × herdr-core Web Gateway.
-# When the voice addon is installed, swarmbox-voice front sits in front of server.mjs,
-# serving /voice/* and piping all other HTTP and WebSocket traffic byte-for-byte.
+# mux_web_run SOCKET: the Web Studio's server, on a unix socket behind the gateway of the box.
 # V8 and allocator flags are passed directly to node/env (never NODE_OPTIONS) so child
 # node processes spawned by server.mjs do not inherit them; non-node test doubles run as-is.
 mux_web_run() {
-    local port=$1 iface=$2 voice_bin=$3
     _herdr_seed_config
     _herdr_ensure_server || die "herdr-core server is not answering" 1
-    [ -x "$_SB_HERDR_WEB" ] || die "herdr web gateway not found or not executable at $_SB_HERDR_WEB" 127
-    local -a web_cmd=("$_SB_HERDR_WEB" -p "$port" -i "$iface")
+    [ -x "$_SB_HERDR_WEB" ] || die "herdr web server not found or not executable at $_SB_HERDR_WEB" 127
     local first_line=""
     IFS= read -r first_line < "$_SB_HERDR_WEB" 2>/dev/null || true
     case "$first_line" in
         '#!'*node*)
-            web_cmd=(
-                env MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 UV_THREADPOOL_SIZE=2
-                node --lite-mode --max-semi-space-size=2 --v8-pool-size=1
-                "$_SB_HERDR_WEB" -p "$port" -i "$iface"
-            )
+            exec env MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 UV_THREADPOOL_SIZE=2 \
+                node --lite-mode --max-semi-space-size=2 --v8-pool-size=1 "$_SB_HERDR_WEB" --socket "$1"
             ;;
     esac
-    if [ -n "$voice_bin" ]; then
-        local -a front_args=(front --listen "$iface:$port" --server-port "${SWARMBOX_TEST_WEB_SERVER_PORT:-7680}")
-        [ -n "${SWARMBOX_TEST_VOICE_PORT:-}" ] && front_args+=(--service-listen "127.0.0.1:$SWARMBOX_TEST_VOICE_PORT")
-        exec "$voice_bin" "${front_args[@]}" -- "${web_cmd[@]}"
-    fi
-    exec "${web_cmd[@]}"
+    exec "$_SB_HERDR_WEB" --socket "$1"
 }
 
 mux_attach_interactive() {

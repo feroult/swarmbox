@@ -1,5 +1,5 @@
-"""`swarmbox-web`, the command the web supervisor of `serve` runs: `run` execs the herdr Web Studio through the backend with a UTF-8 locale,
-`restart` signals the supervisor whose PID is in the run folder and refuses anything else. The voice front is test_voice_web.py.
+"""`swarmbox-web`, the command the web supervisor of `serve` runs: `run` execs the herdr Web Studio on its socket through the backend with a UTF-8
+locale, `restart` signals the supervisor whose PID is in the run folder and refuses anything else. The port is the gateway's (test_gateway_door.mjs).
 And the Studio's HTTP surface: the not-found answer (a page for a browser, JSON or text for a program) and the headers of every answer.
 
 Real programs: container/scripts/swarmbox-web.sh and the real herdr backend over a fake hc and a fake web server (the world of
@@ -49,6 +49,10 @@ class Run(vw.Base):
         r = self.web("run", LANG="C", LC_ALL="")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(vw.read(os.path.join(self.tmp, "server.lang")).strip(), "C.UTF-8")
+
+    def test_the_server_listens_on_its_socket_and_on_no_port(self):
+        self.assertEqual(self.web("run").returncode, 0)
+        self.assertEqual(self.server_argv(), ["--socket", os.path.join(self.run_dir, "studio", "studio.sock")])
 
     def test_a_herdr_core_that_does_not_answer_is_a_failure_and_no_server_starts(self):
         vw.write_exec(os.path.join(self.fake, "hc"), "#!/bin/sh\nexit 1\n")

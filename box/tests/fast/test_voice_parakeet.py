@@ -84,7 +84,7 @@ class WhereAndRun(Base):
 
     def test_the_health_names_the_recognizer_that_takes_a_recording_now(self):
         self.assertEqual(stt.runs_now("parakeet-v3", "auto"), ("cpu", "parakeet"))
-        self.assertEqual(Service(config.load({})).health()["recognizer"], "parakeet", "the default")
+        self.assertEqual(Service(config.load({})).hello()["recognizer"], "parakeet", "the default")
         os.environ["SWARMBOX_TEST_FREE_MB"] = str(parakeet.NEED_MB - 1)   # too little memory: Whisper takes it, and the page is told
         self.assertEqual(stt.runs_now("parakeet-v3", "auto"), ("cpu", "whisper"))
         os.environ["SWARMBOX_TEST_FREE_MB"] = "8000"

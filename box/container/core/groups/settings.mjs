@@ -17,7 +17,7 @@ export default (box) => {
     const list = await box.run(at.out, ['model', 'list'], { ms: 15000 });
     const row = list.out.split('\n').find((l) => l.split(/\s+/)[0] === name);
     if (!row || /\binstalled\s*$/.test(row)) return null; // it knows this one, or brings it by itself
-    return { lane: 'voice', target: name, kind: 'settings.voice_model', work: box.work(at.out, ['model', 'fetch', name], { code: 'voice_model_failed', async then(_, message) { await again('swarmbox-web', 'voice'); return { message }; } }) };
+    return { lane: 'voice', target: name, kind: 'settings.voice_model', work: box.work(at.out, ['model', 'fetch', name], { code: 'voice_model_failed', async then(_, message) { await again('swarmbox-speech', 'voice'); return { message }; } }) };
   }
   return {
     read: () => settings.shown(),
@@ -38,7 +38,7 @@ export default (box) => {
         }
         if (effects.has('voice')) {
           const first = changed.some((s) => s.id === 'voice.stt.model') && await voiceModel(settings.get('voice.stt.model'));
-          if (first) jobs.push((await begin('settings', first)).job); else failed.push(...await again('swarmbox-web', 'voice'));
+          if (first) jobs.push((await begin('settings', first)).job); else failed.push(...await again('swarmbox-speech', 'voice'));
         }
         return { ...settings.shown(), jobs, failed };
       },

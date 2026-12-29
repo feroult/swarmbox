@@ -12,7 +12,7 @@ curl -s --unix-socket /tmp/swarmbox/core/box.sock http://box/v1/sessions | jq
 ```
 
 A page finds the same calls at the address of the Web Studio, behind its login: `/box/v1/...` is `/v1/...` of the core and `/bots/v1/...` that of the
-[bots](bots.md). The Studio's server passes them on and changes nothing.
+[bots](bots.md). The [gateway](gateway.md) passes them on, and a paired device's too, once it has judged who asks.
 
 `swarmbox-core restart` starts it again. No agent notices, and a client goes on from where it was. Its log is `core.log`.
 
@@ -47,7 +47,7 @@ the box runs as one user, and an agent can open any socket.
 | `prompts.mjs` | what the box writes to an agent for a person who pressed a button, in the language of the agents |
 
 What every block with an API needs is one library, `container/api/`: the door (HTTP and one WebSocket on `<run>/core/box.sock`, mode 0600), the numbered
-events, the requests done once by name, the names, the check against the schemas. The [bots service](bots.md) is made of it too.
+events, the requests done once by name, the names, the check against the schemas. The [bots service](bots.md) and the [gateway](gateway.md) are made of it too.
 
 Node, with no dependency.
 

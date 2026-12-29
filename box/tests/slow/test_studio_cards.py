@@ -24,8 +24,9 @@ REAL = os.environ.get("SWARMBOX_TEST_REAL") == "1"
 MISSING = studio_support.missing()
 TABS = ("alpha", "beta")
 DESK = (1280, 860, False)
-# The Studio asks the voice front whether it runs; this stack runs no voice addon, so that one probe answers 404 by design.
-EXPECTED = ("/voice/health",)
+# The Studio asks the voice what it can do; this stack runs no voice addon, so that one probe is refused by design.
+# No voice addon here; and a path cut short on the screen is asked for before the whole one is drawn
+EXPECTED = ("/voice/v1", "/api/files/stat")
 # The keys this file presses beyond the stack's Page.KEYS: (code, virtual key code)
 KEYS = {"a": ("KeyA", 65), "1": ("Digit1", 49), "2": ("Digit2", 50), "3": ("Digit3", 51), "ArrowUp": ("ArrowUp", 38)}
 POPOVER_OPEN = "!document.getElementById('studio-popover-backdrop').classList.contains('hidden')"

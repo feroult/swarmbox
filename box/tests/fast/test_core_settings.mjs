@@ -5,7 +5,7 @@ import test from 'node:test';
 import { assert, fakeTabs, fs, path, programs, serve, tempDir } from '../support/core/kit.mjs';
 
 async function world(t, { bodies = {}, env = {}, dir = tempDir(t) } = {}) {
-  const p = programs(dir, { 'swarmbox-chat': '', 'swarmbox-web': '', ...bodies });
+  const p = programs(dir, { 'swarmbox-chat': '', 'swarmbox-web': '', 'swarmbox-speech': '', ...bodies });
   const started = await serve(t, dir, { env: { ...p.env, ...env }, tabs: fakeTabs() });
   const { api } = started;
   const item = async (id) => (await api.group('settings')).items.find((i) => i.id === id);
@@ -42,15 +42,15 @@ test('a change is there for a shell, for the programs that the core starts, and 
 
 test('only what reads a setting starts again, and only when its value is another one', async (t) => {
   const w = await world(t);
-  const restarts = () => [w.p.calls('swarmbox-chat').length, w.p.calls('swarmbox-web').length];
+  const restarts = () => [w.p.calls('swarmbox-chat').length, w.p.calls('swarmbox-speech').length, w.p.calls('swarmbox-web').length];
   await w.set({ theme: 'nord', 'worktrees.when': 'off', TZ: 'Europe/Lisbon' });
-  assert.deepEqual(restarts(), [0, 0]);
+  assert.deepEqual(restarts(), [0, 0, 0]);
   await w.set({ YOLO: false });
-  assert.deepEqual(restarts(), [1, 0]);
+  assert.deepEqual(restarts(), [1, 0, 0]);
   await w.set({ 'voice.language': 'pt' });
   await w.set({ 'voice.language': 'pt' });
-  await w.set({ 'voice.web': true }); // chosen, and the same as before
-  assert.deepEqual(restarts(), [1, 1]);
+  await w.set({ 'voice.stt.device': 'auto' }); // chosen, and the same as before
+  assert.deepEqual(restarts(), [1, 1, 0]);
 });
 
 test('what cannot be set is refused, with its rule, and nothing of the request is kept', async (t) => {
@@ -102,9 +102,9 @@ test('a voice model that is not there comes first, then the voice starts again',
   assert.equal(result.jobs[0].kind, 'settings.voice_model');
   const ended = await w.api.ended(result.jobs[0].id);
   assert.equal(ended.state, 'done');
-  assert.equal(w.p.calls('swarmbox-web').length, 1);
+  assert.equal(w.p.calls('swarmbox-speech').length, 1);
   assert.deepEqual((await w.set({ 'voice.stt.model': 'base' })).result.jobs, []);
-  assert.equal(w.p.calls('swarmbox-web').length, 2);
+  assert.equal(w.p.calls('swarmbox-speech').length, 2);
 });
 
 test('a program that did not start again is told, and what was chosen stays', async (t) => {

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/gateway-v1/pairing.schema.json",
+  "title": "A device asks to be let in",
+  "description": "POST /v1/devices, from outside and with no signature: who gets this far came through the login that stands before the box.",
+  "type": "object",
+  "required": ["public_key", "name", "platform"],
+  "properties": {
+    "public_key": { "description": "ECDSA P-256, SPKI DER, base64url. The private one never leaves the device.", "type": "string", "pattern": "^[A-Za-z0-9_-]{80,200}$" },
+    "name": { "$ref": "common.schema.json#/$defs/device_name" },
+    "platform": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" }
+  },
+  "additionalProperties": false
+}

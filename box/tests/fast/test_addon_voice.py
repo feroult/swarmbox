@@ -96,7 +96,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_manifest_fields(self):
         text = rd(os.path.join(ADDON, "addon.conf"))
-        for line in ("SCHEMA=1", "NAME=voice", 'DESCRIPTION="Speak goals: microphone, Parakeet or Whisper"', 'COMMANDS="swarmbox-voice"'):
+        for line in ("SCHEMA=1", "NAME=voice", 'DESCRIPTION="Speech to text: Parakeet or Whisper"', 'COMMANDS="swarmbox-voice"'):
             self.assertIn(line, text.splitlines())
         self.assertNotIn("PORTS=", text, "no published port: the service is loopback only")
         self.assertNotRegex(re.sub(r"(?m)^#.*$", "", text), "SHA256_")
@@ -200,9 +200,9 @@ class InstallTests(unittest.TestCase):
         env = {"PATH": "/usr/bin:/bin", "HOME": self.home, "SWARMBOX_TEST_LIB": SCRIPTS}
         r = subprocess.run([os.path.join(self.prefix, "bin", "swarmbox-voice"), "--self-test"], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        r = subprocess.run([os.path.join(self.prefix, "bin", "swarmbox-voice"), "say", "--help"], env=env, capture_output=True, text=True)
+        r = subprocess.run([os.path.join(self.prefix, "bin", "swarmbox-voice"), "serve", "--help"], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("goal", r.stdout)
+        self.assertIn("--socket", r.stdout)
 
     def _pycache(self):
         for d, dirs, _ in os.walk(self.prefix):

@@ -1,8 +1,7 @@
-"""Voice settings: the box-side module (the one place of the defaults), the five host keys of `swarmbox config`, and the docs.
+"""Voice settings: the box-side module (the one place of the defaults), the four host keys of `swarmbox config`, and the docs.
 
 The host helper runs as a real program with a cleared environment (the Base of test_host_create_flags: a mktemp HOME, a fixture
-addon-ports, no Podman). Keys: voice.language (auto), voice.stt.model (parakeet-v3), voice.stt.device (auto), voice.stt.vocabulary (empty),
-voice.web (1).
+addon-ports, no Podman). Keys: voice.language (auto), voice.stt.model (parakeet-v3), voice.stt.device (auto), voice.stt.vocabulary (empty).
 (voice.planner and voice.planner.model are gone: voice only hears.) They reach the box as SWARMBOX_VOICE_* at creation, only when they differ from the
 default, so a box that never set one keeps its fingerprint. Run with: python3 -W error tests/fast/test_voice_config.py
 """
@@ -24,7 +23,6 @@ KEYS = {
     "voice.stt.model": ("parakeet-v3", "SWARMBOX_VOICE_STT_MODEL", "medium", ["small.en", "tiny.en", "Small", "../x", "a b", "-x", "a/b"]),
     "voice.stt.device": ("auto", "SWARMBOX_VOICE_STT_DEVICE", "cpu", ["GPU", "cuda", "both", "0", "gpu cpu"]),
     "voice.stt.vocabulary": ("", "SWARMBOX_VOICE_STT_VOCABULARY", "kubectl, Podman, swarmbox", ["x" * 501]),
-    "voice.web": ("1", "SWARMBOX_VOICE_WEB", "0", ["yes", "2", "true", "on", "00"]),
 }
 ORDER = list(KEYS)
 
@@ -37,10 +35,10 @@ def read(path):
 class BoxSideTests(unittest.TestCase):
     def test_defaults(self):
         c = config.load({})
-        self.assertEqual((c.language, c.stt_model, c.stt_device, c.stt_vocabulary, c.web, c.topic), ("auto", "parakeet-v3", "auto", "", "1", "goal"))
-        self.assertEqual(sorted(c._fields), ["language", "stt_device", "stt_model", "stt_vocabulary", "topic", "web"], "no planner settings")
+        self.assertEqual((c.language, c.stt_model, c.stt_device, c.stt_vocabulary), ("auto", "parakeet-v3", "auto", ""))
+        self.assertEqual(sorted(c._fields), ["language", "stt_device", "stt_model", "stt_vocabulary"], "nothing about where the words go")
         self.assertEqual(c, config.load({k: "" for _, (_, k, _, _) in KEYS.items()}), "empty means default")
-        self.assertEqual({v[0] for v in KEYS.values()}, {"auto", "parakeet-v3", "", "1"})
+        self.assertEqual({v[0] for v in KEYS.values()}, {"auto", "parakeet-v3", ""})
 
     def test_the_host_defaults_equal_the_box_defaults(self):
         for key, (default, env, _, _) in KEYS.items():
@@ -62,14 +60,6 @@ class BoxSideTests(unittest.TestCase):
         self.assertEqual(config.load(os.environ).language, "fr")
 
 
-class TopicTests(unittest.TestCase):
-    def test_topic_default_and_values(self):
-        self.assertEqual(config.load({"SWARMBOX_VOICE_TOPIC": "tasks.one"}).topic, "tasks.one")
-        for bad in ("Goal", "-x", "a b", "a" * 64, "a\nb", "x/y"):
-            with self.subTest(bad=bad), self.assertRaises(config.ConfigError):
-                config.load({"SWARMBOX_VOICE_TOPIC": bad})
-
-
 class HostKeyTests(cf.Base):
     """The four keys of `swarmbox config`: list, get, set, validation, the environment."""
 
@@ -77,14 +67,14 @@ class HostKeyTests(cf.Base):
         p = self.run_h("config", "get", key, env=env, cfg=cfg)
         return p.returncode, p.stdout, p.stderr
 
-    def test_list_has_the_five_keys_before_the_sysop_ones_with_their_defaults(self):
+    def test_list_has_the_four_keys_together_with_their_defaults(self):
         p = self.run_h("config", "list")
         self.assertEqual(p.returncode, 0, p.stderr)
         rows = p.stdout.splitlines()
         names = [r.split("=")[0] for r in rows]
         i = names.index("voice.language")
         self.assertEqual(names[i:i + len(ORDER)], ORDER)
-        self.assertEqual(names[i + len(ORDER)], "voice.topic", "the topic follows the five (its test is in test_host_config)")
+        self.assertEqual([n for n in names if n.startswith("voice.")], ORDER, "and no other")
         for row, key in zip(rows[i:i + len(ORDER)], ORDER):
             self.assertEqual(row, "%s=%s\tdefault" % (key, KEYS[key][0]))
 
@@ -141,7 +131,7 @@ class CreateFlagsTests(cf.Base):
 
     def test_a_default_value_set_explicitly_changes_nothing(self):
         base = self.fp()
-        cfg = "voice.language=auto\nvoice.stt.model=parakeet-v3\nvoice.stt.device=auto\nvoice.stt.vocabulary=\nvoice.web=1\n"
+        cfg = "voice.language=auto\nvoice.stt.model=parakeet-v3\nvoice.stt.device=auto\nvoice.stt.vocabulary=\n"
         self.assertEqual(self.fp(cfg=cfg), base)
         self.assertFalse([f for f in self.flags(cfg=cfg) if "VOICE" in f])
 
@@ -164,16 +154,14 @@ class FingerprintTests(cf.Base):
     """Set values change the flags and the fingerprint of the box."""
 
     def test_set_values_reach_the_box_as_flags_and_change_the_fingerprint(self):
-        cfg = ("voice.language=pt\nvoice.stt.model=medium\nvoice.stt.vocabulary=kubectl, Podman, $HOME 'x'\n"
-               "voice.web=0\n")
+        cfg = ("voice.language=pt\nvoice.stt.model=medium\nvoice.stt.vocabulary=kubectl, Podman, $HOME 'x'\n")
         base = self.fp()
         flags = self.flags(cfg=cfg)
         got = [flags[i + 1] for i, f in enumerate(flags) if f == "-e" and flags[i + 1].startswith("SWARMBOX_VOICE_")]
         self.assertEqual(got, ["SWARMBOX_VOICE_LANGUAGE=pt", "SWARMBOX_VOICE_STT_MODEL=medium",
-                               "SWARMBOX_VOICE_STT_VOCABULARY=kubectl, Podman, $HOME 'x'", "SWARMBOX_VOICE_WEB=0"])
+                               "SWARMBOX_VOICE_STT_VOCABULARY=kubectl, Podman, $HOME 'x'"])
         lines = self.fp_lines({"SWARMBOX_VOICE_LANGUAGE": "pt", "SWARMBOX_VOICE_STT_MODEL": "medium",
-                               "SWARMBOX_VOICE_STT_VOCABULARY": "kubectl, Podman, $HOME 'x'",
-                               "SWARMBOX_VOICE_WEB": "0"})
+                               "SWARMBOX_VOICE_STT_VOCABULARY": "kubectl, Podman, $HOME 'x'"})
         self.assertEqual(self.fp(cfg=cfg), cf.fingerprint(lines, cf.env_hash([])))
         self.assertNotEqual(self.fp(cfg=cfg), base)
         self.assertNotEqual(self.fp(cfg="voice.language=pt\n"), self.fp(cfg="voice.language=en\n"))

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Previews: the Web Studio's proxy by name (preview-proxy.mjs, preview-routes.mjs, its wiring in server.mjs), and /api/open-url with a file
-(what swarmbox-open <file> sends). What is shared, under which name and address, is the core's: tests/fast/test_core_previews.mjs.
+"""Previews: the gateway's proxy by name (container/gateway/previews.mjs, routes.mjs; its place in the door is in test_gateway_door.mjs),
+and what of them is the Studio's: who may frame its answers, and /api/open-url with a file (what swarmbox-open <file> sends). What is shared, under which name and address, is the core's: tests/fast/test_core_previews.mjs.
 
 Run: python3 tests/fast/test_previews.py
 
@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from helpers import ROOT, reserve_port, stage_herdr_web  # noqa: E402
 
 WEB_DIR = os.path.join(ROOT, "container", "web", "herdr")
+GATEWAY = os.path.join(ROOT, "container", "gateway")
 NODE_MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.path.join(WEB_DIR, "node_modules"))
                 if os.path.isdir(os.path.join(p, "ws"))]
 
@@ -60,11 +61,11 @@ app.on('upgrade', (req, socket) => {
 });
 await new Promise((r) => app.listen(0, '127.0.0.1', r));
 let front;
-if (mode === 'gateway') {
+if (mode === 'studio') {
   const { EventEmitter } = await import('node:events');
   class FakeHc extends EventEmitter { async start() {} close() {} listSnapshot() { return []; } async call() { return {}; } }
   const { createGateway } = await import(process.argv[5]);
-  front = createGateway({ hc: new FakeHc(), core: { group: read, act: async () => ({}), sessions: async () => [], actOn: async () => ({}) } }).server;
+  front = createGateway({ hc: new FakeHc(), core: { group: async () => ({}), act: async () => ({}), sessions: async () => [], actOn: async () => ({}) } }).server;
 } else {
   const proxy = createPreviewProxy({ routes, reservedPorts: [7681], connectTimeoutMs, headerTimeoutMs });
   front = http.createServer(async (req, res) => { await routes.read(); const m = await proxy.find(req); if (m) return proxy.handleRequest(req, res, m); res.end('STUDIO'); });
@@ -96,7 +97,7 @@ class Harness(unittest.TestCase):
         self.tell()
         web = os.path.join(self.tmp, "web")
         stage_herdr_web(web)
-        if self.MODE == "gateway":
+        if self.MODE == "studio":
             if not NODE_MODULES:
                 self.skipTest("the web server's node_modules (ws) are not installed")
             os.symlink(NODE_MODULES[0], os.path.join(web, "node_modules"))
@@ -105,9 +106,9 @@ class Harness(unittest.TestCase):
             f.write(APP_AND_PROXY)
         env = dict(os.environ, XDG_STATE_HOME=os.path.join(self.tmp, "state"), HOME=self.tmp, SB_RUN_DIR=os.path.join(self.tmp, "run"),
                    SB_BUS_SOCKET=os.path.join(self.tmp, "run", "bus.sock"))
-        self.proc = subprocess.Popen(["node", script, os.path.join(web, "preview-proxy.mjs"), os.path.join(self.tmp, "routes.json"), self.MODE,
+        self.proc = subprocess.Popen(["node", script, os.path.join(GATEWAY, "previews.mjs"), os.path.join(self.tmp, "routes.json"), self.MODE,
                                       os.path.join(web, "server.mjs"), str(self.CONNECT_MS), str(self.HEADER_MS),
-                                      os.path.join(web, "preview-routes.mjs")],
+                                      os.path.join(GATEWAY, "routes.mjs")],
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, cwd=web)
         self.addCleanup(self._stop)
         ports = json.loads(self.proc.stdout.readline())
@@ -382,26 +383,8 @@ class TestQuietApps(Harness):
         self.assertNotIn("Nothing answers", body)
 
 
-class TestGatewayWiring(Harness):
-    MODE = "gateway"
-
-    def test_server_mjs_sends_a_preview_name_to_the_app_and_the_rest_to_the_studio(self):
-        self.share(self.app)
-        status, _, body = self.get("%d.localhost" % self.app, "/x")
-        self.assertEqual((status, json.loads(body)["url"]), (200, "/x"))
-        status, _, body = self.get("127.0.0.1:%d" % self.front, "/api/health")
-        self.assertEqual(status, 200, body)
-        s = self.upgrade("%d.localhost" % self.app)
-        self.assertIn("101 Switching Protocols", self.read_until(s, b"\r\n\r\n"))
-
-    def test_a_flat_preview_never_reaches_the_studio_s_api(self):
-        self.share(self.app)
-        self.tell(flat=["mybox.example.org"])
-        status, _, body = self.get("%d-mybox.example.org" % self.app, "/api/health")
-        self.assertEqual((status, json.loads(body)["url"]), (200, "/api/health"), "the app's own /api, not the Studio's")
-        status, _, body = self.get("nope-mybox.example.org", "/api/health")
-        self.assertEqual(status, 404)
-        self.assertEqual(self.get("mybox.example.org", "/api/health")[0], 200)
+class TestStudio(Harness):
+    MODE = "studio"
 
     def test_every_answer_of_the_studio_may_be_framed_by_the_studio_only(self):
         # Whatever route answers (a page, the API, an asset, nothing at all): the web server owns the policy.

@@ -2,7 +2,7 @@
 
 The convention: `--help`, `-h` and `help` print the help on stdout and exit 0; an unknown option prints one line and
 "try: swarmbox-voice --help" on stderr and exits 2; no arguments prints the help on stderr and exits 2 (as swarmbox-box and
-swarmbox-bus). Real program: python3 -m swarmbox_voice, with a temporary HOME and its own run folder, so no bus is reached.
+swarmbox-bus). Real program: python3 -m swarmbox_voice, with a temporary HOME and its own run folder.
 Run with: python3 -W error tests/fast/test_voice_cli.py
 """
 import os
@@ -41,7 +41,7 @@ class VoiceCli(unittest.TestCase):
                 else:
                     self.assertEqual((r.returncode, r.stderr), (0, ""))
                     self.assertTrue(r.stdout.startswith("usage: swarmbox-voice"), r.stdout)
-                    self.assertIn("swarmbox-voice say TEXT", r.stdout)
+                    self.assertIn("swarmbox-voice serve", r.stdout)
 
     def test_no_arguments_prints_the_help_on_stderr_and_exits_2(self):
         r = self.voice()

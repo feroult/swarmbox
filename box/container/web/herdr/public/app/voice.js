@@ -1,12 +1,12 @@
 // Speak: tap, talk with a live level, then Send or Discard. The words are made where this browser's choice says (speech.js): Whisper on the
-// box (a 16 kHz WAV posted to /voice/audio), or the browser's own recognition, on this device or through the browser's service.
+// box (a 16 kHz WAV posted to /voice/v1/transcriptions, contracts/voice-v1), or the browser's own recognition, on this device or through the browser's service.
 
 import { state, dom, actions } from './state.js';
 import { showTermToast } from './ui-chrome.js';
 import {
-  showVoiceNote, showVoiceTranscribing, voiceGoalSent, showVoiceListening, voiceWordsSent, showVoiceChoice, clearVoiceItem,
+  showVoiceNote, showVoiceTranscribing, showVoiceListening, voiceWordsSent, showVoiceChoice, clearVoiceItem,
 } from './sysop-chat.js';
-import { t, errorText, has } from './i18n.js';
+import { t, has } from './i18n.js';
 import { boxReady } from './box-call.js';
 import {
   currentPlan, storedEngine, cloudConsented, setCloudConsent, recognizerClass, usableRecognizer, speechLang, speechPhrases, PHRASE_BOOST,
@@ -15,7 +15,7 @@ import {
 
 const VOICE_RATE = 16000;
 const MAX_SECONDS = 60;
-// a little above the front's own wait for the service (UPSTREAM_TIMEOUT, 180 s), so its answer comes first when there is one
+// a little above the longest a recognizer may take on the box (180 s), so its answer comes first when there is one
 export const UPLOAD_TIMEOUT_MS = 190000;
 let wavRec = null;
 // set before the permission prompt opens: a second tap while it is open is ignored (one stream), a discard cancels the start
@@ -98,11 +98,10 @@ export function speechErrorText(code) {
   return t('voice.speech_unavailable');
 }
 
-// the words of an answer of /voice/audio that is not "sent": its state or error code (code_<code>), else the server's message
+// the words of a refusal of the box's voice (contracts/voice-v1, error): its code (code_<code>), else the general ones
 export function answerText(d) {
-  const code = d && (typeof d.error === 'string' ? d.error : typeof d.state === 'string' ? d.state : '');
-  if (code && has(`voice.code_${code}`)) return t(`voice.code_${code}`);
-  return errorText(d, t('voice.service_failed'));
+  const code = String((d && d.error && d.error.code) || '');
+  return code && has(`voice.code_${code}`) ? t(`voice.code_${code}`) : t('voice.service_failed');
 }
 
 export function formatRecTime(ms) {
@@ -283,7 +282,7 @@ export async function micPermission(nav = typeof navigator !== 'undefined' ? nav
 
 // The trace of Speak: one line per start and per failure in the box's voice-client.log (POST /api/voice/event, routes-system.mjs), so a
 // Speak that failed on a phone says afterwards which way it went and why: the event, the engine, the error's name, what the Permissions
-// API said, whether it was an iPhone's Home Screen app and whether the box had answered /voice/health yet. Never the words or the audio.
+// API said, whether it was an iPhone's Home Screen app and whether the box had answered /voice/v1 yet. Never the words or the audio.
 export function reportVoice(event, fields = {}) {
   if (typeof fetch !== 'function') return;
   const app = keepsMic();
@@ -537,7 +536,7 @@ export async function finishWavRecording(shouldSend = true) {
   const abort = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = setTimeout(() => { if (abort) abort.abort(); }, UPLOAD_TIMEOUT_MS);
   try {
-    const r = await fetch('/voice/audio', {
+    const r = await fetch('/voice/v1/transcriptions', {
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',
@@ -546,16 +545,15 @@ export async function finishWavRecording(shouldSend = true) {
       signal: abort ? abort.signal : undefined,
     });
     const d = await r.json().catch(() => ({}));
-    setVoiceState('idle');
-    if (d.ok === true && d.state === 'sent') {
-      voiceGoalSent();
-      announce(t('sysop.voice_sent'));
-    } else if (d.state === 'nothing_heard') showVoiceFeedback(t('voice.nothing_heard'), 'warn', 3500);
-    else if (d.state === 'no_listener') showVoiceFeedback(t('voice.no_listener'), 'warn', 6000);
-    else {
+    clearTimeout(timer);
+    if (!r.ok) {
+      setVoiceState('idle');
       showVoiceFeedback(answerText(d), 'error', 6000);
-      reportVoice('upload_error', { engine: 'box', error: String(d.error || d.state || r.status || 'error') });
-    }
+      reportVoice('upload_error', { engine: 'box', error: String((d.error && d.error.code) || r.status || 'error') });
+    } else if (!d.text) {
+      setVoiceState('idle');
+      showVoiceFeedback(t('voice.nothing_heard'), 'warn', 3500);
+    } else await sendWords(d.text);
   } catch (e) {
     setVoiceState('idle');
     // the browser's own words ("Failed to fetch", "Load failed") never reach the user
@@ -564,6 +562,16 @@ export async function finishWavRecording(shouldSend = true) {
     reportVoice('upload_error', { engine: 'box', error: timedOut ? 'timeout' : 'request_failed' });
   } finally {
     clearTimeout(timer);
+  }
+}
+
+// What was said goes to the bot of the panel as anything typed there does, whoever made the words
+async function sendWords(words) {
+  const ok = typeof actions.sendGoal === 'function' ? await actions.sendGoal(words, { source: 'voice' }) : false;
+  setVoiceState('idle');
+  if (ok) {
+    voiceWordsSent(words);
+    announce(t('sysop.voice_sent'));
   }
 }
 
@@ -850,12 +858,7 @@ async function finishTalk(send) {
     else showVoiceFeedback(t(short ? 'voice.too_short' : 'voice.nothing_heard'), 'warn', 3500);
     return;
   }
-  const ok = typeof actions.sendGoal === 'function' ? await actions.sendGoal(words, { source: 'voice' }) : false;
-  setVoiceState('idle');
-  if (ok) {
-    voiceWordsSent(words);
-    announce(t('sysop.voice_sent'));
-  }
+  await sendWords(words);
 }
 
 // ---- Which way Speak goes (speech.js plans it from this browser's choice and what is known), and the questions on the way
@@ -973,7 +976,7 @@ export function startVoiceCapture(mic = null) {
   }
   if (wavRec || wavStarting || talk || talkStarting || planWait || state0 === 'starting') return;
   if (mic) originMic = mic;
-  // a tap before the box answered /voice/health (an app just opened, through a slow tunnel): the plan would leave the box out and take
+  // a tap before the box answered /voice/v1 (an app just opened, through a slow tunnel): the plan would leave the box out and take
   // another way (in an iPhone's Home Screen app, none that works). Wait for that answer, HEALTH_WAIT_MS at most, then plan.
   if (!healthAnswered && firstHealth) {
     const wait = { cancelled: false };
@@ -1002,23 +1005,21 @@ export function stopVoiceCapture(shouldSend) {
 
 const voicePageShown = () => state.settingsOpen && state.settingsSection === 'voice';
 
-// What the box's recognizer can do (/voice/health, asked quietly: no "off" label when it is absent) and what this browser can do on the
+// What the box's recognizer can do (/voice/v1, asked quietly: no "off" label when it is absent) and what this browser can do on the
 // device for the language: asked at start, when Settings › Voice opens and after an addon job ends. A failed health probe clears the
 // box, so Speak goes another way. The Voice page, when it shows, is drawn again with the answer.
 export const HEALTH_WAIT_MS = 4000;   // under the 5 s a tap lets a page act for it (Chrome's install() of a language pack)
-let healthAnswered = false;   // the box answered /voice/health once (ok or not) in this page
+let healthAnswered = false;   // the box answered /voice/v1 once (ok or not) in this page
 let firstHealth = null;       // the first probe, while it has not answered: a Speak waits for it (startVoiceCapture)
 let planWait = null;          // { cancelled }: a Speak waiting for it, or for what comes before its microphone (a discard takes it away)
 export function probeVoiceHealth() {
   const before = JSON.stringify([state.voiceAddonAvailable, state.voiceBox, state.voiceDevice]);
-  const health = fetch('/voice/health', { credentials: 'same-origin', cache: 'no-store' })
+  const health = fetch('/voice/v1', { credentials: 'same-origin', cache: 'no-store' })
     .then(async (r) => {
       const d = r.ok ? await r.json().catch(() => ({})) : {};
       const str = (v) => (typeof v === 'string' ? v : '');
       state.voiceAddonAvailable = Boolean(r.ok);
-      // runs_on '' is a recognizer that cannot run (device gpu without its part); an older box passes only ok through its front (the CPU
-      // is the careful guess there), or no recognizer (Whisper then)
-      const where = 'runs_on' in d ? str(d.runs_on) || 'none' : 'cpu';
+      const where = !r.ok ? '' : d.ready ? str(d.runs_on) : 'none';   // none: a recognizer that cannot run (its model or its part for the GPU is not there)
       state.voiceBox = { runsOn: where, recognizer: str(d.recognizer), language: str(d.language), vocabulary: str(d.vocabulary) };
     })
     .catch(() => {
@@ -1058,7 +1059,7 @@ function watchVoicePage() {
   }
 }
 
-// A voice setting was applied in the box (settings.js): the front and the service start again with it, so what the box said (which
+// A voice setting was applied in the box (settings.js): the voice of the box starts again with it, so what the box said (which
 // recognizer, where) is old. Asked again as they come back, a few seconds apart; each answer redraws the Voice page only when it changed.
 export const VOICE_RESTART_PROBES_MS = [1500, 4000, 8000, 15000];
 let restartProbes = [];

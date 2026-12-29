@@ -20,6 +20,7 @@ import {
 import {
   MAX_IMAGE_BYTES,
   SECURITY_HEADERS,
+  clientAddress,
   isLoopbackAddress,
   readBinaryBody,
   readBody,
@@ -69,8 +70,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
     return true;
   }
   if (pathname === '/api/open-url' && req.method === 'POST') {
-    const remote = req.socket && req.socket.remoteAddress;
-    if (!isLoopbackAddress(remote)) {
+    if (!isLoopbackAddress(clientAddress(req))) {
       sendJson(res, 403, { error: 'forbidden', message: 'loopback only' });
       return true;
     }

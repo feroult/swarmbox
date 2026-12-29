@@ -5,6 +5,7 @@
 #
 # The logins are copied into a folder of mktemp that is deleted with the box. They are never printed. What renews a login is left out where using it
 # would end the login of the box we are in (Codex, Grok). The box is $E2E_BOX, its home $E2E_WS on this side, the repository /repo, read only.
+# E2E_OUT=1 gives its web port a port of this side, $E2E_PORT, on 127.0.0.1; E2E_VOICE=1 takes the voice addon along; E2E_ENV: more variables, NAME=VALUE.
 E2E_ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 E2E_BOX=${E2E_BOX:-swarmbox-test-e2e-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')}
 E2E_ADDONS=$HOME/.local/share/swarmbox/addons
@@ -48,12 +49,18 @@ e2e_box_up() {
         && ln -s "/home/agent/.local/share/claude/versions/$(basename "$c")" "$E2E_WS/.local/bin/claude"
     [ ! -x "$HOME/.local/bin/agy" ] || cp "$HOME/.local/bin/agy" "$E2E_WS/.local/bin/agy"
     e2e_logins
+    if [ "${E2E_VOICE:-0}" = 1 ]; then
+        cp -a --reflink=auto "$E2E_ADDONS/voice" "$E2E_WS/.local/share/swarmbox/addons/"
+    fi
+    if [ "${E2E_OUT:-0}" = 1 ]; then set -- -p 127.0.0.1::7681; else set -- -e SWARMBOX_TEST_WEB_IFACE=127.0.0.1; fi
+    for v in ${E2E_ENV:-}; do set -- "$@" -e "$v"; done
     token=$(tr '\0' '\n' < /proc/1/environ | sed -n 's/^CLAUDE_CODE_OAUTH_TOKEN=//p')
     # the name alone: podman takes the value from its own environment, so it is in no command line
     CLAUDE_CODE_OAUTH_TOKEN=$token podman run -d --name "$E2E_BOX" --userns=keep-id:uid=1000,gid=1000 -v "$E2E_WS:/home/agent" -v "$(dirname "$E2E_ROOT"):/repo:ro" \
         --tmpfs /tmp/swarmbox -e CLAUDE_CODE_OAUTH_TOKEN -e SWARMBOX_NAME="$E2E_BOX" -e SWARMBOX_WEB="${E2E_WEB:-0}" \
-        -e SWARMBOX_TEST_WEB_IFACE=127.0.0.1 -e SWARMBOX_TEST_NO_NESTED=1 "$E2E_IMAGE" >/dev/null
+        "$@" -e SWARMBOX_TEST_NO_NESTED=1 "$E2E_IMAGE" >/dev/null
     unset token
+    [ "${E2E_OUT:-0}" != 1 ] || E2E_PORT=$(podman port "$E2E_BOX" 7681/tcp | sed 's/.*://')
     i=0
     until podman exec "$E2E_BOX" test -S /tmp/swarmbox/core/box.sock 2>/dev/null; do
         i=$((i + 1)); [ $i -lt 120 ] || { echo "the box did not start"; podman logs "$E2E_BOX" 2>&1 | tail -30; return 1; }

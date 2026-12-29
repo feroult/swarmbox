@@ -1,33 +1,11 @@
-// The blocks of the box behind the Studio's address: /box/v1/... is the core's API and /bots/v1/... the bots' (docs/core.md, docs/bots.md). A page asks
-// them itself; nothing is read or changed on the way.
+// The core of the box, asked by the Studio's own server and by the cockpit (docs/core.md). A page asks it itself, at the gateway.
 import http from 'node:http';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { INSTANCE } from './box-actions.mjs';
-import { ApiError, SECURITY_HEADERS, checkSameOrigin, sendJson } from './http-utils.mjs';
+import { ApiError } from './http-utils.mjs';
 
 const BLOCKS = { box: ['core', 'box.sock'], bots: ['bots', 'bots.sock'] };
 export const socketOf = (block, env = process.env) => path.join(env.SB_RUN_DIR || env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox', ...BLOCKS[block]);
-const NAMES = { box: 'core of the box', bots: 'bots of the box' };
-const no = (res, status, code, message) => sendJson(res, status, { error: { code, message, retryable: status === 503, request_id: null } });
-
-/** True when the address is a block's: it answers. */
-export function handleBlocks(req, res) {
-  const m = /^\/(box|bots)(\/v1(?:[/?].*)?)$/.exec(req.url);
-  if (!m) return false;
-  res.setHeader('X-SwarmBox-Instance', INSTANCE); // the box answered, not something before it (box-actions.mjs)
-  if (req.method !== 'GET' && !checkSameOrigin(req)) { no(res, 403, 'forbidden', 'cross-origin calls are not allowed'); return true; }
-  const headers = Object.fromEntries(['content-type', 'content-length', 'transfer-encoding'].filter((k) => req.headers[k] !== undefined).map((k) => [k, req.headers[k]]));
-  const up = http.request({ socketPath: socketOf(m[1]), method: req.method, path: m[2], headers }, (r) => {
-    res.writeHead(r.statusCode, { ...SECURITY_HEADERS, 'Content-Type': r.headers['content-type'] || 'application/json', 'Cache-Control': 'no-store' });
-    r.pipe(res);
-    r.on('error', () => res.destroy());
-  });
-  up.on('error', () => { if (res.headersSent) res.destroy(); else no(res, 503, 'unavailable', `the ${NAMES[m[1]]} does not answer`); });
-  res.on('close', () => up.destroy());
-  req.pipe(up);
-  return true;
-}
 
 const LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const request = (client) => ({ id: `req_${[...randomBytes(16)].map((b) => LETTERS[b & 31]).join('')}`, author: { client, device: null, actor: null } });

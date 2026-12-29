@@ -35,9 +35,7 @@ SUP=""
 BUSSUP=""
 JANITOR=""
 CHATSUP=""
-CORESUP=""
-BOTSUP=""
-T3SUP=""
+BLOCKSUPS=""
 SVC=""
 INST=""
 STOPPING=0
@@ -110,7 +108,7 @@ log_trimmer() {
         sleep "${SWARMBOX_TEST_LOG_EVERY:-300}" &
         sp=$!
         wait "$sp" 2>/dev/null
-        for f in "$SERVE_LOG" "$SB_STATE_DIR/bus.log" "$SB_STATE_DIR/web-terminal.log" "$SB_STATE_DIR/chat.log" "$SB_STATE_DIR/core.log" "$SB_STATE_DIR/bots.log" "$SB_STATE_DIR/t3.log" "$SB_STATE_DIR/podman-service.log" \
+        for f in "$SERVE_LOG" "$SB_STATE_DIR/bus.log" "$SB_STATE_DIR/web-terminal.log" "$SB_STATE_DIR/chat.log" "$SB_STATE_DIR/core.log" "$SB_STATE_DIR/bots.log" "$SB_STATE_DIR/t3.log" "$SB_STATE_DIR/gateway.log" "$SB_STATE_DIR/speech.log" "$SB_STATE_DIR/podman-service.log" \
             "$SB_STATE_DIR/local-models/serve.log" "$SB_STATE_DIR/local-models/llama-server.log"; do
             trim_log "$f" "${SWARMBOX_TEST_LOG_MAX:-4194304}"
         done
@@ -141,11 +139,20 @@ stop_pid() {
     wait "$p" 2>/dev/null
 }
 
-# stop_children: the web, chat, core, bots, T3 and bus supervisors (which stop what they supervise), the installer job, the nested Podman service.
+# start_block NAME HEALTH-LINE: supervise the block NAME of the box (swarmbox-NAME, container/NAME). Exit 3: another one is running.
+start_block() {
+    command -v "swarmbox-$1" > /dev/null 2>&1 || return 0
+    log "step 10: starting the $1 supervisor"
+    SUP_PIDFILE="$SB_RUN_DIR/$1-supervisor.pid" supervise_one "$1" "$2" "$SB_STATE_DIR/$1.log" "$SB_PROGRAMS/swarmbox-$1 restart" 3 "swarmbox-$1" run &
+    BLOCKSUPS="$! $BLOCKSUPS"
+}
+
+# stop_children: the web, chat, bus and blocks' supervisors (which stop what they supervise), the installer job, the nested Podman service.
 # The multiplexer backend is left to end with the container.
 stop_children() {
     local p
-    for p in "$SUP" "$T3SUP" "$BOTSUP" "$CORESUP" "$CHATSUP" "$BUSSUP" "$INST" "$JANITOR"; do
+    # shellcheck disable=SC2086 # numbers with spaces between them; the last one started goes first
+    for p in "$SUP" $BLOCKSUPS "$CHATSUP" "$BUSSUP" "$INST" "$JANITOR"; do
         if [ -n "$p" ]; then
             stop_pid "$p"
         fi
@@ -153,8 +160,8 @@ stop_children() {
     if [ -n "$SVC" ]; then
         stop_pid "$SVC"
     fi
-    SUP=""; CHATSUP=""; CORESUP=""; BOTSUP=""; T3SUP=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
-    rm -f "${SB_RUN_DIR:-/nonexistent}/web-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/chat-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/core-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/bots-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/t3-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/bus-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/podman-supervisor.pid" 2>/dev/null
+    SUP=""; CHATSUP=""; BLOCKSUPS=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
+    [ -z "${SB_RUN_DIR:-}" ] || rm -f "$SB_RUN_DIR"/*-supervisor.pid 2>/dev/null
     return 0
 }
 
@@ -620,14 +627,16 @@ GPUEOF
         warn "multiplexer backend '${SWARMBOX_MUX:-herdr}' could not be loaded; see serve.log"
     fi
 
-    # step 10 [W]: start and supervise the web server (the herdr Web Studio), when the web terminal is on
+    # step 10 [W]: the server of the Web Studio, and the gateway (docs/gateway.md), which has the port and through which everything outside
+    # reaches the box. Both only while the web terminal is on.
     if [ "${SWARMBOX_WEB:-1}" = 0 ]; then
-        log "step 10: WEB=0, no web terminal and no supervisor"
+        log "step 10: WEB=0, no web terminal, no gateway and no supervisor of theirs"
     else
-        log "step 10: starting the web supervisor"
+        log "step 10: starting the web supervisor and the gateway"
         SUP_PIDFILE="$SB_RUN_DIR/web-supervisor.pid" supervise_one web "web terminal keeps crashing; see web-terminal.log" "$SB_STATE_DIR/web-terminal.log" \
             "$SB_PROGRAMS/swarmbox-web restart" "" swarmbox-web run &
         SUP=$!
+        start_block gateway "the gateway of the box keeps crashing; see gateway.log"
     fi
 
     # step 10b [W]: the engine of the Chat (docs/chat-mode.md), also when the Web Studio does not show its Chat: the core needs it.
@@ -640,28 +649,12 @@ GPUEOF
     fi
 
     # step 10c [W]: the core of the box (docs/core.md), which every client talks to. It needs neither the web server nor the Chat to be on.
-    if command -v swarmbox-core > /dev/null 2>&1; then
-        log "step 10c: starting the core supervisor"
-        SUP_PIDFILE="$SB_RUN_DIR/core-supervisor.pid" supervise_one core "the core of the box keeps crashing; see core.log" "$SB_STATE_DIR/core.log" \
-            "$SB_PROGRAMS/swarmbox-core restart" 3 swarmbox-core run &
-        CORESUP=$!
-    fi
-
+    start_block core "the core of the box keeps crashing; see core.log"
     # step 10d [W]: the bots of the box (docs/bots.md), for every client. What a bot needs to work (its addon) may come later.
-    if command -v swarmbox-bots > /dev/null 2>&1; then
-        log "step 10d: starting the bots supervisor"
-        SUP_PIDFILE="$SB_RUN_DIR/bots-supervisor.pid" supervise_one bots "the bots service keeps crashing; see bots.log" "$SB_STATE_DIR/bots.log" \
-            "$SB_PROGRAMS/swarmbox-bots restart" 3 swarmbox-bots run &
-        BOTSUP=$!
-    fi
-
-    # step 10e [W]: T3 Code and what joins it to the box (docs/t3.md). It waits until the addon t3 is installed.
-    if command -v swarmbox-t3 > /dev/null 2>&1; then
-        log "step 10e: starting the T3 supervisor"
-        SUP_PIDFILE="$SB_RUN_DIR/t3-supervisor.pid" supervise_one t3 "T3 Code's bridge keeps crashing; see t3.log" "$SB_STATE_DIR/t3.log" \
-            "$SB_PROGRAMS/swarmbox-t3 restart" 3 swarmbox-t3 run &
-        T3SUP=$!
-    fi
+    start_block bots "the bots service keeps crashing; see bots.log"
+    # step 10e [W]: what waits until its addon is installed: T3 Code and what joins it to the box (docs/t3.md), and speech to text (docs/voice.md)
+    start_block t3 "T3 Code's bridge keeps crashing; see t3.log"
+    start_block speech "speech to text keeps crashing; see speech.log"
 
     # the log trimmer (not a numbered step: it only keeps the logs from growing for ever)
     log_trimmer &

@@ -2,7 +2,7 @@
 // the browser's recognition service (the audio goes to the browser maker). Two browsers on the same box are two different places (one has
 // the language pack, the other has no recognition at all), so the choice and the consent to the service live here (localStorage), never in
 // the box's configuration. What the box says (its recognizer answers, which one and where it runs, the language and the vocabulary) comes
-// from /voice/health.
+// from /voice/v1.
 //
 // Pure where it can be: planEngines() decides from what is known, voice.js runs the plan.
 
@@ -141,8 +141,7 @@ function deviceStatus(lang = speechLang()) {
   return R && typeof R.install === 'function' && typeof R.available === 'function' ? 'downloadable' : 'unavailable';
 }
 
-// what the box's recognizer is right now: parakeet, gpu (Whisper on the GPU), cpu (Whisper on the CPU, also when the box did not say: an
-// older box), or '' (no recognizer answers, or it cannot run: runsOn none)
+// what the box's recognizer is right now: parakeet, gpu (Whisper on the GPU), cpu (Whisper on the CPU), or '' (no recognizer answers, or it cannot run: runsOn none)
 export function boxWhere() {
   if (!state.voiceAddonAvailable || state.voiceBox.runsOn === 'none') return '';
   if (state.voiceBox.recognizer === 'parakeet') return 'parakeet';

@@ -11,8 +11,8 @@ the SwarmBox web terminal (`swarmbox url`) from anywhere behind an email one-tim
      itself requiring the Access token (so a policy mistake cannot expose the shell)
   5. the DNS record for the hostname
   6. the `cloudflared` connector, run with Podman on this machine
-  7. with --mobile, for the phone app: an Access application for <name>.<domain>/m/* with the same
-     login and Managed OAuth (the app signs in with the same e-mail code), and the box told about it
+  7. with --app, for the phone app: an Access application for <name>.<domain>/device/* with the same
+     login and Managed OAuth (the app signs in with the same e-mail code)
 
 It is idempotent: run it again and it only changes what differs. Nothing is written
 to disk except your non-secret answers (domain, e-mails) so the next run is shorter.
@@ -73,11 +73,11 @@ CONNECTOR_NAME = DEFAULT_NAME + "-cloudflared"  # one connector per host, whatev
 DEFAULT_CONNECTOR_IMAGE = "docker.io/cloudflare/cloudflared:2026.10.7"
 DEFAULT_SESSION = "4h"  # applies to a first setup only; a rerun keeps what is configured
 ACCESS_HOST_MARK = "cloudflareaccess.com"
-# The phone app (mobile/docs/plan.md D-m, D-n): its API is the Studio's /m/*, behind an Access application of its own with
-# Managed OAuth, so the app signs in with the Studio's e-mail code in the system browser and gets a token (no service token).
-MOBILE_PATH = "/m/*"
-MOBILE_REDIRECT = "dev.swarmbox.app:/oauth/callback"   # the app's own scheme (mobile/app/lib/core/connection/access.dart)
-MOBILE_TOKEN_LIFETIME = "15m"     # one access token
+# The phone app (contracts/gateway-v1): a device asks under /device, behind an Access application of its own with Managed OAuth, so the app signs in
+# with the Studio's e-mail code in the system browser and gets a token, which opens nothing else (no service token).
+DEVICE_PATH = "/device/*"
+APP_REDIRECT = "dev.swarmbox.app:/oauth/callback"   # the app's own scheme
+APP_TOKEN_LIFETIME = "15m"     # one access token
 
 # The five permissions, as the permission group ids of Cloudflare (the same in every account: GET /accounts/<id>/tokens/permission_groups),
 # in the order of the table below. TOKEN_URL opens the dashboard's "create an account token" form with them already ticked
@@ -279,7 +279,7 @@ def load_saved():
         return {}
 
 
-def save_config(domain, emails, tunnel, session=None, hostname=None, name=None, previews=None, mobile=None):
+def save_config(domain, emails, tunnel, session=None, hostname=None, name=None, previews=None, phone=None):
     """Writes cloudflare.json (mode 600) through a new file made by mkstemp and renamed over the old one: a symlink at the
     final name is replaced, never written through, and the file is not readable by other accounts (security review SR-04)."""
     path = config_path()
@@ -296,8 +296,8 @@ def save_config(domain, emails, tunnel, session=None, hostname=None, name=None, 
             data["name"] = name
         if previews is not None:
             data["previews"] = bool(previews)
-        if mobile is not None:
-            data["mobile"] = bool(mobile)
+        if phone is not None:
+            data["app"] = bool(phone)
         fd, tmp = tempfile.mkstemp(prefix="cloudflare.json.", dir=os.path.dirname(path))
         with os.fdopen(fd, "w") as f:
             json.dump(data, f, indent=2)
@@ -435,9 +435,9 @@ def step_app(api, account, host, name, session, idp_id, policy_id, saved_session
     return existing["aud"], session
 
 
-def mobile_host(host):
-    """The Access application's domain for the phone app's API: the path /m/* of the Studio's name."""
-    return host + MOBILE_PATH
+def device_host(host):
+    """The Access application's domain for the phone app's API: the path /device/* of the Studio's name."""
+    return host + DEVICE_PATH
 
 
 def find_app(api, account, domain):
@@ -445,7 +445,7 @@ def find_app(api, account, domain):
                  if a.get("domain") == domain), None)
 
 
-def mobile_oauth(session):
+def app_oauth(session):
     """The app stays signed in (its refresh token) as long as a browser does in the Studio: one --session for both."""
     return {
         "enabled": True,
@@ -453,9 +453,9 @@ def mobile_oauth(session):
             "enabled": True,
             "allow_any_on_localhost": True,
             "allow_any_on_loopback": True,
-            "allowed_uris": [MOBILE_REDIRECT],
+            "allowed_uris": [APP_REDIRECT],
         },
-        "grant": {"session_duration": session, "access_token_lifetime": MOBILE_TOKEN_LIFETIME},
+        "grant": {"session_duration": session, "access_token_lifetime": APP_TOKEN_LIFETIME},
     }
 
 
@@ -468,11 +468,11 @@ def holds(have, want):
     return have == want
 
 
-def step_mobile_app(api, account, host, name, session, idp_id, policy_id):
-    """The phone app's Access application: /m/* of the Studio's name, the Studio's login and policy (the same people, the
+def step_phone_app(api, account, host, name, session, idp_id, policy_id):
+    """The phone app's Access application: /device/* of the Studio's name, the Studio's login and policy (the same people, the
     same e-mail code), and Managed OAuth, so a client that is not a browser gets a 401 that names the authorization server
     instead of the login page. Returns its AUD."""
-    domain = mobile_host(host)
+    domain = device_host(host)
     existing = find_app(api, account, domain)
     desired = {
         "type": "self_hosted",
@@ -484,13 +484,13 @@ def step_mobile_app(api, account, host, name, session, idp_id, policy_id):
         "auto_redirect_to_identity": True,
         "app_launcher_visible": False,
         "policies": [{"id": policy_id, "precedence": 1}],
-        "oauth_configuration": mobile_oauth(session),
+        "oauth_configuration": app_oauth(session),
     }
     label = "Access application for the phone app (%s, sign-in with the e-mail code)" % domain
     if existing is None:
         created = api.call("POST", "/accounts/%s/access/apps" % account, desired) or {}
         changed(label, "created")
-        return created.get("aud", "<new-mobile-aud>")
+        return created.get("aud", "<new-app-aud>")
     same = (existing.get("type") == "self_hosted"
             and existing.get("session_duration") == session
             and existing.get("allowed_idps") == [idp_id]
@@ -505,12 +505,12 @@ def step_mobile_app(api, account, host, name, session, idp_id, policy_id):
     return existing["aud"]
 
 
-def step_mobile_off(api, account, host):
+def step_phone_off(api, account, host):
     """Takes the phone app's Access application away (its audience already left the route)."""
-    for a in api.paged("/accounts/%s/access/apps" % account, {"domain": mobile_host(host)}):
-        if a.get("domain") == mobile_host(host):
+    for a in api.paged("/accounts/%s/access/apps" % account, {"domain": device_host(host)}):
+        if a.get("domain") == device_host(host):
             api.call("DELETE", "/accounts/%s/access/apps/%s" % (account, a["id"]))
-            changed("Access application for the phone app (%s)" % mobile_host(host), "removed")
+            changed("Access application for the phone app (%s)" % device_host(host), "removed")
 
 
 def step_tunnel(api, account, tunnel_name):
@@ -554,7 +554,7 @@ def check_wildcard_owner(api, account, tunnel_id, domain, port):
 
 def step_route(api, account, tunnel_id, host, port, team, auds):
     """The route of one name; `auds` are the Access applications whose token the origin accepts (the Studio's, and the
-    phone app's for /m/* when it is on)."""
+    phone app's for /device/* when it is on)."""
     path = "/accounts/%s/cfd_tunnel/%s/configurations" % (account, tunnel_id)
     current = {}
     if not tunnel_id.startswith("<new"):
@@ -861,58 +861,19 @@ def tell_box(args, domain, previews, studio=None):
              % (e, "add" if previews else "remove", domain))
 
 
-def resolve_mobile(args, domain, saved, existing):
-    """--mobile / --no-mobile, else what this box answered before, else on when Cloudflare already has the application (a
+def resolve_phone(args, domain, saved, existing):
+    """--app / --no-app, else what this box answered before, else on when Cloudflare already has the application (a
     lost cloudflare.json must not take the phone's route away), else off. Never asked: the app is opt-in."""
-    if args.mobile:
+    if args.app:
         return True
-    if args.no_mobile:
+    if args.no_app:
         return False
-    if "mobile" in saved and saved.get("name") == args.name and saved.get("domain") == domain:
-        return bool(saved["mobile"]) or existing
+    if "app" in saved and saved.get("name") == args.name and saved.get("domain") == domain:
+        return bool(saved["app"]) or existing
     return existing
 
 
-def box_mobile_file(args):
-    return os.path.join(args.box_state, "mobile-access.json") if args.box_state else None
-
-
-def tell_box_mobile(args, auth_domain, aud):
-    """Writes (aud given) or removes the file the box's Web Studio reads to trust Access's assertion of the person
-    (container/web/herdr/mobile-access.mjs): the team and the phone app's audience, so a phone paired behind the login
-    keeps whose it is (the e-mail). Nothing secret. Never fatal: without it the phone still pairs, without the e-mail."""
-    path = box_mobile_file(args)
-    if not path:
-        if aud:
-            info("the box's state folder is unknown here: a phone pairs, but the box will not know whose it is")
-        return
-    try:
-        if not aud:
-            if os.path.exists(path):
-                os.unlink(path)
-                changed("the phone app's sign-in in the box", "removed")
-            return
-        data = {"team_domain": auth_domain, "aud": [aud]}
-        try:
-            with open(path) as f:
-                if json.load(f) == data:
-                    ok("the box knows whose a phone signed in with the e-mail code is")
-                    return
-        except (OSError, ValueError):
-            pass
-        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix="mobile-access.json.", dir=os.path.dirname(path))
-        with os.fdopen(fd, "w") as f:
-            json.dump(data, f)
-            f.write("\n")
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
-        changed("the box knows whose a phone signed in with the e-mail code is", "told")
-    except OSError as e:
-        warn("could not tell the box about the phone app's sign-in (%s): a phone pairs, without its e-mail" % e)
-
-
-def check_mobile_gate(url, timeout=60):
+def check_phone_gate(url, timeout=60):
     """('oauth'|'login-page'|'exposed'|'unknown', detail) for the phone app's API without a token: Managed OAuth answers 401
     with a WWW-Authenticate that names its metadata; a redirect is the browser's login page (Managed OAuth off)."""
     opener = urllib.request.build_opener(_NoRedirect)
@@ -967,20 +928,20 @@ def cmd_apply(args):
     say()
     try:
         zone, account = step_zone(api, domain)
-        team, auth_domain = step_org(api, account)
-        mobile = resolve_mobile(args, domain, saved, find_app(api, account, mobile_host(host)) is not None)
-        if mobile:
-            info("phone app: https://%s%s, sign-in with the same e-mail code" % (host, MOBILE_PATH[:-1]))
+        team, _ = step_org(api, account)
+        phone = resolve_phone(args, domain, saved, find_app(api, account, device_host(host)) is not None)
+        if phone:
+            info("phone app: https://%s%s, sign-in with the same e-mail code" % (host, DEVICE_PATH[:-1]))
         # Access first: the hostname must never be routable without a login in front of it.
         idp_id = step_idp(api, account)
         policy_id = step_policy(api, account, host, emails)
         aud, session = step_app(api, account, host, args.name, args.session, idp_id, policy_id,
                                 saved.get("session"))
-        maud = step_mobile_app(api, account, host, args.name, session, idp_id, policy_id) if mobile else None
+        paud = step_phone_app(api, account, host, args.name, session, idp_id, policy_id) if phone else None
         tunnel_id = step_tunnel(api, account, args.tunnel)
-        step_route(api, account, tunnel_id, host, args.port, team, [aud] + ([maud] if maud else []))
-        if not mobile:
-            step_mobile_off(api, account, host)    # after the route, which no longer accepts its token
+        step_route(api, account, tunnel_id, host, args.port, team, [aud] + ([paud] if paud else []))
+        if not phone:
+            step_phone_off(api, account, host)    # after the route, which no longer accepts its token
         step_dns(api, zone, host, tunnel_id)
         if previews:
             # the same steps for *.<domain>, in the same order (login before route), with a policy of its own
@@ -991,10 +952,8 @@ def cmd_apply(args):
             step_route(api, account, tunnel_id, whost, args.port, team, [waud])
             step_dns(api, zone, whost, tunnel_id)
         if not api.dry_run:
-            save_config(domain, emails, args.tunnel, session, host, args.name, previews, mobile)  # before the connector, so a retry needs no flags
+            save_config(domain, emails, args.tunnel, session, host, args.name, previews, phone)  # before the connector, so a retry needs no flags
             tell_box(args, domain, previews, host)
-            if mobile or args.no_mobile:
-                tell_box_mobile(args, auth_domain, maud)
         connector_ok = True
         if not args.no_connector:
             image = args.connector_image or os.environ.get("SWARMBOX_CLOUDFLARED_IMAGE") or DEFAULT_CONNECTOR_IMAGE
@@ -1025,16 +984,16 @@ def cmd_apply(args):
                 exit_code = 2
             else:
                 warn("could not confirm the previews yet (%s)." % detail)
-        if mobile and exit_code == 0:
-            state, detail = check_mobile_gate("https://%s/m/v1/meta" % host, timeout=args.verify_timeout)
+        if phone and exit_code == 0:
+            state, detail = check_phone_gate("https://%s/device/gateway/v1" % host, timeout=args.verify_timeout)
             if state == "oauth":
-                ok("phone app: https://%s/m/v1 asks for the sign-in a phone can do (Managed OAuth)" % host)
+                ok("phone app: https://%s/device asks for the sign-in a phone can do (Managed OAuth)" % host)
             elif state == "exposed":
-                warn("EXPOSED: https://%s/m/v1/meta answered %s. Turn the phone app off now: %s --no-mobile"
+                warn("EXPOSED: https://%s/device/gateway/v1 answered %s. Turn the phone app off now: %s --no-app"
                      % (host, detail, run_name("apply")))
                 exit_code = 2
             elif state == "login-page":
-                warn("phone app: https://%s/m/v1 still answers with the browser's login page, so the app cannot sign in. "
+                warn("phone app: https://%s/device still answers with the browser's login page, so the app cannot sign in. "
                      "Managed OAuth can take a minute; run `%s` shortly." % (host, run_name("status")))
             else:
                 warn("could not confirm the phone app's sign-in yet (%s)." % detail)
@@ -1047,7 +1006,7 @@ def cmd_apply(args):
         say("  https://%s   (log in with the e-mail code; `swarmbox url` prints it again)" % host)
         if previews:
             say("  https://<N>.%s       a server of the box, once `swarmbox preview share <N>` shares it" % domain)
-        if mobile:
+        if phone:
             say("  In the SwarmBox app on your phone: Connect to a box, type %s, and sign in with the e-mail code" % host)
         if not os.environ.get("SWARMBOX_REMOTE_WRAPPED"):   # `swarmbox remote setup` says these itself, after its own offer
             say("\nTo have `swarmbox` bring the tunnel up on every entry without any API token, get the tunnel's "
@@ -1087,8 +1046,6 @@ def cmd_remove(args):
         die(explain(e, api.token))
     if not DRY and (args.previews or preview_host(domain) in hosts):
         tell_box(args, domain, False)
-    if not DRY and not args.previews:
-        tell_box_mobile(args, None, None)
     if args.previews:
         saved_now = load_saved()
         if saved_now.get("previews") and saved_now.get("domain") == domain and not DRY:
@@ -1145,7 +1102,7 @@ def remove_host(api, zone, account, tunnel_name, host):
         if a.get("domain") == host:
             api.call("DELETE", "/accounts/%s/access/apps/%s" % (account, a["id"]))
             changed("Access application for %s" % host, "removed")
-    step_mobile_off(api, account, host)    # the phone app's, before the policy it shares
+    step_phone_off(api, account, host)    # the phone app's, before the policy it shares
     for p in api.paged("/accounts/%s/access/policies" % account):
         if p.get("name") == "SwarmBox %s" % host:
             api.call("DELETE", "/accounts/%s/access/policies/%s" % (account, p["id"]))
@@ -1195,7 +1152,7 @@ def build_parser():
         epilog=TOKEN_HELP.replace("%", "%%") + "\n\nExamples:\n"
                "  export CLOUDFLARE_API_TOKEN=...   # or just run it and paste when asked\n"
                "  %(prog)s web.example.com --email you@example.com   # the zone (example.com) is found from the address\n"
-               "  %(prog)s --mobile                 # also the SwarmBox phone app (sign-in with the e-mail code)\n"
+               "  %(prog)s --app                 # also the SwarmBox phone app (sign-in with the e-mail code)\n"
                "  %(prog)s --dry-run                # show what would change (read-only)\n"
                "  %(prog)s status                   # read-only report + login check\n"
                "  %(prog)s token                    # print ONLY the tunnel token (for SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN)\n"
@@ -1222,7 +1179,7 @@ def build_wrapped_parser():
                      "token": "Print only the tunnel's own token, for SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN."}[word],
         epilog=TOKEN_HELP.replace("%", "%%") + "\n\nExamples:\n"
                "  swarmbox remote setup web.example.com --email you@example.com\n"
-               "  swarmbox remote setup --mobile      # also the SwarmBox phone app (sign-in with the e-mail code)\n"
+               "  swarmbox remote setup --app      # also the SwarmBox phone app (sign-in with the e-mail code)\n"
                "  swarmbox remote setup --dry-run     # show what would change (read-only)\n"
                "  swarmbox remote status              # read-only report + login check\n"
                "  swarmbox remote off --yes",
@@ -1255,10 +1212,10 @@ def add_options(p):
                         "the box once it is shared in it (remembered); "
                         + ("with off: take only the previews away" if WRAPPED else "with remove: remove only the previews"))
     p.add_argument("--no-previews", action="store_true", help="no previews, and do not ask (%s)" % ("setup" if WRAPPED else "apply"))
-    p.add_argument("--mobile", action="store_true",
-                   help="also let the SwarmBox phone app in: <name>.<domain>/m/* behind the same login, with Managed OAuth so "
+    p.add_argument("--app", action="store_true",
+                   help="also let the SwarmBox phone app in: <name>.<domain>/device/* behind the same login, with Managed OAuth so "
                         "the app signs in with the e-mail code and pairs (remembered)")
-    p.add_argument("--no-mobile", action="store_true", help="take the phone app's access away (%s)" % ("setup" if WRAPPED else "apply"))
+    p.add_argument("--no-app", action="store_true", help="take the phone app's access away (%s)" % ("setup" if WRAPPED else "apply"))
     p.add_argument("--box-state", help=argparse.SUPPRESS)  # the box's state folder in its workspace (set by `swarmbox remote`)
     p.add_argument("-y", "--yes", action="store_true",
                    help="do not ask for confirmation (%s)" % ("off" if WRAPPED else "remove"))
@@ -1289,8 +1246,8 @@ def main(argv=None):
         if args.hostname and norm_name(args.hostname) != norm_name(args.address):
             parser.error("give the address once: either %s or --hostname %s" % (args.address, args.hostname))
         args.hostname = args.address
-    if args.mobile and args.no_mobile:
-        parser.error("--mobile and --no-mobile: give one")
+    if args.app and args.no_app:
+        parser.error("--app and --no-app: give one")
     if not 1 <= args.port <= 65535:
         die("--port must be 1-65535")
     if args.command != "token":

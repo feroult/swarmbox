@@ -3,8 +3,8 @@
 
 usage: swarmbox-doctor [--json] [--no-color]
 
-Checks: nested Podman, workspace disk, memory, the box's health file, the Web Studio and the bus (how often their supervisor restarted
-them in the last hour, from its markers in web-terminal.log and bus.log), addons (swarmbox addon check), agents
+Checks: nested Podman, workspace disk, memory, the box's health file, the gateway (its port), the Web Studio and the bus (how often
+their supervisor restarted them in the last hour, from its markers in gateway.log, web-terminal.log and bus.log), addons (swarmbox addon check), agents
 (swarmbox-agents), stacks (swarmbox stack check --json), worktrees (swarmbox-worktree scan: orphan folders) and previews (the
 registry's ports that nothing listens on) and usage (swarmbox-usage --check: an agent whose transcripts its adapter no longer
 reads). Read-only: it changes nothing; the fixes are commands for you to run.
@@ -222,11 +222,17 @@ def restart_warning(name, log, what, now=""):
 def check_web():
     if os.environ.get("SWARMBOX_WEB", "1") == "0":
         return check("web studio", PASS, "off (WEB=0)")
+    return restart_warning("web", "web-terminal.log", "web studio") or check("web studio", PASS, "no restarts in the last hour")
+
+
+def check_gateway():
+    if os.environ.get("SWARMBOX_WEB", "1") == "0":
+        return check("gateway", PASS, "off (WEB=0)")
     port = web_port()
     if not listening(port):
-        return check("web studio", FAIL, "nothing listens on port %d" % port, "`swarmbox restart` on the host")
+        return check("gateway", FAIL, "nothing listens on port %d" % port, "`swarmbox restart` on the host")
     now = "listening on port %d" % port
-    return restart_warning("web", "web-terminal.log", "web studio", now) or check("web studio", PASS, now)
+    return restart_warning("gateway", "gateway.log", "gateway", now) or check("gateway", PASS, now)
 
 
 def check_bus():
@@ -336,7 +342,7 @@ def check_usage():
     return check("usage", PASS, "requests in the ledger: %s" % (", ".join(counted) or "none yet"))
 
 
-CHECKS = (check_podman, check_disk, check_memory, check_health, check_web, check_bus, check_addons, check_agents, check_stacks,
+CHECKS = (check_podman, check_disk, check_memory, check_health, check_gateway, check_web, check_bus, check_addons, check_agents, check_stacks,
           check_worktrees, check_previews, check_usage)
 
 

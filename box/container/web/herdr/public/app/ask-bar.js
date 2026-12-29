@@ -11,6 +11,7 @@
 // The bar's row is always there, so every tab's terminal has one size and a tab switch resizes nothing: an agent tab fills it, with or
 // without a prompt; a shell (or no tab) leaves it blank (data-blank, nothing in it to see, read or reach).
 
+import { agoText } from './ago.js';
 import { state, actions, activeSession } from './state.js';
 import { tabAgentKind } from './icons.js';
 import { showTermToast, scrollWithin } from './ui-chrome.js';
@@ -56,16 +57,6 @@ function agentOf(addr) {
 function reservedOf(kind) {
   const a = kind && state.agentReg.byId.get(kind);
   return a && Array.isArray(a.reserved_prefixes) ? a.reserved_prefixes : RESERVED;
-}
-
-export function agoText(at, now = Date.now()) {
-  const s = Math.max(0, Math.round((now - at) / 1000));
-  if (s < 45) return tr('terminal.prompt_now');
-  const m = Math.round(s / 60);
-  if (m < 60) return tr('terminal.prompt_min', { n: m });
-  const h = Math.round(m / 60);
-  if (h < 24) return tr('terminal.prompt_hour', { n: h });
-  return tr('terminal.prompt_day', { n: Math.round(h / 24) });
 }
 
 function clockText(at) {

@@ -173,7 +173,7 @@ export const state = {
   ptyConnected: false,
   currentApproval: null,
   voiceAddonAvailable: false,
-  // what /voice/health says besides ok: where Whisper would run (gpu, cpu, none when it cannot; '' not asked yet), the box's voice.language
+  // what /voice/v1 says: where Whisper would run (gpu, cpu, none when it cannot; '' not asked yet), the box's voice.language
   // and vocabulary
   voiceBox: { runsOn: '', recognizer: '', language: '', vocabulary: '' },
   // the browser's on-device recognition for a language (speech.js probeDevice): available | downloadable | downloading | unavailable

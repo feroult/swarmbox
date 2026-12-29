@@ -17,7 +17,6 @@ import {
   serveFile,
   validateOpenUrl,
 } from './http-utils.mjs';
-import { handleBlocks } from './blocks.mjs';
 import { withActions } from './box-actions.mjs';
 import { handleBrowserRoutes } from './routes-browser.mjs';
 import { handleMcpRoutes } from './routes-mcp.mjs';
@@ -44,7 +43,6 @@ export function internalMessage(err) {
 
 export function createHttpHandler(ctx) {
   return withActions(async (req, res) => {
-    if (handleBlocks(req, res)) return;
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = url.pathname;
 

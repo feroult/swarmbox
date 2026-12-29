@@ -24,7 +24,7 @@ Commands
 
 Choice of mutants: ~250 by default, spread over the product files in TARGETS in proportion to the weight of each (the logic that can
 regress: risk classifier and policy, the bus, tabs guards and redaction, the host settings and create-flags, the addon manager, the
-entrypoint, the voice routing, the release scripts), by a seeded random choice: the same seed and the same sources give
+entrypoint, the release scripts), by a seeded random choice: the same seed and the same sources give
 the same plan. A plan file records each mutant as an exact text replacement, so `run --plan plan.json` replays the SAME mutants later
 (after the suite was reorganised): a mutant whose original text is no longer in the file is reported as stale and skipped.
 

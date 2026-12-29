@@ -188,14 +188,12 @@ class ShellMuxLoader(unittest.TestCase):
             "SWARMBOX_TEST_MUX_DIR": self.mux_dir,
             "SWARMBOX_TEST_RUN_DIR": run_dir,
             "SWARMBOX_MUX": "fake",
-            "SWARMBOX_VOICE_WEB": "0",
-            "SWARMBOX_TEST_WEB_PORT": "7799",
             "FAKE_MUX_LOG": self.log_path,
             "LANG": "C.UTF-8",
         }
         r = subprocess.run(["bash", WEB_SH, "run"], env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(read_text(self.log_path).splitlines(), ["web_run:7799:0.0.0.0:"])
+        self.assertEqual(read_text(self.log_path).splitlines(), ["web_run:%s::" % os.path.join(run_dir, "studio", "studio.sock")])
 
 
 class TabsCustomBackend(unittest.TestCase):

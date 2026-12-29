@@ -34,7 +34,7 @@ they are in the git history.
 ## Guides: addons
 
 - [sysop.md](sysop.md): the sysop, the agent that operates the box from a goal in plain words.
-- [voice.md](voice.md): voice input with Whisper or Parakeet, published on the bus.
+- [voice.md](voice.md): speech into text, in the box, with Parakeet or Whisper.
 - [local-models.md](local-models.md): a language model served in the box, on its GPU when it has one.
 - [t3.md](t3.md): T3 Code as another client of the box, beside the Web Studio.
 
@@ -47,6 +47,7 @@ they are in the git history.
 ## Design records
 
 - [core.md](core.md): the core, one service and one API for every client.
+- [gateway.md](gateway.md): the gateway, the port of the box: paired devices, what each may do, notices.
 - [bots.md](bots.md): the bots service, one API for the Sysop and the bots to come.
 - [addons.md](addons.md): the addon model and the contract of an addon, an agent addon included (`agent.conf`, hooks, usage adapters).
 - [sysop-design.md](sysop-design.md): the sysop's brain, its isolation and stream, events, automations,

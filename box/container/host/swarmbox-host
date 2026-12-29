@@ -90,7 +90,7 @@ usage: swarmbox [--plain] [command [args...]]
                                       browser, setting, usage, mcp, model, voice, bot, preview, power, box, status (swarmbox session --help)
   addon prefetch [--with] [NAME...]   download addons into this host's cache, so that new boxes install them from it (no box needed)
   addon status [--json] [--wait SECS] the installs of WITH at box start: queued, installing, installed or failed (exit 0 when all done)
-  remote setup|status|off|token       remote access through Cloudflare (--dry-run shows the changes; --mobile: the phone app too)
+  remote setup|status|off|token       remote access through Cloudflare (--dry-run shows the changes; --app: the phone app too)
   help                  this list
 USAGE
 }
@@ -101,7 +101,7 @@ USAGE
 is_file_key() {
     case $1 in
         WORKSPACE|HOSTNAME|TZ|INIT|PORTS|HOST_ACCESS|GPU|KVM|BROWSER_URL|WEB|WEB_PORT|WITH|AGENT|YOLO|ENV_KEYS|IMAGE|CLOUDFLARE_TUNNEL_TOKEN) return 0 ;;
-        voice.language|voice.stt.model|voice.stt.device|voice.stt.vocabulary|voice.web|voice.topic) return 0 ;;
+        voice.language|voice.stt.model|voice.stt.device|voice.stt.vocabulary) return 0 ;;
         sysop.brain|sysop.model|sysop.autonomy|sysop.autoname|sysop.autocontext|sysop.summaries|sysop.countdown|sysop.max_steps|sysop.max_seconds|sysop.topic|sysop.group) return 0 ;;
         chat.enabled|chat.keep_days) return 0 ;;
         previews.flat) return 0 ;;
@@ -131,7 +131,7 @@ env_of() {
     done
     ENV_OF=SWARMBOX_$ENV_OF
 }
-VOICE_KEYS='voice.language voice.stt.model voice.stt.device voice.stt.vocabulary voice.web voice.topic'
+VOICE_KEYS='voice.language voice.stt.model voice.stt.device voice.stt.vocabulary'
 SYSOP_KEYS='sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group'
 CHAT_KEYS='chat.enabled chat.keep_days'   # the Chat of the Web Studio (docs/chat-mode.md); days the log of a closed chat stays
 PREVIEWS_KEYS='previews.flat'   # the Studio hosts whose previews are flat (<N>-<label>.<parent>, docs/previews.md); empty: none
@@ -141,7 +141,7 @@ ADDON_KEYS="$VOICE_KEYS $SYSOP_KEYS $CHAT_KEYS $PREVIEWS_KEYS $MODELS_KEYS $ADDO
 
 is_key() { [ "$1" = NAME ] || is_file_key "$1"; }
 
-ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU KVM BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.device voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group chat.enabled chat.keep_days previews.flat models.model models.device models.context models.idle models.vision addons.cache_max_age addons.downloads addons.auto_update'
+ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU KVM BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.device voice.stt.vocabulary sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group chat.enabled chat.keep_days previews.flat models.model models.device models.context models.idle models.vision addons.cache_max_age addons.downloads addons.auto_update'
 
 # Sets DEFAULT_VAL to the built-in default (no subshell: these run for every key of every command); empty means "no default"
 # (the key is unset). AGENT has none here: the box records the first addon of WITH.
@@ -167,8 +167,7 @@ default_val() {
         addons.downloads) DEFAULT_VAL=2 ;;
         addons.auto_update) DEFAULT_VAL=1 ;;
         models.vision) DEFAULT_VAL=on ;;
-        voice.web) DEFAULT_VAL=1 ;;
-        voice.topic|sysop.topic) DEFAULT_VAL=goal ;;
+        sysop.topic) DEFAULT_VAL=goal ;;
         sysop.group) DEFAULT_VAL=sysop ;;
         sysop.brain) DEFAULT_VAL=auto ;;
         sysop.model) DEFAULT_VAL=auto ;;
@@ -693,7 +692,7 @@ validate_value() {
                 *) _bad "it must be auto (the box gets the host's /dev/kvm when you can use it) or off."; return 1 ;;
             esac
             ;;
-        HOST_ACCESS|WEB|YOLO|voice.web|chat.enabled|addons.auto_update)
+        HOST_ACCESS|WEB|YOLO|chat.enabled|addons.auto_update)
             case $V_OUT in
                 0|1) ;;
                 *) _bad "it must be 0 or 1."; return 1 ;;
@@ -833,7 +832,7 @@ validate_value() {
                 valid_int_range "$V_OUT" 10 3600 || { _bad "it must be 0 (unlimited) or a whole number of seconds from 10 to 3600."; return 1; }
             fi
             ;;
-        voice.topic|sysop.topic)
+        sysop.topic)
             valid_topic_name "$V_OUT" || { _bad "it must be a bus topic name: lower-case letters, digits, '.', '_' and '-', starting with a letter or digit, at most 63 characters."; return 1; }
             ;;
         previews.flat)
@@ -4098,7 +4097,7 @@ cmd_remote() {
     if [ "$r_sub" = status ]; then
         r_rc=0
         python3 "$r_script" status --name "$BOX" --port "$r_port" "$@" || r_rc=$?
-        [ "$r_rc" -eq 2 ] || remote_host_lines "$r_state"
+        [ "$r_rc" -eq 2 ] || remote_host_lines
         exit "$r_rc"
     fi
     if [ "$r_sub" != setup ]; then
@@ -4125,8 +4124,8 @@ cmd_remote() {
     exit "$r_rc"
 }
 
-# The host side of `remote status`: the public name, the connector, the login length and whether the box pairs the phone app
-# through the login ($1: the box's state folder, or empty). The script's status is read-only and needs the API token; these
+# The host side of `remote status`: the public name, the connector, the login length and whether the phone app is let in
+# (what the last setup wrote). The script's status is read-only and needs the API token; these
 # lines need neither. The connector is asked with one inspect of the exact name; a missing podman or any
 # answer that is not "no such container" is "unknown", never an error (the exit code is the script's).
 remote_host_lines() {
@@ -4158,10 +4157,10 @@ remote_host_lines() {
     h_s=
     [ ! -r "$CFG_ROOT/cloudflare.json" ] || h_s=$(url_json_key session)
     printf '  login session: %s\n' "${h_s:-not recorded (the default is applied at the next setup)}"
-    if [ -n "${1:-}" ] && [ -f "$1/mobile-access.json" ]; then
-        printf '  phone app: the box pairs a phone signed in with the e-mail code\n'
+    if [ -r "$CFG_ROOT/cloudflare.json" ] && grep -q '"app": true' "$CFG_ROOT/cloudflare.json"; then
+        printf '  phone app: on (a phone signs in with the e-mail code and pairs)\n'
     else
-        printf '  phone app: off (swarmbox remote setup --mobile)\n'
+        printf '  phone app: off (swarmbox remote setup --app)\n'
     fi
 }
 
@@ -4773,7 +4772,7 @@ attach_main() {
     if [ -t 0 ] && [ -t 1 ]; then a_t=-it; fi
     case ${1-} in
         # the groups of container/cli (tests/fast/test_swarmbox_command.py keeps the list whole); `open` is for who is in the box
-        addon|agent|bot|box|browser|container|event|job|mcp|model|package|preview|repo|session|setting|stack|status|storage|t3|usage|voice|worktree)
+        addon|agent|bot|box|browser|container|device|event|job|mcp|model|package|preview|repo|session|setting|stack|status|storage|t3|usage|voice|worktree)
             exec podman exec "$a_t" -e TERM -e COLORTERM "$a_name" swarmbox "$@" ;;
         attach) shift ;;
     esac

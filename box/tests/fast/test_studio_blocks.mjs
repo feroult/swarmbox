@@ -1,9 +1,9 @@
-// The blocks of the box at the Studio's own address (container/web/herdr/blocks.mjs), and what the Studio's server still does itself with them: the end of
-// a sign-in to an MCP server, and the picture of a tab of the box's browser. The Studio's real handler in front of a real core.
+// What the Studio's server still does itself with the blocks of the box (container/web/herdr/blocks.mjs): what is chosen at a terminal, the end of a
+// sign-in to an MCP server, and the picture of a tab of the box's browser. The Studio's real handler in front of a real core.
 import http from 'node:http';
 import net from 'node:net';
 import test from 'node:test';
-import { ask, assert, fakeTabs, fs, path, programs, serve, tempDir } from '../support/core/kit.mjs';
+import { assert, fakeTabs, fs, path, programs, serve, tempDir } from '../support/core/kit.mjs';
 import { choose } from '../../container/web/herdr/blocks.mjs';
 import { createHttpHandler } from '../../container/web/herdr/http-routes.mjs';
 import { handleBrowserUpgrade, setBrowserSizeLog } from '../../container/web/herdr/routes-browser.mjs';
@@ -25,31 +25,7 @@ async function world(t, bodies = {}, { away = false } = {}) {
   const post = (where, body, headers = {}) => fetch(at + where, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...headers } });
   return { ...box, p, dir, at, port: server.address().port, post, get: (where) => fetch(at + where) };
 }
-const setting = async (w, id) => (await (await w.get('/box/v1/settings')).json()).state.items.find((i) => i.id === id).value;
-
-test('a page asks the core at the address of the Studio, and gets its own answers and refusals', async (t) => {
-  const w = await world(t);
-  const r = await w.get('/box/v1');
-  assert.deepEqual([r.status, r.headers.get('cache-control'), Boolean(r.headers.get('x-swarmbox-instance')), (await r.json()).box.name], [200, 'no-store', true, 'swarmbox-test-core']);
-  const { state: { revision } } = await (await w.get('/box/v1/settings')).json();
-  const body = ask({ action: 'set', target: null, args: { revision, values: { theme: 'nord' } } });
-  const first = await (await w.post('/box/v1/settings/actions', body, { Origin: w.at })).json();
-  const again = await (await w.post('/box/v1/settings/actions', body)).json();
-  assert.deepEqual([first.repeated, again.repeated, await setting(w, 'theme')], [false, true, 'nord']);
-  const no = await w.get('/box/v1/storage/nothing');
-  assert.deepEqual([no.status, (await no.json()).error.code], [404, 'not_found']);
-  assert.equal((await (await w.get('/box/v1/usage?since=never')).json()).error.code, 'bad_usage_query', 'the query goes along');
-});
-
-test('another site changes nothing, and a block that is away says so, to be asked again', async (t) => {
-  const w = await world(t);
-  const evil = await w.post('/box/v1/settings/actions', ask({ action: 'set', target: null, args: {} }), { Origin: 'https://evil.example' });
-  assert.deepEqual([evil.status, (await evil.json()).error.code], [403, 'forbidden']);
-  const bots = await w.get('/bots/v1');
-  const { error } = await bots.json();
-  assert.deepEqual([bots.status, error.code, error.retryable], [503, 'unavailable', true]);
-  assert.equal((await w.get('/voice/v1')).status, 404);
-});
+const setting = async (w, id) => (await w.api.group('settings')).items.find((i) => i.id === id).value;
 
 test('a setting chosen at the terminal stays though another hand changed one meanwhile', async (t) => {
   const w = await world(t);

@@ -153,3 +153,24 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 147 | The words Claude Code uses today for "out of quota" are recognised | only the older ones | found in the real program: the pause of the automations would not have worked |
 | 148 | Antigravity is allowed each call of the profile by its name, not the whole server | `mcp(server/*)` | found by the proof with the real program: a call the profile did not give was answered |
 | 149 | The Sysop keeps its own watcher | the bots service starts and restarts it | an addon may be absent, and its engine must come back when the bots service is the one that fell |
+| 150 | The gateway is a block of its own, with the port; the Studio answers on a unix socket | the Studio's server grows an identity; a ready-made proxy (Caddy, nginx) | the Studio restarts without closing the port, and nothing but the gateway can be reached from outside |
+| 151 | A device signs each request with a key that never leaves it | a token or a session with an expiry | nothing to steal, renew or lose; the box keeps public keys only |
+| 152 | A phone pairs with no code | a code shown in the Studio; a QR | you had said so: it stands behind the login of the tunnel already |
+| 153 | Six permissions (`see talk approve files terminals manage`), and a new device has them all | one permission; one for each API group; starting with `see` only | few enough to understand; the phone that has just passed your login is yours |
+| 154 | A session that is a plain shell counts as `terminals`, not `talk` | `talk` for every session | writing to a shell runs a command |
+| 155 | What changes something under `manage`, or a bot rates as high risk, needs the person present each time | once at unlock; never | the risk is a phone lying open |
+| 156 | A call the gateway does not know is `manage` | refused; or passed on | a new API is closed until it is judged, and the owner can still use it |
+| 157 | Requests of another origin are refused; no CORS | an allowed list of origins | no client needs it: the app is native, its web mode is same-origin |
+| 158 | Only a navigation or a change counts as a visit to a preview | every request | an open page that polls by itself kept the box awake |
+| 159 | Notices: something needs you, long work (2 min) ended, a bot has something to say; nothing else | each event chosen by the person | few and right; switches can come when somebody misses them |
+| 160 | A notice waits 15 seconds, joins what came meanwhile, and is not sent while somebody has the box before them | at once, always | who is looking has seen it |
+| 161 | A notice never carries what is asked, only the session's name | the text of the question | it passes through the servers of Expo, Apple and Google |
+| 162 | A power claim of "a person is here" is good for the notices for 5 minutes | the 30 minutes of the sleep rule | a page forgotten open must not silence the phone for half an hour |
+| 163 | That a notice was delivered is not checked (Expo's receipts) | ask for the receipts 15 minutes later | the only useful answer, "uninstalled", already comes at the next notice |
+| 164 | Speech is a block (`swarmbox-speech`) and only gives back text; `voice.web`, `voice.topic` and `say` are gone | keep them as options | you had said voice only returns text; the page decides where it goes |
+| 165 | `WEB=0` turns the gateway off too | a port with no Studio, for the app only | one switch for "nothing of this box can be reached"; a new setting if somebody wants the other |
+| 166 | Whose a phone is (the e-mail of Access) is not kept | keep it when it pairs | one owner in a box; the name of the device is enough |
+| 167 | The phone app comes in by `/device/*` and is switched on by `remote setup --app` | keep `/m/*` and `--mobile` | one address for all that is signed, and one Access application over it |
+| 168 | `swarmbox device deny` cannot take `see` from Settings; the command can | the same in both | a device that sees nothing is one to revoke, and the page says that instead |
+| 169 | While the Studio starts, the gateway shows a page that opens by itself | an error 502 | it is what a person meets after each update |
+| 170 | A request must come whole within 5 minutes | Node's default; no limit | a big upload on a phone fits, a connection held open for ever does not |

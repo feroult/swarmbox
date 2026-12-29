@@ -7,7 +7,7 @@
 #   mux_serve_shutdown_note   log line written when `serve` stops on SIGTERM/SIGINT
 #   mux_attach_interactive    open and attach an interactive host terminal tab
 #   mux_attach_command CMD    run quoted shell command CMD in an attached tab and exit with its status
-#   mux_web_run PORT IFACE VOICE_BIN   `swarmbox-web run`: exec the web server on PORT/IFACE (behind the voice front VOICE_BIN when set)
+#   mux_web_run SOCKET            `swarmbox-web run`: exec the Web Studio's server on the unix socket SOCKET
 #
 # Test-only variables: SWARMBOX_TEST_MUX_DIR replaces the folder holding <backend>.sh; SWARMBOX_MUX names another backend file in it (the
 # tests load synthetic backends this way). It is not a setting: the host helper never passes it.

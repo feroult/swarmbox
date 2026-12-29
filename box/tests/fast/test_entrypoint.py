@@ -315,12 +315,6 @@ class LogLines(unittest.TestCase):
         # summary names the stack frame by its full path, the folder the test runs in, so compare against the cut line, not the regex
         self.assertEqual(out[0], lines[1][:200])
 
-    def test_voice_front_lines_are_stamped(self):
-        lib = os.path.join(ROOT, "container", "addons", "voice", "lib")
-        p = subprocess.run([sys.executable, "-B", "-c", "from swarmbox_voice import front; front.log('listening on x')"],
-                           env={"PATH": "/usr/bin:/bin", "PYTHONPATH": lib}, capture_output=True, text=True, timeout=30)
-        self.assertRegex(p.stderr, "^" + STAMP + r"voice-front\[\d+\]: listening on x\n$")
-
 
 class Static(unittest.TestCase):
     def test_bash_syntax_and_shellcheck(self):

@@ -222,6 +222,8 @@ export default {
 
     // The Browser page (routes-browser.mjs)
     browser_unavailable: 'The box browser is not answering.',
+    no_notices: 'This device has its notices off: turn them on in the app.',
+    notice_failed: 'The notice did not go: the service that carries it refused it or did not answer.',
     browser_start_failed: 'The browser did not start.',
     browser_stop_failed: 'The browser did not stop.',
     tab_open_failed: 'The tab was not opened.',
@@ -403,6 +405,8 @@ export default {
 
     // The Browser page (routes-browser.mjs)
     browser_unavailable: 'O browser da box não está respondendo.',
+    no_notices: 'Este aparelho está com os avisos desligados: ligue no app.',
+    notice_failed: 'O aviso não foi: o serviço que o entrega recusou ou não respondeu.',
     browser_start_failed: 'O browser não iniciou.',
     browser_stop_failed: 'O browser não parou.',
     tab_open_failed: 'A aba não foi aberta.',

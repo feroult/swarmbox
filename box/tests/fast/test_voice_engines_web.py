@@ -48,15 +48,14 @@ class FakeRec {
 }
 globalThis.SpeechRecognitionPhrase = class { constructor(phrase, boost) { this.phrase = phrase; this.boost = boost; } };
 const rec = () => recs[recs.length - 1];
-// what /voice/health answers: null is no Whisper at all
+// what /voice/v1 answers: null is no Whisper at all
 globalThis.health = null;
 const fetch0 = globalThis.fetch;
 globalThis.fetch = async (url, opts) => {
-  if (url === '/voice/health') return globalThis.health ? { ok: true, json: async () => globalThis.health } : { ok: false, json: async () => ({}) };
+  if (url === '/voice/v1') return globalThis.health ? { ok: true, json: async () => globalThis.health } : { ok: false, json: async () => ({}) };
   return fetch0(url, opts);
 };
 const sent = [];
-const { actions } = await import('./state.js');
 actions.sendGoal = async (text, opts) => { sent.push([text, opts && opts.source]); return true; };
 const speech = await import('./speech.js');
 // the Sysop's conversation, where the voice bubble is drawn: its last item, its phase and words, and its choices
@@ -149,15 +148,13 @@ console.log(JSON.stringify(out));
         got = _run(self, r"""
 const out = {};
 const plan = () => [speech.boxWhere(), speech.currentEngine()];
-globalThis.health = { ok: true, runs_on: 'gpu', language: 'pt', vocabulary: 'herdr' };
+globalThis.health = { ready: true, runs_on: 'gpu', language: 'pt', vocabulary: 'herdr' };
 await settle(); out.gpu = [...plan(), state.voiceBox.vocabulary];
-globalThis.health = { ok: true, runs_on: 'cpu', recognizer: 'parakeet' };   // the default, on any box
+globalThis.health = { ready: true, runs_on: 'cpu', recognizer: 'parakeet' };   // the default, on any box
 await settle(); out.parakeet = plan();
-globalThis.health = { ok: true, runs_on: 'cpu', recognizer: 'whisper' };   // Whisper chosen on a box without a GPU, or Parakeet not there yet
+globalThis.health = { ready: true, runs_on: 'cpu', recognizer: 'whisper' };   // Whisper chosen on a box without a GPU, or Parakeet not there yet
 await settle(); out.whisperCpu = plan();
-globalThis.health = { ok: true };   // an older box: its front passes only ok
-await settle(); out.old = plan();
-globalThis.health = { ok: true, runs_on: '' };   // device gpu without its part: Whisper cannot run
+globalThis.health = { ready: false, runs_on: null };   // device gpu without its part: Whisper cannot run
 await settle(); out.cannot = plan();
 globalThis.health = null; globalThis.device = 'unavailable';
 await settle(); out.cloud = speech.currentEngine();
@@ -168,7 +165,6 @@ console.log(JSON.stringify(out));
         self.assertEqual(got["gpu"], ["gpu", "box", "herdr"])
         self.assertEqual(got["parakeet"], ["parakeet", "box"], "Parakeet is fast: before the device")
         self.assertEqual(got["whisperCpu"], ["cpu", "device"], "Whisper on the CPU is slow: after the device")
-        self.assertEqual(got["old"], ["cpu", "device"], "the device goes before Whisper on the CPU")
         self.assertEqual(got["cannot"], ["", "device"])
         self.assertEqual(got["cloud"], "cloud")
         self.assertEqual(got["none"], "")
@@ -199,7 +195,7 @@ console.log(JSON.stringify(out));
 class OnTheDevice(unittest.TestCase):
     def test_it_listens_on_the_device_in_the_box_language_with_its_vocabulary_shows_the_words_live_and_sends_them_as_voice(self):
         got = _run(self, r"""
-globalThis.health = { ok: true, runs_on: 'cpu', language: 'pt', vocabulary: 'herdr, Sysop' };
+globalThis.health = { ready: true, runs_on: 'cpu', language: 'pt', vocabulary: 'herdr, Sysop' };
 await settle();
 // the phone's recording bar: its level bars and the words that take their place
 const meter = document.getElementById('mobile-meter');
@@ -261,7 +257,7 @@ console.log(JSON.stringify({ runs: recs.length, sent }));
 
     def test_a_vocabulary_the_model_cannot_take_is_dropped_and_listening_goes_on(self):
         got = _run(self, r"""
-globalThis.health = { ok: true, vocabulary: 'herdr' };
+globalThis.health = { ready: true, runs_on: 'cpu', vocabulary: 'herdr' };
 await settle();
 dom.btnMic.click(); await grant();
 const first = rec();
@@ -296,7 +292,7 @@ console.log(JSON.stringify({ out, sent, tracks: mic.tracks.map((t) => t.stopped)
 
     def test_a_language_the_device_cannot_do_after_all_is_dropped_and_the_next_tap_goes_another_way(self):
         got = _run(self, r"""
-globalThis.health = { ok: true, runs_on: 'cpu' };
+globalThis.health = { ready: true, runs_on: 'cpu' };
 await settle();
 dom.btnMic.click(); await grant();
 rec().fail('language-not-supported');
@@ -344,7 +340,7 @@ console.log(JSON.stringify({ out }));
     def test_a_download_that_takes_long_goes_on_while_whisper_hears_this_time_and_says_when_it_is_ready(self):
         got = _run(self, r"""
 globalThis.device = 'downloadable';
-globalThis.health = { ok: true, runs_on: 'cpu' };
+globalThis.health = { ready: true, runs_on: 'cpu' };
 let finish;
 globalThis.installAnswer = () => new Promise((r) => { finish = r; });
 await settle();
@@ -458,7 +454,7 @@ class TheHomeScreenApp(unittest.TestCase):
         got = _run(self, r"""
 navigator.standalone = true;
 const out = {};
-globalThis.health = { ok: true, runs_on: 'cpu', recognizer: 'whisper' };   // slow Whisper: a tab would take the device first
+globalThis.health = { ready: true, runs_on: 'cpu', recognizer: 'whisper' };   // slow Whisper: a tab would take the device first
 await settle(); out.whisper = speech.currentPlan().map((s) => s.engine);
 globalThis.health = null;
 await settle(); out.none = speech.currentPlan().map((s) => s.engine);

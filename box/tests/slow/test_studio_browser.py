@@ -11,7 +11,6 @@ into $SWARMBOX_TEST_SHOTS or a kept temporary folder named in the failure.
 import contextlib
 import json
 import os
-import signal
 import subprocess
 import sys
 import tempfile
@@ -30,8 +29,8 @@ MISSING = studio_support.missing()
 TABS = ("alpha", "beta")
 DESK = (1280, 860, False)
 PHONE = (390, 844, True)
-# The Studio asks the voice front whether it runs; this stack runs no voice addon, so that one probe answers 404 by design.
-EXPECTED = ("/voice/health",)
+# The Studio asks the voice what it can do; this stack runs no voice addon, so that one probe is refused by design.
+EXPECTED = ("/voice/v1",)
 
 
 def js(value):
@@ -284,7 +283,7 @@ class StudioInTheBrowser(unittest.TestCase):
                 page = self.open(size, init="{ const n = Date.now.bind(Date); window.__ahead = 0; Date.now = () => n() + window.__ahead; }")
                 page.eval("document.getElementById('btn-sidebar-settings').click(), true")
                 page.wait_for("!!document.querySelector('.settings-overlay.open')", 5, "Settings")
-                os.kill(self.stack.server.pid, signal.SIGSTOP)
+                self.stack.freeze()
                 try:
                     with self.step(page, "card"):
                         page.eval("window.dispatchEvent(new Event('focus')), true")
@@ -306,7 +305,7 @@ class StudioInTheBrowser(unittest.TestCase):
                                 break
                         self.assertEqual(page.eval("document.activeElement.id"), "conn-retry")
                 finally:
-                    os.kill(self.stack.server.pid, signal.SIGCONT)
+                    self.stack.thaw()
                 with self.step(page, "back"):
                     page.wait_for("['back', 'none'].includes(document.getElementById('conn-card').dataset.state)", 10, "the box answering")
                     page.wait_for("!!document.activeElement.closest('.settings-overlay')", 5, "the focus back in Settings")
@@ -380,7 +379,7 @@ class StudioInTheBrowser(unittest.TestCase):
                 page.wait_for("!!%s" % fold, 5, "the choice")
                 before = page.eval(saved)
                 other = "[...%s.querySelectorAll('[role=radio]')].find((b) => b.getAttribute('aria-checked') === 'false')" % fold
-                os.kill(self.stack.server.pid, signal.SIGSTOP)
+                self.stack.freeze()
                 page.eval("new Promise((ok) => setTimeout(() => { window.__ahead += 6000; ok(true); }, 300))")   # what was on its way is in
                 try:
                     with self.step(page, "wait"):
@@ -397,7 +396,7 @@ class StudioInTheBrowser(unittest.TestCase):
                         page.wait_for("!document.getElementById('conn-cancel').hidden", 5, "the second change on hold")
                         self.assertEqual(page.eval("window.__patches"), 0, "sent to a box that does not answer")
                 finally:
-                    os.kill(self.stack.server.pid, signal.SIGCONT)
+                    self.stack.thaw()
                 with self.step(page, "saved"):
                     page.wait_for("window.__patches === 1 && document.getElementById('settings-feedback').dataset.tone === 'ok'", 15, "the change saved")
                     self.assertNotEqual(page.eval(saved), before)
@@ -417,7 +416,7 @@ class StudioInTheBrowser(unittest.TestCase):
                 else:
                     page.navigate(self.stack.url + "/previews")
                     page.wait_for("/checked/.test(document.querySelector('#meta')?.textContent) && !!document.getElementById('conn-card')", 10, "the previews")
-                os.kill(self.stack.server.pid, signal.SIGSTOP)
+                self.stack.freeze()
                 try:
                     with self.step(page, where):
                         page.eval(("%s.contentDocument" % frame if where == "panel" else "document") + ".dispatchEvent(new Event('visibilitychange')), true")
@@ -427,7 +426,7 @@ class StudioInTheBrowser(unittest.TestCase):
                         if where == "panel":
                             self.assertEqual(page.eval("%s.contentDocument.querySelectorAll('.conn-card').length" % frame), 0, "a second card in the panel")
                 finally:
-                    os.kill(self.stack.server.pid, signal.SIGCONT)
+                    self.stack.thaw()
                 with self.step(page, where + "-back"):
                     page.wait_for("document.getElementById('conn-card').dataset.state === 'none'", 15, "the card gone")
                     self.assert_no_errors(page)
@@ -435,7 +434,7 @@ class StudioInTheBrowser(unittest.TestCase):
     def test_phone_a_key_of_the_row_is_not_kept_for_a_box_that_is_away(self):
         page = self.open(PHONE, init="{ const f = window.fetch; window.__keys = 0; window.fetch = (u, i) => {"
                                      " if (String(u).endsWith('/keys')) window.__keys += 1; return f(u, i); }; }")
-        os.kill(self.stack.server.pid, signal.SIGSTOP)
+        self.stack.freeze()
         try:
             with self.step(page, "away"):
                 page.eval("window.dispatchEvent(new Event('focus')), true")
@@ -443,7 +442,7 @@ class StudioInTheBrowser(unittest.TestCase):
                 page.eval("document.querySelector('button[data-key]').click(), true")
                 page.wait_for("/typing|digita/i.test(document.getElementById('conn-hint').textContent)", 3, "the card says that the key waits for nothing")
         finally:
-            os.kill(self.stack.server.pid, signal.SIGCONT)
+            self.stack.thaw()
         page.wait_for("document.getElementById('conn-card').dataset.state === 'none'", 15, "the card gone")
         self.assertEqual(page.eval("window.__keys"), 0)
 

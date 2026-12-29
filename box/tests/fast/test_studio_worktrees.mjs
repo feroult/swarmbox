@@ -123,8 +123,7 @@ export class WebSocket extends EventEmitter { constructor(url) { super(); this.u
 
 test('the core is told that somebody is at a page, what they do and not what comes back by itself, and again when it was away', () => {
   const said = [];
-  let at = 0;
-  const p = createPresence({ say: (m) => said.push([m.what, m.state, m.quiet]), now: () => at });
+  const p = createPresence({ say: (m) => said.push([m.what, m.state, m.quiet]) });
   const next = (f) => { said.length = 0; f(); return [...said]; };
   const here = ['client', 'foreground', false];
   assert.deepEqual(next(() => p.set('a', { state: 'background' })), []);
@@ -135,7 +134,6 @@ test('the core is told that somebody is at a page, what they do and not what com
   assert.deepEqual(next(() => p.set('b', { state: 'background' })), [['client', 'background', true]]);
   assert.deepEqual(next(() => p.set('b', { state: 'foreground', quiet: true })), [['client', 'foreground', true]]);
   assert.deepEqual(next(() => p.remove('b')), [['client', 'background', true]]);
-  assert.deepEqual(next(() => { p.traffic(); p.traffic(); at = 10000; p.traffic(); }), [['preview', 'foreground', false], ['preview', 'foreground', false]]);
 });
 
 const job = (kind, state, more = {}) => ({ job: { id: 'job_1', kind: `repositories.${kind}`, state, ran_ms: 5000, detail: { head: 'abc1234', output: 'said' }, problem: null, result: null, ...more } });

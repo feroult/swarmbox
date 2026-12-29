@@ -338,7 +338,7 @@ typed `y`/`n` and Enter would allow a request on Cancel. In its dialogs the sele
 ## The bus and the tabs
 
 A small **bus** (`swarmbox-bus`, publish and subscribe on a unix socket) lets addons talk without knowing each other: a topic is a free
-name each addon takes from its own settings (`voice.topic` and `sysop.topic`, both `goal` by default), subscribers that share a `--group`
+name an addon takes from its own settings (`sysop.topic`, `goal` by default), subscribers that share a `--group`
 share the work, and the bus has no policy and no state. The **tabs** (`swarmbox-tabs`) are a capability of the host an addon calls
 directly, never through a topic. Both are described in [design.md](design.md#the-bus); what is risky and what to refuse belongs to the
 addon that acts (the sysop: [sysop.md](sysop.md)).

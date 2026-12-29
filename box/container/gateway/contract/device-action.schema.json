@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/gateway-v1/device-action.schema.json",
+  "title": "Something is done to a device",
+  "description": "POST /v1/devices/DEVICE/actions. revoke: it is not let in any more, and what it has open is closed. try_notice: it is sent one now.",
+  "type": "object",
+  "required": ["request", "action"],
+  "properties": { "request": { "$ref": "common.schema.json#/$defs/request" }, "action": { "enum": ["revoke", "try_notice"] } },
+  "additionalProperties": false
+}

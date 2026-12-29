@@ -30,11 +30,11 @@ class _Connection(http.client.HTTPConnection):
 
 
 class Core:
-    """`part`: the API that is asked, the core or the bots service: both speak the same way."""
+    """`part`: the API that is asked, the core, the bots service or the gateway: they speak the same way."""
 
     def __init__(self, env=None, client="cli", timeout=30.0, part="core"):
         e = os.environ if env is None else env
-        where, self.name = {"core": ("core/box.sock", "the core of the box"), "bots": ("bots/bots.sock", "the bots service")}[part]
+        where, self.name = {"core": ("core/box.sock", "the core of the box"), "bots": ("bots/bots.sock", "the bots service"), "gateway": ("gateway/gateway.sock", "the gateway of the box")}[part]
         self.path = (part == "core" and e.get("SWARMBOX_TEST_CORE_SOCKET")) or os.path.join(e.get("SB_RUN_DIR") or "/tmp/swarmbox", where)
         self.client, self.timeout = client, timeout
 

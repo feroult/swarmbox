@@ -19,6 +19,7 @@ terminal of the box (`swarmbox claude`).
 | `usage` | the tokens the agents spent, and what they would cost ([usage.md](usage.md)) |
 | `bot` | the bots, the Sysop among them: ask, allow, stop, routines, memory ([bots.md](bots.md)) |
 | `preview` | share a server of the box, and the address to give for it ([previews.md](previews.md)) |
+| `device` | the paired devices: what each may do, revoke one ([gateway.md](gateway.md)) |
 | `open` | show a file or an address in the Web Studio |
 | **The box** | |
 | `status` | the box in one look |

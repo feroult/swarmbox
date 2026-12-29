@@ -1,10 +1,8 @@
-"""swarmbox-voice: the command of the voice addon. Voice is an input: it turns audio into a goal on the bus and does nothing else.
+"""swarmbox-voice: the command of the voice addon. It turns audio into text for whoever asked, and does nothing else with it.
 
-  swarmbox-voice serve [--listen 127.0.0.1:17682] [--allow-host NAME ...]   the HTTP service (loopback only)
-  swarmbox-voice front [--listen 0.0.0.0:7681] -- SERVER ARGS...            health and audio on the web port, the web server behind
+  swarmbox-voice serve [--socket PATH]                                      voice-v1 (contracts/voice-v1), what the box runs
   swarmbox-voice model list | fetch NAME | remove parakeet-v3              the multilingual Whisper models and Parakeet
   swarmbox-voice gpu status | install [--if-present] | remove               the GPU part (CUDA whisper.cpp from Nix, gpu.py)
-  swarmbox-voice say TEXT...                                                publish a goal on the bus, as if it was spoken (no microphone)
   swarmbox-voice --self-test                                                checks the install without a model
 
 Settings come from SWARMBOX_VOICE_* (see config.py). Nothing here runs on its own: `swarmbox addon install voice` installs it.
@@ -14,11 +12,20 @@ import os
 import signal
 import sys
 import threading
+import time
 
 from . import config as vconfig
-from . import front, gpu, models, parakeet, server, stt
+from . import gpu, models, parakeet, server, stt
 
-DEFAULT_LISTEN = "127.0.0.1:17682"
+
+
+def default_socket():
+    return os.path.join(os.environ.get("SB_RUN_DIR") or "/tmp/swarmbox", "voice", "voice.sock")
+
+
+def log(text):
+    """One line of speech.log, with the time and who says it, as the other services of the box write theirs."""
+    print("%s voice[%d]: %s" % (time.strftime("%Y-%m-%dT%H:%M:%S"), os.getpid(), text), file=sys.stderr, flush=True)
 
 
 def _cfg():
@@ -29,10 +36,6 @@ def _cfg():
         raise SystemExit(2)
 
 
-def cmd_front(args, server_args):
-    return front.run(args, server_args)
-
-
 # how often serve_forever looks for a stop asked by term_handler (a signal does not cut its select short: Python resumes the wait)
 STOP_POLL = 0.05
 
@@ -40,9 +43,8 @@ STOP_POLL = 0.05
 def term_handler(httpd):
     """The SIGTERM handler of `serve`. It never raises: it used to raise KeyboardInterrupt wherever the main thread was, and inside the
     Thread.start() of a request that became "release unlocked lock", which socketserver logged before serving on with SIGTERM already
-    ignored (the front then waited its 3 s and killed the service). It asks serve_forever to end, from a thread of its own (shutdown() waits for
-    the loop, so it cannot run in the main thread that runs it). The front sends one SIGTERM and, when it exits, the kernel sends a second
-    (--die-with-parent): that one does nothing."""
+    ignored. It asks serve_forever to end, from a thread of its own (shutdown() waits for the loop, so it cannot run in the main thread
+    that runs it). A second SIGTERM does nothing."""
     asked = threading.Event()
 
     def on_term(*_):
@@ -55,27 +57,38 @@ def term_handler(httpd):
     return on_term
 
 
+def gone_with(httpd, path, every=10.0):
+    """Ends the service when its own program is no longer there: the addon was removed. Its supervisor starts it again, to wait for the next install."""
+    while os.path.exists(path):
+        time.sleep(every)
+    log("the voice addon is not installed any more")
+    httpd.shutdown()
+
+
 def cmd_serve(args):
-    if args.die_with_parent:
-        front.pdeathsig()
-    host, _, port = args.listen.rpartition(":")
+    path = args.socket or default_socket()
     try:
-        svc = server.Service(_cfg(), log=lambda text: front.log(text, "voice"))   # its lines go to web-terminal.log, beside the front's
-        httpd = server.make_server(svc, host or "127.0.0.1", int(port), args.allow_host)
+        svc = server.Service(_cfg(), log=log)
+        httpd = server.make_server(svc, path)
     except (ValueError, OSError) as e:
-        front.log(str(e), "voice")
+        log(str(e))
         return 2
     signal.signal(signal.SIGTERM, term_handler(httpd))
     gpu_in_background(svc.cfg, svc.log)
     parakeet_in_background(svc.cfg, svc.log)
-    front.log("listening on http://%s:%d/voice/" % httpd.server_address[:2], "voice")
+    threading.Thread(target=gone_with, args=(httpd, os.path.abspath(__file__), float(os.environ.get("SWARMBOX_TEST_VOICE_LOOK_S") or 10)), daemon=True).start()
+    log("listening on %s" % path)
     try:
         httpd.serve_forever(poll_interval=STOP_POLL)
     except KeyboardInterrupt:   # Ctrl-C
         pass
     finally:
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)   # stopping already: a later SIGTERM (--die-with-parent) has nothing to do
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         httpd.server_close()
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
     return 0
 
 
@@ -96,7 +109,6 @@ def gpu_in_background(cfg, log, now=None):
     """At the start of the service: fetch the GPU part when it is wanted and missing (a box that got its GPU after the install, a
     device setting changed from cpu, an install of an older version). Recordings use the CPU meanwhile. A failure is logged and not
     tried again by the service for gpu.RETRY_AFTER; `swarmbox voice gpu install` tries at once. Returns the thread, or None."""
-    import time
     if not gpu_wanted(cfg) or gpu.failed_recently(time.time() if now is None else now):
         return None
 
@@ -116,7 +128,6 @@ def parakeet_in_background(cfg, log, now=None):
     """At the start of the service: download Parakeet when the setting asks for it and it is not here (it is not fetched at install
     unless the setting was already parakeet-v3). Recordings use Whisper's CPU model meanwhile (stt.attempts). A failure is logged and
     not tried again by the service for gpu.RETRY_AFTER; `swarmbox voice model fetch parakeet-v3` tries at once. Returns the thread, or None."""
-    import time
     folder = stt.models_dir()
     if cfg.stt_model != parakeet.NAME or parakeet.installed(folder) or parakeet.failed_recently(folder, time.time() if now is None else now):
         return None
@@ -200,18 +211,6 @@ def cmd_model(args):
     return 0
 
 
-def cmd_say(args):
-    """A typed goal, published like the one a spoken request becomes (to try the path without a microphone)."""
-    text = " ".join(args.text)
-    svc = server.Service(_cfg())
-    name = svc.goal(text)
-    if name == "sent":
-        print("swarmbox-voice: goal sent", file=sys.stderr)
-        return 0
-    print("swarmbox-voice: %s" % server.STATES[name][1], file=sys.stderr)
-    return {"nothing_heard": 2, "no_listener": 3, "busy": 7}.get(name, 4)
-
-
 def self_test():
     cfg = _cfg()
     problems = []
@@ -242,9 +241,7 @@ def main(argv=None):
     ap.add_argument("--self-test", action="store_true")
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve")
-    s.add_argument("--listen", default=DEFAULT_LISTEN)
-    s.add_argument("--allow-host", action="append", default=[])
-    s.add_argument("--die-with-parent", action="store_true", help=argparse.SUPPRESS)
+    s.add_argument("--socket", help="where it listens, in place of <run>/voice/voice.sock")
     s.set_defaults(fn=cmd_serve)
     m = sub.add_parser("model")
     m.add_argument("action", choices=("list", "fetch", "remove"))
@@ -255,25 +252,16 @@ def main(argv=None):
     g.add_argument("--if-present", action="store_true",
                    help="install only when the box has an NVIDIA GPU, voice.stt.device is not cpu and voice.stt.model is not parakeet-v3")
     g.set_defaults(fn=cmd_gpu)
-    f = sub.add_parser("front", help="serve the voice routes on the web port, with the web server command after --")
-    front.add_arguments(f)
-    sy = sub.add_parser("say", help="publish a goal on the bus, as if it was spoken",
-                        description="Publish TEXT as a goal on the bus (the topic of voice.topic, source voice), as a spoken request would; no microphone needed.")
-    sy.add_argument("text", nargs="+")
-    sy.set_defaults(fn=cmd_say)
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv[:1] == ["help"]:
         ap.print_help()
         return 0
-    argv, server_args = front.split_command(argv) if "front" in argv[:1] else (argv, [])
     args = ap.parse_args(argv)
     if args.self_test:
         return self_test()
     if not args.cmd:
         ap.print_help(sys.stderr)
         return 2
-    if args.cmd == "front":
-        return cmd_front(args, server_args)
     return args.fn(args)
 
 

@@ -2,7 +2,7 @@
 // and it is kept per address: signed in at the Studio is not signed in at the preview. In a frame that login cannot be done (its page
 // refuses every frame, and Safari keeps its cookies from it), so the preview was a blank page.
 //
-// checkFrame asks the box, in a hidden frame of the preview's address: PREVIEW_FRAME_PATH (preview-proxy.mjs) answers a page that only
+// checkFrame asks the box, in a hidden frame of the preview's address: PREVIEW_FRAME_PATH (the gateway) answers a page that only
 // says it is there. No word from it means that something in front of the box took the request. The hidden frame has no origin of its own
 // (sandbox without allow-same-origin), so a service worker of the preview's app never answers in the box's place.
 //

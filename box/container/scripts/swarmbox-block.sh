@@ -1,12 +1,13 @@
 #!/bin/bash
 # The launcher of the blocks with an API of their own, installed under the name of each: swarmbox-core (docs/core.md), swarmbox-bots
-# (docs/bots.md) and swarmbox-t3 (docs/t3.md).
+# (docs/bots.md), swarmbox-gateway (docs/gateway.md), swarmbox-t3 (docs/t3.md) and swarmbox-speech (docs/voice.md).
 #
 #   swarmbox-NAME run       what the NAME supervisor of `serve` runs: container/NAME/main.mjs. Exit 3: another one is running
 #   swarmbox-NAME restart   make the supervisor start it again (SIGUSR1 to the PID in NAME-supervisor.pid). What it serves goes on
 #   swarmbox-NAME WORD      what NAME/command.mjs does with it, when the block has one
 #
-# A block with a file `addon` (`ADDON COMMAND`) needs that addon: while it is not installed `run` waits, and the addon's prepare.sh restarts it.
+# A block with a file `addon` (`ADDON COMMAND`) needs that addon: while it is not installed `run` waits, and the addon's prepare.sh restarts it. One without a
+# main.mjs is the addon's own service: `COMMAND serve`.
 #
 # Test-only variables: SWARMBOX_TEST_LIB (folder with dirs.sh), SWARMBOX_TEST_BLOCKS_DIR (folder with NAME/main.mjs), SWARMBOX_TEST_RUN_DIR (in
 # place of /tmp/swarmbox, which dirs.sh sets whatever the environment says: without it a test would reach the live box).
@@ -55,6 +56,7 @@ if [ "$1" != run ]; then exec node "$BLOCK/command.mjs" "$@"; fi
 
 if [ -r "$BLOCK/addon" ]; then
     read -r addon command < "$BLOCK/addon"
-    swarmbox-addon where "$addon" "$command" > /dev/null 2>&1 || exec sleep infinity
+    program=$(swarmbox-addon where "$addon" "$command" 2> /dev/null) || exec sleep infinity
+    [ -r "$BLOCK/main.mjs" ] || exec "$program" serve   # the addon has the whole service
 fi
 exec node "$BLOCK/main.mjs"

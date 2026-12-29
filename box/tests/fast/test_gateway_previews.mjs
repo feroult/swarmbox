@@ -1,8 +1,8 @@
-// How the Studio keeps the routes of the previews (container/web/herdr/preview-routes.mjs), and which request it calls a preview's. The proxy itself is in
+// How the gateway keeps the routes of the previews (container/gateway/routes.mjs), and which request it calls a preview's. The proxy itself is in
 // test_previews.py.
 import { test } from 'node:test';
-import { createPreviewProxy } from '../../container/web/herdr/preview-proxy.mjs';
-import { createPreviewRoutes } from '../../container/web/herdr/preview-routes.mjs';
+import { createPreviewProxy } from '../../container/gateway/previews.mjs';
+import { createPreviewRoutes } from '../../container/gateway/routes.mjs';
 import { addressHere, previewsHere } from '../../container/web/herdr/public/app/previews-here.js';
 import { assert } from '../support/core/kit.mjs';
 
