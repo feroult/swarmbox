@@ -8,7 +8,8 @@ is today, so what holds moves there, rewritten in English as a design record, wh
 
 In short:
 
-- `swarmbox-core`, a new process, owns what belongs to the box and serves `box-v1`. The Sysop serves `sysop-v1`.
+- `swarmbox-core`, a new process, owns what belongs to the box and serves `box-v1`. A bots service serves `bots-v1`; the Sysop is
+  the bot that comes with the box, and a person may add others later.
 - Web Studio, the new mobile app, the CLI, the cockpit and T3 Code are clients of those APIs. None has a private way in.
 - HTTP to ask, WebSocket to listen, a numbered journal on disk behind the events. The bus goes away.
 - No compatibility with what exists: a new box starts from zero, in one major release at the end.
