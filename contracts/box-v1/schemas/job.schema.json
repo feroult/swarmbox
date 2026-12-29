@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/job.schema.json",
+  "title": "A long work of the box",
+  "description": "GET /v1/jobs/ID. It goes on whoever looks, and is known for some time after it ended. One at a time of those that write to the same place: another is refused with `job_busy` and the name of the one that runs.",
+  "type": "object",
+  "required": ["id", "kind", "target", "state", "stoppable", "progress", "detail", "message", "problem", "result", "by", "request_id", "started_at", "ended_at"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/job_id" },
+    "kind": {
+      "description": "<group>.<action>: addons.install, stacks.build. An open word.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+    },
+    "target": { "description": "What it works on: an addon, a project, a model. Empty for the whole group.", "type": "string", "maxLength": 20000 },
+    "state": { "enum": ["running", "done", "stopped", "failed"] },
+    "stoppable": { "description": "Whether `stop` may be asked of it now.", "type": "boolean" },
+    "progress": { "description": "The last line its program said. In English, as the program says it.", "type": "string" },
+    "detail": { "description": "The numbers of a step, from a program that gives them.", "type": ["object", "null"] },
+    "message": { "description": "What it said in the end.", "type": "string" },
+    "problem": {
+      "description": "Why it failed; `interrupted`: the box restarted while it ran.",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": { "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$" }, "message": { "type": "string" } },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "result": { "description": "What it gave, when the kind gives something.", "type": ["object", "null"] },
+    "by": { "$ref": "common.schema.json#/$defs/author" },
+    "request_id": { "$ref": "common.schema.json#/$defs/request_id" },
+    "started_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "ended_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

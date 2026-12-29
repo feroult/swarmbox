@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/group-action.schema.json",
+  "title": "Something asked of the administration",
+  "description": "POST /v1/GROUP/actions. The actions of each group are in the README. A secret goes in and never comes back, in no answer, event or log.",
+  "type": "object",
+  "required": ["request", "action", "target", "args"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "action": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+    "target": {
+      "anyOf": [
+        { "description": "What it is about: an addon, a project, a model. Empty or null: the whole group.", "type": "string", "maxLength": 20000 },
+        { "type": "null" }
+      ]
+    },
+    "args": { "description": "What the action takes besides.", "type": "object" }
+  },
+  "additionalProperties": false
+}

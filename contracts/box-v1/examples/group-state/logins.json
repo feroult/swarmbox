@@ -1,0 +1,5 @@
+{
+  "group": "logins",
+  "view": null,
+  "state": { "agents": [{ "id": "claude", "label": "Claude Code", "installed": true, "connected": true, "via": "saved" }], "any_connected": true }
+}

@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/group-state.schema.json",
+  "title": "How one group of the administration is",
+  "description": "GET /v1/GROUP and GET /v1/GROUP/VIEW?.... What is written here is there for every client; the rest is what the program of the box says, and a client that uses it lives without it. Paths are those of the box: this is its administration, not a session.",
+  "type": "object",
+  "required": ["group", "view", "state"],
+  "properties": {
+    "group": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+    "view": {
+      "anyOf": [
+        { "description": "What was asked of it: search, review. null: how the group is.", "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+        { "type": "null" }
+      ]
+    },
+    "state": { "type": "object" }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "group": { "const": "addons" }, "view": { "const": null } } },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": ["addons"],
+            "properties": {
+              "addons": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "level",
+                    "description",
+                    "commands",
+                    "agent",
+                    "prepares",
+                    "installed",
+                    "location",
+                    "version",
+                    "image_version",
+                    "update",
+                    "follows_newest",
+                    "updates_itself",
+                    "update_available",
+                    "can_update",
+                    "can_remove",
+                    "coming"
+                  ],
+                  "properties": {
+                    "name": { "type": "string", "minLength": 1 },
+                    "level": { "enum": ["image", "user"] },
+                    "description": { "type": "string" },
+                    "commands": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                    "agent": { "type": "boolean" },
+                    "prepares": { "type": "boolean" },
+                    "installed": { "type": "boolean" },
+                    "location": {
+                      "description": "Where its install is; one of the image cannot be removed.",
+                      "anyOf": [{ "enum": ["workspace", "image"] }, { "type": "null" }]
+                    },
+                    "version": { "description": "What runs, as it says itself.", "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "image_version": { "description": "What the image of the box names.", "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "update": {
+                      "description": "Who brings a new version: the program itself, the newest release, or the image of the box.",
+                      "enum": ["self", "latest", "image"]
+                    },
+                    "follows_newest": { "type": "boolean" },
+                    "updates_itself": { "description": "It comes without anybody asking.", "type": "boolean" },
+                    "update_available": { "type": "boolean" },
+                    "can_update": { "type": "boolean" },
+                    "can_remove": { "type": "boolean" },
+                    "coming": {
+                      "description": "The start of the box still brings it.",
+                      "anyOf": [{ "enum": ["queued", "installing", "failed"] }, { "type": "null" }]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "group": { "const": "box" }, "view": { "const": null } } },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": ["run", "updates"],
+            "properties": {
+              "run": { "description": "This start of the box: another one means that it restarted.", "type": "string", "minLength": 1 },
+              "updates": {
+                "type": "object",
+                "required": ["auto", "skip"],
+                "properties": {
+                  "auto": { "description": "The box looks for a newer release by itself.", "type": "boolean" },
+                  "skip": { "description": "The release that is no news any more.", "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "group": { "const": "browser" }, "view": { "const": null } } },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": ["mode", "running", "supervised", "idle_minutes", "connections", "memory_kb", "remote", "profile", "running_profile", "port", "tabs"],
+            "properties": {
+              "mode": { "enum": ["shared", "isolated"] },
+              "running": { "type": "boolean" },
+              "supervised": { "type": "boolean" },
+              "idle_minutes": { "type": "integer", "minimum": 0 },
+              "connections": { "type": "integer", "minimum": 0 },
+              "memory_kb": { "type": "integer", "minimum": 0 },
+              "remote": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "profile": { "enum": ["fresh", "kept"] },
+              "running_profile": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "port": { "type": "integer", "minimum": 0 },
+              "tabs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "title", "url"],
+                  "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "url": { "type": "string" } },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "group": { "const": "containers" }, "view": { "const": null } } },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": ["available"],
+            "properties": { "available": { "description": "false: this box has no such program.", "type": "boolean" } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "group": { "const": "logins" }, "view": { "const": null } } },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": ["agents", "any_connected"],
+            "properties": {
+              "agents": { "type": "array", "items": { "type": "object", "required": ["id", "label", "installed", "connected"] } },
+              "any_connected": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "group": { "const": "models" }, "view": { "const": null } } },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": ["available"],
+            "properties": { "available": { "description": "false: this box has no such program.", "type": "boolean" } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "group": { "const": "packages" }, "view": { "const": null } } },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": ["available"],
+            "properties": { "available": { "description": "false: this box has no such program.", "type": "boolean" } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "group": { "const": "stacks" }, "view": { "const": null } } },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": ["available"],
+            "properties": { "available": { "description": "false: this box has no such program.", "type": "boolean" } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "group": { "const": "storage" }, "view": { "const": null } } },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": ["available"],
+            "properties": { "available": { "description": "false: this box has no such program.", "type": "boolean" } }
+          }
+        }
+      }
+    }
+  ]
+}

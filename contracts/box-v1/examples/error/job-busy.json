@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "job_busy",
+    "message": "stacks.build is running already",
+    "retryable": true,
+    "request_id": "req_01KDM4T9Q2V7Z8X3B5N6C1H0JK",
+    "fields": { "job": "job_01KDM4T9Q3" }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "job_01KDM4T9Q3",
+  "kind": "addons.install",
+  "target": "voice",
+  "state": "ok",
+  "stoppable": false,
+  "progress": "downloading parakeet-v3: 40% of 600 MB",
+  "detail": null,
+  "message": "",
+  "problem": null,
+  "result": null,
+  "by": { "client": "studio", "device": null, "actor": null },
+  "request_id": "req_01KDM4T9Q2V7Z8X3B5N6C1H0JK",
+  "started_at": "2026-12-29T02:00:00Z",
+  "ended_at": null
+}

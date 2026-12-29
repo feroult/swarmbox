@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/job-list.schema.json",
+  "title": "The long works of the box",
+  "description": "GET /v1/jobs: what runs first, then the newest. From the cursor on, the events say what began and what ended.",
+  "type": "object",
+  "required": ["jobs", "cursor"],
+  "properties": { "jobs": { "type": "array", "items": { "$ref": "job.schema.json" } }, "cursor": { "$ref": "common.schema.json#/$defs/cursor" } },
+  "additionalProperties": false
+}

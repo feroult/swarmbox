@@ -17,7 +17,12 @@
         },
         "message": { "description": "In English, for the log and the terminal.", "type": "string", "minLength": 1 },
         "retryable": { "description": "Whether the same request may work later with nothing changed.", "type": "boolean" },
-        "request_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/request_id" }, { "type": "null" }] }
+        "request_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/request_id" }, { "type": "null" }] },
+        "fields": {
+          "description": "The facts of a sentence a client words in its own language: which job is busy, which setting is wrong.",
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number", "boolean", "null"] }
+        }
       },
       "additionalProperties": false
     }

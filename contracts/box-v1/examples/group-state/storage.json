@@ -1,0 +1,1 @@
+{ "group": "storage", "view": null, "state": { "available": true, "disk": { "level": "warn", "free_bytes": 4000000000 } } }

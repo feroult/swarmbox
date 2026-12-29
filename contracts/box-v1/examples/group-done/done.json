@@ -1,0 +1,18 @@
+{
+  "request_id": "req_01KDM4T9Q2V7Z8X3B5N6C1H0JK",
+  "repeated": false,
+  "job": null,
+  "result": {
+    "mode": "shared",
+    "running": true,
+    "supervised": true,
+    "idle_minutes": 15,
+    "connections": 1,
+    "memory_kb": 412000,
+    "remote": null,
+    "profile": "fresh",
+    "running_profile": "fresh",
+    "port": 9222,
+    "tabs": [{ "id": "8D0C2F6A11", "title": "Shop", "url": "http://127.0.0.1:3000/" }]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "group": "addons",
+  "view": null,
+  "state": {
+    "addons": [
+      {
+        "name": "voice",
+        "level": "image",
+        "description": "Speech to text",
+        "commands": ["swarmbox-voice"],
+        "agent": false,
+        "prepares": true,
+        "installed": true,
+        "location": "workspace",
+        "version": "1.4.0",
+        "image_version": "1.5.0",
+        "update": "image",
+        "follows_newest": false,
+        "updates_itself": false,
+        "update_available": true,
+        "can_update": true,
+        "can_remove": true,
+        "coming": null
+      }
+    ]
+  }
+}

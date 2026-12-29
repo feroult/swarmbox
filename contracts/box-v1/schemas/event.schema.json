@@ -19,6 +19,8 @@
         "session.closed",
         "worktree.merged",
         "worktree.merge_failed",
+        "job.started",
+        "group.changed",
         "job.ended",
         "box.resumed"
       ]
@@ -41,12 +43,7 @@
       "then": {
         "properties": {
           "session_id": { "$ref": "common.schema.json#/$defs/session_id" },
-          "data": {
-            "type": "object",
-            "required": ["session"],
-            "properties": { "session": { "$ref": "session.schema.json" } },
-            "additionalProperties": false
-          }
+          "data": { "type": "object", "required": ["session"], "properties": { "session": { "$ref": "session.schema.json" } }, "additionalProperties": false }
         }
       }
     },
@@ -55,12 +52,7 @@
       "then": {
         "properties": {
           "session_id": { "$ref": "common.schema.json#/$defs/session_id" },
-          "data": {
-            "type": "object",
-            "required": ["session"],
-            "properties": { "session": { "$ref": "session.schema.json" } },
-            "additionalProperties": false
-          }
+          "data": { "type": "object", "required": ["session"], "properties": { "session": { "$ref": "session.schema.json" } }, "additionalProperties": false }
         }
       }
     },
@@ -161,12 +153,7 @@
       "then": {
         "properties": {
           "session_id": { "$ref": "common.schema.json#/$defs/session_id" },
-          "data": {
-            "type": "object",
-            "required": ["session"],
-            "properties": { "session": { "$ref": "session.schema.json" } },
-            "additionalProperties": false
-          }
+          "data": { "type": "object", "required": ["session"], "properties": { "session": { "$ref": "session.schema.json" } }, "additionalProperties": false }
         }
       }
     },
@@ -206,17 +193,48 @@
       }
     },
     {
+      "if": { "properties": { "type": { "const": "job.started" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["job", "kind", "target"],
+            "properties": {
+              "job": { "$ref": "common.schema.json#/$defs/job_id" },
+              "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$" },
+              "target": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
       "if": { "properties": { "type": { "const": "job.ended" } } },
       "then": {
         "properties": {
           "data": {
             "type": "object",
-            "required": ["job", "kind", "outcome"],
+            "required": ["job", "kind", "target", "outcome"],
             "properties": {
               "job": { "$ref": "common.schema.json#/$defs/job_id" },
-              "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_.]*$" },
+              "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$" },
+              "target": { "type": "string" },
               "outcome": { "$ref": "common.schema.json#/$defs/outcome" }
             },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "group.changed" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["group"],
+            "properties": { "group": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
             "additionalProperties": false
           }
         }

@@ -22,6 +22,12 @@ path and the login differ, the messages never do.
 | `POST /v1/sessions/ID/actions` | `action` | `done` |
 | `GET /v1/sessions/ID/conversation` | `?before=ITEM` | `conversation` |
 | `GET /v1/sessions/ID/images/IMAGE` | | the picture |
+| `GET /v1/GROUP` | | `group-state` |
+| `GET /v1/GROUP/VIEW` | a question | `group-state` |
+| `POST /v1/GROUP/actions` | `group-action` | `group-done` |
+| `GET /v1/jobs` | | `job-list` |
+| `GET /v1/jobs/ID` | | `job` |
+| `POST /v1/jobs/ID/actions` | `job-action` | `group-done` |
 | `GET /v1/events` | `?after=CURSOR&limit=N` | `event-page` |
 | `GET /v1/listen` (WebSocket) | `listen` | `told` |
 
@@ -42,6 +48,29 @@ keeps them in a numbered journal on disk.
 The numbers of two journals (the box's and that of the bots) say nothing about each other. There are no webhooks: who wants events listens.
 
 A list of sessions is a snapshot and then events: each event of a session carries the whole `session`, and the higher `revision` wins.
+
+## Administration
+
+What the box is made of, in groups that all work the same way: `GET` says how the group is, some have views that take a question, and an action
+either is done at once (`result`, the state after it) or begins a job (`job`). `hello.capabilities` names the groups this box serves.
+
+| Group | Views | Actions (`target`; `args`) |
+|---|---|---|
+| `addons` | | `install`, `update`, `remove` (the addon) |
+| `logins` | | `start`, `cancel`, `disconnect` (the agent); `code` (`code`); `api_key` (`key`, `variable`); `endpoint` (`url`, `model`, `key`) |
+| `stacks` | `review?project=` | `setup`, `gc`; `trust`, `untrust`, `build`, `upgrade` (the project); `remove_orphan` (the folder) |
+| `packages` | `search?q=` | `add`, `remove`, `update`, `refresh` (`packages`) |
+| `containers` | | `prune` (`stopped`, `dangling`, `unused`, `volumes`, `all`); `remove` (`image`, `container`, `volume`; `names`); `service` (`on-demand`, `always`) |
+| `storage` | | `clean` (`containers`, `nix`, `worktrees`, `caches`, `agents`, `safe`) |
+| `models` | `search?q=`, `files?repository=` | `add` (the file; `name`), `fetch`, `remove`, `tune`, `parameters` (the model); `use` (`model`, `device`, `context`, `idle`, `vision`); `unload`; `headroom` (`mb`); `engine_update` (`version`), `engine_reset` (the engine) |
+| `mcp` | `registry?q=`, `probe?url=` | `add`, `edit` (the server; `config`, `secrets`); `enable`, `disable`, `remove`, `test`, `logout`; `secret` (`key`, `value`); `login` (`return_to`), `login_finish` (`state`, `code` or `error`) |
+| `browser` | `activity?since=` | `start`, `stop`; `mode` (`shared`, `isolated`); `settings` (`idle_minutes`, `profile`); `open_tab` (the address), `close_tab` (the tab) |
+| `box` | `updates` | `restart`, `reset`, `release`, `update`, `rebuild` (`from`, `no_cache`); `check`; `updates` (`auto`, `skip`) |
+
+A job goes on whoever looks, and is known for some time after it ended. When the box restarts under it, it ends as `failed`, `interrupted`, except
+those that restart the box, which end as done when it is back. `group.changed` says that a group is to be read again.
+
+A secret (a key, a code, the value of an MCP secret) can be written and never read.
 
 ## Rules
 
@@ -64,9 +93,9 @@ Those of [../README.md](../README.md), and:
 
 ## Not here yet
 
-- Groups that come with the code that serves them: terminals (binary, a socket of their own), files, worktrees, jobs, previews, usage, power,
-  administration, settings. A settings write will carry the version it read; a secret can be written and never read.
+- Groups that come with the code that serves them: terminals (binary, a socket of their own), files, worktrees, previews, usage, power,
+  settings. A settings write will carry the version it read.
 - How a service opens a session for itself (`owner`) and says what the agent may do in it, from a closed profile to that of any agent of the
   box: `agent-v1`, inside the box only.
 - How a client learns that the Sysop is still preparing the context of a repository, and the bots themselves: `bots-v1`.
-- Some events have no source yet: those of worktrees and jobs, and `box.resumed`. They come with their groups.
+- Some events have no source yet: those of worktrees, and `box.resumed`. They come with their groups.
