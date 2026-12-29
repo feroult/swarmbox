@@ -55,7 +55,7 @@ The channel `live` is the turn being written, word by word. It is not kept and m
 | `text.delta`, `text` | `block`, `text`: free text, the new part and then the whole |
 | `say.delta`, `reply.delta` | `block`, `text`: what it says on the way, and its reply |
 | `action.start`, `action.args` | `block`, `action`: it chose to do something |
-| `call`, `call.end` | `id`, `action`; at the end also `ok`, `summary`, `refusal` |
+| `call`, `call.end` | `id`, `action`; at the end also `outcome`, `summary`, `refusal` |
 | `typing` | `id`, `tab`: it is about to type there |
 | `approval`, `question` | `id`, `state` |
 | `say`, `done`, `steer`, `notify` | `text` |
