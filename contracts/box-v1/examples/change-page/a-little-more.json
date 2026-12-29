@@ -1,0 +1,13 @@
+{
+  "cursor": "9f3a1c:13",
+  "changes": [
+    {
+      "n": 13,
+      "op": "append",
+      "item_id": "toolu_01",
+      "field": "input",
+      "text": "{\"text\":\"On it\""
+    }
+  ],
+  "conversation": null
+}

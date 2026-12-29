@@ -1,0 +1,35 @@
+{
+  "request": {
+    "id": "req_01JG90000B",
+    "author": {
+      "client": "bots",
+      "device": null,
+      "actor": null
+    }
+  },
+  "profile": {
+    "kind": "closed",
+    "instructions": "You keep the desk of the box.",
+    "servers": [
+      {
+        "name": "desk",
+        "command": "/usr/bin/python3",
+        "args": [
+          "-m",
+          "desk",
+          "proxy"
+        ],
+        "env": {
+          "PYTHONPATH": "/opt/desk"
+        },
+        "calls": [
+          "say",
+          "done"
+        ]
+      }
+    ],
+    "env": {
+      "DESK_LOGIN": "a-token"
+    }
+  }
+}

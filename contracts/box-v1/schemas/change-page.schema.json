@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/change-page.schema.json",
+  "title": "What changed in a conversation after a cursor",
+  "description": "GET /v1/sessions/ID/changes?after=CURSOR&wait_s=N. The same as the WebSocket, for who has none at hand.",
+  "type": "object",
+  "required": ["cursor", "changes", "conversation"],
+  "properties": {
+    "cursor": { "description": "Ask again from here.", "$ref": "common.schema.json#/$defs/cursor" },
+    "changes": { "type": "array", "items": { "$ref": "change.schema.json" }, "maxItems": 500 },
+    "conversation": {
+      "description": "Not null: what came after the given cursor cannot be told, or none was given. The whole takes the place of what the client had.",
+      "anyOf": [{ "$ref": "conversation.schema.json" }, { "type": "null" }]
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [{ "if": { "properties": { "conversation": { "type": "object" } } }, "then": { "properties": { "changes": { "maxItems": 0 } } } }]
+}

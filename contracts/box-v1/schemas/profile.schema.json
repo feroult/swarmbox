@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/profile.schema.json",
+  "title": "What an agent may do in the session of a service",
+  "description": "closed: no shell, no web, no file outside its folder, none of the person's settings; only what the servers named here offer. It has a folder of its own, which goes with the session. An agent that cannot be held to all of it does not start.",
+  "type": "object",
+  "required": ["kind", "instructions", "servers", "env", "disk"],
+  "properties": {
+    "kind": { "const": "closed" },
+    "instructions": { "description": "Who it is and how it works, in place of the agent's own.", "type": "string", "minLength": 1, "maxLength": 100000 },
+    "servers": {
+      "description": "The MCP servers it reaches, and what it may ask of each.",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["name", "command", "args", "env", "calls"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "command": { "type": "string", "minLength": 1 },
+          "args": { "type": "array", "items": { "type": "string" } },
+          "env": { "type": "object", "additionalProperties": { "type": "string" } },
+          "calls": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" } }
+        },
+        "additionalProperties": false
+      }
+    },
+    "env": {
+      "description": "Variables of its process besides what a program needs to run, its login for one. Written and never read.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+      "additionalProperties": { "type": "string" }
+    },
+    "disk": {
+      "description": "own: it writes in its own folder and nowhere else, by the kernel's hand; where the kernel cannot do it, nothing starts. open: the person chose to do without.",
+      "enum": ["own", "open"]
+    }
+  },
+  "additionalProperties": false
+}

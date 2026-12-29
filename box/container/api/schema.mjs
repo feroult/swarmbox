@@ -54,6 +54,7 @@ export function checker(dir) {
       if (isObject(v)) for (const k of Object.keys(v)) if (!Object.hasOwn(s.properties || {}, k)) { const w = rule === false ? `${at}.${k} is not known` : rule === true ? '' : wrong(v[k], rule, file, `${at}.${k}`); if (w) return w; }
       return '';
     },
+    propertyNames: (v, rule, file, at) => { if (isObject(v)) for (const k of Object.keys(v)) { const w = wrong(k, rule, file, `the name ${at}.${k}`); if (w) return w; } return ''; },
     items: (v, rule, file, at) => { if (Array.isArray(v)) for (const [i, x] of v.entries()) { const w = wrong(x, rule, file, `${at}[${i}]`); if (w) return w; } return ''; },
     allOf: (v, l, file, at) => { for (const s of l) { const w = wrong(v, s, file, at); if (w) return w; } return ''; },
     anyOf: (v, l, file, at) => { const w = l.map((s) => wrong(v, s, file, at)); return w.includes('') ? '' : w[0]; },

@@ -1,0 +1,55 @@
+{
+  "request": {
+    "id": "req_01JG90000B",
+    "author": {
+      "client": "bots",
+      "device": null,
+      "actor": null
+    }
+  },
+  "agent": "claude",
+  "view": "chat",
+  "folder": {
+    "root": "session",
+    "path": ""
+  },
+  "worktree": null,
+  "mode": null,
+  "model": "sonnet",
+  "title": null,
+  "resume": null,
+  "context": false,
+  "keep": true,
+  "owner": {
+    "service": "bots",
+    "id": "desk"
+  },
+  "listed": false,
+  "profile": {
+    "kind": "closed",
+    "instructions": "You keep the desk of the box.",
+    "servers": [
+      {
+        "name": "desk",
+        "command": "/usr/bin/python3",
+        "args": [
+          "-m",
+          "desk",
+          "proxy"
+        ],
+        "env": {
+          "PYTHONPATH": "/opt/desk"
+        },
+        "calls": [
+          "say",
+          "done"
+        ]
+      }
+    ],
+    "env": {
+      "DESK_LOGIN": "a-token"
+    },
+    "disk": "own"
+  },
+  "message": null
+}

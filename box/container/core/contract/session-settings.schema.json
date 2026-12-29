@@ -12,7 +12,8 @@
     "mode": { "type": "string", "minLength": 1 },
     "model": { "type": "string", "minLength": 1 },
     "effort": { "type": "string", "minLength": 1 },
-    "kept": { "type": "boolean" }
+    "kept": { "type": "boolean" },
+    "profile": { "description": "For a session that has one: it takes the place of the one before, from the next message on. Refused while the agent works.", "$ref": "profile.schema.json" }
   },
   "additionalProperties": false,
   "minProperties": 2

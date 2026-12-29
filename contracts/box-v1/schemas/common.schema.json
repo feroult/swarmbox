@@ -33,6 +33,21 @@
       "type": "string",
       "pattern": "^[a-z0-9]{1,16}:(0|[1-9][0-9]*)$"
     },
+    "owner": {
+      "description": "The service that opened it for something of its own, and what: a bot. The box does not know what the id means. null: a person's.",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["service", "id"],
+          "properties": {
+            "service": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+            "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$" }
+          },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
     "author": {
       "description": "Who asked. It says who claims to ask, for the record: it is not a permission, because everything in the box runs as one user.",
       "type": "object",

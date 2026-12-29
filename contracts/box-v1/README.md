@@ -21,6 +21,7 @@ path and the login differ, the messages never do.
 | `POST /v1/sessions/ID/answers` | `answer` | `done` |
 | `POST /v1/sessions/ID/actions` | `action` | `done` |
 | `GET /v1/sessions/ID/conversation` | `?before=ITEM` | `conversation` |
+| `GET /v1/sessions/ID/changes` | `?after=CURSOR&wait_s=S` | `change-page`, for who has no WebSocket at hand; with nothing new, `wait_s` holds the answer as for events |
 | `GET /v1/sessions/ID/images/IMAGE` | | the picture |
 | `GET /v1/GROUP` | | `group-state` |
 | `GET /v1/GROUP/VIEW` | a question | `group-state` |
@@ -51,6 +52,11 @@ A list of sessions is a snapshot and then events: each event of a session carrie
 
 **When the box stops.** A session that is `kept` is there again after it, with the same id: a chat goes on, a shell stands where it was, and an agent in a
 terminal goes on with its last conversation there, or stays `parked` when the setting `sessions.at_start` says so. One that was parked by hand stays parked. A message to a parked session is refused (`parked`).
+
+**The session of a service.** A service opens a session for something of its own as anybody does, and says so: `owner`, and `listed` when people are not to see it among
+the agents. With a `profile` it also says what the agent may do in it. `closed` is the only kind today: the agent has its instructions, the MCP servers named there and nothing else, and what it
+asks besides is refused without asking anybody. Without a profile it may do what any agent of the box may. The profile of a session can change between two turns; its values are
+never told. `owner` and `profile` are taken from inside the box only: the gateway refuses them.
 
 ## Administration
 
@@ -133,6 +139,4 @@ Those of [../README.md](../README.md), and:
 ## Not here yet
 
 - Groups that come with the code that serves them: terminals (binary, a socket of their own), files.
-- How a service opens a session for itself (`owner`) and says what the agent may do in it, from a closed profile to that of any agent of the
-  box: `agent-v1`, inside the box only.
 - How a client learns that the Sysop is still preparing the context of a repository, and the bots themselves: `bots-v1`.

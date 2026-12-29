@@ -62,7 +62,7 @@ _TYPES = {
 
 _KNOWN = {
     "$schema", "$id", "$defs", "$ref", "$comment", "title", "description", "type", "enum", "const", "pattern", "format",
-    "minLength", "maxLength", "minimum", "maximum", "required", "properties", "additionalProperties", "items",
+    "minLength", "maxLength", "minimum", "maximum", "required", "properties", "additionalProperties", "propertyNames", "items",
     "minItems", "maxItems", "uniqueItems", "minProperties", "anyOf", "oneOf", "allOf", "not", "if", "then",
 }
 
@@ -118,6 +118,8 @@ def _check(s, v, path, file, out):
                 out.append(f"{path}: {key} is required")
         if "minProperties" in s and len(v) < s["minProperties"]:
             out.append(f"{path}: fewer than {s['minProperties']} fields")
+        for key in v if "propertyNames" in s else ():
+            _check(s["propertyNames"], key, f"{path} ({key})", file, out)
         props = s.get("properties", {})
         for key, item in v.items():
             if key in props:

@@ -37,11 +37,29 @@
     },
     "context": { "description": "Whether the agent begins with what the box knows about the repository.", "type": "boolean" },
     "keep": { "description": "See `kept` in session.schema.json.", "type": "boolean" },
+    "owner": { "description": "The service that opens it for something of its own ; left out, it is a person's.", "$ref": "common.schema.json#/$defs/owner" },
+    "listed": { "description": "See session.schema.json; left out, it is.", "type": "boolean" },
+    "profile": {
+      "description": "What the agent may do, for a session of a service: a chat of an agent that can be closed (`can` in hello.schema.json), with no mode, no worktree and no context, in the folder of the session itself. Left out, it may do what any agent of the box may.",
+      "$ref": "profile.schema.json"
+    },
     "message": {
       "description": "The first message, sent when the agent can listen.",
       "anyOf": [{ "$ref": "message.schema.json#/$defs/content" }, { "type": "null" }]
     }
   },
   "additionalProperties": false,
-  "allOf": [{ "if": { "properties": { "agent": { "type": "null" } } }, "then": { "properties": { "view": { "const": "terminal" } } } }]
+  "allOf": [
+    { "if": { "properties": { "agent": { "type": "null" } } }, "then": { "properties": { "view": { "const": "terminal" } } } },
+    {
+      "if": { "required": ["profile"] },
+      "then": {
+        "required": ["owner"],
+        "properties": {
+          "view": { "const": "chat" }, "owner": { "type": "object" }, "worktree": { "type": "null" }, "mode": { "type": "null" }, "context": { "const": false },
+          "folder": { "properties": { "root": { "const": "session" }, "path": { "const": "" } } }
+        }
+      }
+    }
+  ]
 }

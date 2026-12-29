@@ -93,14 +93,14 @@
           "anyOf": [{ "$ref": "common.schema.json#/$defs/item_id" }, { "type": "null" }]
         },
         "type": { "const": "tool" },
-        "name": { "description": "The agent's own name for it.", "type": "string", "minLength": 1 },
+        "name": { "description": "The agent's own name for it; mcp__SERVER__NAME for what it asks of an MCP server, whatever the agent.", "type": "string", "minLength": 1 },
         "kind": { "enum": ["read", "edit", "execute", "search", "fetch", "agent", "mcp", "question", "plan", "other"] },
         "title": { "type": "string" },
         "status": {
           "description": "writing: the agent still writes the call. pending: it waits for an answer.",
           "enum": ["writing", "pending", "running", "done", "failed", "denied", "stopped"]
         },
-        "input": { "description": "What it was given, as text to show.", "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "input": { "description": "What it was given, as text to show. While status is writing: what the agent wrote of it so far, JSON that may end anywhere.", "anyOf": [{ "type": "string" }, { "type": "null" }] },
         "output": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
         "output_cut": { "description": "The output was longer than what is here.", "type": "boolean" },
         "exit_code": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
