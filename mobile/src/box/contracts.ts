@@ -30,6 +30,9 @@ export type BoxCommonEnvironment = { id: string; kind: string };
 export type BoxCommonPlace = { root: "session" | "home" | "box"; path: string };
 export type BoxCommonAgentId = string;
 export type BoxCommonOutcome = "done" | "stopped" | "failed";
+export type BoxCommonAgentViews = Array<"chat" | "terminal">;
+export type BoxCommonAgentModes = Array<{ id: string; name: string; role: "ask" | "edits" | "plan" | "auto" | "bypass"; about: string | null }>;
+export type BoxCommonAgentCan = Array<string>;
 export type BoxConversation = { session_id: BoxCommonSessionId; cursor: BoxCommonCursor; items: Array<BoxItem>; older: number; asks: Array<BoxAsk>; queue: Array<BoxConversationQueued>; live: BoxConversationLive };
 export type BoxConversationLive = { turn: boolean; activity: string | null; mode: string | null; model: string | null; effort: string | null; models: Array<{ id: string; name: string; efforts: Array<string>; about: string | null }>; commands: Array<{ name: string; about: string | null }>; context: { used: number; size: number; parts: Array<{ name: string; tokens: number }> } | null; cost_usd: number | null; tasks: Array<{ id: string; name: string }>; since: BoxCommonTimestamp | null; efforts: Array<string> };
 export type BoxConversationQueued = { message_id: BoxCommonMessageId; text: string; by: BoxCommonAuthor | null; at: BoxCommonTimestamp; request_id: BoxCommonRequestId | null; images: Array<{ id: string; mime: string }> };
@@ -62,14 +65,14 @@ export interface BoxGroups {
   'overview/system': { health: { ready: string; warnings?: Array<string> }; resources?: Record<string, any>; addons: Array<string>; containers: Array<Record<string, any>> };
   'stacks/info': { path: string };
   'screens/links': { session: BoxCommonSessionId; links: Array<{ label: string; target: string }> };
-  'agents': { default: BoxCommonAgentId | null; shells: Array<string>; agents: Array<{ id: BoxCommonAgentId; name: string; command: string; aliases: Array<string>; color: string; icon_svg: string; installed: boolean; coming: "queued" | "installing" | "failed" | null; offered: boolean; reserved_prefixes: Array<string>; answers: boolean; terminal: { copy_prompt_glyphs: string; copy_gutter_glyphs: string; image_paste: string } }> };
+  'agents': { default: BoxCommonAgentId | null; shells: Array<string>; agents: Array<{ id: BoxCommonAgentId; name: string; command: string; aliases: Array<string>; color: string; icon_svg: string; installed: boolean; coming: "queued" | "installing" | "failed" | null; offered: boolean; reserved_prefixes: Array<string>; answers: boolean; views: BoxCommonAgentViews; modes: BoxCommonAgentModes; can: BoxCommonAgentCan; terminal: { copy_prompt_glyphs: string; copy_gutter_glyphs: string; image_paste: string } }> };
   'files/stat': { path: string; name: string; kind: "file" | "dir" | "other"; size: number; modified_at: BoxCommonTimestamp; mime: string; category: string };
   'files/list': { path: string; parent: string | null; entries: Array<{ name: string; path: string; kind: "file" | "dir" | "other"; size: number; modified_at: BoxCommonTimestamp; category: string }>; truncated: boolean };
   'files/text': { path: string; name: string; kind: "file" | "dir" | "other"; size: number; modified_at: BoxCommonTimestamp; mime: string; category: string; content: string; truncated: boolean; binary: boolean };
   'files/find': { files: Array<string> };
   'clients/kept': { client: string; revision: number; value: unknown };
 }
-export type BoxHello = { api: "box-v1"; version: string; draft: boolean; box: { id: string; name: string }; capabilities: Record<string, number>; journal: { head: BoxCommonCursor; oldest: BoxCommonCursor }; agents: Array<{ id: BoxCommonAgentId; name: string; installed: boolean; views: Array<"chat" | "terminal">; modes: Array<{ id: string; name: string; role: "ask" | "edits" | "plan" | "auto" | "bypass"; about: string | null }>; can: Array<string> }>; now: BoxCommonTimestamp };
+export type BoxHello = { api: "box-v1"; version: string; draft: boolean; box: { id: string; name: string }; capabilities: Record<string, number>; journal: { head: BoxCommonCursor; oldest: BoxCommonCursor }; agents: Array<{ id: BoxCommonAgentId; name: string; installed: boolean; views: BoxCommonAgentViews; modes: BoxCommonAgentModes; can: BoxCommonAgentCan }>; now: BoxCommonTimestamp };
 export type BoxItem = BoxItemUser | BoxItemText | BoxItemThought | BoxItemTool | BoxItemPlan | BoxItemNotice;
 export type BoxItemUser = { id: BoxCommonItemId; at: BoxCommonTimestamp; parent: BoxCommonItemId | null; type: "user"; text: string; images: Array<{ id: string; mime: string }>; by: BoxCommonAuthor | null; message_id: BoxCommonMessageId | null; request_id: BoxCommonRequestId | null };
 export type BoxItemText = { id: BoxCommonItemId; at: BoxCommonTimestamp; parent: BoxCommonItemId | null; type: "text"; text: string; live: boolean; images: Array<{ id: string; mime: string }>; looking: boolean };

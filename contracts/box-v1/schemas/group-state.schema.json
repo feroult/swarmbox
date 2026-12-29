@@ -1564,6 +1564,9 @@
                     "offered",
                     "reserved_prefixes",
                     "answers",
+                    "views",
+                    "modes",
+                    "can",
                     "terminal"
                   ],
                   "properties": {
@@ -1615,6 +1618,15 @@
                     "answers": {
                       "description": "Whether screens/answer can press for it.",
                       "type": "boolean"
+                    },
+                    "views": {
+                      "$ref": "common.schema.json#/$defs/agent_views"
+                    },
+                    "modes": {
+                      "$ref": "common.schema.json#/$defs/agent_modes"
+                    },
+                    "can": {
+                      "$ref": "common.schema.json#/$defs/agent_can"
                     },
                     "terminal": {
                       "description": "What a client has to know to copy from its screen and to paste a picture into it.",

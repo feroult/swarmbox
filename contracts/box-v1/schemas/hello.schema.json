@@ -37,35 +37,9 @@
           "id": { "$ref": "common.schema.json#/$defs/agent_id" },
           "name": { "type": "string", "minLength": 1 },
           "installed": { "type": "boolean" },
-          "views": {
-            "description": "How a session of it can be opened.",
-            "type": "array",
-            "items": { "enum": ["chat", "terminal"] },
-            "uniqueItems": true
-          },
-          "modes": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": ["id", "name", "role", "about"],
-              "properties": {
-                "id": { "type": "string", "minLength": 1 },
-                "name": { "type": "string", "minLength": 1 },
-                "role": {
-                  "description": "What the mode means for any agent; a client translates this, not name.",
-                  "enum": ["ask", "edits", "plan", "auto", "bypass"]
-                },
-                "about": { "description": "The same in English words.", "anyOf": [{ "type": "string" }, { "type": "null" }] }
-              },
-              "additionalProperties": false
-            }
-          },
-          "can": {
-            "description": "images, plan, cost, helpers, closed (it can be held to a closed profile)... An open list: a client shows only what is here.",
-            "type": "array",
-            "items": { "type": "string", "pattern": "^[a-z_]+$" },
-            "uniqueItems": true
-          }
+          "views": { "$ref": "common.schema.json#/$defs/agent_views" },
+          "modes": { "$ref": "common.schema.json#/$defs/agent_modes" },
+          "can": { "$ref": "common.schema.json#/$defs/agent_can" }
         },
         "additionalProperties": false
       }

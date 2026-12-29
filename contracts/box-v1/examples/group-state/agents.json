@@ -25,6 +25,22 @@
           "!"
         ],
         "answers": true,
+        "views": [
+          "chat",
+          "terminal"
+        ],
+        "modes": [
+          {
+            "id": "default",
+            "name": "Ask",
+            "role": "ask",
+            "about": null
+          }
+        ],
+        "can": [
+          "images",
+          "plan"
+        ],
         "terminal": {
           "copy_prompt_glyphs": "❯",
           "copy_gutter_glyphs": "│",

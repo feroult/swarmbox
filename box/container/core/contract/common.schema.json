@@ -117,6 +117,35 @@
     "outcome": {
       "description": "How a turn ended: by itself, because somebody stopped it, or by an error.",
       "enum": ["done", "stopped", "failed"]
+    },
+    "agent_views": {
+      "description": "How a session of it can be opened.",
+      "type": "array",
+      "items": { "enum": ["chat", "terminal"] },
+      "uniqueItems": true
+    },
+    "agent_modes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "role", "about"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "role": {
+            "description": "What the mode means for any agent; a client translates this, not name.",
+            "enum": ["ask", "edits", "plan", "auto", "bypass"]
+          },
+          "about": { "description": "The same in English words.", "anyOf": [{ "type": "string" }, { "type": "null" }] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "agent_can": {
+      "description": "images, plan, cost, helpers, closed (it can be held to a closed profile)... An open list: a client shows only what is here.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z_]+$" },
+      "uniqueItems": true
     }
   }
 }

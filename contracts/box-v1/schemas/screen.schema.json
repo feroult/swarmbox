@@ -50,7 +50,7 @@
     "title_source": { "enum": ["user", "auto", null] },
     "past_titles": { "description": "The names it had, the newest first.", "type": "array", "items": { "type": "string" } },
     "screen_title": { "description": "What the program wrote as the title of its window.", "type": "string" },
-    "agent": { "anyOf": [{ "$ref": "common.schema.json#/$defs/agent_id" }, { "type": "null" }] },
+    "agent": { "description": "The agent in it, also while it starts. null: a plain shell, or its agent has left.", "anyOf": [{ "$ref": "common.schema.json#/$defs/agent_id" }, { "type": "null" }] },
     "status": {
       "anyOf": [
         {
