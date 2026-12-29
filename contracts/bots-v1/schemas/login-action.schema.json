@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/login-action.schema.json",
+  "title": "A step of the login of a bot",
+  "description": "POST login. code is what the page of url showed. It is never kept nor shown again.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["request", "action"],
+      "properties": { "request": { "$ref": "common.schema.json#/$defs/request" }, "action": { "enum": ["start", "cancel", "forget"] } },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["request", "action", "code"],
+      "properties": {
+        "request": { "$ref": "common.schema.json#/$defs/request" },
+        "action": { "const": "code" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\u0000-\\u001f\\u007f]+$" }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

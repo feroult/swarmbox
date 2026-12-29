@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/routine.schema.json",
+  "title": "Something a bot does by itself",
+  "description": "A schedule runs at a time, a trigger when something happens in a tab.",
+  "type": "object",
+  "required": [
+    "id",
+    "kind",
+    "state",
+    "name",
+    "about",
+    "about_language",
+    "asked",
+    "how",
+    "prompt",
+    "every",
+    "cron",
+    "at",
+    "when",
+    "tab",
+    "tab_name",
+    "match",
+    "runs",
+    "next_at",
+    "last_at",
+    "expires_at",
+    "ended_at",
+    "why",
+    "paused_by",
+    "paused_until",
+    "resumed_at",
+    "history"
+  ],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/routine_id" },
+    "kind": { "enum": ["schedule", "trigger"] },
+    "state": { "enum": ["active", "paused", "ended"] },
+    "name": { "type": "string", "maxLength": 80 },
+    "about": { "type": "string", "maxLength": 160 },
+    "about_language": { "type": "string", "maxLength": 16 },
+    "asked": { "type": "string", "maxLength": 300 },
+    "how": { "description": "When it runs, in English; the fields below say the same for a client to word.", "type": "string" },
+    "prompt": { "description": "What the bot is asked at each run.", "type": "string", "maxLength": 600 },
+    "every": { "description": "Seconds.", "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+    "cron": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }] },
+    "at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "when": {
+      "description": "trigger: done, idle, blocked, working, stalled, gone, text.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/word" }, { "type": "null" }]
+    },
+    "tab": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 64 }, { "type": "null" }] },
+    "tab_name": { "type": "string", "maxLength": 80 },
+    "match": { "description": "trigger on text: what it waits to see.", "type": "string", "maxLength": 80 },
+    "runs": {
+      "type": "object",
+      "required": ["all", "ok", "failed", "counted", "most"],
+      "properties": {
+        "all": { "type": "integer", "minimum": 0 },
+        "ok": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "counted": { "description": "Those that count towards most.", "type": "integer", "minimum": 0 },
+        "most": { "description": "It ends after this many.", "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    },
+    "next_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "last_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "expires_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "ended_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "why": { "description": "Why it ended or is paused, in English.", "type": "string", "maxLength": 300 },
+    "paused_by": { "description": "user, sysop, brain...", "anyOf": [{ "$ref": "common.schema.json#/$defs/word" }, { "type": "null" }] },
+    "paused_until": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "resumed_at": { "description": "When the bot resumed it by itself.", "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "history": {
+      "description": "Its last runs, the oldest first.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["number", "at", "state", "quiet", "repeated", "summary", "said", "problem"],
+        "properties": {
+          "number": { "type": "integer", "minimum": 0 },
+          "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+          "state": { "enum": ["done", "stopped", "failed"] },
+          "quiet": { "type": "boolean" },
+          "repeated": { "description": "It said the same as the one before.", "type": "boolean" },
+          "summary": { "type": "string", "maxLength": 200 },
+          "said": { "description": "What it told the user (notify).", "type": "string", "maxLength": 500 },
+          "problem": { "anyOf": [{ "$ref": "common.schema.json#/$defs/problem" }, { "type": "null" }] }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

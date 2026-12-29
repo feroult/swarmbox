@@ -1,0 +1,10 @@
+{
+  "id": "reviewer",
+  "name": "Reviewer",
+  "about": "Reads every branch before it is merged",
+  "blocks": ["conversation", "settings"],
+  "installed": false,
+  "state": "off",
+  "problem": { "code": "not_installed", "message": "what runs it is not installed", "until": null, "fields": {} },
+  "asks": 0
+}

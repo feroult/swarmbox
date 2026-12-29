@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/repository-text.schema.json",
+  "title": "One text about a repository",
+  "description": "GET repositories?tab= gives the one a session began with, ?id= the newest one.",
+  "type": "object",
+  "required": ["kind", "meta", "text"],
+  "properties": { "kind": { "enum": ["session", "repository"] }, "meta": { "type": "object" }, "text": { "anyOf": [{ "type": "string" }, { "type": "null" }] } },
+  "additionalProperties": false
+}

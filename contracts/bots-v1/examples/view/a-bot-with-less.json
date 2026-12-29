@@ -1,0 +1,49 @@
+{
+  "bot": {
+    "id": "reviewer",
+    "name": "Reviewer",
+    "about": "Reads every branch before it is merged",
+    "blocks": ["conversation", "settings"],
+    "installed": true,
+    "state": "idle",
+    "problem": null,
+    "asks": 0
+  },
+  "threads": [
+    {
+      "id": "default",
+      "name": "default",
+      "scope": null,
+      "autonomy": null,
+      "created_at": null,
+      "archived": false,
+      "state": "idle",
+      "turn_id": null,
+      "asks": [],
+      "queue": [],
+      "preview": "",
+      "turns": []
+    }
+  ],
+  "turns": [],
+  "blocks": {
+    "settings": {
+      "revision": "5f2c9a10",
+      "items": [
+        {
+          "id": "autonomy",
+          "type": "choice",
+          "value": "full-auto",
+          "default": "full-auto",
+          "from": "default",
+          "choices": ["confirm-all", "confirm-risky", "auto", "full-auto"],
+          "min": null,
+          "max": null,
+          "also": null
+        },
+        { "id": "max_seconds", "type": "number", "value": 0, "default": 0, "from": "host", "choices": null, "min": 10, "max": 3600, "also": 0 }
+      ]
+    }
+  },
+  "cursor": "k3f9a2:0"
+}

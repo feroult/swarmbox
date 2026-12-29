@@ -1,0 +1,10 @@
+{
+  "id": "sysop",
+  "name": "Sysop",
+  "about": "Operates the box from what you ask",
+  "blocks": ["conversation", "approvals", "routines", "memory", "history", "settings", "login", "repositories", "summaries"],
+  "installed": true,
+  "state": "off",
+  "problem": { "code": "crashed", "message": "it stopped again and again and is not started any more", "until": null, "fields": {} },
+  "asks": 0
+}

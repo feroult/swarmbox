@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/change.schema.json",
+  "title": "One part of a bot, as it is now",
+  "description": "It takes the place of the part the client had. null: it is gone.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["cursor", "part", "id", "value"],
+      "properties": {
+        "cursor": { "$ref": "common.schema.json#/$defs/cursor" },
+        "part": { "const": "bot" },
+        "id": { "$ref": "common.schema.json#/$defs/bot_id" },
+        "value": { "$ref": "bot.schema.json" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["cursor", "part", "id", "value"],
+      "properties": {
+        "cursor": { "$ref": "common.schema.json#/$defs/cursor" },
+        "part": { "const": "thread" },
+        "id": { "$ref": "common.schema.json#/$defs/thread_id" },
+        "value": { "anyOf": [{ "$ref": "thread.schema.json" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["cursor", "part", "id", "value"],
+      "properties": {
+        "cursor": { "$ref": "common.schema.json#/$defs/cursor" },
+        "part": { "const": "turn" },
+        "id": { "$ref": "common.schema.json#/$defs/turn_id" },
+        "value": { "anyOf": [{ "$ref": "turn.schema.json" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["cursor", "part", "id", "value"],
+      "properties": {
+        "cursor": { "$ref": "common.schema.json#/$defs/cursor" },
+        "part": { "const": "routines" },
+        "id": { "const": "all" },
+        "value": { "type": "array", "items": { "$ref": "routine.schema.json" } }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["cursor", "part", "id", "value"],
+      "properties": {
+        "cursor": { "$ref": "common.schema.json#/$defs/cursor" },
+        "part": { "const": "memory" },
+        "id": { "const": "all" },
+        "value": { "type": "array", "items": { "$ref": "note.schema.json" } }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["cursor", "part", "id", "value"],
+      "properties": {
+        "cursor": { "$ref": "common.schema.json#/$defs/cursor" },
+        "part": { "const": "history" },
+        "id": { "const": "all" },
+        "value": { "type": "array", "items": { "$ref": "history-entry.schema.json" } }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["cursor", "part", "id", "value"],
+      "properties": {
+        "cursor": { "$ref": "common.schema.json#/$defs/cursor" },
+        "part": { "const": "settings" },
+        "id": { "const": "all" },
+        "value": { "$ref": "settings.schema.json" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["cursor", "part", "id", "value"],
+      "properties": {
+        "cursor": { "$ref": "common.schema.json#/$defs/cursor" },
+        "part": { "const": "login" },
+        "id": { "const": "all" },
+        "value": { "anyOf": [{ "$ref": "login.schema.json" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["cursor", "part", "id", "value"],
+      "properties": {
+        "cursor": { "$ref": "common.schema.json#/$defs/cursor" },
+        "part": { "const": "repositories" },
+        "id": { "const": "all" },
+        "value": { "anyOf": [{ "$ref": "repositories.schema.json" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["cursor", "part", "id", "value"],
+      "properties": {
+        "cursor": { "$ref": "common.schema.json#/$defs/cursor" },
+        "part": { "const": "summaries" },
+        "id": { "const": "all" },
+        "value": { "$ref": "summaries.schema.json" }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

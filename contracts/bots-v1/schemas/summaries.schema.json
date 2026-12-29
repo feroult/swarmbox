@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/summaries.schema.json",
+  "title": "One line about each open tab",
+  "description": "By the address of the tab.",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "required": ["text", "attention", "at", "trigger", "state"],
+    "properties": {
+      "text": { "type": "string", "maxLength": 600 },
+      "attention": { "description": "none, waiting, failed, review.", "$ref": "common.schema.json#/$defs/word" },
+      "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+      "trigger": { "$ref": "common.schema.json#/$defs/word" },
+      "state": { "$ref": "common.schema.json#/$defs/word" }
+    },
+    "additionalProperties": false
+  }
+}

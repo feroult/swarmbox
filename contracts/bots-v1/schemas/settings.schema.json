@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/settings.schema.json",
+  "title": "What can be set of a bot",
+  "description": "Each setting says what it takes, so a client that knows none of them can still show them all.",
+  "type": "object",
+  "required": ["revision", "items"],
+  "properties": {
+    "revision": { "description": "Of these values: who writes says which ones it had read.", "type": "string", "minLength": 1, "maxLength": 64 },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "value", "default", "from", "choices", "min", "max", "also"],
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/word" },
+          "type": { "enum": ["choice", "toggle", "number", "text"] },
+          "value": { "type": ["string", "number", "boolean"] },
+          "default": { "type": ["string", "number", "boolean"] },
+          "from": { "description": "host: the one who made the box chose it; box: it was chosen here and wins.", "enum": ["default", "host", "box"] },
+          "choices": { "anyOf": [{ "type": "array", "items": { "type": ["string"] } }, { "type": "null" }] },
+          "min": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+          "max": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+          "also": { "description": "number: this one too, outside min and max.", "anyOf": [{ "type": "number" }, { "type": "null" }] }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

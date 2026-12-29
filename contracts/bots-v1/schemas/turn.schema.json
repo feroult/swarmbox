@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/turn.schema.json",
+  "title": "One thing asked of a bot, and what it did for it",
+  "description": "Whole each time. A turn that ended never changes, except for the places that compare it with others (repeated, changed, folded).",
+  "type": "object",
+  "required": [
+    "id",
+    "thread_id",
+    "request_id",
+    "source",
+    "run",
+    "command",
+    "text",
+    "state",
+    "created_at",
+    "started_at",
+    "ended_at",
+    "quiet",
+    "changed",
+    "repeated",
+    "folded",
+    "steps",
+    "decisions",
+    "doing",
+    "notes",
+    "asides",
+    "reply",
+    "problem",
+    "stopped_by"
+  ],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/turn_id" },
+    "thread_id": { "$ref": "common.schema.json#/$defs/thread_id" },
+    "request_id": {
+      "description": "The request that asked for it, so that a client knows its own.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/request_id" }, { "type": "null" }]
+    },
+    "source": { "description": "Where it came from: web, voice, cockpit, cli, schedule, trigger... An open word.", "$ref": "common.schema.json#/$defs/word" },
+    "run": { "description": "A routine began it.", "anyOf": [{ "$ref": "run.schema.json" }, { "type": "null" }] },
+    "command": {
+      "description": "It came from a button with this label; text is what the button asked.",
+      "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 300 }, { "type": "null" }]
+    },
+    "text": { "description": "What was asked.", "type": "string" },
+    "state": { "enum": ["queued", "running", "waiting", "done", "stopped", "failed"] },
+    "created_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "started_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "ended_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "quiet": { "description": "A run that found nothing new and says nothing.", "type": "boolean" },
+    "changed": { "description": "A run that says something else than the one before.", "type": "boolean" },
+    "repeated": { "description": "A run that says the same as the one before.", "type": "boolean" },
+    "folded": {
+      "description": "How many runs between the one before and this one are not in the list, because they said the same.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["at", "action", "tab", "outcome", "summary", "refusal"],
+        "properties": {
+          "at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+          "action": { "$ref": "common.schema.json#/$defs/action" },
+          "tab": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 64 }, { "type": "null" }] },
+          "outcome": { "enum": ["ok", "failed", "timeout"] },
+          "summary": { "type": "string", "maxLength": 200 },
+          "refusal": {
+            "description": "It was refused for this reason.",
+            "anyOf": [
+              {
+                "type": "object",
+                "required": ["code", "fields"],
+                "properties": { "code": { "$ref": "common.schema.json#/$defs/word" }, "fields": { "$ref": "common.schema.json#/$defs/fields" } },
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "decisions": {
+      "description": "What people decided on the way.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ask_id", "outcome", "by"],
+        "properties": {
+          "ask_id": { "$ref": "common.schema.json#/$defs/ask_id" },
+          "outcome": { "description": "approved, denied, vetoed, timed_out, stopped...", "$ref": "common.schema.json#/$defs/word" },
+          "by": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 64 }, { "type": "null" }] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "doing": { "description": "While it runs: the last thing it began.", "anyOf": [{ "$ref": "common.schema.json#/$defs/action" }, { "type": "null" }] },
+    "notes": { "description": "What it said on the way that the reply does not repeat.", "type": "array", "items": { "type": "string" } },
+    "asides": {
+      "description": "After it ended: everything it wrote before the reply, in order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["at", "kind", "text"],
+        "properties": {
+          "at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+          "kind": { "enum": ["said", "thought"] },
+          "text": { "type": "string", "minLength": 1, "maxLength": 1200 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "reply": { "description": "Markdown. Empty until it ends; in a turn that failed, its last words.", "type": "string" },
+    "problem": { "description": "Set in failed.", "anyOf": [{ "$ref": "common.schema.json#/$defs/problem" }, { "type": "null" }] },
+    "stopped_by": { "description": "Set in stopped.", "anyOf": [{ "enum": ["user", "service"] }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

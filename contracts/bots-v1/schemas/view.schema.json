@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/view.schema.json",
+  "title": "A bot and all that a screen of it shows",
+  "description": "GET /v1/bots/BOT, and the beginning of the channel bot. Only the blocks the bot has are in blocks.",
+  "type": "object",
+  "required": ["bot", "threads", "turns", "blocks", "cursor"],
+  "properties": {
+    "bot": { "$ref": "bot.schema.json" },
+    "threads": { "description": "The first one always exists.", "type": "array", "items": { "$ref": "thread.schema.json" } },
+    "turns": { "type": "array", "items": { "$ref": "turn.schema.json" } },
+    "blocks": {
+      "type": "object",
+      "properties": {
+        "routines": { "type": "array", "items": { "$ref": "routine.schema.json" } },
+        "memory": { "type": "array", "items": { "$ref": "note.schema.json" } },
+        "history": { "type": "array", "items": { "$ref": "history-entry.schema.json" } },
+        "settings": { "$ref": "settings.schema.json" },
+        "login": { "anyOf": [{ "$ref": "login.schema.json" }, { "type": "null" }] },
+        "repositories": { "anyOf": [{ "$ref": "repositories.schema.json" }, { "type": "null" }] },
+        "summaries": { "$ref": "summaries.schema.json" }
+      },
+      "additionalProperties": false
+    },
+    "cursor": { "$ref": "common.schema.json#/$defs/cursor" }
+  },
+  "additionalProperties": false
+}

@@ -17,7 +17,7 @@ def _examples(folder, family):
 
 class ContractTests(unittest.TestCase):
     def test_every_example_is_valid_and_every_invalid_one_refused(self):
-        for family, one in (("box-v1", "event"), ("power-v1", "state")):
+        for family, one in (("box-v1", "event"), ("bots-v1", "event"), ("power-v1", "state")):
             folders = sorted(os.listdir(contract.examples_dir(family)))
             self.assertIn(one, folders)
             for folder in folders:
@@ -29,12 +29,18 @@ class ContractTests(unittest.TestCase):
                         self.assertNotEqual(contract.errors(folder, json.load(f), family), [], path)
 
     def test_every_schema_has_examples_and_its_id(self):
-        for family in ("box-v1", "power-v1"):
+        for family in ("box-v1", "bots-v1", "power-v1"):
             for name in sorted(os.listdir(os.path.join(contract.CONTRACTS, family, "schemas"))):
                 s = contract.schema(name[: -len(".schema.json")], family)
                 self.assertEqual(s["$id"], contract.BASE + family + "/" + name)
                 if name != "common.schema.json":
                     self.assertTrue(_examples(name[: -len(".schema.json")], family), name)
+
+    def test_what_two_contracts_share_is_the_same_word_for_word(self):
+        box, bots = (contract.schema("common", f)["$defs"] for f in ("box-v1", "bots-v1"))
+        shared = sorted(set(box) & set(bots))
+        self.assertIn("request", shared)
+        self.assertEqual({k: bots[k] for k in shared}, {k: box[k] for k in shared})
 
     def test_a_field_nobody_wrote_down_is_refused_by_name(self):
         with open(_examples("hello", "box-v1")[0], encoding="utf-8") as f:

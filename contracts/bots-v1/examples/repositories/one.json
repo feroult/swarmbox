@@ -1,0 +1,31 @@
+{
+  "on": true,
+  "items": [
+    {
+      "id": "0123456789abcdef",
+      "name": "api",
+      "folder": { "root": "home", "path": "work/api" },
+      "commit": "1cb2256ee4cf",
+      "written_at": "2026-12-29T00:41:00Z",
+      "state": "ready",
+      "last_call": { "phase": "made", "at": "2026-12-29T00:41:00Z", "reason": "new", "error": "", "retry_minutes": null, "tab": "t3", "commit": "1cb2256ee4cf" }
+    }
+  ],
+  "sessions": [
+    {
+      "tab": "t3",
+      "agent": "claude",
+      "folder": { "root": "home", "path": "work/api" },
+      "repository_id": "0123456789abcdef",
+      "repository": "api",
+      "commit": "0f78a69ddb19",
+      "given": true,
+      "written_commit": "1cb2256ee4cf",
+      "written_at": "2026-12-29T00:41:00Z",
+      "changed_files": 13,
+      "outcome": null,
+      "reason": "",
+      "at": "2026-12-29T01:00:00Z"
+    }
+  ]
+}

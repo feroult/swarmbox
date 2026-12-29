@@ -1,0 +1,237 @@
+{
+  "bot": {
+    "id": "sysop",
+    "name": "Sysop",
+    "about": "Operates the box from what you ask",
+    "blocks": ["conversation", "approvals", "routines", "memory", "history", "settings", "login", "repositories", "summaries"],
+    "installed": true,
+    "state": "working",
+    "problem": null,
+    "asks": 1
+  },
+  "threads": [
+    {
+      "id": "default",
+      "name": "default",
+      "scope": null,
+      "autonomy": null,
+      "created_at": null,
+      "archived": false,
+      "state": "waiting",
+      "turn_id": "g1735437600",
+      "asks": [
+        {
+          "id": "g1735437600:1",
+          "kind": "approval",
+          "thread_id": "default",
+          "turn_id": "g1735437600",
+          "mode": "allow",
+          "action": "run",
+          "risk": "high",
+          "tab": "t3",
+          "text": "rm -rf build",
+          "reasons": ["it removes files"],
+          "options": [],
+          "deadline": "2026-12-29T02:01:00Z"
+        }
+      ],
+      "queue": [
+        {
+          "turn_id": "g1735437800",
+          "source": "schedule",
+          "text": "Look at the CI",
+          "queued_at": "2026-12-29T02:00:30Z",
+          "run": { "name": "CI pulse", "number": 5 }
+        }
+      ],
+      "preview": "run the tests",
+      "turns": ["g1735437600"]
+    }
+  ],
+  "turns": [
+    {
+      "id": "g1735437600",
+      "thread_id": "default",
+      "request_id": "req_01KDM4T9Q2V7Z8X3B5N6C1H0JK",
+      "source": "web",
+      "run": null,
+      "command": null,
+      "text": "run the tests",
+      "state": "waiting",
+      "created_at": "2026-12-29T02:00:00Z",
+      "started_at": "2026-12-29T02:00:01Z",
+      "ended_at": null,
+      "quiet": false,
+      "changed": false,
+      "repeated": false,
+      "folded": 0,
+      "steps": [],
+      "decisions": [],
+      "doing": { "name": "run", "args": { "tab": "t3", "command": "npm test" } },
+      "notes": ["I start with the unit tests"],
+      "asides": [],
+      "reply": "",
+      "problem": null,
+      "stopped_by": null
+    }
+  ],
+  "blocks": {
+    "routines": [
+      {
+        "id": "a3",
+        "kind": "schedule",
+        "state": "active",
+        "name": "CI pulse",
+        "about": "Looks at the CI every ten minutes",
+        "about_language": "en",
+        "asked": "watch the CI",
+        "how": "every 10 min",
+        "prompt": "Look at the CI and say what changed",
+        "every": 600,
+        "cron": null,
+        "at": null,
+        "when": null,
+        "tab": null,
+        "tab_name": "",
+        "match": "",
+        "runs": { "all": 4, "ok": 3, "failed": 1, "counted": 4, "most": null },
+        "next_at": "2026-12-29T02:10:00Z",
+        "last_at": "2026-12-29T02:00:00Z",
+        "expires_at": "2026-12-29T23:00:00Z",
+        "ended_at": null,
+        "why": "",
+        "paused_by": null,
+        "paused_until": null,
+        "resumed_at": null,
+        "history": [
+          {
+            "number": 4,
+            "at": "2026-12-29T02:00:20Z",
+            "state": "done",
+            "quiet": false,
+            "repeated": true,
+            "summary": "pulse ok",
+            "said": "",
+            "problem": null
+          }
+        ]
+      },
+      {
+        "id": "a4",
+        "kind": "trigger",
+        "state": "paused",
+        "name": "CI pulse",
+        "about": "Looks at the CI every ten minutes",
+        "about_language": "en",
+        "asked": "watch the CI",
+        "how": "every 10 min",
+        "prompt": "Look at the CI and say what changed",
+        "every": null,
+        "cron": null,
+        "at": null,
+        "when": "done",
+        "tab": "t3",
+        "tab_name": "api",
+        "match": "",
+        "runs": { "all": 4, "ok": 3, "failed": 1, "counted": 4, "most": null },
+        "next_at": null,
+        "last_at": "2026-12-29T02:00:00Z",
+        "expires_at": "2026-12-29T23:00:00Z",
+        "ended_at": null,
+        "why": "",
+        "paused_by": "user",
+        "paused_until": null,
+        "resumed_at": null,
+        "history": []
+      }
+    ],
+    "memory": [{ "name": "deploy", "preview": "the staging box is slow on Mondays", "changed_at": "2026-12-29T01:00:00Z" }],
+    "history": [
+      {
+        "id": "ev_1735437600_ab12",
+        "kind": "rename",
+        "at": "2026-12-29T01:30:00Z",
+        "data": { "tab": "t3", "old_title": "claude", "new_title": "Fix the login" }
+      }
+    ],
+    "settings": {
+      "revision": "5f2c9a10",
+      "items": [
+        {
+          "id": "autonomy",
+          "type": "choice",
+          "value": "full-auto",
+          "default": "full-auto",
+          "from": "default",
+          "choices": ["confirm-all", "confirm-risky", "auto", "full-auto"],
+          "min": null,
+          "max": null,
+          "also": null
+        },
+        { "id": "max_seconds", "type": "number", "value": 0, "default": 0, "from": "host", "choices": null, "min": 10, "max": 3600, "also": 0 }
+      ]
+    },
+    "login": {
+      "via": "none",
+      "can_connect": true,
+      "account": null,
+      "saved_at": null,
+      "attempt": {
+        "id": "0a1b2c3d",
+        "state": "waiting",
+        "url": "https://login.example.com/authorize?x=1",
+        "problem": null,
+        "changed_at": "2026-12-29T02:00:00Z"
+      }
+    },
+    "repositories": {
+      "on": true,
+      "items": [
+        {
+          "id": "0123456789abcdef",
+          "name": "api",
+          "folder": { "root": "home", "path": "work/api" },
+          "commit": "1cb2256ee4cf",
+          "written_at": "2026-12-29T00:41:00Z",
+          "state": "ready",
+          "last_call": {
+            "phase": "made",
+            "at": "2026-12-29T00:41:00Z",
+            "reason": "new",
+            "error": "",
+            "retry_minutes": null,
+            "tab": "t3",
+            "commit": "1cb2256ee4cf"
+          }
+        }
+      ],
+      "sessions": [
+        {
+          "tab": "t3",
+          "agent": "claude",
+          "folder": { "root": "home", "path": "work/api" },
+          "repository_id": "0123456789abcdef",
+          "repository": "api",
+          "commit": "0f78a69ddb19",
+          "given": true,
+          "written_commit": "1cb2256ee4cf",
+          "written_at": "2026-12-29T00:41:00Z",
+          "changed_files": 13,
+          "outcome": null,
+          "reason": "",
+          "at": "2026-12-29T01:00:00Z"
+        }
+      ]
+    },
+    "summaries": {
+      "t3": {
+        "text": "Runs the tests of the login; one still fails",
+        "attention": "review",
+        "at": "2026-12-29T02:00:00Z",
+        "trigger": "turn",
+        "state": "done"
+      }
+    }
+  },
+  "cursor": "k3f9a2:41"
+}

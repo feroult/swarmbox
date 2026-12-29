@@ -1,0 +1,14 @@
+{
+  "id": "g1735437600:1",
+  "kind": "approval",
+  "thread_id": "default",
+  "turn_id": "g1735437600",
+  "mode": "countdown",
+  "action": "run",
+  "risk": null,
+  "tab": "t3",
+  "text": "rm -rf build",
+  "reasons": ["it removes files"],
+  "options": [],
+  "deadline": "2026-12-29T02:01:00Z"
+}

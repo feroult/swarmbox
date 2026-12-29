@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/login.schema.json",
+  "title": "How a bot reaches its model",
+  "description": "null in the bot when it needs no login of its own.",
+  "type": "object",
+  "required": ["via", "can_connect", "account", "saved_at", "attempt"],
+  "properties": {
+    "via": { "enum": ["host", "saved", "none"] },
+    "can_connect": { "description": "A login can be made here.", "type": "boolean" },
+    "account": { "description": "true: with a subscription; false: with a key; null: not known.", "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+    "saved_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "attempt": {
+      "description": "The login that is being made, or was a moment ago. waiting: open url and give the code it shows.",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["id", "state", "url", "problem", "changed_at"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "state": { "enum": ["starting", "waiting", "checking", "done", "failed"] },
+            "url": { "anyOf": [{ "type": "string", "pattern": "^https://" }, { "type": "null" }] },
+            "problem": { "anyOf": [{ "$ref": "common.schema.json#/$defs/word" }, { "type": "null" }] },
+            "changed_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] }
+          },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    }
+  },
+  "additionalProperties": false
+}

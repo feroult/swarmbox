@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/event.schema.json",
+  "title": "Something that happened to a bot",
+  "description": "A fact, in the past, never an order. The rules are those of box-v1, \"Events\". A client keeps and ignores a type it does not know.",
+  "type": "object",
+  "required": ["cursor", "type", "at", "bot_id", "thread_id", "turn_id", "request_id", "data"],
+  "properties": {
+    "cursor": { "$ref": "common.schema.json#/$defs/cursor" },
+    "type": { "enum": ["bot.changed", "bot.turn_started", "bot.turn_ended", "bot.waiting", "bot.answered", "bot.said"] },
+    "at": { "description": "When it happened, not when it was sent.", "$ref": "common.schema.json#/$defs/timestamp" },
+    "bot_id": { "$ref": "common.schema.json#/$defs/bot_id" },
+    "thread_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/thread_id" }, { "type": "null" }] },
+    "turn_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/turn_id" }, { "type": "null" }] },
+    "request_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/request_id" }, { "type": "null" }] },
+    "data": { "type": "object" }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "bot.changed" } } },
+      "then": {
+        "properties": { "data": { "type": "object", "required": ["bot"], "properties": { "bot": { "$ref": "bot.schema.json" } }, "additionalProperties": false } }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "bot.turn_started" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["source"],
+            "properties": { "source": { "$ref": "common.schema.json#/$defs/word" } },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "bot.turn_ended" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["outcome", "quiet", "said"],
+            "properties": {
+              "outcome": { "enum": ["done", "stopped", "failed"] },
+              "quiet": { "type": "boolean" },
+              "said": { "description": "The beginning of the reply, plain.", "type": "string", "maxLength": 280 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "bot.waiting" } } },
+      "then": {
+        "properties": { "data": { "type": "object", "required": ["ask"], "properties": { "ask": { "$ref": "ask.schema.json" } }, "additionalProperties": false } }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "bot.answered" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["ask_id", "outcome"],
+            "properties": { "ask_id": { "$ref": "common.schema.json#/$defs/ask_id" }, "outcome": { "$ref": "common.schema.json#/$defs/word" } },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "bot.said" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["text", "level"],
+            "properties": {
+              "text": { "description": "It wants the user to know this.", "type": "string", "minLength": 1, "maxLength": 500 },
+              "level": { "enum": ["info", "warn", "urgent"] }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  ]
+}

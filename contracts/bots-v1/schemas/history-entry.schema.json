@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/history-entry.schema.json",
+  "title": "Something a bot did by itself, outside a turn",
+  "description": "kind says what, data the facts of it. Both are open: a client words the kinds it knows and shows the others plainly.",
+  "type": "object",
+  "required": ["id", "kind", "at", "data"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "kind": { "$ref": "common.schema.json#/$defs/word" },
+    "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "data": { "type": "object" }
+  },
+  "additionalProperties": false
+}

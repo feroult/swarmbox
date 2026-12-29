@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/thread-open.schema.json",
+  "title": "A new thread",
+  "description": "POST threads.",
+  "type": "object",
+  "required": ["request", "name", "scope", "autonomy"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "scope": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 240 }, { "type": "null" }] },
+    "autonomy": { "anyOf": [{ "$ref": "common.schema.json#/$defs/word" }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

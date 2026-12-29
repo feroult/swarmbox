@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/note-action.schema.json",
+  "title": "What can be done with a note",
+  "description": "POST memory/NOTE.",
+  "type": "object",
+  "required": ["request", "action"],
+  "properties": { "request": { "$ref": "common.schema.json#/$defs/request" }, "action": { "const": "remove" } },
+  "additionalProperties": false
+}

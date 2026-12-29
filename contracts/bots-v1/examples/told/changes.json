@@ -1,0 +1,21 @@
+{
+  "op": "changes",
+  "id": "b",
+  "changes": [
+    {
+      "cursor": "k3f9a2:42",
+      "part": "bot",
+      "id": "sysop",
+      "value": {
+        "id": "sysop",
+        "name": "Sysop",
+        "about": "Operates the box from what you ask",
+        "blocks": ["conversation", "approvals", "routines", "memory", "history", "settings", "login", "repositories", "summaries"],
+        "installed": true,
+        "state": "working",
+        "problem": null,
+        "asks": 1
+      }
+    }
+  ]
+}

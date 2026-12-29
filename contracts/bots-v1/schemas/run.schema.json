@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/run.schema.json",
+  "title": "Which run of which routine a turn is",
+  "type": "object",
+  "required": ["routine_id", "kind", "name", "about", "about_language", "asked", "number", "of", "every", "cron", "at", "until", "reason", "follow", "late"],
+  "properties": {
+    "routine_id": { "$ref": "common.schema.json#/$defs/routine_id" },
+    "kind": { "enum": ["schedule", "trigger"] },
+    "name": { "type": "string", "maxLength": 80 },
+    "about": { "description": "One line for a person: what the routine does.", "type": "string", "maxLength": 160 },
+    "about_language": { "description": "The language of about; empty when it is not known.", "type": "string", "maxLength": 16 },
+    "asked": { "description": "The words of the person who made it.", "type": "string", "maxLength": 300 },
+    "number": { "description": "1 for its first run; 0 when it is not known.", "type": "integer", "minimum": 0 },
+    "of": { "description": "It ends after this many.", "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
+    "every": { "description": "Seconds.", "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+    "cron": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }] },
+    "at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "until": { "description": "When the routine ends.", "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "reason": { "description": "What made it run now, in English.", "type": "string", "maxLength": 300 },
+    "follow": { "description": "The bot came back to something it had started: its reply is an answer somebody waits for.", "type": "boolean" },
+    "late": { "type": "boolean" }
+  },
+  "additionalProperties": false
+}

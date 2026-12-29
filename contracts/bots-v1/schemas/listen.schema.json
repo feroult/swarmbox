@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/listen.schema.json",
+  "title": "What a client says on the WebSocket",
+  "description": "GET /v1/listen, upgraded. It only listens: what changes something is an HTTP request.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["op", "id", "channel", "after", "types"],
+      "properties": {
+        "op": { "const": "listen" },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "channel": { "const": "events" },
+        "after": {
+          "description": "The last event the client has dealt with; null: from now on.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/cursor" }, { "type": "null" }]
+        },
+        "types": {
+          "description": "Only these; null: all.",
+          "anyOf": [{ "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true }, { "type": "null" }]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["op", "id", "channel", "bot_id", "after"],
+      "properties": {
+        "op": { "const": "listen" },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "channel": { "const": "bot" },
+        "bot_id": { "$ref": "common.schema.json#/$defs/bot_id" },
+        "after": { "description": "null: begin with the view as it is.", "anyOf": [{ "$ref": "common.schema.json#/$defs/cursor" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["op", "id", "channel", "bot_id"],
+      "properties": {
+        "op": { "const": "listen" },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "channel": { "const": "live" },
+        "bot_id": { "$ref": "common.schema.json#/$defs/bot_id" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["op", "id"],
+      "properties": {
+        "op": { "const": "unlisten" },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

@@ -6,6 +6,7 @@ line, T3 Code, a bot.
 | Contract | Who serves it | What it covers |
 |---|---|---|
 | [box-v1/](box-v1/README.md) (draft) | the core of the box | sessions, conversations and what happened in the box |
+| [bots-v1/](bots-v1/README.md) (draft) | the bots service | the bots of the box, the Sysop first: threads, approvals, routines, memory, settings |
 | [power-v1/](power-v1/README.md) | `swarmbox-power` | may the box sleep now: what a host asks before it suspends the machine |
 
 ```

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/repositories.schema.json",
+  "title": "What a bot wrote about each repository",
+  "description": "An agent that opens in one begins by reading it.",
+  "type": "object",
+  "required": ["on", "items", "sessions"],
+  "properties": {
+    "on": { "type": "boolean" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "folder", "commit", "written_at", "state", "last_call"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+          "name": { "type": "string", "minLength": 1 },
+          "folder": { "anyOf": [{ "$ref": "common.schema.json#/$defs/place" }, { "type": "null" }] },
+          "commit": { "description": "The one it was written at.", "type": "string", "maxLength": 64 },
+          "written_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+          "state": { "enum": ["ready", "writing", "stuck", "failed"] },
+          "last_call": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": ["phase", "at", "reason", "error", "retry_minutes", "tab", "commit"],
+                "properties": {
+                  "phase": { "enum": ["started", "made", "failed"] },
+                  "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+                  "reason": { "type": "string", "maxLength": 80 },
+                  "error": { "type": "string" },
+                  "retry_minutes": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+                  "tab": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 64 }, { "type": "null" }] },
+                  "commit": { "type": "string", "maxLength": 64 }
+                },
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "sessions": {
+      "description": "What each open agent began with.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "tab",
+          "agent",
+          "folder",
+          "repository_id",
+          "repository",
+          "commit",
+          "given",
+          "written_commit",
+          "written_at",
+          "changed_files",
+          "outcome",
+          "reason",
+          "at"
+        ],
+        "properties": {
+          "tab": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "agent": { "type": "string" },
+          "folder": { "anyOf": [{ "$ref": "common.schema.json#/$defs/place" }, { "type": "null" }] },
+          "repository_id": { "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{16}$" }, { "type": "null" }] },
+          "repository": { "type": "string" },
+          "commit": { "type": "string" },
+          "given": { "description": "It began by reading it.", "type": "boolean" },
+          "written_commit": { "type": "string" },
+          "written_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+          "changed_files": { "type": "integer", "minimum": 0 },
+          "outcome": { "anyOf": [{ "enum": ["skipped", "off", "failed", "waiting"] }, { "type": "null" }] },
+          "reason": { "type": "string", "maxLength": 80 },
+          "at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

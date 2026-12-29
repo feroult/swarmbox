@@ -1,0 +1,32 @@
+{
+  "op": "events",
+  "id": "e",
+  "events": [
+    {
+      "cursor": "k3f9a2:7",
+      "type": "bot.waiting",
+      "at": "2026-12-29T02:00:00Z",
+      "bot_id": "sysop",
+      "thread_id": "default",
+      "turn_id": "g1735437600",
+      "request_id": null,
+      "data": {
+        "ask": {
+          "id": "g1735437600:1",
+          "kind": "approval",
+          "thread_id": "default",
+          "turn_id": "g1735437600",
+          "mode": "allow",
+          "action": "run",
+          "risk": "high",
+          "tab": "t3",
+          "text": "rm -rf build",
+          "reasons": ["it removes files"],
+          "options": [],
+          "deadline": "2026-12-29T02:01:00Z"
+        }
+      }
+    }
+  ],
+  "cursor": "k3f9a2:7"
+}

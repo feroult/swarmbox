@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/thread.schema.json",
+  "title": "A conversation of a bot",
+  "description": "Its turns travel apart (view.turns); turns says which and in what order.",
+  "type": "object",
+  "required": ["id", "name", "scope", "autonomy", "created_at", "archived", "state", "turn_id", "asks", "queue", "preview", "turns"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/thread_id" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "scope": {
+      "description": "The repository or folder it is about; null: the whole box.",
+      "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 240 }, { "type": "null" }]
+    },
+    "autonomy": { "description": "Its own; null: that of the settings.", "anyOf": [{ "$ref": "common.schema.json#/$defs/word" }, { "type": "null" }] },
+    "created_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "archived": { "type": "boolean" },
+    "state": { "enum": ["off", "idle", "sleeping", "queued", "working", "waiting"] },
+    "turn_id": { "description": "The turn it is in, or the last one.", "anyOf": [{ "$ref": "common.schema.json#/$defs/turn_id" }, { "type": "null" }] },
+    "asks": { "type": "array", "items": { "$ref": "ask.schema.json" } },
+    "queue": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["turn_id", "source", "text", "queued_at", "run"],
+        "properties": {
+          "turn_id": { "$ref": "common.schema.json#/$defs/turn_id" },
+          "source": { "$ref": "common.schema.json#/$defs/word" },
+          "text": { "type": "string" },
+          "queued_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+          "run": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": ["name", "number"],
+                "properties": { "name": { "type": "string", "maxLength": 80 }, "number": { "type": "integer", "minimum": 0 } },
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "preview": { "description": "One plain line of its last turn.", "type": "string", "maxLength": 72 },
+    "turns": { "description": "The oldest first. Empty for an archived one.", "type": "array", "items": { "$ref": "common.schema.json#/$defs/turn_id" } }
+  },
+  "additionalProperties": false
+}

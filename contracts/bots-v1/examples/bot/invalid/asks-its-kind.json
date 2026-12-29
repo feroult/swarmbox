@@ -1,0 +1,11 @@
+{
+  "id": "sysop",
+  "name": "Sysop",
+  "about": "Operates the box from what you ask",
+  "blocks": ["conversation", "approvals", "routines", "memory", "history", "settings", "login", "repositories", "summaries"],
+  "installed": true,
+  "state": "working",
+  "problem": null,
+  "asks": 1,
+  "kind": "sysop"
+}

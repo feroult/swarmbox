@@ -1,0 +1,14 @@
+{
+  "id": "q1",
+  "kind": "question",
+  "thread_id": "default",
+  "turn_id": "g1735437600",
+  "mode": null,
+  "action": null,
+  "risk": null,
+  "tab": null,
+  "text": "Which branch?",
+  "reasons": [],
+  "options": ["main", "next"],
+  "deadline": "2026-12-29T02:05:00Z"
+}

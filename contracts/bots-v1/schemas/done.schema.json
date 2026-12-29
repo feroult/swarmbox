@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/done.schema.json",
+  "title": "The answer of every request that changes something",
+  "type": "object",
+  "required": ["request_id", "repeated", "thread_id", "turn_id", "cursor"],
+  "properties": {
+    "request_id": { "$ref": "common.schema.json#/$defs/request_id" },
+    "repeated": { "description": "true: this request had been done before, and this is its first answer again.", "type": "boolean" },
+    "thread_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/thread_id" }, { "type": "null" }] },
+    "turn_id": {
+      "description": "The turn a message began, or the one it was given to.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/turn_id" }, { "type": "null" }]
+    },
+    "cursor": {
+      "description": "The channel bot shows what was done from here on. null: nothing of a bot changed.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/cursor" }, { "type": "null" }]
+    }
+  },
+  "additionalProperties": false
+}

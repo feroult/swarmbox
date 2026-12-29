@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/ask.schema.json",
+  "title": "Something a bot waits for a person to answer",
+  "description": "approval: it wants to do something and asks first. question: it needs to know something.",
+  "type": "object",
+  "required": ["id", "kind", "thread_id", "turn_id", "mode", "action", "risk", "tab", "text", "reasons", "options", "deadline"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/ask_id" },
+    "kind": { "enum": ["approval", "question"] },
+    "thread_id": { "$ref": "common.schema.json#/$defs/thread_id" },
+    "turn_id": { "$ref": "common.schema.json#/$defs/turn_id" },
+    "mode": {
+      "description": "approval only. allow: nothing happens until a person allows it. countdown: it happens at deadline unless a person cancels it.",
+      "anyOf": [{ "enum": ["allow", "countdown"] }, { "type": "null" }]
+    },
+    "action": { "description": "approval only: what it wants to do.", "anyOf": [{ "$ref": "common.schema.json#/$defs/word" }, { "type": "null" }] },
+    "risk": { "$ref": "common.schema.json#/$defs/risk" },
+    "tab": { "description": "The address of the tab it is about.", "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 64 }, { "type": "null" }] },
+    "text": { "description": "What it wants to do, or the question.", "type": "string", "maxLength": 20000 },
+    "reasons": { "type": "array", "items": { "type": "string", "maxLength": 300 } },
+    "options": {
+      "description": "question only: answers to choose from; another text is also an answer.",
+      "type": "array",
+      "items": { "type": "string", "maxLength": 300 }
+    },
+    "deadline": { "description": "After it nobody waits any more.", "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

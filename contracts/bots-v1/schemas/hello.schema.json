@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/hello.schema.json",
+  "title": "What the bots service is and has",
+  "description": "GET /v1. The first thing a client asks, and again after every reconnection.",
+  "type": "object",
+  "required": ["api", "version", "draft", "main_bot", "bots", "journal", "now"],
+  "properties": {
+    "api": { "const": "bots-v1" },
+    "version": { "description": "The minor grows with every addition.", "type": "string", "pattern": "^1\\.(0|[1-9][0-9]*)$" },
+    "draft": { "description": "true while the contract may still change without a new major.", "type": "boolean" },
+    "main_bot": {
+      "description": "Who takes what is said when no conversation is open. null: nobody.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/bot_id" }, { "type": "null" }]
+    },
+    "bots": { "type": "array", "items": { "$ref": "bot.schema.json" } },
+    "journal": {
+      "description": "The events that can still be asked for.",
+      "type": "object",
+      "required": ["head", "oldest"],
+      "properties": { "head": { "$ref": "common.schema.json#/$defs/cursor" }, "oldest": { "$ref": "common.schema.json#/$defs/cursor" } },
+      "additionalProperties": false
+    },
+    "now": { "$ref": "common.schema.json#/$defs/timestamp" }
+  },
+  "additionalProperties": false
+}

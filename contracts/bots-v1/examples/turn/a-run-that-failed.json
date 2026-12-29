@@ -1,0 +1,50 @@
+{
+  "id": "g1735437700",
+  "thread_id": "default",
+  "request_id": null,
+  "source": "schedule",
+  "run": {
+    "routine_id": "a3",
+    "kind": "schedule",
+    "name": "CI pulse",
+    "about": "Looks at the CI every ten minutes",
+    "about_language": "en",
+    "asked": "watch the CI",
+    "number": 4,
+    "of": null,
+    "every": 600,
+    "cron": null,
+    "at": null,
+    "until": null,
+    "reason": "every 10 min",
+    "follow": false,
+    "late": false
+  },
+  "command": null,
+  "text": "Look at the CI",
+  "state": "failed",
+  "created_at": "2026-12-29T02:00:00Z",
+  "started_at": "2026-12-29T02:00:01Z",
+  "ended_at": "2026-12-29T02:00:40Z",
+  "quiet": false,
+  "changed": false,
+  "repeated": false,
+  "folded": 0,
+  "steps": [
+    {
+      "at": null,
+      "action": { "name": "schedule", "args": { "action": "create" } },
+      "tab": null,
+      "outcome": "failed",
+      "summary": "too often",
+      "refusal": { "code": "every_too_short", "fields": { "min": 60 } }
+    }
+  ],
+  "decisions": [],
+  "doing": null,
+  "notes": [],
+  "asides": [],
+  "reply": "",
+  "problem": { "code": "brain_quota", "message": "the usage limit was reached", "until": "2026-12-29T07:00:00Z", "fields": {} },
+  "stopped_by": null
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/repository-check.schema.json",
+  "title": "How far the text of a repository is from a folder",
+  "description": "Nothing is written.",
+  "type": "object",
+  "required": ["need", "waits", "changed_files", "written_at"],
+  "properties": {
+    "need": { "description": "none, new, behind, carry...", "anyOf": [{ "$ref": "common.schema.json#/$defs/word" }, { "type": "null" }] },
+    "waits": { "description": "An agent opened there now would wait for a new one.", "type": "boolean" },
+    "changed_files": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+    "written_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/bot.schema.json",
+  "title": "A bot, as a list shows it",
+  "description": "What it is and whether it can be talked to. blocks says what it has: a client draws the blocks it knows, and never asks which bot it is.",
+  "type": "object",
+  "required": ["id", "name", "about", "blocks", "installed", "state", "problem", "asks"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/bot_id" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "about": { "description": "One line, in English.", "type": "string", "maxLength": 300 },
+    "blocks": {
+      "description": "conversation, approvals, routines, memory, history, settings, login, repositories, summaries. An open list, in the order a screen shows them.",
+      "type": "array",
+      "items": { "$ref": "common.schema.json#/$defs/word" },
+      "uniqueItems": true
+    },
+    "installed": { "description": "false: its definition is here and what runs it is not.", "type": "boolean" },
+    "state": {
+      "description": "off: it cannot take anything now, problem says why. sleeping: idle, its next answer takes a little longer. waiting: it cannot go on without a person (asks).",
+      "enum": ["off", "idle", "sleeping", "queued", "working", "waiting"]
+    },
+    "problem": { "description": "Set in off.", "anyOf": [{ "$ref": "common.schema.json#/$defs/problem" }, { "type": "null" }] },
+    "asks": { "description": "How many things wait for a person, in all its threads.", "type": "integer", "minimum": 0 }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,16 @@
+{
+  "routine_id": "a3",
+  "name": "CI pulse",
+  "about": "Looks at the CI every ten minutes",
+  "about_language": "en",
+  "asked": "watch the CI",
+  "number": 4,
+  "of": null,
+  "every": 600,
+  "cron": null,
+  "at": null,
+  "until": null,
+  "reason": "every 10 min",
+  "follow": false,
+  "late": false
+}

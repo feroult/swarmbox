@@ -1,0 +1,10 @@
+{
+  "cursor": "k3f9a2:7",
+  "type": "bot.turn_ended",
+  "at": "2026-12-29T02:00:00Z",
+  "bot_id": "sysop",
+  "thread_id": "default",
+  "turn_id": "g1735437600",
+  "request_id": null,
+  "data": { "outcome": "done", "quiet": false, "said": "All 12 tests pass." }
+}

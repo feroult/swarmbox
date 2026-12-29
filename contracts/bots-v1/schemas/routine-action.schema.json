@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/routine-action.schema.json",
+  "title": "What can be done with a routine",
+  "description": "POST routines/ROUTINE. restore undoes a cancel for a while.",
+  "type": "object",
+  "required": ["request", "action"],
+  "properties": { "request": { "$ref": "common.schema.json#/$defs/request" }, "action": { "enum": ["pause", "resume", "cancel", "restore"] } },
+  "additionalProperties": false
+}

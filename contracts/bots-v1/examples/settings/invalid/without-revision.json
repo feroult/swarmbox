@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "id": "autonomy",
+      "type": "choice",
+      "value": "full-auto",
+      "default": "full-auto",
+      "from": "default",
+      "choices": ["confirm-all", "confirm-risky", "auto", "full-auto"],
+      "min": null,
+      "max": null,
+      "also": null
+    },
+    { "id": "max_seconds", "type": "number", "value": 0, "default": 0, "from": "host", "choices": null, "min": 10, "max": 3600, "also": 0 }
+  ]
+}

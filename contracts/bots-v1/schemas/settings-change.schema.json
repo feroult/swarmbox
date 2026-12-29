@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/settings-change.schema.json",
+  "title": "New values of the settings of a bot",
+  "description": "PATCH settings. null: back to the value of the host, or the default.",
+  "type": "object",
+  "required": ["request", "revision", "values"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "revision": { "description": "The one that was read. Another one since then: changed_meanwhile.", "type": "string", "minLength": 1, "maxLength": 64 },
+    "values": { "type": "object", "minProperties": 1, "additionalProperties": { "type": ["string", "number", "boolean", "null"] } }
+  },
+  "additionalProperties": false
+}
