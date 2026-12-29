@@ -301,6 +301,12 @@ class ScreenTest(unittest.TestCase):
         self.assertIs(self.screen.submitted(sent, "not sent"), True)
         self.assertEqual([self.screen.state(sent), self.screen.state(sent[:-1] + ["   ■■⬝⬝ esc interrupt"])], ["idle", "busy"])
 
+    def test_it_is_ready_once_it_shows_the_model(self):
+        def opened(line):
+            return ["  ┃", '  ┃  Ask anything… "Fix a TODO"', "  ┃", "  ┃  " + line, "  " + self.FOOT, "  ~/lab"]
+        self.assertEqual([self.screen.ready(opened(x)) for x in ("", "Build auto · No provider selected Connect a provider", "Build auto · Big Pickle")], [False, False, True])
+        self.assertIsNone(self.screen.ready(["  ┃  Permission required"]))
+
     def test_a_long_text_shows_as_a_paste_and_a_screen_without_the_box_says_nothing(self):
         pasted = ["  ┃", "  ┃  [Pasted ~40 lines]", "  ┃", "  ┃  Build auto · Big Pickle", "  " + self.FOOT]
         self.assertIs(self.screen.submitted(pasted, "the end"), False)

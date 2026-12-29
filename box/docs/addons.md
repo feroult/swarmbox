@@ -262,7 +262,7 @@ one that fails to import is treated as absent and logged.
 | `settings.json` | default settings, seeded once into `SETTINGS_FILE` (`{home}`, `{addon_dir}`); a key the user has wins, a default the user removed stays removed | `swarmbox-agents seed` | none |
 | `mcp.sh` | run with `SWARMBOX_MCP_FILE` (the box's list, or the agent's own `mcp-agents/<id>.json`); writes it in the agent's format | `swarmbox-addon prepare` | no box MCP servers |
 | `trust.sh` | `trust.sh DIR`: trusts the folder a session starts in, in the agent's own list, in auto-approve mode only (after the worktree guard) | the generated function | the agent asks, if it does |
-| `screen.py` | `state(rows)` -> `dialog`, `busy`, `idle` or `unknown`; optional `detect(rows)` (is this its screen), `input_box(rows, lenient=False)` -> the text in its input box or `None`, `submitted(rows, tail)` -> `True`, `False` or `None` | `swarmbox-tabs`, the sysop, when no OSC 7501 state | state `unknown`, submit unverified |
+| `screen.py` | `state(rows)` -> `dialog`, `busy`, `idle` or `unknown`; optional `detect(rows)` (is this its screen), `input_box(rows, lenient=False)` -> the text in its input box or `None`, `submitted(rows, tail)` -> `True`, `False` or `None`, `ready(rows)` -> `False` while a message would be lost | `swarmbox-tabs`, the sysop, when no OSC 7501 state | state `unknown`, submit unverified |
 | `history.py` | `messages(cwd, home, now)` -> the texts of the user's prompts of the latest session in `cwd`, oldest first | the sysop's tab namer | `HISTORY*`, else the redacted screen |
 | `usage.py` | `sources(home, env)`, `records(source, home, env)` (below) | `swarmbox usage` | the agent is not counted |
 | `chat.mjs` | the agent in the Chat: a function that takes the kit and returns its adapter ([chat-mode.md](chat-mode.md)) | the chat engine | terminal only |
@@ -312,7 +312,8 @@ whose transcripts changed this week but gave none. Its tests are fixtures in the
 ### Which agent runs
 
 **Detection order** (`detect`, one function in each language): the OSC 7501 `app` the terminal reports, then its foreground process name,
-then the `swarmbox.agent` label, trusted only when the terminal is not a bare login shell; never the tab name. "Live" detection (auto-pins)
+then the `swarmbox.agent` label, trusted only when the terminal is not a bare login shell and its agent did
+not end (the shell that takes its place is then in front); never the tab name. "Live" detection (auto-pins)
 stops after the first two.
 
 **The default agent** (`default_agent`): the setting `AGENT` of the box, or the host's, when it names an installed agent, else the first agent of `WITH`, else the first installed agent, else none. The host

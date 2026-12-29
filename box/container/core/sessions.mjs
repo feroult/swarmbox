@@ -175,7 +175,10 @@ export class Sessions {
       const by = passed.filter((p) => p.tab === row.tab).map((p) => ({ ...row, status: p.status }));
       return old ? by : [...by, row];
     };
-    for (const row of tabs) {
+    for (const is of tabs) {
+      // an agent typed into a shell and ended leaves what a restart of the box leaves: a shell with its label
+      const left = Boolean(is.left || (is.bare && is.agent && !is.empty && !first));
+      const row = left ? { ...is, left, agent: undefined, status: undefined } : is;
       if (row.kind === 'chat') { if (row.stuck) stuck.set(row.tab, row.stuck); continue; }
       if (row.chat && !this.byAddress.has(row.chat) && row.empty) continue; // its engine brings it back as a chat
       if (row.chat && this.byAddress.has(row.chat)) { inTab.set(row.chat, row); continue; } // the terminal of a chat is that chat
@@ -208,6 +211,8 @@ export class Sessions {
         const view = tabView(now, { home: this.home });
         this.tell(r, view, this.factsOfTab(r, view));
       }
+      if (!old && left && !r.left && !row.chat && !r.closing) { names.push([row.tab, { 'swarmbox.agent': '' }]); r.named = ''; } // a restart of the box brings back a shell, not the agent
+      if (!old) r.left = left || Boolean(r.left && !row.agent); // until an agent runs there again
       if (!old && !row.chat && !r.closing && r.named !== (row.agent || '') && (!row.session || row.typed)) {
         r.named = row.agent || '';
         names.push([row.tab, labelsFor(row, r.session.id, { home: this.home })]);

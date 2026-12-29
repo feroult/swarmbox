@@ -35,6 +35,7 @@
     {"term": {"cmd": "agy", "agent": ""}, "want": "agy", "live": "agy"},
     {"term": {"cmd": "node", "agent": "opencode"}, "want": "opencode", "live": ""},
     {"term": {"foreground": {"name": "fbot"}}, "want": "fakebot", "live": "fakebot"},
+    {"term": {"argv": ["/bin/bash", "-lic", "agy; exec /bin/bash -l"], "foreground": {"name": "bash", "argv": ["/bin/bash", "-l"]}, "labels": {"swarmbox.agent": "agy"}}, "want": "", "live": ""},
     {"term": null, "want": "", "live": ""}
   ],
   "launch": [

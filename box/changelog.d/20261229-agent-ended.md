@@ -1,0 +1,1 @@
+- Fixed: a terminal whose agent ended (`/exit`, a crash) is shown as the shell it is now, not as an agent that starts for ever; what is written for the agent is refused, not run by that shell.

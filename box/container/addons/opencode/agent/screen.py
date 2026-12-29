@@ -1,13 +1,12 @@
 """The screen adapter of OpenCode (docs/addons.md, "Hooks"; the interface is in the one of Claude Code). OpenCode says its state itself (OSC 7501). What it
-does not say is that an Enter did nothing: one that has just opened takes the text and ignores the Enter until its models are loaded, and the message
-stays in its box. Measured with 2.7.0. Standard library only.
+does not say is that it is not ready: until its models are loaded an Enter does nothing, or opens the list of providers, and the message is lost. Measured with 2.7.0. Standard library only.
 """
 _SIDE, _FOOT = "┃", "╹▀▀▀"
 _PASTED = "[Pasted"   # what the box shows for a long text pasted into it
 
 
-def input_box(rows, lenient=False):
-    """The text of the input box: the rows beside the bar that ends in the last foot, without the line of the mode and the model. None: no box."""
+def _inside(rows):
+    """The rows beside the bar that ends in the last foot; the last of them is the line of the mode and the model. None: no box."""
     foot = max((i for i, r in enumerate(rows) if r.lstrip().startswith(_FOOT)), default=None)
     if foot is None:
         return None
@@ -16,8 +15,19 @@ def input_box(rows, lenient=False):
     top = foot
     while top and rows[top - 1][left:left + 1] == _SIDE and not rows[top - 1][:left].strip():
         top -= 1
-    text = [r[left + 1:right].strip() for r in rows[top:foot]]
-    return "\n".join(text[:-1]).strip("\n")
+    return [r[left + 1:right].strip() for r in rows[top:foot]]
+
+
+def input_box(rows, lenient=False):
+    """The text of the input box. None: no box."""
+    text = _inside(rows)
+    return None if text is None else "\n".join(text[:-1]).strip("\n")
+
+
+def ready(rows):
+    """Does it have the model that a message goes to? None when no box is on the screen."""
+    text = _inside(rows)
+    return None if text is None else bool(text and text[-1]) and "No provider" not in text[-1]
 
 
 def submitted(rows, tail):

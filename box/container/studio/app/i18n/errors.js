@@ -98,7 +98,7 @@ export default {
     no_verify_cmd: 'No verification command was found for this repository.',
     no_main_agent: 'No agent is open on main for this repository.',
     no_agent: 'This box has no agent yet: add one in Settings.',
-    no_agent_here: 'No agent is open in this worktree.',
+    no_agent_here: 'No agent is open here.',
     worktree_failed: 'The worktree command failed: {detail}',
     outcome_unknown: 'The box restarted in the middle of it: look at how it ended before asking again.',
 
@@ -270,7 +270,7 @@ export default {
     no_verify_cmd: 'Nenhum comando de verificação foi encontrado para este repositório.',
     no_main_agent: 'Nenhum agente aberto na main deste repositório.',
     no_agent: 'Esta box ainda não tem agente: adicione um em Configurações.',
-    no_agent_here: 'Nenhum agente aberto nesta worktree.',
+    no_agent_here: 'Nenhum agente aberto aqui.',
     worktree_failed: 'O comando de worktree falhou: {detail}',
     outcome_unknown: 'A box reiniciou no meio disso: veja como ficou antes de pedir de novo.',
 

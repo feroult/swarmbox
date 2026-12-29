@@ -55,6 +55,14 @@ class TabsBackend:
         """Return a set of live tab ids (used by lock sweeping)."""
         return {t.id for t in self.list_tabs_raw()}
 
+    def at_shell(self, tab):
+        """Optional: a shell that takes commands is in front, whatever a program said there before."""
+        return False
+
+    def agent_left(self, tab):
+        """Optional: the agent `tab` was opened for ended, and such a shell is in its place."""
+        return False
+
     def tab_app(self, tab):
         """Optional: the `app` the program of `tab` reports with OSC 7501 (an agent says its name), or None."""
         return None

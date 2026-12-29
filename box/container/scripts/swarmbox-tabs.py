@@ -11,7 +11,8 @@ command line and, at the same time, the library the addons can import by path. N
                                                          until its input ends (--once: one line). A terminal's row also has created_ms, argv
                                                          (its program in the foreground), chat (the label swarmbox.chat), keep and
                                                          context when they are off, empty (its program ended with herdr-core: nothing
-                                                         runs in it yet) and bare (a shell stands where its agent was). passed: the
+                                                         runs in it yet), bare (a shell stands where its agent was before the box
+                                                         restarted) and left (its agent ended: it is a shell now). passed: the
                                                          states the agents went through since the line before, in order. at grows: the
                                                          line with the higher one is the newer
   swarmbox-tabs screen TAB [--lines N]                   the text on the tab now (JSON object, see below)
@@ -134,6 +135,7 @@ REDACTED = "[REDACTED]"
 
 # exit code of the command for each error code (the others are 1); see the docstring
 EXIT = {"usage": 2, "bad_body": 2, "no_session": 4, "no_backend": 4, "timeout": 5}
+READY_MAX_S = 15.0     # an agent that has no model yet is waited for this long (_ready)
 YOUNG_S, SETTLE_S, SETTLE_MAX_S = 20.0, 1.0, 6.0     # a terminal this young is typed into once its screen stood still this long (_settle)
 DRAWN_S, DRAWN_MAX_S = 0.3, 2.0                    # before an Enter to an agent: the screen has stood still since its text (_drawn)
 PAST_TITLES = "swarmbox.past_titles"     # the label with the older titles of a tab, a JSON list, newest first
@@ -990,6 +992,12 @@ class HerdrBackend(TabsBackend):
     def opened_at(self, tab):
         return int((self._meta.get(tab.id) or {}).get("created_ms") or 0) / 1000.0
 
+    def at_shell(self, tab):
+        return swarmbox_agents.at_shell(self._meta.get(tab.id))
+
+    def agent_left(self, tab):
+        return swarmbox_agents.left(self._meta.get(tab.id) or {})
+
     def tab_agent(self, tab):
         return swarmbox_agents.detect(self._meta.get(tab.id), live=True)
 
@@ -1234,9 +1242,12 @@ class Tabs:
                 row["kind"] = kind
             # the labels first: they come from `hc get`, which also has the status and the foreground that `hc ls` leaves out
             lbls = self.backend.tab_labels(t) or {}
-            st = self.backend.tab_status(t)
+            left = self.backend.agent_left(t)
+            st = None if self.backend.at_shell(t) else self.backend.tab_status(t)
             if st:
                 row["status"] = st
+            if left:
+                row["left"] = True
             fg = self.backend.tab_foreground(t)
             if fg:
                 row["cmd"] = fg      # the program running now, not the one the terminal started with
@@ -1247,8 +1258,8 @@ class Tabs:
             past = past_titles(lbls.get(PAST_TITLES))
             if past:
                 row["past_titles"] = past
-            agent = str(lbls.get("swarmbox.agent") or "").lower()
-            typed = "" if agent and agent != "shell" else self.backend.tab_agent(t)      # into a shell
+            agent = "" if left else str(lbls.get("swarmbox.agent") or "").lower()
+            typed = "" if left or agent not in ("", "shell") else self.backend.tab_agent(t)      # into a shell
             if lbls.get("swarmbox.session"):
                 row["session"] = str(lbls["swarmbox.session"])
             if typed:
@@ -1656,6 +1667,8 @@ class Tabs:
     def _agent_state_for(self, tab):
         """(is_agent, state, agent id, adapter): the state the program reports (OSC 7501) first, else its adapter's reading of the screen"""
         native = self.backend.tab_state(tab)
+        if self.backend.at_shell(tab):      # an agent that ended may still be on the screen, with what it said last
+            return False, "unknown", "", None
         rows = None if native is not None else self._plain_rows(tab)
         aid, ad = self._agent_of(tab, rows)
         if native is not None:
@@ -1698,6 +1711,8 @@ class Tabs:
                                         % " or ".join('"%s"' % p for p in reserved))
                 if agent and state != "busy":
                     self._settle(t)
+                    if not (reserved and any(steps[i][1].startswith(reserved) for i in submitted)):
+                        self._ready(t, adapter)
             last_enter = max(i for i, (k, v) in enumerate(steps) if k == "key" and v == "Enter") if submit else -1
             verified = None
             for i, (kind, val) in enumerate(steps):
@@ -1728,6 +1743,19 @@ class Tabs:
             now = self._plain_rows(tab)
             if now != rows:
                 rows, still = now, time.monotonic()
+            time.sleep(0.1)
+
+    def _ready(self, tab, adapter):
+        """An agent whose screen says that it cannot take a message yet (its adapter's `ready`) is waited for; one that stays so is told as busy."""
+        reader, end = getattr(adapter, "ready", None), time.monotonic() + READY_MAX_S
+        while reader is not None:
+            try:
+                if reader(self._plain_rows(tab)) is not False:
+                    return
+            except Exception:  # noqa: BLE001  - a broken adapter reads nothing
+                return
+            if time.monotonic() >= end:
+                raise TabsError("busy_tab", "the agent has no model to send this to: it still loads them, or no provider is connected; nothing was typed")
             time.sleep(0.1)
 
     def _drawn(self, tab):

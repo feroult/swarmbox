@@ -280,6 +280,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       const busy = r.session.state === 'working' || r.session.state === 'waiting';
       if (when === 'idle' && busy) throw unsupported('a terminal cannot keep a message for the end of the turn: send it after session.turn_ended');
       r.sent = { message: asked.about, request: request.id, at: now() };
+      if (r.left) throw new Refusal('no_agent_here', 'the agent of this session ended, and a shell is there now: it would run the text', 409); // written for the agent
       const { verified } = await tabs.run(['send', tab, '--run', '-', '--slash', ...(r.session.agent ? ['--agent'] : []), ...(when === 'now' ? ['--queue'] : [])], content.text)
         .catch((err) => { if (err.code === 'timeout' || err.code === 'not_submitted') return { verified: false }; throw err; });
       if (r.session.agent) { messages.add(r.session.id, content.text, request.author.actor ? 'program' : 'person'); screens.soon(); }

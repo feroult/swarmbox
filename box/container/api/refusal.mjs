@@ -11,7 +11,7 @@ export const unavailable = (message) => new Refusal('unavailable', message, 503,
 const KNOWN = {
   no_such_chat: ['not_found', 404], no_such_tab: ['not_found', 404], no_such_item: ['not_found', 404], no_such_image: ['not_found', 404],
   busy: ['busy', 409, true], busy_tab: ['busy', 409, true], dialog_open: ['busy', 409, true], moving: ['busy', 409, true],
-  answered: ['already_answered', 409], sent: ['already_sent', 409], login: ['login_needed', 409], no_start: ['not_started', 502, true], not_ready: ['not_started', 502, true],
+  no_agent_here: ['no_agent_here', 409], answered: ['already_answered', 409], sent: ['already_sent', 409], login: ['login_needed', 409], no_start: ['not_started', 502, true], not_ready: ['not_started', 502, true],
   bad_body: ['bad_request', 400], bad_mode: ['bad_request', 400], bad_option: ['bad_request', 400], bad_image: ['bad_request', 400], bad_label: ['bad_request', 400],
   empty: ['bad_request', 400], no_folder: ['bad_request', 400], usage: ['bad_request', 400], too_big: ['too_big', 413],
   no_chat: ['unsupported', 409], unsupported: ['unsupported', 409], in_terminal: ['in_terminal', 409], in_use: ['in_use', 409], in_use_tab: ['in_use', 409],

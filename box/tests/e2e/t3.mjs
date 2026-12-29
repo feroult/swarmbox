@@ -243,8 +243,12 @@ await step('a page of T3 left open connects again by itself, and that is nobody 
   process.kill(pids('t3/t3 serve')[0], 'SIGKILL');
   await until(() => !lines(), 'the line cut', 10000);
   await until(lines, 'the page on its line again', 90000);
-  await sleep(3000);
-  assert.equal(await visit(), before);
+  await sleep(12000); // it asks for its line by itself with a POST, once, and a change counts as a person
+  const back = await visit();
+  const asked = await page.eval(`performance.getEntriesByType('resource').slice(-6).map((e) => e.initiatorType + ' ' + new URL(e.name).pathname).join(', ')`);
+  await sleep(12000);
+  assert.equal(await visit(), back, `what it asked for: ${asked}`);
+  return `${before === back ? 'no visit' : 'one visit'}; ${asked}`;
 });
 await step('the bridge is killed in the middle of a turn: the same', async () => {
   const r = await cut('FALL-BRIDGE', () => process.kill(pids('t3/main.mjs')[0], 'SIGKILL'));

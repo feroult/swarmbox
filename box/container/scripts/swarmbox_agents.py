@@ -459,12 +459,30 @@ def _bare_shell(argv, fg):
     return len(argv) <= 2 and (not fg or fg in SHELL_NAMES)
 
 
+def at_shell(term):
+    """Is the program in front a shell that takes commands? Not one that runs a command or a script: that is how an agent starts."""
+    fg = term.get("foreground") if isinstance(term, dict) else None
+    argv = fg.get("argv") if isinstance(fg, dict) else None
+    if not isinstance(argv, list) or not argv or os.path.basename(str(argv[0])).lstrip("-").lower() not in SHELL_NAMES:
+        return False
+    return all(str(a).startswith("--") or (str(a).startswith("-") and "c" not in str(a)) for a in argv[1:])
+
+
+def left(term):
+    """Did the agent this terminal was opened for end? A login shell takes its place (`...; exec bash -l`). A terminal that the box brought back
+    after a restart was never opened for one: its own argv is the login shell's."""
+    return at_shell(term) and len(term.get("argv") or []) > 2
+
+
 def detect(term, env=None, live=False):
     """The agent a terminal runs, by the one detection order of docs/addons.md, "Which agent runs": the OSC 7501 `app` it reports, then its
     foreground process, then (not for `live`) the `swarmbox.agent` label, trusted only when the terminal is not a bare login shell (its
-    argv is longer than `bash -l`, or its foreground is a program that is not a shell: an agent that runs as `node`).
+    argv is longer than `bash -l`, or its foreground is a program that is not a shell: an agent that runs as `node`) and no shell
+    that takes commands is in front: its agent ended then.
     Never the tab name. `term` is a herdr-core terminal object or a row of `swarmbox session list` (keys status, foreground/cmd, labels/agent)."""
     if not isinstance(term, dict):
+        return ""
+    if at_shell(term):      # what an agent that was killed said last is of nobody
         return ""
     st = term.get("status")
     if isinstance(st, dict):

@@ -18,7 +18,7 @@ test('a message has one name in two spellings, and a name is of its words', () =
   for (const u of ['00000000-0000-0000-0000-000000000000', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '0123abcd-4567-89ab-cdef-0123456789ab']) assert.equal(uuidOf(messageOf(u)), u);
   for (const [f, v] of [[messageOf, 'plan1'], [messageOf, undefined], [uuidOf, 'msg_0123456789'], [uuidOf, `msg_${'Z'.repeat(26)}`]]) assert.equal(f(v), null);
   assert.match(newId('ses'), /^ses_[0-9A-HJKMNP-TV-Z]{26}$/);
-  assert.equal(idOf('wt', '/a'), idOf('wt', '/a'));
+  assert.deepEqual([idOf('wt', '/a'), hashOf({ a: [1, null] })], ['wt_3AA3E8B10K9HYYADY00MQZDMHP', 'a290b55a84a4e851c13e570346d396a0'], 'what clients and the disk hold is good after an update');
   assert.equal(hashOf({ a: 1, b: [2, { c: 3, d: 4 }] }), hashOf({ b: [2, { d: 4, c: 3 }], a: 1 }));
   assert.notEqual(hashOf({ a: ['1'] }), hashOf({ a: [1] }));
 });
@@ -50,6 +50,23 @@ test('a journal whose end may be lost begins again under another name', (t) => {
   k.close();
   fs.writeFileSync(path.join(dir, 'events.jsonl'), '{"n":1}\n{"n":3}\n');
   assert.equal(new Journal(dir, { boot: 'b2' }).head, 0);
+  const last = new Journal(dir, { boot: 'b2' });
+  last.add({ type: 'x' });
+  last.close();
+  fs.appendFileSync(path.join(dir, 'events.jsonl'), 'what a bad disk left\n');
+  assert.notEqual(new Journal(dir, { boot: 'b2' }).id, last.id, 'a whole line that cannot be read may have been an event');
+});
+
+test('an empty journal that is opened again is the same one, and one that let old events go is not taken for closed', (t) => {
+  const dir = tempDir(t);
+  const open = (boot) => new Journal(dir, { boot, limit: 5 });
+  let j = open('b1');
+  const { id } = j;
+  j.close();
+  j = open('b2');
+  assert.deepEqual([j.id, j.head, j.cursor()], [id, 0, `${id}:0`]);
+  for (let i = 0; i < 7; i++) j.add({ type: 'x' });
+  assert.notEqual(open('b3').id, id, 'the machine went down without a word after the old ones were let go');
 });
 
 test('the journal keeps the newest events, and says who comes too late', (t) => {
@@ -58,7 +75,7 @@ test('the journal keeps the newest events, and says who comes too late', (t) => 
   j.beforeTrim = () => { saved = j.head; };
   for (let i = 0; i < 13; i++) j.add({ type: 'x' });
   assert.deepEqual([saved, j.oldest, j.place(j.cursor(1)), j.place(j.cursor(2)), j.place(j.cursor(14))], [12, 2, { reset: 'too_old' }, { n: 2 }, { reset: 'other_journal' }]);
-  assert.deepEqual([j.after(2, 2).map((e) => e.n), j.after(12).map((e) => e.n), j.after(13)], [[3, 4], [13], []]);
+  assert.deepEqual([j.after(2, 2).map((e) => e.n), j.after(12).map((e) => e.n), j.after(13), j.after(0, Infinity).length], [[3, 4], [13], [], 11]);
 });
 
 test('a request that was not answered before a crash is known, a refused one is forgotten, and who wrote a message is kept', (t) => {
@@ -100,6 +117,7 @@ test('the facts become events, each with the session as it was then', () => {
   const l = eventsOf(S(), S({ state: 'working', last_reply: 'half' }), facts);
   assert.deepEqual(kinds(l), [['turn_started', 'working', 0], ['waiting', 'waiting', 1], ['waiting', 'waiting', 2], ['answered', 'waiting', 1], ['answered', 'working', 0], ['turn_ended', 'failed', 0], ['turn_started', 'working', 0]]);
   assert.deepEqual([l[1].data, l[5].data, l[5].session.last_reply, l[5].at], [{ ask: { id: `a1.${T}`, kind: 'permission', title: 'rm' } }, { outcome: 'failed' }, 'half', 6]);
+  assert.deepEqual(l.map((e) => e.session.waits_for ?? null), [null, 'rm', 'rm', 'rm', null, null, null], 'what it waits for, as long as it does');
   assert.deepEqual(kinds(eventsOf(null, S(), [facts[0], { ...facts[5], outcome: 'done' }])), [['opened', 'starting', 0], ['turn_started', 'working', 0], ['turn_ended', 'idle', 0]]);
   assert.deepEqual(eventsOf(S(), S(), []), []);
   assert.deepEqual(kinds(eventsOf(S(), S({ title: 'x' }), [])), [['changed', 'idle', 0]]);
@@ -183,6 +201,8 @@ test('a refusal of a neighbour is told in the words of the contract', () => {
   const of = (e) => { const r = refusalOf(Object.assign(new Error('x'), e)); return [r.code, r.status, r.retryable]; };
   assert.deepEqual([of({ code: 'answered' }), of({ code: 'busy_tab' }), of({ away: true }), of({ code: 'new_word', status: 418 }), of({ code: 'ENOENT' })],
     [['already_answered', 409, false], ['busy', 409, true], ['unavailable', 503, true], ['new_word', 418, false], ['internal', 500, false]]);
+  for (const code of ['busy', 'dialog_open', 'moving', 'no_start', 'not_ready', 'no_backend', 'no_session', 'lock_error', 'timeout']) assert.equal(of({ code })[2], true, `${code} may be asked again`);
+  assert.deepEqual([refusalOf({}).message, refusalOf({ message: 'why' }).message], ['something went wrong', 'why']);
 });
 
 test('the schemas beside the core are those of the contract, and refuse what the contract refuses', () => {

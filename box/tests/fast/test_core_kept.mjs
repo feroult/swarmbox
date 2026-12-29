@@ -131,6 +131,14 @@ test('a parked session that is not kept is there until the box stops', async (t)
   await until(async () => (await w.list()).length === 0, 'it to go');
 });
 
+test('a parked session that is not kept comes back by hand as one that is not', async (t) => {
+  const w = await world(t);
+  const [once, stays] = [await w.open({ keep: false }), await w.open()];
+  for (const s of [once, stays]) { await w.act(s.id, 'park'); await w.is(s.id, 'parked'); await w.act(s.id, 'resume'); }
+  assert.deepEqual(w.opened().slice(2).map((r) => label(r, 'keep')), ['off', undefined]);
+  assert.deepEqual((await w.list()).map((s) => [s.id, s.kept]), [[once.id, false], [stays.id, true]]);
+});
+
 test('one whose folder is gone stays parked and says why; the others come back', async (t) => {
   const w = await world(t);
   fs.mkdirSync(path.join(w.home, 'gone'));
@@ -141,6 +149,13 @@ test('one whose folder is gone stays parked and says why; the others come back',
   await w.is(other.id, 'starting');
   await w.is(lost.id, 'parked');
   assert.equal((await w.api.bad('POST', `/v1/sessions/${lost.id}/actions`, doing('resume'))).code, 'folder_gone');
+  fs.mkdirSync(path.join(w.home, 'gone'));
+  const n = w.opened().length;
+  w.fall();
+  await w.start();
+  w.tabs.change();
+  await w.is(lost.id, 'parked');
+  assert.equal(w.opened().length, n, 'it was tried once: another start of the core does not try again');
 });
 
 test('one of a worktree that went away with its folder is over', async (t) => {
@@ -213,4 +228,27 @@ test('an empty box opens a shell, once in its life; one with a parked session do
   w.tabs.change();
   await w.is(kept.id, 'parked');
   assert.equal(w.opened().length, 2);
+});
+
+test('an agent that ended leaves a shell: the session says so, takes no message, and comes back as a shell', async (t) => {
+  for (const how of [{ left: true }, { bare: true }]) { // opened for it; typed into a shell
+    const w = await world(t);
+    const s = await w.open();
+    const [row] = w.tabs.rows;
+    w.tabs.set('t1', { state: 'working' });
+    await w.is(s.id, 'working');
+    Object.assign(row, how, { status: undefined });
+    const shell = await w.open({ agent: null });
+    w.tabs.rows.find((r) => r.session === shell.id).bare = true; // a shell is labelled as one
+    w.tabs.change();
+    assert.equal((await w.is(s.id, 'idle')).agent, null);
+    await until(() => w.tabs.ran.some((r) => r[0] === 'label' && r[2] === 'swarmbox.agent='), 'its label to go');
+    assert.equal((await w.api.bad('POST', `/v1/sessions/${s.id}/messages`, say('rm it'))).code, 'no_agent_here');
+    await w.api.act(shell.id, 'messages', say('ls'));
+    Object.assign(row, { left: undefined, bare: undefined, agent: 'demo', typed: true, status: { state: 'idle' } });
+    w.tabs.change();
+    await until(async () => (await w.list())[0].agent === 'demo', 'the agent typed again');
+    await until(() => w.tabs.ran.at(-1).includes('swarmbox.agent=demo'), 'its label');
+    w.kill();
+  }
 });

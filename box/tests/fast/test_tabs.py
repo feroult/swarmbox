@@ -840,6 +840,42 @@ class TestApi(Base):
                     self.assertIs(d.send_body("opencode", {"run": "fix the build now"})["verified"], True)
                 self.assertEqual(be.keys, [] if notice else ["Enter"])
 
+    def test_a_message_waits_until_the_agent_has_a_model(self):
+        """the first Enter in an OpenCode that still loaded its models opened the list of providers, and the message was told as sent"""
+        class Loading(mod.TabsBackend):
+            name = "mem"
+
+            def __init__(self, looks):
+                self.looks, self.typed = looks, []
+
+            def list_tabs_raw(self):
+                return [mod.Tab("m1", 1, "opencode", "/", "opencode", "m1", ["m1"], False, "1:opencode")]
+
+            def active_tab_id(self, ids):
+                return ids[0]
+
+            def capture_plain_rows(self, tab):
+                self.looks -= 1
+                return ["┃", "┃  " + (self.typed[-1] if self.typed and self.typed[-1] != "Enter" else ""), "┃", "┃  Build auto · " + ("No provider selected" if self.looks > 0 else "Big Pickle"), "╹" + "▀" * 50]
+
+            def tab_state(self, tab):
+                return True, "idle"
+
+            def send_text(self, tab, text):
+                self.typed.append(text)
+
+            def send_key(self, tab, key):
+                self.typed.append(key)
+        with mock.patch.multiple(mod, DRAWN_S=0.01, DRAWN_MAX_S=0.05, READY_MAX_S=0.4):
+            for looks, text, typed in ((3, "hello", ["hello", "Enter"]), (10 ** 6, "hello", []), (10 ** 6, "/connect", ["/connect", "Enter"])):
+                be = Loading(looks)
+                d = mod.Tabs(backend=be, pause=0.001, verify_timeout=0, run_dir=self.ft.dir)
+                if typed:
+                    d.send_body("opencode", {"run": text, "slash": True})
+                else:
+                    self.assertEqual(self.code(d.send_body, "opencode", {"run": text, "slash": True})[0], "busy_tab")
+                self.assertEqual(be.typed, typed)
+
     def test_any_tabs_backend_can_be_given(self):
         """Tabs(backend=...) is the contract between the facade and the multiplexer: a backend in memory gets the same rules"""
         class Mem(mod.TabsBackend):
@@ -1057,7 +1093,10 @@ class TestCommand(Base):
         self.ft.load()
         self.ft.term("t3", "claude", argv=["/bin/bash", "-lic", "claude; exec /bin/bash -l"], foreground={"name": "claude"},
                      labels={"swarmbox.agent": "claude"})
-        self.ft.term("t4", "old", argv=["/bin/bash", "-lic", "agy; exec /bin/bash -l"], foreground={"name": "bash"},
+        self.ft.term("t4", "old", argv=["/bin/bash", "-lic", "agy; exec /bin/bash -l"], foreground={"name": "bash", "argv": ["/bin/bash", "-l"]},
+                     labels={"swarmbox.agent": "agy"}, status={"state": "working", "app": "antigravity"}, reported=True)
+        # the shell in front has its command: the agent starts
+        self.ft.term("t6", "new", argv=["/bin/bash", "-lic", "agy; exec /bin/bash -l"], foreground={"name": "bash", "argv": ["/bin/bash", "-lic", "agy; exec /bin/bash -l"]},
                      labels={"swarmbox.agent": "agy"})
         # the status an agent reports comes whole (its app too) although `hc ls` gives only its state as a word
         self.ft.term("t5", "robo", argv=["/bin/bash", "-lic", "agy"], foreground={"name": "node"}, status={"state": "idle", "app": "antigravity"},
@@ -1065,7 +1104,9 @@ class TestCommand(Base):
         self.ft.save()
         rows = {r["tab"]: r for r in self.cli_inproc("list")[1]}
         self.assertEqual((rows["t3"]["cmd"], rows["t3"]["agent"]), ("claude", "claude"))
-        self.assertEqual((rows["t4"]["cmd"], rows["t4"]["agent"]), ("bash", "agy"))
+        self.assertEqual([rows["t4"]["cmd"], rows["t4"]["left"], rows["t4"].get("agent"), rows["t4"].get("status")], ["bash", True, None, None])
+        self.assertEqual([rows["t6"]["agent"], rows["t6"].get("left")], ["agy", None])
+        self.assertEqual(self.cli_inproc("send", "t4", "--run", "ls")[0], 0, "a shell is not as busy as the agent that was killed there")
         self.assertEqual(mod.swarmbox_agents.detect(rows["t3"]), "claude")
         self.assertEqual(mod.swarmbox_agents.detect(rows["t4"]), "", "the label of an agent that exited names no running agent")
         row = rows["t5"]

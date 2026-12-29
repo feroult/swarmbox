@@ -2,3 +2,4 @@
 - Fixed: a long message to Codex or Antigravity in a terminal is sent, not left written in its box.
 - Fixed: the first message to OpenCode, ignored while it loads its models, is sent when it can take it.
 - Fixed: a message is not told as sent when a notice of the agent was over its box and took it; the box turns off the one of OpenCode.
+- Fixed: a message sent to OpenCode before it has a model is sent once it has one, not lost behind its list of providers.

@@ -170,6 +170,19 @@ await step('a terminal of its own: opened, told, closed', async () => {
   assert.equal((await api.act(t.id, 'actions', doing('close'))).session.state, 'closed');
   return note;
 });
+
+await step('its agent is killed: a shell is there, which does not run what was written for the agent', async () => {
+  const t = await open(null, { view: 'terminal', mode: role('bypass') });
+  await until(async () => (await api.session(t.id)).state === 'idle', 'idle', 90000);
+  const { tab } = JSON.parse(execFileSync('swarmbox-tabs', ['watch', '--once'], { encoding: 'utf8' })).tabs.find((x) => x.session === t.id);
+  const of = JSON.parse(execFileSync('hc', ['get', '--json', tab], { encoding: 'utf8' }));
+  process.kill((of.terminal || of).foreground.pid, 'SIGKILL');
+  const now = await until(async () => { const x = await api.session(t.id); return x.agent === null && x; }, 'the shell', 15000);
+  assert.equal(now.state, 'idle');
+  assert.equal((await api.bad('POST', `/v1/sessions/${t.id}/messages`, say('touch ~/oops'))).code, 'no_agent_here');
+  assert.ok(!fs.existsSync(path.join(process.env.HOME, 'oops')));
+  await api.act(t.id, 'actions', doing('close'));
+});
 if (ws) ws.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');
 process.exit(failed ? 1 : 0);

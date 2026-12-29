@@ -21,7 +21,7 @@ function worktreeOf({ worktree, branch, base }) {
 
 const TAB_STATES = { working: 'working', blocked: 'waiting', error: 'failed' };
 // an agent says its state as soon as it can be spoken to: one that said nothing yet is starting, or stands at a screen of its first run
-// (a shell says none: it is at work while a command runs in it)
+// (a shell says none, also one an agent left: it is at work while a command runs in it)
 const stateOfTab = (row) => TAB_STATES[(row.status || {}).state] || (row.agent ? ((row.status || {}).state ? 'idle' : 'starting') : row.runs ? 'working' : 'idle');
 const line = (v) => start(text(v).replace(/\s+/g, ' ').trim(), 200) || null;
 

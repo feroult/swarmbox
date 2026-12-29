@@ -20,6 +20,7 @@ E2E_IMAGE=swarmbox-test-NAME sh tests/e2e/core_agents.sh claude codex
 | `gateway.sh` | a telephone that has only the port ([gateway.md](../../docs/gateway.md)) |
 | `previews.sh [AGENT]` | the previews ([previews.md](../../docs/previews.md)) |
 | `command.sh [AGENT]` | the command `swarmbox` in the box ([commands.md](../../docs/commands.md)) |
+| `studio.sh [AGENT]` | the Web Studio in a real browser on a whole box ([web-terminal.md](../../docs/web-terminal.md)) |
 | `cockpit.sh [AGENT]` | the terminal cockpit on a real pty ([cockpit.md](../../docs/cockpit.md)) |
 | `t3.sh` | T3 Code on the box ([t3.md](../../docs/t3.md)) |
 
@@ -30,6 +31,7 @@ Each is a shell file that brings the box up and a `.mjs` that drives it by its A
 - It is a container `swarmbox-test-e2e-*` with a workspace of `mktemp -d`, removed by name at the end. `KEEP=1` leaves both, to look inside.
 - The logins are copied from the box the harness runs in, into that workspace. They are never printed. What renews a login is left out where using
   it would end the login of the box we are in.
+- `E2E_OPENCODE_MODEL=local/scripted` gives the real OpenCode a model of ours (`tests/support/scripted_model.mjs`): its free ones have a limit of use.
 - `E2E_ONLY=words` runs only the steps whose name holds them. `E2E_OUT=1` gives the web port a free port of `127.0.0.1` on this side.
 - A box is never frozen with `podman pause` here (nested Podman has no cgroup of its own): its processes are stopped by signals, inside it.
 
