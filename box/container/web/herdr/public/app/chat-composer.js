@@ -292,11 +292,16 @@ export function createComposer({ id, info, call, send, files, notice, history = 
     const parsedMax = parseFloat(cs.maxHeight);
     const minH = Number.isFinite(parsedMin) && parsedMin > 0 ? parsedMin : (expanded ? 180 : (narrow ? 44 : 50));
     const maxH = Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : (expanded ? Math.min(vh * 0.62, 520) : (narrow ? Math.min(vh * 0.32, 180) : Math.min(vh * 0.44, 340)));
+    // The text is measured in a box made small for it, and nothing around may see that: the conversation above would grow for a moment, and
+    // the browser then moves its scroll and leaves it there (Safari always, Chrome when all of it fits for that moment).
+    const frame = input.parentElement;
+    frame.style.height = `${frame.getBoundingClientRect().height}px`;
     input.style.overflowY = 'hidden';
     input.style.height = 'auto';
     const needed = Math.max(minH, input.scrollHeight);
     const clamped = Math.min(needed, maxH);
     input.style.height = `${Math.ceil(clamped)}px`;
+    frame.style.height = '';
     const scrolling = needed > maxH + 2;
     input.style.overflowY = scrolling ? 'auto' : 'hidden';
     if (scrolling && prevTop) input.scrollTop = prevTop;

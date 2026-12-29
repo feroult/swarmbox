@@ -260,6 +260,7 @@
   color: var(--text-muted); font-family: var(--mono); font-size: calc(12.5px * var(--ui, 1)); line-height: 1.55;
   white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; box-sizing: border-box; overscroll-behavior: auto;
 }
+.c-typed { display: block; }
 .c-out.is-command .c-pre { color: var(--text); max-height: calc(200px * var(--ui, 1)); }
 .c-out.is-bad .c-pre { border-color: color-mix(in srgb, var(--error) 44%, var(--border)); }
 .c-out .c-copy { position: absolute; top: 6px; right: 6px; background: var(--code-bg); opacity: 0; transition: opacity var(--dur) ease, background var(--dur) ease, color var(--dur) ease; }

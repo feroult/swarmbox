@@ -7,7 +7,7 @@ import { boxFetch, boxNow } from './box-call.js';
 import { statBoxPathCached, openFilePreview } from './file-preview.js';
 import { renderMermaidBlocks, followThemeChanges } from '../viewer/mermaid.js';
 import { KEEP_ITEMS, blocksOf, childrenOf, createModel, promptHistory } from './chat-model.js';
-import { ICONS, askEl, drawFold, drawItem, foldEl, seconds, setKids } from './chat-cards.js';
+import { ICONS, askEl, drawFold, drawItem, foldEl, seconds, setKids, spinEl } from './chat-cards.js';
 import { createComposer } from './chat-composer.js';
 import { createChatScroll } from './chat-scroll.js';
 import { createChatSocket } from './chat-socket.js';
@@ -32,7 +32,7 @@ export function createPane(address, { openTerminal }) {
   const clearLit = () => { clearTimeout(litTimer); litTimer = 0; if (litEl) { delete litEl.dataset.lit; litEl = null; } };
 
   const feed = el('div', { class: 'c-feed' });
-  const older = el('div', { class: 'c-older', hidden: '' }, el('span', { class: 'c-spin', 'aria-hidden': 'true' }), el('span', { text: t('chat.loading_older') }));
+  const older = el('div', { class: 'c-older', hidden: '' }, spinEl(), el('span', { text: t('chat.loading_older') }));
   const empty = el('div', { class: 'c-empty', hidden: '' });
   const wants = el('div', { class: 'c-wants' });
   const working = el('div', { class: 'c-working', hidden: '' }, el('span', { class: 'c-pulse', 'aria-hidden': 'true' }), el('span', { class: 'c-working-text' }), el('span', { class: 'c-working-time' }));
@@ -93,7 +93,7 @@ export function createPane(address, { openTerminal }) {
   const socket = createChatSocket(address, {
     query: () => ({ limit: String(PAGE), ...(M.n >= 0 ? { after: String(M.n), boot: M.boot } : {}) }),
     take: (o) => { M.apply(o); mark(); },
-    lost: () => tell(t('chat.reconnecting'), el('span', { class: 'c-spin', 'aria-hidden': 'true' })),
+    lost: () => tell(t('chat.reconnecting'), spinEl()),
     found: () => { tell(''); if (M.info.login) M.dirty.info = true; },
     gone: () => { M.gone = true; }, // its row leaves the list, and the Studio shows another
   });
@@ -252,7 +252,7 @@ export function createPane(address, { openTerminal }) {
     const key = JSON.stringify(i.tasks || []);
     if (tasks.dataset.key !== key) {
       tasks.dataset.key = key;
-      tasks.replaceChildren(...(i.tasks || []).map((x) => el('div', { class: 'c-task' }, el('span', { class: 'c-spin', 'aria-hidden': 'true' }), el('span', { class: 'c-task-name', text: t('chat.background', { name: x.name }), title: x.name }),
+      tasks.replaceChildren(...(i.tasks || []).map((x) => el('div', { class: 'c-task' }, spinEl(), el('span', { class: 'c-task-name', text: t('chat.background', { name: x.name }), title: x.name }),
         i.can && i.can.tasks ? el('button', { type: 'button', class: 'c-link', text: t('chat.stop'), onClick: () => ask('task', { task: x.id }) }) : null)));
     }
     if (i.login) {

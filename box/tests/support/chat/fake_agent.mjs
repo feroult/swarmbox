@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A tiny agent that speaks ACP, for the fast tests of the chat engine: no model, no network. What it is told picks what it does:
-//   slow (a second of writing), slower (writes until told to stop), ask (a permission), form (a question), odd (a request no client knows), tour (one step of each kind), work (a long job),
+//   slow (a second of writing), slower (writes until told to stop), ask (a permission), form (a question), odd (a request no client knows), noisy (a command that prints all the time), tour (one step of each kind), work (a long job),
 //   many N (N answers), die, bye; anything else is said back
 // FAKE_AGENT_DIR: it keeps its conversations there, and appends each prompt it hears to heard.txt.
 import fs from 'node:fs';
@@ -95,6 +95,11 @@ async function prompt(id, p) {
   } else if (/^form/.test(said)) {
     const r = await ask('elicitation/create', { message: 'Choose', requestedSchema: { properties: { color: { title: 'Which color?', enum: ['blue', 'green'], type: 'string' }, color_other: { type: 'string' } } } });
     text(JSON.stringify(r.result), m);
+  } else if (/^noisy/.test(said)) {
+    const u = (o) => update({ toolCallId: `t${m}`, ...o });
+    u({ sessionUpdate: 'tool_call', name: 'run', kind: 'execute', title: 'make', status: 'in_progress', rawInput: { command: 'make' } });
+    for (let i = 1; i <= 100; i++) { await sleep(50); u({ sessionUpdate: 'tool_call_update', status: 'in_progress', content: [{ type: 'content', content: { type: 'text', text: 'line '.repeat(i) } }] }); }
+    u({ sessionUpdate: 'tool_call_update', status: 'completed' });
   } else if (/^odd/.test(said)) {
     const r = await ask('fs/read_text_file', { path: '/x' });
     text(`refused: ${r.error.code}`, m);
