@@ -359,8 +359,12 @@ def step_power(ctx):
     assert power("state")["suspendable"] is False, "resumed did not start the grace over"
 
     tab = json.loads(podman("exec", name, PROGRAMS + "swarmbox-tabs", "list").stdout)[0]["tab"]
-    assert podman("exec", name, PROGRAMS + "swarmbox-tabs", "send", tab, "--run", "true").returncode == 0
-    assert wait_for(lambda: "human" in power("state")["blockers"], 15, 1), "typing into a tab is not a person"
+
+    def typed():
+        """Typed again at each look: the kernel writes down a read of a terminal once in 8 s, and the first 5 s of one are its start."""
+        assert podman("exec", name, PROGRAMS + "swarmbox-tabs", "send", tab, "--run", "true").returncode == 0
+        return "human" in power("state")["blockers"]
+    assert wait_for(typed, 20, 1), "typing into a tab is not a person"
 
     assert podman("exec", name, "swarmbox", "power", "hold", "10m", "smoke").returncode == 0
     assert "hold" in power("state")["blockers"]
