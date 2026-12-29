@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/answer.schema.json",
+  "title": "The answer to an ask",
+  "description": "POST answers. For an approval decision, for a question text.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["request", "ask_id", "decision"],
+      "properties": {
+        "request": { "$ref": "common.schema.json#/$defs/request" },
+        "ask_id": { "$ref": "common.schema.json#/$defs/ask_id" },
+        "decision": { "description": "deny also cancels a countdown.", "enum": ["allow", "deny"] }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["request", "ask_id", "text"],
+      "properties": {
+        "request": { "$ref": "common.schema.json#/$defs/request" },
+        "ask_id": { "$ref": "common.schema.json#/$defs/ask_id" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+// The plain values of every contract: a time, a text, a place.
+import path from 'node:path';
+
+export const time = (ms) => new Date(Number(ms) || 0).toISOString();
+export const text = (v) => (typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v));
+/** The first characters, never half of one. */
+export const start = (s, n) => (s.length <= n ? s : s.slice(0, n).replace(/[\uD800-\uDBFF]$/, ''));
+const below = (dir, file) => (file === dir ? '' : file.startsWith(dir === '/' ? '/' : `${dir}/`) ? file.slice(dir === '/' ? 1 : dir.length + 1) : null);
+
+/** A path as a place: never absolute. `folder`: the session's. */
+export function placeOf(file, { home, folder }) {
+  const full = path.resolve(folder || home, text(file).replace(/^~(?=\/|$)/, home));
+  for (const [root, dir] of [['session', folder], ['home', home], ['box', '/']]) {
+    const rest = dir ? below(dir, full) : null;
+    if (rest !== null) return { root, path: rest };
+  }
+  return { root: 'box', path: '' };
+}
+export const pathOf = (place, { home }) => path.join(place.root === 'home' ? home : '/', place.path);

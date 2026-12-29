@@ -9,7 +9,8 @@ import path from 'node:path';
 import { readJson, writeJson } from '../api/files.mjs';
 import { eventsOf, shows, tabFacts } from './facts.mjs';
 import { SESSION, messageOf, newId } from '../api/ids.mjs';
-import { askId, chatView, tabView, text, time } from './shape.mjs';
+import { askId, chatView, tabView } from './shape.mjs';
+import { text, time } from '../api/words.mjs';
 
 const BOX = { id: 'box', kind: 'box' };
 const SENT_MS = 15000; // a turn of a terminal that begins this soon after a message was typed is that message's

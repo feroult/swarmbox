@@ -3,11 +3,9 @@ engine with the fake agent. What the core does with its neighbours is in test_co
 
 Run: python3 tests/fast/test_core_service.py
 """
-import http.client
 import json
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import time
@@ -15,25 +13,11 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import contract  # noqa: E402
+from api_support import AUTHOR, Unix, launcher  # noqa: E402
 from chat_support import chat_world  # noqa: E402
 from helpers import ROOT  # noqa: E402
 from tabs_support import TABS_PATH, FakeHc  # noqa: E402
 from waiting import wait_until  # noqa: E402
-
-LAUNCHER = os.path.join(ROOT, "container", "scripts", "swarmbox-core.sh")
-AUTHOR = {"client": "cli", "device": None, "actor": None}
-
-
-class Unix(http.client.HTTPConnection):
-    def __init__(self, path):
-        http.client.HTTPConnection.__init__(self, "box", timeout=20)
-        self.path = path
-
-    def connect(self):
-        self.sock = socket.socket(socket.AF_UNIX)
-        self.sock.settimeout(20)
-        self.sock.connect(self.path)
-
 
 class Watch(unittest.TestCase):
     """swarmbox-tabs watch"""
@@ -89,14 +73,14 @@ class Service(unittest.TestCase):
         more = {k: v for k, v in self.ft.env().items() if k in ("FAKE_HC_STATE", "SB_TABS_BIN")}
         self.dir, self.env = chat_world(self, REAL_TABS="1", SWARMBOX_CHAT_TABS_CMD=os.path.join(bin_dir, "swarmbox-tabs"), **more)
         self.env["PATH"] = bin_dir + ":" + self.env["PATH"]
-        self.env.update(SWARMBOX_TEST_LIB=os.path.join(ROOT, "container", "scripts"), SWARMBOX_TEST_CORE_DIR=os.path.join(ROOT, "container", "core"),
+        self.env.update(SWARMBOX_TEST_LIB=os.path.join(ROOT, "container", "scripts"), SWARMBOX_TEST_BLOCKS_DIR=os.path.join(ROOT, "container"),
                         SWARMBOX_TEST_RUN_DIR=self.env["SB_RUN_DIR"])
         self.start()
 
     def start(self):
         log = open(os.path.join(self.dir, "core.log"), "a")
         self.addCleanup(log.close)
-        self.p = subprocess.Popen(["bash", LAUNCHER, "run"], env=self.env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+        self.p = subprocess.Popen(["bash", launcher(self, "core"), "run"], env=self.env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
         self.addCleanup(self.p.wait)
         self.addCleanup(self.p.terminate)
         self.sock = os.path.join(self.dir, "run", "core", "box.sock")
@@ -166,7 +150,7 @@ class Service(unittest.TestCase):
 
 class Launcher(unittest.TestCase):
     def run_it(self, *args, **env):
-        return subprocess.run(["bash", LAUNCHER, *args], env=dict({"PATH": os.environ["PATH"], "HOME": "/nonexistent", "SWARMBOX_TEST_RUN_DIR": "/nonexistent",
+        return subprocess.run(["bash", launcher(self, "core"), *args], env=dict({"PATH": os.environ["PATH"], "HOME": "/nonexistent", "SWARMBOX_TEST_RUN_DIR": "/nonexistent",
                                                                   "SWARMBOX_TEST_LIB": os.path.join(ROOT, "container", "scripts")}, **env), capture_output=True, text=True)
 
     def test_usage_and_a_restart_without_a_supervisor(self):

@@ -63,7 +63,7 @@ import signal
 import sys
 import time
 
-from . import actions, agentwatch, autoname, brain, busclient, config, connect, digest, ipc, mcpserver, paths, policy, sentinel, service, sessions, state, summary, ui_host, watch
+from . import actions, agentwatch, autoname, brain, busclient, config, connect, control, digest, ipc, mcpserver, paths, policy, sentinel, service, sessions, state, summary, ui_host, watch
 
 GOAL_WAIT_POLL = 0.2     # seconds between two looks of `goal --wait` at the state of its goal (the tests make it shorter)
 EXIT = {"no_subscriber": 3, "bus_down": 4, "bus_closed": 4, "too_large": 5, "bad_topic": 6, "bad_request": 6, "bad_body": 6, "busy": 7}
@@ -148,6 +148,8 @@ def cmd_serve(args):
 
     apply_features(config.with_file(cfg, config.file_settings(os.path.join(pth.state, "config.json"))[0]), first=True)
     svc.on_settings = apply_features
+    ctl = control.Control(svc, summarizer=lambda: running["summarizer"])
+    svc.on_ready = ctl.start          # only the service that holds the lock has the socket
     for sg in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sg, lambda *_: svc.shutdown())
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
@@ -155,6 +157,7 @@ def cmd_serve(args):
     try:
         rc = svc.run()
     finally:
+        ctl.stop()
         if sent is not None:
             sent.stop()
         if agents is not None:

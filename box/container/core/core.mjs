@@ -5,12 +5,13 @@ import path from 'node:path';
 import { Chats } from './chats.mjs';
 import { readJson, writeJson } from '../api/files.mjs';
 import { idOf, newId, uuidOf } from '../api/ids.mjs';
-import { Journal } from '../api/journal.mjs';
+import { Journal, eventsOf } from '../api/journal.mjs';
 import { Once } from '../api/once.mjs';
 import { Refusal, badRequest, notFound, unavailable, unsupported } from '../api/refusal.mjs';
 import { Requests } from '../api/requests.mjs';
 import { Sessions } from './sessions.mjs';
-import { agentOf, askId, itemOf, pathOf } from './shape.mjs';
+import { agentOf, askId, itemOf } from './shape.mjs';
+import { pathOf } from '../api/words.mjs';
 import { Tabs } from './tabs.mjs';
 import { Talks } from './talk.mjs';
 
@@ -258,14 +259,7 @@ export function createCore({ env = process.env, stateDir = stateDirOf(env), runD
       return { sessions: some, cursor, next: from + PAGE < all.length ? `${last.created_at}~${last.id}~${cursor}` : null };
     },
     session: (id) => need(id).session,
-    events(after, limit) {
-      if (after !== null && !/^[a-z0-9]{1,16}:(0|[1-9][0-9]*)$/.test(after)) throw badRequest('after is not a cursor');
-      const p = after === null ? { n: journal.head } : journal.place(after);
-      if (p.reset) return { events: [], cursor: journal.cursor(), more: false, reset: p.reset };
-      const some = journal.after(p.n, limit);
-      const n = some.length ? some.at(-1).n : p.n;
-      return { events: some.map((e) => e.event), cursor: journal.cursor(n), more: n < journal.head, reset: null };
-    },
+    events: (after, limit) => eventsOf(journal, after, limit),
     async talk(id) {
       const r = need(id);
       if (!isChat(r)) throw unsupported('a terminal has no conversation here');

@@ -16,9 +16,9 @@ in brackets. APPROVAL_TIMEOUT and MAX_GOALS are not `swarmbox config` keys: only
   SWARMBOX_SYSOP_AUTONOMY          full-auto (default) | auto | confirm-risky | confirm-all, see policy.py. The default only: the `autonomy` of
                                    <state>/sysop/config.json (what was chosen in the box), when valid, wins at each goal (file_autonomy)
 
-<state>/sysop/config.json (what was chosen in Settings › Sysop) also holds brain, model, countdown,
-autoname, autocontext and summaries; each valid one wins over its variable (file_settings, with_file): brain, model and
-countdown from the next goal, autoname, autocontext and summaries as soon as the service sees the file change.
+<state>/sysop/config.json (what was chosen in Settings › Sysop) also holds brain, model, countdown, max_steps,
+max_seconds, autoname, autocontext and summaries; each valid one wins over its variable (file_settings, with_file): brain, model, countdown
+and the two limits from the next goal, autoname, autocontext and summaries as soon as the service sees the file change.
   SWARMBOX_SYSOP_AUTONAME          1 (default): name the tabs from what is asked in them (autoname.py, with `serve --dock`) | 0: leave them
                                    [load() also takes true and false]
   SWARMBOX_SYSOP_AUTOCONTEXT       1 (default): a digest of each repository an agent works in (digest.py) | 0: none, and the digests are
@@ -134,9 +134,13 @@ def load(env):
 
 
 # The keys of config.json that win over their variables (file_settings): the app's sysop settings
-FILE_KEYS = ("autonomy", "brain", "model", "countdown", "autoname", "autocontext", "summaries")
+FILE_KEYS = ("autonomy", "brain", "model", "countdown", "autoname", "autocontext", "summaries", "max_steps", "max_seconds")
 BRAIN_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")
+
+
+def _whole(v):
+    return isinstance(v, int) and not isinstance(v, bool)
 
 
 def file_settings(path):
@@ -166,6 +170,8 @@ def file_settings(path):
         "autoname": lambda v: isinstance(v, bool),
         "autocontext": lambda v: isinstance(v, bool),
         "summaries": lambda v: v in SUMMARIES,
+        "max_steps": lambda v: _whole(v) and 0 <= v <= 500,
+        "max_seconds": lambda v: _whole(v) and (v == 0 or 10 <= v <= 3600),
     }
     for key in FILE_KEYS:
         if key not in d or d[key] is None:

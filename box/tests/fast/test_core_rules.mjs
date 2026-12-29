@@ -4,10 +4,11 @@ import { hashOf, idOf, messageOf, newId, uuidOf } from '../../container/api/ids.
 import { Journal } from '../../container/api/journal.mjs';
 import { Requests } from '../../container/api/requests.mjs';
 import { eventsOf, tabFacts } from '../../container/core/facts.mjs';
-import { askOf, chatView, itemOf, liveOf, pathOf, placeOf, start, tabView } from '../../container/core/shape.mjs';
+import { askOf, chatView, itemOf, liveOf, tabView } from '../../container/core/shape.mjs';
+import { pathOf, placeOf, start } from '../../container/api/words.mjs';
 import { refusalOf } from '../../container/api/refusal.mjs';
 import { checker } from '../../container/api/schema.mjs';
-import { CONTRACT, CORE, assert, fs, path, tempDir, valid } from '../support/core/kit.mjs';
+import { CONTRACT, CORE, assert, fs, path, sameSchemas, tempDir, valid } from '../support/core/kit.mjs';
 
 const home = '/home/me';
 const ctx = { home, folder: '/home/me/work', author: () => null };
@@ -174,17 +175,7 @@ test('a refusal of a neighbour is told in the words of the contract', () => {
 });
 
 test('the schemas beside the core are those of the contract, and refuse what the contract refuses', () => {
-  const dir = path.join(CORE, 'contract');
-  const check = checker(dir);
-  for (const f of fs.readdirSync(dir)) assert.equal(fs.readFileSync(path.join(dir, f), 'utf8'), fs.readFileSync(path.join(CONTRACT, 'schemas', f), 'utf8'), `copy ${f} from contracts/box-v1/schemas`);
-  for (const f of fs.readdirSync(dir)) {
-    const name = f.replace('.schema.json', '');
-    if (name === 'common') continue;
-    for (const [sub, good] of [['', true], ['invalid', false]]) {
-      const at = path.join(CONTRACT, 'examples', name, sub);
-      for (const e of fs.readdirSync(at).filter((x) => x.endsWith('.json'))) assert.equal(!check(name, JSON.parse(fs.readFileSync(path.join(at, e), 'utf8'))), good, `${name}/${sub}/${e}`);
-    }
-  }
+  sameSchemas(path.join(CORE, 'contract'), CONTRACT);
 });
 
 test('a word of JSON Schema that is not known stops the core, it is not skipped', (t) => {

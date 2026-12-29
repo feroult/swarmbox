@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/action.schema.json",
+  "title": "What can be done with a thread",
+  "description": "POST threads/THREAD/actions.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["request", "action", "turn_id"],
+      "properties": {
+        "request": { "$ref": "common.schema.json#/$defs/request" },
+        "action": { "const": "stop" },
+        "turn_id": {
+          "description": "That turn, also one that waits in the queue; null: the one that runs.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/turn_id" }, { "type": "null" }]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["request", "action"],
+      "properties": {
+        "request": { "$ref": "common.schema.json#/$defs/request" },
+        "action": {
+          "description": "stop_all: the one that runs and the queue. clear: a new conversation; the bot forgets the one before. The first thread cannot be archived.",
+          "enum": ["stop_all", "clear", "archive", "unarchive"]
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

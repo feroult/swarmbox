@@ -26,14 +26,15 @@ the box runs as one user, and an agent can open any socket.
 
 | File (`container/core/`) | What it does |
 |---|---|
-| `api.mjs`, `ws.mjs`, `listen.mjs` | the door: HTTP and one WebSocket on `<run>/core/box.sock`, mode 0600 |
+| `api.mjs`, `contract/` | the addresses; what a request must look like: copies of the contract's schemas, compared by a test |
 | `core.mjs` | what can be asked, done with the blocks below it |
 | `sessions.mjs`, `facts.mjs` | the open sessions and the events of each change |
 | `talk.mjs` | a conversation, folded once for all who follow it |
-| `journal.mjs`, `requests.mjs` | the numbered events; what was asked, by name |
 | `chats.mjs`, `tabs.mjs` | the two neighbours |
-| `shape.mjs`, `ids.mjs` | the words and the names of box-v1 |
-| `schema.mjs`, `contract/` | what a request must look like: copies of the contract's schemas, compared by a test |
+| `shape.mjs` | the words of box-v1 |
+
+What every block with an API needs is one library, `container/api/`: the door (HTTP and one WebSocket on `<run>/core/box.sock`, mode 0600), the numbered
+events, the requests done once by name, the names, the check against the schemas. The [bots service](bots.md) is made of it too.
 
 Node, with no dependency.
 

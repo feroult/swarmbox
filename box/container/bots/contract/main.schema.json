@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/main.schema.json",
+  "title": "Who is the main bot",
+  "description": "PATCH /v1.",
+  "type": "object",
+  "required": ["request", "main_bot"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "main_bot": { "anyOf": [{ "$ref": "common.schema.json#/$defs/bot_id" }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Lines, readJson, writeJson } from './files.mjs';
+import { badRequest } from './refusal.mjs';
 
 export const LIMIT = 5000; // events kept: some days of a busy box, about 6 MB
 
@@ -70,4 +71,14 @@ export class Journal {
   }
 
   close() { this.lines.sync(); this.mark(true); }
+}
+
+/** `event-page`: what came after a cursor; null: nothing yet, only where the journal is. */
+export function eventsOf(journal, after, limit) {
+  if (after !== null && !/^[a-z0-9]{1,16}:(0|[1-9][0-9]*)$/.test(after)) throw badRequest('after is not a cursor');
+  const p = after === null ? { n: journal.head } : journal.place(after);
+  if (p.reset) return { events: [], cursor: journal.cursor(), more: false, reset: p.reset };
+  const some = journal.after(p.n, limit);
+  const n = some.length ? some.at(-1).n : p.n;
+  return { events: some.map((e) => e.event), cursor: journal.cursor(n), more: n < journal.head, reset: null };
 }

@@ -1,6 +1,6 @@
 // From the words of the Chat engine and of swarmbox-tabs to those of box-v1. No state, no clock, no disk.
-import path from 'node:path';
 import { idOf, messageOf } from '../api/ids.mjs';
+import { placeOf, start, text, time } from '../api/words.mjs';
 
 const MAX_TEXT = 60000;
 const KINDS = new Set(['read', 'edit', 'execute', 'search', 'fetch', 'agent', 'mcp', 'question', 'plan']);
@@ -9,23 +9,7 @@ const ROLES = { allow: 'allow', always: 'always', edits: 'always', folder: 'alwa
 const STEPS = { completed: 'done', done: 'done', in_progress: 'running', running: 'running' };
 const MODES = new Set(['ask', 'edits', 'plan', 'auto', 'bypass']);
 
-export const time = (ms) => new Date(Number(ms) || 0).toISOString();
-export const text = (v) => (typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v));
 const words = (v) => (v === undefined || v === null || v === '' ? null : text(v));
-/** The first characters, never half of one. */
-export const start = (s, n) => (s.length <= n ? s : s.slice(0, n).replace(/[\uD800-\uDBFF]$/, ''));
-const below = (dir, file) => (file === dir ? '' : file.startsWith(dir === '/' ? '/' : `${dir}/`) ? file.slice(dir === '/' ? 1 : dir.length + 1) : null);
-
-/** A path as a place: never absolute. `folder`: the session's. */
-export function placeOf(file, { home, folder }) {
-  const full = path.resolve(folder || home, text(file).replace(/^~(?=\/|$)/, home));
-  for (const [root, dir] of [['session', folder], ['home', home], ['box', '/']]) {
-    const rest = dir ? below(dir, full) : null;
-    if (rest !== null) return { root, path: rest };
-  }
-  return { root: 'box', path: '' };
-}
-export const pathOf = (place, { home }) => path.join(place.root === 'home' ? home : '/', place.path);
 
 // ---- a session
 

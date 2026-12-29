@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/repository-action.schema.json",
+  "title": "What can be done with the text of a repository",
+  "description": "POST repositories/ID. It is answered at once; the view says when it is written.",
+  "type": "object",
+  "required": ["request", "action", "tab"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "action": { "const": "rewrite" },
+    "tab": { "description": "The tab that asked.", "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 64 }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

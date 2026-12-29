@@ -5,7 +5,8 @@
 // A fact: { id, at, what: turn_started | turn_ended | waiting | answered, ... }. The Chat engine keeps them (session.mjs). A terminal has none,
 // so `tabFacts` finds them in its change of state: what came and went between two looks is lost there.
 import { messageOf } from '../api/ids.mjs';
-import { askId, start, text } from './shape.mjs';
+import { askId } from './shape.mjs';
+import { start, text } from '../api/words.mjs';
 
 const TURN = new Set(['working', 'waiting']);
 

@@ -272,6 +272,7 @@ class Service:
         self.env_autonomy, self._config_error = cfg.autonomy, None    # the default level; config.json's wins (refresh_autonomy)
         self.env_cfg, self._settings_error = cfg, None                 # the variables' settings; config.json's valid ones win (refresh_autonomy)
         self._settings_seen = False                                    # (mtime_ns, size) of config.json when last read, None: none (watch_settings)
+        self.on_ready = None       # called once this service holds the lock and serves
         self.on_settings = None    # a callable given the new config when config.json changed between goals (cli.py: autoname, autocontext, summaries)
         self.bus = bus or busclient.Bus(paths.socket)
         self.log = log or self.stderr_log
@@ -486,6 +487,8 @@ class Service:
             self.refresh_autonomy()
             self.watch_settings()
             self.status()
+            if self.on_ready is not None:
+                self.on_ready()
             self._ready.set()
             self.log("serving: autonomy %s, brain %s, topic %s, group %s, bus %s" % (self.cfg.autonomy, self.cfg.brain.split()[0], self.cfg.topic, self.cfg.group, self.paths.socket))
             fails, tidied = 0, self.clock()
@@ -760,6 +763,7 @@ class Service:
             self.status()
 
     def accept(self, env):
+        """Take a goal. Gives the Goal, queued or failed (refused), or None for what is no goal at all."""
         with self._admit:
             return self._accept(env)
 
@@ -826,7 +830,7 @@ class Service:
             self.log("goal %s rejected: %s" % (gid, reason))
             self.prune()
             self.status()
-            return
+            return goal
         # the goal line, state.json and the queued line first, then the queue or the running goal: once there, the main loop may start it,
         # a stop drop it, the running goal take it, and this thread must not write `queued` over what they wrote (a stop waits for this:
         # poll_stop takes self._admit, which the caller holds)
@@ -851,6 +855,15 @@ class Service:
                 slot.queue.insert(1 + max((i for i, g in enumerate(slot.queue) if g.source not in AUTO_SOURCES), default=-1), goal)
             slot.cond.notify_all()
         self.status()
+        return goal
+
+    def goal_of(self, client_id):
+        """The id of the goal somebody already sent under this name (control.py), or None."""
+        for name in os.listdir(self.paths.goals):
+            g = ipc.read_json(os.path.join(self.paths.goals, name, "state.json"))
+            if isinstance(g, dict) and g.get("client_id") == client_id:
+                return name
+        return None
 
     def new_id(self, bus_id):
         base = sanitize(bus_id, "g%d" % int(self.clock() * 1000))

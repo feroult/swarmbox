@@ -62,7 +62,7 @@ host:~/swarmbox/                       # the workspace = /home/agent in the box 
 ├── .ssh/, .claude/, my-project/ ...   # the box's SSH key, Claude Code's login, your projects
 ├── .config/swarmbox/                  # you edit: user-level addon manifests, mcp/<name>/config.json, herdr-web-theme, pins.json
 ├── .local/share/swarmbox/             # installed: addons/<name>/..., shims/, index, worktrees/
-├── .local/state/swarmbox/             # logs (serve.log, bus.log, podman-service.log, web-terminal.log, chat.log, core.log), health, core/ (core.md), podman.sock
+├── .local/state/swarmbox/             # logs (serve.log, bus.log, podman-service.log, web-terminal.log, chat.log, core.log, bots.log), health, core/ (core.md), bots/ (bots.md), podman.sock
 └── .local/share/containers/           # empty here: the nested Podman storage is a volume
 host:~/.config/swarmbox/config                 # host configuration (second box: <name>/config); cloudflare.json
 host:~/.local/bin/swarmbox                     # the script ($SWARMBOX_BIN_DIR to change the folder)
@@ -176,10 +176,11 @@ and continue (a line in `serve.log` and `health`, counted in the ready marker). 
 | 10 | start and supervise the web server when `WEB=1` | W |
 | 10b | start and supervise the Chat engine ([chat-mode.md](chat-mode.md)) | W |
 | 10c | start and supervise the core, which every client can talk to ([core.md](core.md)) | W |
+| 10d | start and supervise the bots service, which answers for the Sysop ([bots.md](bots.md)) | W |
 | 11 | write the record of step 12 with every addon of `WITH` queued; then the ready marker: `ok` or `warnings=<n>` | W |
 | 12 | in the background: `sync`, then install the addons of `WITH` side by side, then update the addons that follow the newest release (`addons.auto_update`) | W per addon |
 
-A log trimmer looks every 5 minutes at the logs of `serve`, the bus, the web server, the Chat, the core, the Podman service and the local models, and cuts one
+A log trimmer looks every 5 minutes at the logs of `serve`, the bus, the web server, the Chat, the core, the bots, the Podman service and the local models, and cuts one
 past 4 MiB to its last quarter. `supervise_one` supervises the bus broker, the nested Podman service and the web server: it restarts the
 child after 1, 2, 4 ... 30 s, and after 5 exits within 60 s records a health line and waits for `swarmbox-bus restart`, `swarmbox-podman
 api` or `swarmbox-web restart`. The box does not stop when a child does. The box has no `--restart`: after a host reboot the next

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/thread-settings.schema.json",
+  "title": "What changes in a thread",
+  "description": "PATCH threads/THREAD. What is not here stays.",
+  "type": "object",
+  "required": ["request"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "scope": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 240 }, { "type": "null" }] },
+    "autonomy": { "anyOf": [{ "$ref": "common.schema.json#/$defs/word" }, { "type": "null" }] }
+  },
+  "additionalProperties": false,
+  "minProperties": 2
+}

@@ -19,7 +19,9 @@ BLOCKS = (
     ("container/core/", "core"),
     ("container/web/herdr/chat/", "chat"),
     ("container/web/", "studio"),
-    ("container/addons/sysop/", "sysop"),
+    # what answers for the bots, and the engine of the first one: container/bots/goals is the only code that knows that engine
+    ("container/bots/", "bots"),
+    ("container/addons/sysop/", "bots"),
     ("container/addons/voice/", "voice"),
     ("container/addons/local-models/", "models"),
     ("container/scripts/swarmbox-tabs.py", "terminals"),
@@ -37,21 +39,22 @@ IMPORT_JS = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}/[^'"]+)['
 IMPORT_PY = re.compile(r"^\s*(?:from\s+(\w+)[\w.]*\s+import|import\s+(\w+))", re.M)
 HC = re.compile(r"""\bHC_BIN\b|\b(?:spawn|execFile|run|Popen|check_output)\w*\(\s*\[?\s*['"]hc['"]|(?:\bor|\|\|)\s*['"]hc['"]""")
 # <state or run folder>/<block>: what a block keeps on disk. Its socket is its API
-KEPT = {b: re.compile(r"""(?i)(?:state|run)_?(?:dir|root)?\w*\b[^\n;]{0,40}['"`/]%s['"/](?![^\n;]{0,20}\.sock)""" % b) for b in ("sysop", "chat", "core")}
+KEPT = {b: re.compile(r"""(?i)(?:state|run)_?(?:dir|root)?\w*\b[^\n;]{0,40}['"`/]%s['"/](?![^\n;]{0,20}\.sock)""" % names)
+        for b, names in (("bots", "(?:sysop|bots)"), ("chat", "chat"), ("core", "core"))}
 
 KNOWN = {
     ("container/addons/sysop/lib/swarmbox_sysop/agent.py", "speaks to the multiplexer"),
     ("container/addons/sysop/lib/swarmbox_sysop/sentinel.py", "speaks to the multiplexer"),
     ("container/scripts/swarmbox-pins.py", "speaks to the multiplexer"),
-    ("container/scripts/swarmbox-power.py", "opens the files of sysop"),
-    ("container/scripts/swarmbox-state.py", "opens the files of sysop"),
-    ("container/web/herdr/admin-ops.mjs", "opens the files of sysop"),
+    ("container/scripts/swarmbox-power.py", "opens the files of bots"),
+    ("container/scripts/swarmbox-state.py", "opens the files of bots"),
+    ("container/web/herdr/admin-ops.mjs", "opens the files of bots"),
     ("container/web/herdr/chat/engine.mjs", "imports studio"),
     ("container/web/herdr/cockpit.mjs", "speaks to the multiplexer"),
     ("container/web/herdr/hc-client.mjs", "speaks to the multiplexer"),
     ("container/web/herdr/server.mjs", "speaks to the multiplexer"),
-    ("container/web/herdr/studio-watching.mjs", "opens the files of sysop"),
-    ("container/web/herdr/sysop-store.mjs", "opens the files of sysop"),
+    ("container/web/herdr/studio-watching.mjs", "opens the files of bots"),
+    ("container/web/herdr/sysop-store.mjs", "opens the files of bots"),
 }
 
 
@@ -69,7 +72,7 @@ def code(rel, text):
 def crossings(files):
     """{(file, what it reaches)}: files is {path: text}."""
     modules = {posixpath.basename(f)[:-3]: block_of(f) for f in files if f.endswith(".py") and block_of(f)}
-    modules["swarmbox_sysop"] = "sysop"
+    modules["swarmbox_sysop"] = "bots"
     found = set()
     for rel, text in files.items():
         mine = block_of(rel)
@@ -107,10 +110,10 @@ class Blocks(unittest.TestCase):
             ("container/core/a.mjs", "import { x } from './files.mjs';\n// from '../web/herdr/server.mjs'", []),
             ("container/web/herdr/a.mjs", "const m = await import('../../core/ids.mjs');", ["imports core"]),
             ("container/addons/sysop/lib/a.py", "import swarmbox_tabs_base", ["imports terminals"]),
-            ("container/addons/voice/a.py", "from swarmbox_sysop import store", ["imports sysop"]),
+            ("container/addons/voice/a.py", "from swarmbox_sysop import store", ["imports bots"]),
             ("container/core/a.mjs", "spawn('hc', ['ls'])", ["speaks to the multiplexer"]),
             ("container/scripts/swarmbox-tabs.py", 'subprocess.run(["hc", "ls"])', []),
-            ("container/web/herdr/a.mjs", "path.join(stateDir, 'sysop', 'goals.json')", ["opens the files of sysop"]),
+            ("container/web/herdr/a.mjs", "path.join(stateDir, 'sysop', 'goals.json')", ["opens the files of bots"]),
             ("container/core/a.mjs", "path.join(runDir, 'chat', 'engine.sock')", []),
             ("container/scripts/other.py", "import swarmbox_sysop", []),
         ):
