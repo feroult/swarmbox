@@ -14,3 +14,6 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 8 | A message to a terminal that was cut by a crash is answered `outcome_unknown` | type it again | typing it twice could make the agent work twice |
 | 9 | The core and the Chat engine run with `WEB=0` too | only with the Studio | the box must work with no Studio |
 | 10 | The guard of the blocks lists today's violations by file, and the list may only get shorter | block everything at once; a warning | new code obeys at once and the rest leaves stage by stage |
+| 11 | The Chat engine always runs; `chat.enabled` only says whether the Web Studio shows its Chat | drop the setting; the core refuses chats while it is off | every client needs the engine, and the Studio stays as you left it |
+| 12 | An agent in a terminal that has said nothing yet is `starting`, and takes no message (`busy`, try again) | call it idle; hold the request until it is ready | the first words were typed into a screen of its first run and lost |
+| 13 | A terminal closed while it waited tells only that it closed | also `answered` | nobody answered |
