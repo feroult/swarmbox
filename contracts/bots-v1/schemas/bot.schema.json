@@ -17,8 +17,8 @@
     },
     "installed": { "description": "false: its definition is here and what runs it is not.", "type": "boolean" },
     "state": {
-      "description": "off: it cannot take anything now, problem says why. sleeping: idle, its next answer takes a little longer. waiting: it cannot go on without a person (asks).",
-      "enum": ["off", "idle", "sleeping", "queued", "working", "waiting"]
+      "description": "off: it cannot take anything now, problem says why. waiting: it cannot go on without a person (asks).",
+      "enum": ["off", "idle", "queued", "working", "waiting"]
     },
     "problem": { "description": "Set in off.", "anyOf": [{ "$ref": "common.schema.json#/$defs/problem" }, { "type": "null" }] },
     "asks": { "description": "How many things wait for a person, in all its threads.", "type": "integer", "minimum": 0 },

@@ -6,7 +6,7 @@
   "type": "object",
   "required": ["via", "can_connect", "account", "saved_at", "attempt"],
   "properties": {
-    "via": { "enum": ["host", "saved", "none"] },
+    "via": { "description": "host: a key the host gives; saved: a login made here; agent: the sign-in its agent has in the box.", "enum": ["host", "saved", "agent", "none"] },
     "can_connect": { "description": "A login can be made here.", "type": "boolean" },
     "account": { "description": "true: with a subscription; false: with a key; null: not known.", "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
     "saved_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },

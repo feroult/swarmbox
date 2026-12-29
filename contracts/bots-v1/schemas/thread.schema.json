@@ -19,7 +19,7 @@
       "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }]
     },
     "archived": { "type": "boolean" },
-    "state": { "enum": ["off", "idle", "sleeping", "queued", "working", "waiting"] },
+    "state": { "enum": ["off", "idle", "queued", "working", "waiting"] },
     "turn_id": { "description": "The turn it is in, or the last one.", "anyOf": [{ "$ref": "common.schema.json#/$defs/turn_id" }, { "type": "null" }] },
     "asks": { "type": "array", "items": { "$ref": "ask.schema.json" } },
     "queue": {
