@@ -18,7 +18,7 @@ td:first-child{min-width:125px}.note{border:1px solid var(--line);background:var
 .leg{font-size:.84rem;color:var(--mut)}li{margin:5px 0;max-width:75ch}pre{background:var(--run);padding:12px;border-radius:8px;overflow-x:auto;font-size:.82rem;line-height:1.45}
 </style></head><body><main>
 <h1>SwarmBox: a arquitetura de hoje e a arquitetura alvo</h1>
-<p class="mut">28/12/2026, lido do código no commit a10f24ad; o Chat de todos os agentes, conferido em f1716b3a. "Hoje" foi conferido no código. "Alvo" é proposta: nada dela foi construído nem medido.</p>
+<p class="mut">28/12/2026, lido do código no commit a10f24ad; o Chat de todos os agentes, conferido em f1716b3a. "Hoje" foi conferido no código. "Alvo" é proposta: nada dela foi construído. Existem o rascunho do contrato e duas provas medidas, no fim da página.</p>
 <p><strong>A conclusão:</strong> o SwarmBox já tem bons blocos embaixo, mas não tem um núcleo com nome. Quem faz esse papel é o servidor do Web Studio. O alvo é tirar o núcleo de dentro dele, dar ao núcleo uma API, dar outra ao Sysop, e deixar Studio, mobile, terminal e T3 como clientes iguais.</p>
 
 <h2>1. Hoje</h2>
@@ -103,13 +103,13 @@ td:first-child{min-width:125px}.note{border:1px solid var(--line);background:var
 
 <h3 id="eventos">Como funcionam os eventos</h3>
 <p><strong>HTTP para pedir, WebSocket para ouvir, diário para não perder nada.</strong> O núcleo percebe o que aconteceu, grava uma vez no diário e entrega a quem estiver ouvindo. Ele não sabe quem ouve nem o que cada um faz.</p>
-<pre>agente termina ──► núcleo ──► diário: nº 1042 · session.turn_ended · c7
+<pre>agente termina ──► núcleo ──► diário: nº 1042 · session.turn_ended · ses_01JG8Z4K7Q
                                  ├──► Sysop          dispara o gatilho
                                  ├──► Gateway        push, se você está fora
                                  ├──► Studio e app   mudam o estado na lista
                                  ├──► Ponte T3       fecha o turno
                                  └──► script         swarmbox event follow</pre>
-<p>O ouvinte conecta e diz quais tipos quer e a partir de que número. A inscrição vale enquanto a conexão existir. O evento é curto: o que houve e onde. O conteúdo se pede pela API. Os nomes de eventos e comandos aqui são ilustrativos.</p>
+<p>O ouvinte conecta e diz quais tipos quer e a partir de que número. A inscrição vale enquanto a conexão existir. O evento diz o que houve e traz o resumo da sessão como ela ficou, para uma lista se atualizar sem perguntar de novo. A conversa se pede pela API. Os nomes e exemplos estão no rascunho em <code>contracts/box-v1</code>; os dos comandos ainda são ilustrativos.</p>
 <ol><li><strong>O diário tem limite.</strong> Quem volta tarde demais é avisado e recebe a foto atual, nunca um buraco silencioso.</li>
 <li><strong>O número sobrevive a um reinício.</strong> O diário fica em disco e tem identidade; se for recriado, o cliente percebe.</li>
 <li><strong>Evento repetido não repete a ação.</strong> O Sysop grava até onde já processou.</li>
@@ -283,11 +283,12 @@ td:first-child{min-width:125px}.note{border:1px solid var(--line);background:var
 <tr><td>4. Borda</td><td>O gateway assume a porta, com identidade, pareamento e avisos; previews viram módulo dele; a voz sai da frente e passa a devolver o texto</td><td>Um aparelho pareado usa a API de fora de casa</td></tr>
 <tr><td><strong>App novo</strong></td><td>Construído direto sobre a API. O desenho pode começar antes; a parte de rede depende da etapa 4</td><td>Você opera a box pelo celular sem abrir o Studio</td></tr>
 <tr><td>5. Limpeza</td><td>Terminais e cockpit pelo núcleo; um só registro de agentes; pastas separadas; sai o bus</td><td>A lista de violações está vazia</td></tr></table></div>
-<h3>O que falta provar antes de construir</h3>
-<div class="tw"><table><tr><th>Dúvida</th><th>Prova curta</th><th>Se falhar</th></tr>
-<tr><td>O terminal continua rápido passando pelo núcleo?</td><td>Um repasse mínimo entre o Studio e o herdr-core, medindo tecla e rolagem</td><td>O gateway liga direto no herdr-core, com o núcleo só autorizando</td></tr>
-<tr><td>O modelo do Sysop roda no motor do Chat com o mesmo isolamento?</td><td>Iniciar uma conversa no perfil restrito e rodar os testes de isolamento de hoje</td><td>O Sysop mantém o motor próprio; a API dele não muda</td></tr>
-<tr><td>O T3 funciona só com <code>box-v1</code> e <code>sysop-v1</code>?</td><td>A ponte da PoC sobre a fachada da etapa 1</td><td>O contrato muda enquanto ainda é rascunho</td></tr></table></div>
+<h3>O que foi provado e o que falta</h3>
+<div class="tw"><table><tr><th>Dúvida</th><th>Prova</th><th>Resultado</th></tr>
+<tr><td>O terminal continua rápido passando pelo núcleo?</td><td>Um processo a mais entre o cliente e o herdr-core, comparado com o caminho de hoje (branch <code>poc/core-terminal</code>, 29/12/2026)</td><td><strong>Sim.</strong> A tecla volta em 1,2 ms contra 1,0 ms (mediana), e 95 de cada 100 voltam em até 1,7 ms contra 1,4. A saída em massa é igual, perto de 50 MB/s: o limite é o herdr-core. Uma janela parada não atrasa as outras. Não foi medido o desenho na página</td></tr>
+<tr><td>O modelo do Sysop roda no motor do Chat com o mesmo isolamento?</td><td>A mesma meta no motor de hoje e no do Chat, com o Claude Code real e um modelo roteirizado (branch <code>poc/core-sysop-model</code>, 29/12/2026)</td><td><strong>Sim, para o Claude Code.</strong> Mesmo ambiente, mesmas ferramentas, nenhuma escrita fora da pasta dele, nenhum gancho nem memória lidos; continua fechado depois de matar o agente e o motor. O Antigravity ainda precisa do seu perfil</td></tr>
+<tr><td>O T3 funciona só com <code>box-v1</code> e <code>sysop-v1</code>?</td><td>A ponte da PoC sobre a fachada da etapa 1</td><td><strong>Falta.</strong> Se não bastar, o contrato muda enquanto ainda é rascunho</td></tr></table></div>
+<p><strong>A decidir:</strong> num kernel sem Landlock (a trava de escrita do Linux), o modelo do Sysop hoje roda sem ela e só avisa no log. O perfil restrito da prova se recusa a iniciar.</p>
 <h3>Riscos</h3>
 <ul><li><strong>Terminal mais lento.</strong> O caminho ganha um salto. Por isso fica por último, com medição antes e depois.</li>
 <li><strong>Um ponto único.</strong> Hoje <code>swarmbox-tabs</code> funciona sem nenhum serviço nosso. O núcleo precisa de supervisor, e <code>hc attach</code> continua como entrada de emergência.</li>

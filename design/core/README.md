@@ -13,4 +13,7 @@ In short:
 - HTTP to ask, WebSocket to listen, a numbered journal on disk behind the events. The bus goes away.
 - No compatibility with what exists: a new box starts from zero, in one major release at the end.
 
-Next: the contract draft in `contracts/box-v1` (events, sessions, conversations).
+The contract begins in [contracts/box-v1](../../contracts/box-v1/README.md), a draft: events, sessions, conversations. Two doubts were
+measured in throwaway branches that never merge (`poc/core-terminal`, `poc/core-sysop-model`); the results are in the page.
+
+Next: a minimal `swarmbox-core` that serves that draft.
