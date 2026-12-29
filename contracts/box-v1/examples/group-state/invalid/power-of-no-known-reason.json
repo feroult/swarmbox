@@ -1,0 +1,19 @@
+{
+  "group": "power",
+  "view": null,
+  "state": {
+    "may_sleep": false,
+    "quiet_since": null,
+    "awake": [
+      {
+        "kind": "weather",
+        "what": "rain",
+        "session_id": null,
+        "until": null
+      }
+    ],
+    "asked": [],
+    "next_wake": null,
+    "last_sleep": null
+  }
+}

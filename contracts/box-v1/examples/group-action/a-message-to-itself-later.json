@@ -1,0 +1,17 @@
+{
+  "request": {
+    "id": "req_0123456789ABCDEFGHJKMNPQRS",
+    "author": {
+      "client": "cli",
+      "device": null,
+      "actor": null
+    }
+  },
+  "action": "wake",
+  "target": null,
+  "args": {
+    "in_s": 1200,
+    "session": "t3",
+    "text": "check the CI of the pull request"
+  }
+}

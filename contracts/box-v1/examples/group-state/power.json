@@ -1,0 +1,59 @@
+{
+  "group": "power",
+  "view": null,
+  "state": {
+    "may_sleep": false,
+    "quiet_since": null,
+    "awake": [
+      {
+        "kind": "agent",
+        "what": "Fix the till works",
+        "session_id": "ses_0123456789ABCDEFGHJKMNPQRS",
+        "until": null
+      },
+      {
+        "kind": "hold",
+        "what": "cli: the demo of Friday",
+        "session_id": null,
+        "until": "2026-12-30T12:00:00.000Z"
+      }
+    ],
+    "asked": [
+      {
+        "id": "h_3f2a91bc",
+        "kind": "hold",
+        "what": "cli: the demo of Friday",
+        "session_id": null,
+        "at": null,
+        "until": "2026-12-30T12:00:00.000Z",
+        "text": null
+      },
+      {
+        "id": "w_91bc3f2a",
+        "kind": "wake",
+        "what": "cli: a message to Fix the till",
+        "session_id": "ses_0123456789ABCDEFGHJKMNPQRS",
+        "at": "2026-12-29T15:20:00.000Z",
+        "until": null,
+        "text": "check the CI of the pull request"
+      },
+      {
+        "id": "bots:schedule",
+        "kind": "wake",
+        "what": "bots: the next automation",
+        "session_id": null,
+        "at": "2026-12-30T09:00:00.000Z",
+        "until": null,
+        "text": null
+      }
+    ],
+    "next_wake": {
+      "at": "2026-12-29T15:20:00.000Z",
+      "what": "cli: a message to Fix the till"
+    },
+    "last_sleep": {
+      "from": "2026-12-29T02:10:00.000Z",
+      "to": "2026-12-29T08:00:12.000Z"
+    }
+  }
+}

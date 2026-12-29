@@ -1,0 +1,7 @@
+{
+  "op": "here",
+  "id": "me",
+  "state": "foreground",
+  "what": "client",
+  "quiet": false
+}

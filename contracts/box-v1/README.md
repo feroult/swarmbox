@@ -68,6 +68,7 @@ either is done at once (`result`, the state after it) or begins a job (`job`). `
 | `models` | `search?q=`, `files?repository=` | `add` (the file; `name`), `fetch`, `remove`, `tune`, `parameters`, `parameters_reset` (the model); `use` (`model`, `device`, `context`, `idle`, `vision`); `unload`; `headroom` (`mb`); `engine_update` (`version`), `engine_reset` (the engine) |
 | `mcp` | `registry?q=`, `probe?url=` | `add`, `edit` (the server; `config`, `secrets`); `enable`, `disable`, `remove`, `test`, `logout`; `secret` (`key`, `value`); `login` (`return_to`), `login_finish` (`state`, `code` or `error`) |
 | `browser` | `activity?since=` | `start`, `stop`; `mode` (`shared`, `isolated`); `settings` (`idle_minutes`, `profile`); `open_tab` (the address), `close_tab` (the tab) |
+| `power` | `host?mode=&min_sleep_s=` | `hold` (`for_s`, `why`), `wake` (`at` or `in_s`; `session`, `text`), `wait` (`for_s`, `every_s`, `pid`, `session`, `why`), `release`: the target is the name of what is asked, null for a new one or, to release, for all; `agent` (a session; what its hooks say); `prepare`, `abort`, `resumed` (for the machine that runs the box) |
 | `worktrees` | `status?worktree=`, `diff?worktree=&file=` | `commit` (`session`; `then`: merge it after, with the options of `merge`), `resolve` (`session`), `cancel_merge`; `merge` (`squash`, `clean`, `verify`, `push`), `sync` (`rebase`), `remove` (`force`), `tidy` (the worktree, by its path or its `worktree_id`) |
 | `repositories` | `status?path=`, `check?path=` | `merge_all` (as `merge`), `verify` (`push`), `push`, `fix_push`, `commit`, `pull`, `undo_merge` (the main checkout) |
 | `folders` | `in?path=` | `create` (`git`), `used` (the folder) |
@@ -89,6 +90,12 @@ waits for its agent (`waiting`) is made once a turn of it ends with everything c
 `worktree.merge_failed`. What comes after a merge (`verify`, `push`) says in `after.by` who does it: `agent` (the one at work in the main checkout), `box`
 (a job) or `nobody` (the project says no check). `repositories/check` says who is at work where a new agent would start (`here`), and in the other checkouts of
 that repository (`beside`).
+
+**Sleep.** A box in a machine of its own may be suspended while nobody needs it. `power` says what keeps it awake and what it must wake for. Who works without a session
+of an agent says so (`hold`) and says it again before `for_s` is over: a hold of somebody who died ends by itself, and the same name takes the place of the one before.
+Who must act at a time asks for it (`wake`): with a `session` and a `text` the box says it there at that time, once, even if it slept over it; without them it is only awake.
+A timer of a program stands still while the box sleeps, so a deadline is compared with the clock of the wall. `session` is a session's id or the address of its terminal or chat,
+which a program finds in `HC_TERMINAL_ID`. `box.resumed` tells that the box slept and is back: `slept_from` is the last moment before it.
 
 A secret (a key, a code, the value of an MCP secret) can be written and never read.
 
@@ -113,8 +120,7 @@ Those of [../README.md](../README.md), and:
 
 ## Not here yet
 
-- Groups that come with the code that serves them: terminals (binary, a socket of their own), files, previews, power.
+- Groups that come with the code that serves them: terminals (binary, a socket of their own), files, previews.
 - How a service opens a session for itself (`owner`) and says what the agent may do in it, from a closed profile to that of any agent of the
   box: `agent-v1`, inside the box only.
 - How a client learns that the Sysop is still preparing the context of a repository, and the bots themselves: `bots-v1`.
-- `box.resumed` has no source yet. It comes with its group.
