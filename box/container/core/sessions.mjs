@@ -6,9 +6,9 @@
 // An event is written with what the core must find again (`own`: the address, the last fact, an open turn). So the state on disk is a snapshot
 // and the journal after it, and a crash between two writes repeats nothing.
 import path from 'node:path';
-import { readJson, writeJson } from './files.mjs';
+import { readJson, writeJson } from '../api/files.mjs';
 import { eventsOf, shows, tabFacts } from './facts.mjs';
-import { SESSION, messageOf, newId } from './ids.mjs';
+import { SESSION, messageOf, newId } from '../api/ids.mjs';
 import { askId, chatView, tabView, text, time } from './shape.mjs';
 
 const BOX = { id: 'box', kind: 'box' };

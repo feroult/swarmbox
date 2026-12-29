@@ -10,8 +10,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from '../../../container/core/api.mjs';
 import { createCore } from '../../../container/core/core.mjs';
-import { newId } from '../../../container/core/ids.mjs';
-import { checker } from '../../../container/core/schema.mjs';
+import { newId } from '../../../container/api/ids.mjs';
+import { checker } from '../../../container/api/schema.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CONTRACT = path.join(HERE, '..', '..', '..', '..', 'contracts', 'box-v1');

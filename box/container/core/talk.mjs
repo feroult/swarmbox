@@ -4,8 +4,8 @@
 // came since when its socket has room. When the changes it needs are gone it gets the whole conversation again.
 import { randomBytes } from 'node:crypto';
 import { askId, askOf, itemOf, liveOf, queuedOf } from './shape.mjs';
-import { messageOf } from './ids.mjs';
-import { notFound, unavailable } from './refusal.mjs';
+import { messageOf } from '../api/ids.mjs';
+import { notFound, unavailable } from '../api/refusal.mjs';
 
 const KEEP = 4000;       // changes kept
 const LINGER_MS = 30000; // how long a conversation nobody listens to is still followed

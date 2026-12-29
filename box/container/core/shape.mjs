@@ -1,6 +1,6 @@
 // From the words of the Chat engine and of swarmbox-tabs to those of box-v1. No state, no clock, no disk.
 import path from 'node:path';
-import { idOf, messageOf } from './ids.mjs';
+import { idOf, messageOf } from '../api/ids.mjs';
 
 const MAX_TEXT = 60000;
 const KINDS = new Set(['read', 'edit', 'execute', 'search', 'fetch', 'agent', 'mcp', 'question', 'plan']);

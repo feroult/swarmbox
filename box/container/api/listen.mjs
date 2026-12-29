@@ -1,4 +1,4 @@
-// One client on the WebSocket of box-v1: what it listens to, each with its own place. Nothing is kept for it: it is given what comes after its
+// One client on the WebSocket of an API: what it listens to, each with its own place. Nothing is kept for it: it is given what comes after its
 // place when its socket has room, so one that is slow costs a number and holds nobody.
 import { Refusal, badRequest, refusalOf, unsupported } from './refusal.mjs';
 
@@ -7,7 +7,7 @@ const TOGETHER_MS = 15;   // the pieces of an answer that come this close go in 
 const PING_MS = 20000;
 const LOST_MS = 60000;    // no word, not even a pong
 
-export function listen(ws, { journal, conversation, check, togetherMs = TOGETHER_MS, room = ROOM, pingMs = PING_MS, lostMs = LOST_MS }) {
+export function listen(ws, { journal, channels, check, togetherMs = TOGETHER_MS, room = ROOM, pingMs = PING_MS, lostMs = LOST_MS }) {
   const on = new Map(); // id -> { give, stop }
   const say = (o) => ws.send(JSON.stringify(o));
   const free = () => ws.open && ws.behind < room;
@@ -46,21 +46,23 @@ export function listen(ws, { journal, conversation, check, togetherMs = TOGETHER
     }, (f) => { journal.watchers.add(f); return () => journal.watchers.delete(f); });
   }
 
-  async function talk({ id, session_id: session, after }) {
+  /** `open(message)` gives what is followed: `numberOf(cursor)`, `since(n)`, `read(f)` -> how to stop, `ended`, `why`. `tell` words what is new, or null. */
+  async function follow({ open, tell }, m) {
+    const { id, after = null } = m;
     const mine = { give: () => {}, stop: () => {} };
     on.set(id, mine);
     let t;
-    try { t = await conversation(session); } catch (err) { if (on.get(id) === mine) { on.delete(id); refused(id, err); } return; }
+    try { t = await open(m); } catch (err) { if (on.get(id) === mine) { on.delete(id); refused(id, err); } return; }
     if (on.get(id) !== mine || !ws.open) return; // it changed its mind
     let n = after === null ? null : t.numberOf(after);
     if (n !== null && t.since(n).changes) say({ op: 'listening', id, cursor: `${t.id}:${n}` });
     add(id, () => {
-      if (t.ended) { drop(id); refused(id, t.why || new Refusal('unavailable', 'the conversation is no longer followed', 503, true)); return false; }
+      if (t.ended) { drop(id); refused(id, t.why || new Refusal('unavailable', 'it is no longer followed', 503, true)); return false; }
       const s = t.since(n);
       n = s.n;
-      if (s.conversation) { say({ op: 'conversation', id, conversation: s.conversation }); return true; }
-      if (s.changes.length) say({ op: 'changes', id, changes: s.changes });
-      return s.changes.length > 0;
+      const words = tell(s);
+      if (words) say({ ...words, id });
+      return Boolean(words);
     }, (f) => t.read(f));
   }
 
@@ -75,7 +77,7 @@ export function listen(ws, { journal, conversation, check, togetherMs = TOGETHER
     if (m.op === 'unlisten') say({ op: 'unlistened', id });
     else if (on.size >= 100) refused(id, unsupported('100 things at once are the most'));
     else if (m.channel === 'events') events(m);
-    else talk(m);
+    else follow(channels[m.channel], m);
   });
   ws.on('drain', () => { for (const l of [...on.values()]) l.give(); });
   const beat = setInterval(() => { if (Date.now() - ws.heard > lostMs) ws.socket.destroy(); else ws.ping(); }, pingMs);

@@ -1,12 +1,12 @@
 // The rules of swarmbox-core, each by itself: names, the journal, the requests, what a change of state means, the words of the contract.
 import { test } from 'node:test';
-import { hashOf, idOf, messageOf, newId, uuidOf } from '../../container/core/ids.mjs';
-import { Journal } from '../../container/core/journal.mjs';
-import { Requests } from '../../container/core/requests.mjs';
+import { hashOf, idOf, messageOf, newId, uuidOf } from '../../container/api/ids.mjs';
+import { Journal } from '../../container/api/journal.mjs';
+import { Requests } from '../../container/api/requests.mjs';
 import { eventsOf, tabFacts } from '../../container/core/facts.mjs';
 import { askOf, chatView, itemOf, liveOf, pathOf, placeOf, start, tabView } from '../../container/core/shape.mjs';
-import { refusalOf } from '../../container/core/refusal.mjs';
-import { checker } from '../../container/core/schema.mjs';
+import { refusalOf } from '../../container/api/refusal.mjs';
+import { checker } from '../../container/api/schema.mjs';
 import { CONTRACT, CORE, assert, fs, path, tempDir, valid } from '../support/core/kit.mjs';
 
 const home = '/home/me';

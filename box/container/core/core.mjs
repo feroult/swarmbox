@@ -3,11 +3,12 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Chats } from './chats.mjs';
-import { readJson, writeJson } from './files.mjs';
-import { hashOf, idOf, newId, uuidOf } from './ids.mjs';
-import { Journal } from './journal.mjs';
-import { Refusal, badRequest, notFound, refusalOf, unavailable, unsupported } from './refusal.mjs';
-import { Requests } from './requests.mjs';
+import { readJson, writeJson } from '../api/files.mjs';
+import { idOf, newId, uuidOf } from '../api/ids.mjs';
+import { Journal } from '../api/journal.mjs';
+import { Once } from '../api/once.mjs';
+import { Refusal, badRequest, notFound, unavailable, unsupported } from '../api/refusal.mjs';
+import { Requests } from '../api/requests.mjs';
 import { Sessions } from './sessions.mjs';
 import { agentOf, askId, itemOf, pathOf } from './shape.mjs';
 import { Tabs } from './tabs.mjs';
@@ -28,7 +29,7 @@ export function createCore({ env = process.env, stateDir = stateDirOf(env), runD
   tabs ??= new Tabs({ env, log });
   const sessions = new Sessions({ dir: stateDir, journal, requests, chats, tabs, home, now, log });
   const talks = new Talks({ chats, lingerMs });
-  const running = new Map(); // a request that is being done -> its answer to come
+  const requested = new Once(requests, { now, crash });
 
   const boxFile = path.join(stateDir, 'box.json');
   let box = readJson(boxFile);
@@ -212,37 +213,22 @@ export function createCore({ env = process.env, stateDir = stateDirOf(env), runD
     } finally { if (r && r.doing === request.id) r.doing = null; }
   }
 
-  /** Every request that changes something comes by here: once, whoever asks again. */
-  async function once(what) {
-    const { request } = what.body;
-    const hash = hashOf([what.name, what.session, { ...what.body, request: null }]);
-    const was = requests.get(request.id);
-    if (was && was.hash !== hash) throw new Refusal('request_reused', 'this name was given to another request');
-    if (was && was.done) return { ...was.done, repeated: true };
-    if (running.has(request.id)) return { ...await running.get(request.id), repeated: true };
+  /** Every request that changes something comes by here. */
+  function once(what) {
     const { name, body } = what;
-    const r = name === 'open' ? null : sessions.get(what.session) || (was && was.was ? null : need(what.session));
-    // a message typed in a terminal leaves no trace that can be asked for: whether it arrived before the fall is not known
-    if (was && name === 'message' && r && tabOf(r)) throw new Refusal('outcome_unknown', 'the box fell while it typed this message: look at the session before sending it again');
-    const session = was ? was.session : what.session || newId('ses');
-    const about = name === 'message' || (name === 'open' && body.message) ? idOf('msg', `${session} ${request.id}`) : name === 'answer' ? `${session} ${body.ask_id}` : null;
-    if (!was) requests.begin({ id: request.id, hash, session, by: request.author, about, at: now(), ...(body.action === 'close' ? { was: r.session } : {}) });
-    crash('begun');
-    const doing = (async () => {
-      try {
-        const o = await run(what, { ...(was || requests.get(request.id)), session, about, again: Boolean(was) });
-        const done = { request_id: request.id, repeated: false, session: o.session, message_id: o.message };
-        requests.end(request.id, done);
-        crash('ended');
-        return done;
-      } catch (err) {
-        const refusal = refusalOf(err);
-        requests.drop(request.id);
-        throw refusal;
-      }
-    })();
-    running.set(request.id, doing);
-    try { return await doing; } finally { running.delete(request.id); }
+    const { request } = body;
+    return requested.do(request, [name, what.session, { ...body, request: null }], (was) => {
+      const r = name === 'open' ? null : sessions.get(what.session) || (was && was.was ? null : need(what.session));
+      // a message typed in a terminal leaves no trace that can be asked for: whether it arrived before the fall is not known
+      if (was && name === 'message' && r && tabOf(r)) throw new Refusal('outcome_unknown', 'the box fell while it typed this message: look at the session before sending it again');
+      if (was) return null;
+      const session = what.session || newId('ses');
+      const about = name === 'message' || (name === 'open' && body.message) ? idOf('msg', `${session} ${request.id}`) : name === 'answer' ? `${session} ${body.ask_id}` : null;
+      return { session, about, ...(body.action === 'close' ? { was: r.session } : {}) };
+    }, async (kept, again) => {
+      const o = await run(what, { ...kept, again });
+      return { session: o.session, message_id: o.message };
+    });
   }
 
   return {
