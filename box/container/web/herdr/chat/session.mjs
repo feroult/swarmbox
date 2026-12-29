@@ -6,6 +6,7 @@
 //   wants   the person's messages the agent has not been given yet
 //   asides  the commands the adapter answers itself that have no answer yet: never a message to the agent
 //   info    the settings and the state of the agent
+//   facts   what happened, in order: a turn began or ended, a request opened or went away. Who was away reads on from the last one it knows
 //
 // A window gets numbered changes (`ops`): all, set, append, info, ask, unask, want, unwant, wipe.
 import { createHash } from 'node:crypto';
@@ -18,6 +19,7 @@ const shortTitle = (text, max = 60) => {
   return s.length <= max ? s : `${s.slice(0, max).replace(/\s+\S*$/, '')}…`;
 };
 
+const MAX_FACTS = 500;          // facts kept for who comes back
 const MAX_PROMPTS = 50;         // messages of the person the last-prompt bar goes back to
 export const MAX_OUTPUT = 60000; // characters of a tool's output kept in an item
 
@@ -40,6 +42,7 @@ export class Session {
     this.asides = new Map();
     this.calls = new Map(); // what the engine asked the running agent and waits for: { resolve, reject } by the message's name
     this.images = new Map();
+    this.facts = [];
     this.x = {}; // the adapter's own notes on the running process
     this.info = {
       agent: meta.agent, cwd: meta.cwd, title: meta.title || '', nativeId: null,
@@ -94,17 +97,51 @@ export class Session {
     for (const k of Object.keys(p)) if (!same(this.info[k], p[k])) diff[k] = p[k];
     if ('turn' in diff) diff.since = this.now;
     if (!Object.keys(diff).length) return;
+    const stopping = this.info.activity === 'stopping';
     Object.assign(this.info, diff);
+    if (diff.turn) this.turnBegan();
+    else if (diff.turn === false) this.fact('turn_ended', { outcome: stopping ? 'stopped' : this.info.error ? 'failed' : this.outcome, said: this.lastText().slice(0, 280) });
     this.op({ op: 'info', patch: diff });
+  }
+
+  // Named by its time and its place among those of the same moment: the same log read again gives the same names.
+  fact(what, more = {}) {
+    if (this.reading) return; // the agent's own transcript tells the past
+    const last = this.facts.at(-1);
+    this.facts.push({ id: `${this.now}.${last && last.at === this.now ? Number(last.id.split('.')[1]) + 1 : 0}`, at: this.now, what, ...more });
+    if (this.facts.length > MAX_FACTS) this.facts.splice(0, 100);
+  }
+
+  // The facts after one; the older ones may be gone.
+  factsAfter(id) {
+    const i = this.facts.findIndex((f) => f.id === id);
+    if (i >= 0) return this.facts.slice(i + 1);
+    const at = Number(String(id).split('.')[0]) || 0;
+    return this.facts.filter((f) => f.at > at);
+  }
+
+  turnBegan() {
+    this.outcome = 'done';
+    const said = this.items.findLast((i) => i.type === 'user' && !i.parent && !i.aside);
+    const message = said && said.id !== this.begun ? said.id : null; // null: the agent began by itself
+    if (message) this.begun = message;
+    this.fact('turn_started', { message });
   }
 
   ask(a) {
     const full = { ...a, at: this.now };
     this.asks.set(a.id, full);
+    this.fact('waiting', { ask: { id: a.id, at: this.now, kind: a.kind, title: a.title || (a.questions && a.questions[0] ? a.questions[0].text : '') } });
     this.op({ op: 'ask', ask: publicAsk(full) });
   }
 
-  unask(id) { if (this.asks.delete(id)) this.op({ op: 'unask', id }); }
+  unask(id) {
+    const a = this.asks.get(id);
+    if (!a) return;
+    this.asks.delete(id);
+    this.fact('answered', { ask: { id, at: a.at } });
+    this.op({ op: 'unask', id });
+  }
 
   // The adapter read the agent's answer to a message: whoever waits for it gets it. A log read again has nobody waiting.
   reply(w, value, error = '') {
@@ -116,6 +153,8 @@ export class Session {
 
   // The box's own words. `code` is what the page translates, `text` what everything else reads.
   notice(code, text, { level = 'info', ...args } = {}) {
+    if (code === 'stopped') this.outcome = 'stopped';
+    else if (level === 'error' && this.outcome === 'done') this.outcome = 'failed';
     this.set(`n${this.info.run}.${this.items.length}.${this.now}`, { type: 'notice', level, code, text, args });
   }
 
@@ -158,6 +197,7 @@ export class Session {
         break;
       case 'end': {
         const lost = this.info.turn;
+        if (lost) this.outcome = 'failed';
         this.settle();
         this.patch({ proc: false, turn: false, activity: '', tasks: [] });
         if (lost) this.notice('died', `The agent's process ended in the middle of a turn (${v.signal || `code ${v.code}`}).`, { level: 'error', why: String(v.signal || v.code) });
@@ -201,7 +241,8 @@ export class Session {
       case 'hist': { // a line of the agent's own transcript: what it holds was said when the line says so
         const read = this.now;
         this.now = Date.parse(v.timestamp) || read;
-        this.adapter.history(this, v);
+        this.reading = true;
+        try { this.adapter.history(this, v); } finally { this.reading = false; }
         this.now = read;
         break;
       }
@@ -258,6 +299,7 @@ export class Session {
       activity: i.activity, since: i.since, last_ms: this.last, last: this.lastText().slice(0, 2000), prompt: this.lastPrompt(),
       asks: [...this.asks.values()].map(publicAsk), tasks: i.tasks.length, proc: i.proc, place: i.place, tab: i.tab,
       native_id: i.nativeId, mode: i.mode, error: i.error, created: this.meta.created || 0,
+      fact: this.facts.length ? this.facts.at(-1).id : '',
     };
   }
 
@@ -283,5 +325,5 @@ export class Session {
 export function publicAsk({ raw, ...rest }) { return rest; }
 
 function publicWant(S, v) {
-  return { id: v.id, text: v.text, at: S.now, images: (v.images || []).map((i) => S.image(i.mime, i.data)) };
+  return { id: v.id, text: v.text, at: v.at || S.now, images: (v.images || []).map((i) => S.image(i.mime, i.data)) };
 }

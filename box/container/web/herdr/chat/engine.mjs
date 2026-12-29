@@ -201,11 +201,22 @@ export function createEngine(options = {}) {
     S.sock.write(`${JSON.stringify({ send: list })}\n`);
   }
 
+  // The person's messages that go now. One that asked for the end of the turn (`after_turn`) waits for it, one at a time.
+  function due(S) {
+    const quiet = !S.info.turn && !S.asks.size;
+    let sent = [...S.wants.values()].some((w) => S.inflight.has(w.id));
+    return [...S.wants.values()].filter((w) => {
+      if (w.after_turn && !S.inflight.has(w.id) && (!quiet || sent)) return false;
+      sent = true;
+      return true;
+    });
+  }
+
   // What the state owes the agent now. The holder drops a message it already sent, whichever engine asks; `inflight` only spares the asking.
   function pump(S) {
     if (!S.sock) return;
     const owed = S.adapter.next(S);
-    if (S.adapter.ready(S)) for (const w of S.wants.values()) owed.push(S.adapter.prompt(S, w));
+    if (S.adapter.ready(S)) for (const w of due(S)) owed.push(S.adapter.prompt(S, w));
     const fresh = owed.filter((m) => !S.inflight.has(m.w));
     for (const m of fresh) S.inflight.add(m.w);
     send(S, fresh);
@@ -416,7 +427,7 @@ export function createEngine(options = {}) {
     return only;
   }
 
-  async function adopt({ tab, argv, created }) {
+  async function adopt({ tab, argv, created, labels }) {
     const row = await tabs.find(String(tab));
     if (!row) throw new ChatError('no_such_tab', `no tab ${tab}`, 404);
     const { agent, adapter } = await adapterOf(row.agent);
@@ -435,10 +446,10 @@ export function createEngine(options = {}) {
     const { yolo } = await launch(agent, { cwd, yolo: true, env, chat: '', context: false });
     const auto = yolo.length > 0 && Array.isArray(argv) && yolo.every((w) => argv.includes(w));
     await tabs.close(row.tab);
-    return create({ agent: agent.id, cwd, mode: auto ? adapter.bypass : adapter.ask, ...(kept ? { resume: nativeId } : {}), title: row.title && row.title !== path.basename(cwd) ? row.title : '', title_source: row.title_source === 'user' ? 'user' : 'auto' });
+    return create({ agent: agent.id, cwd, labels, mode: auto ? adapter.bypass : adapter.ask, ...(kept ? { resume: nativeId } : {}), title: row.title && row.title !== path.basename(cwd) ? row.title : '', title_source: row.title_source === 'user' ? 'user' : 'auto' });
   }
 
-  async function create({ agent, cwd, mode, model, effort, resume, title, title_source: source, labels, context, text, images }) {
+  async function create({ agent, cwd, mode, model, effort, resume, title, title_source: source, labels, context, text, images, message_id: messageId }) {
     const { agent: a, adapter } = await adapterOf(resolveAgent(agent, env) || agent);
     const dir = path.resolve(String(cwd || home).replace(/^~(?=\/|$)/, home));
     let real = '';
@@ -470,7 +481,7 @@ export function createEngine(options = {}) {
     tell(S);
     if (text || (images && images.length)) {
       // the chat is there and says why; the page gets the message back
-      try { await prompt(S, { text, images }); } catch (err) { return { id, refused: { error: err.code || 'internal', message: err.message } }; }
+      try { await prompt(S, { text, images, id: messageId }); } catch (err) { return { id, refused: { error: err.code || 'internal', message: err.message } }; }
     } else up(S).catch((err) => failed(S, err));
     return { id };
   }
@@ -480,14 +491,19 @@ export function createEngine(options = {}) {
     if (chats.has(S.id) && !S.info.error) S.patch({ error: err.message });
   }
 
-  async function prompt(S, { text, images = [], id }) {
+  // `when`: idle waits for the end of the turn, if_idle is refused while the agent has something to do; else it goes at once.
+  async function prompt(S, { text, images = [], id, when }) {
     const clean = String(text || '');
     if (!clean.trim() && !images.length) throw new ChatError('empty', 'nothing to send', 400);
     if (S.info.place === 'terminal') throw new ChatError('in_terminal', 'this conversation is open in the terminal');
     for (const i of images) if (!/^image\/(png|jpeg|gif|webp)$/.test(i.mime) || typeof i.data !== 'string') throw new ChatError('bad_image', 'not a picture', 400);
     // the window may name its message, so that asking again after a lost answer sends nothing twice
-    const want = { id: /^[0-9a-f-]{36}$/.test(id || '') ? id : randomUUID(), text: clean, ...(images.length ? { images } : {}) };
+    const want = { id: /^[0-9a-f-]{36}$/.test(id || '') ? id : randomUUID(), text: clean, at: Date.now(), ...(images.length ? { images } : {}), ...(when === 'idle' ? { after_turn: true } : {}) };
     if (S.has(want.id) || S.wants.has(want.id)) return { id: want.id, again: true };
+    if (when === 'if_idle') {
+      needsPause(S);
+      if (S.wants.size) throw new ChatError('busy', 'a message waits already');
+    }
     if (S.info.error || S.info.login) S.patch({ error: null, login: false });
     const own = images.length ? null : commandIn(S, clean);
     if (own) {

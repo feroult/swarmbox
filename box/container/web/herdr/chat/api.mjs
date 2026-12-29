@@ -101,6 +101,7 @@ export function createApi(engine) {
           if (what === 'stream') { stream(req, res, streamOf(S, url.searchParams)); return; }
           if (what === 'text') { json(res, 200, { text: transcript(S, Number(url.searchParams.get('lines')) || 0) }); return; }
           if (what === 'prompts') { json(res, 200, { prompts: S.prompts() }); return; }
+          if (what === 'facts') { json(res, 200, { boot: engine.boot, n: S.seq, chat: S.summary(), facts: S.factsAfter(url.searchParams.get('after') || '') }); return; }
           if (what === 'requests') { json(res, 200, { requests: S.requests() }); return; }
           if (what === 'items') {
             const page = S.older(url.searchParams.get('before') || '', Math.min(500, Number(url.searchParams.get('limit')) || 200));
