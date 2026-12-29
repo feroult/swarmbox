@@ -42,6 +42,7 @@ SUP=""
 BUSSUP=""
 JANITOR=""
 CHATSUP=""
+CORESUP=""
 SVC=""
 INST=""
 STOPPING=0
@@ -114,7 +115,7 @@ log_trimmer() {
         sleep "${SWARMBOX_TEST_LOG_EVERY:-300}" &
         sp=$!
         wait "$sp" 2>/dev/null
-        for f in "$SERVE_LOG" "$SB_STATE_DIR/bus.log" "$SB_STATE_DIR/web-terminal.log" "$SB_STATE_DIR/chat.log" "$SB_STATE_DIR/podman-service.log" \
+        for f in "$SERVE_LOG" "$SB_STATE_DIR/bus.log" "$SB_STATE_DIR/web-terminal.log" "$SB_STATE_DIR/chat.log" "$SB_STATE_DIR/core.log" "$SB_STATE_DIR/podman-service.log" \
             "$SB_STATE_DIR/local-models/serve.log" "$SB_STATE_DIR/local-models/llama-server.log"; do
             trim_log "$f" "${SWARMBOX_TEST_LOG_MAX:-4194304}"
         done
@@ -145,11 +146,11 @@ stop_pid() {
     wait "$p" 2>/dev/null
 }
 
-# stop_children: the web, chat and bus supervisors (which stop the web server, the chat engine and the broker), the installer job, the nested Podman service.
+# stop_children: the web, chat, core and bus supervisors (which stop the web server, the chat engine, the core and the broker), the installer job, the nested Podman service.
 # The multiplexer backend is left to end with the container.
 stop_children() {
     local p
-    for p in "$SUP" "$CHATSUP" "$BUSSUP" "$INST" "$JANITOR"; do
+    for p in "$SUP" "$CORESUP" "$CHATSUP" "$BUSSUP" "$INST" "$JANITOR"; do
         if [ -n "$p" ]; then
             stop_pid "$p"
         fi
@@ -157,8 +158,8 @@ stop_children() {
     if [ -n "$SVC" ]; then
         stop_pid "$SVC"
     fi
-    SUP=""; CHATSUP=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
-    rm -f "${SB_RUN_DIR:-/nonexistent}/web-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/chat-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/bus-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/podman-supervisor.pid" 2>/dev/null
+    SUP=""; CHATSUP=""; CORESUP=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
+    rm -f "${SB_RUN_DIR:-/nonexistent}/web-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/chat-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/core-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/bus-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/podman-supervisor.pid" 2>/dev/null
     return 0
 }
 
@@ -636,11 +637,19 @@ GPUEOF
 
     # step 10b [W]: the engine of the Chat (docs/chat-mode.md), supervised even while the setting is off: `swarmbox-chat run` then only
     # waits, and Settings turns the Chat on without a new box. Its agents belong to processes of their own and outlive its restarts.
-    if [ "${SWARMBOX_WEB:-1}" != 0 ] && command -v swarmbox-chat > /dev/null 2>&1; then
+    if command -v swarmbox-chat > /dev/null 2>&1; then
         log "step 10b: starting the chat supervisor"
         SUP_PIDFILE="$SB_RUN_DIR/chat-supervisor.pid" supervise_one chat "the chat engine keeps crashing; see chat.log" "$SB_STATE_DIR/chat.log" \
             "swarmbox-chat restart" "" swarmbox-chat run &
         CHATSUP=$!
+    fi
+
+    # step 10c [W]: the core of the box (docs/core.md), which every client talks to. It needs neither the web server nor the Chat to be on.
+    if command -v swarmbox-core > /dev/null 2>&1; then
+        log "step 10c: starting the core supervisor"
+        SUP_PIDFILE="$SB_RUN_DIR/core-supervisor.pid" supervise_one core "the core of the box keeps crashing; see core.log" "$SB_STATE_DIR/core.log" \
+            "swarmbox-core restart" 3 swarmbox-core run &
+        CORESUP=$!
     fi
 
     # the log trimmer (not a numbered step: it only keeps the logs from growing for ever)

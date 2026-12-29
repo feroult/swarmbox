@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/session-settings.schema.json",
+  "title": "Change a session",
+  "description": "PATCH /v1/sessions/ID. Only what is given changes.",
+  "type": "object",
+  "required": ["request"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "mode": { "type": "string", "minLength": 1 },
+    "model": { "type": "string", "minLength": 1 },
+    "effort": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false,
+  "minProperties": 2
+}

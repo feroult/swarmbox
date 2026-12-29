@@ -44,6 +44,7 @@ they are in the git history.
 
 ## Design records
 
+- [core.md](core.md): the core, one service and one API for every client.
 - [addons.md](addons.md): the addon model and the contract of an addon, an agent addon included (`agent.conf`, hooks, usage adapters).
 - [sysop-design.md](sysop-design.md): the sysop's brain, its isolation and stream, the resident process, events, automations,
   summaries and sessions.

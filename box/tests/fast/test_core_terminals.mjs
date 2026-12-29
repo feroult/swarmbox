@@ -1,0 +1,157 @@
+// swarmbox-core and the terminals: sessions that swarmbox-tabs holds, without herdr-core and without the Chat engine.
+import { test } from 'node:test';
+import { ask, assert, doing, fakeTabs, fs, opening, path, say, serve, tempDir, until } from '../support/core/kit.mjs';
+
+const agents = (dir) => { const f = path.join(dir, 'agents'); fs.writeFileSync(f, '#!/bin/sh\necho \'[{"id":"demo","label":"Demo","installed":true}]\'\n', { mode: 0o755 }); return f; };
+async function world(t, more = {}) {
+  const dir = more.dir || tempDir(t);
+  const tabs = more.tabs || fakeTabs();
+  const C = await serve(t, dir, { tabs, ...more, env: { SWARMBOX_CORE_AGENTS_CMD: agents(dir), ...more.env } });
+  return { dir, tabs, ...C };
+}
+const terminal = (more) => opening({ view: 'terminal', ...more });
+const names = (l) => l.map((e) => e.type.slice(8));
+const all = async (api, c) => (await api.get(`/v1/events?after=${c}`)).events;
+const list = async (api) => (await api.get('/v1/sessions')).sessions;
+
+test('a terminal is opened, told, renamed, written to and closed', async (t) => {
+  const { api, tabs, home } = await world(t);
+  const c = (await api.get('/v1/sessions')).cursor;
+  const r = await api.post('/v1/sessions', terminal({ title: 'Mine' }));
+  const id = r.session.id;
+  assert.deepEqual([r.session.agent, r.session.view, r.session.title, r.session.opened_by.client], ['demo', 'terminal', 'Mine', 'cli']);
+  assert.deepEqual(tabs.ran[0], ['open', '--cwd', home, '--agent', 'demo', '--title', 'Mine', '--label', `swarmbox.session=${id}`]);
+  const m = await api.act(id, 'messages', say('/clear'));
+  assert.deepEqual(tabs.ran.at(-1), ['send', 't1', '--run', '-', '--slash', '--queue', '/clear']);
+  tabs.set('t1', { state: 'working' });
+  tabs.set('t1', { state: 'blocked', msg: 'Allow?' });
+  tabs.set('t1', { state: 'working' });
+  tabs.set('t1', { state: 'done' });
+  assert.equal((await api.good('PATCH', `/v1/sessions/${id}`, ask({ title: 'Other' }))).session.title, 'Other');
+  await api.act(id, 'actions', doing('close'));
+  const l = await all(api, c);
+  assert.deepEqual(names(l), ['opened', 'turn_started', 'waiting', 'answered', 'turn_ended', 'changed', 'closed']);
+  assert.deepEqual([l[1].data.message, l[2].data.ask.title, l[3].data.ask_id], [m.message_id, 'Allow?', l[2].data.ask.id]);
+  assert.deepEqual(await list(api), []);
+});
+
+test('a message to a terminal: only when idle, at once, or not at all', async (t) => {
+  const { api, tabs } = await world(t);
+  const { session: { id } } = await api.post('/v1/sessions', terminal());
+  tabs.set('t1', { state: 'working' });
+  assert.equal((await api.bad('POST', `/v1/sessions/${id}/messages`, say('x', { when: 'if_idle' }))).code, 'busy');
+  assert.equal((await api.bad('POST', `/v1/sessions/${id}/messages`, say('x', { when: 'idle' }))).code, 'unsupported');
+  await api.act(id, 'actions', doing('stop'));
+  assert.deepEqual(tabs.ran.at(-1), ['send', 't1', '--input', '{Esc}']);
+  tabs.set('t1', { state: 'idle' });
+  await api.act(id, 'messages', say('x', { when: 'idle' }));
+  const pictures = ask({ content: { text: 'x', images: [{ mime: 'image/png', data: 'AAAA' }] }, when: 'now' });
+  assert.equal((await api.bad('POST', `/v1/sessions/${id}/messages`, pictures)).code, 'unsupported');
+  assert.equal((await api.bad('GET', `/v1/sessions/${id}/conversation`)).code, 'unsupported');
+  assert.equal((await api.bad('PATCH', `/v1/sessions/${id}`, ask({ model: 'm' }))).code, 'unsupported');
+  tabs.fails = Object.assign(new Error('nothing answers'), { code: 'no_session' });
+  assert.deepEqual((({ code, retryable }) => [code, retryable])(await api.bad('POST', `/v1/sessions/${id}/messages`, say('y'))), ['unavailable', true]);
+});
+
+test('a plain shell is a session: a command begins it, stop is ctrl-c, it has no chat', async (t) => {
+  const { api, tabs } = await world(t);
+  const { session: s } = await api.post('/v1/sessions', terminal({ agent: null, message: { text: 'make', images: [] } }));
+  assert.deepEqual([s.agent, tabs.ran.at(-1)], [null, ['send', 't1', '--run', '-', 'make']]);
+  await api.act(s.id, 'actions', doing('stop'));
+  assert.deepEqual(tabs.ran.at(-1), ['send', 't1', '--input', '{C-c}']);
+  assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/actions`, doing('to_chat'))).code, 'unsupported');
+  assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/actions`, doing('unqueue', { message_id: 'msg_00000000000000000000000000' }))).code, 'unsupported');
+});
+
+test('a terminal nobody opened here is a session too, and its name stays across a restart', async (t) => {
+  const w = await world(t);
+  w.tabs.row({ agent: 'demo', dir: '~/work' });
+  w.tabs.change();
+  const [s] = await until(async () => { const l = await list(w.api); return l.length && l; });
+  assert.deepEqual([s.opened_by, s.folder, s.title], [null, { root: 'home', path: 'work' }, 'n1']);
+  const { cursor } = await w.api.get('/v1/sessions');
+  w.kill();
+  const again = await world(t, { dir: w.dir, tabs: w.tabs });
+  assert.deepEqual(await list(again.api), [s]);
+  assert.deepEqual(await all(again.api, cursor), []);
+  // the same address of another life of herdr-core is another terminal
+  w.tabs.rows = [];
+  w.tabs.made = 0;
+  w.tabs.row({ agent: 'demo', dir: '~/work', created_ms: 5 });
+  w.tabs.change();
+  const [n] = await until(async () => { const l = await list(again.api); return l.length === 1 && l[0].id !== s.id && l; });
+  assert.deepEqual(names(await all(again.api, cursor)), ['opened', 'closed']);
+  assert.notEqual(n.id, s.id);
+});
+
+test('a list taken before a newer one changes nothing', async (t) => {
+  const { api, tabs, core } = await world(t);
+  const old = await tabs.now();
+  const { session: { id } } = await api.post('/v1/sessions', terminal());
+  core.sessions.then(() => core.sessions.sawTabs(old));
+  await core.sessions.queue;
+  assert.equal((await api.session(id)).state, 'idle');
+});
+
+test('a stuck agent is said once, and that it moves again', async (t) => {
+  const { api, tabs } = await world(t);
+  const { session: { id } } = await api.post('/v1/sessions', terminal());
+  tabs.set('t1', { state: 'working' });
+  const { cursor } = await api.get('/v1/sessions');
+  tabs.rows[0].stuck = { since_ms: 1767000000000, idle_s: 700 };
+  tabs.change(); tabs.change();
+  delete tabs.rows[0].stuck;
+  tabs.change();
+  const l = await until(async () => { const x = (await all(api, cursor)).slice(-2); return x.length === 2 && x; });
+  assert.deepEqual(names(l), ['stuck', 'changed']);
+  assert.equal(l[0].data.since, '2025-12-29T09:20:00.000Z');
+  assert.equal((await api.session(id)).stuck_since, null);
+});
+
+test('opened in a worktree of its own; a worktree nobody uses does not stay', async (t) => {
+  const dir = tempDir(t);
+  const wt = path.join(dir, 'wt');
+  const log = path.join(dir, 'log');
+  fs.writeFileSync(wt, `#!/bin/sh\necho "$*" >> ${log}\n[ "$3" = --base ] && [ "$4" = nowhere ] && { echo '{"err":"bad_ref","msg":"no such base"}'; exit 1; }\necho '{"ok":true,"path":"${dir}/home","branch":"sb/x","base":"main","repo_root":"/r"}'\n`, { mode: 0o755 });
+  const { api, tabs, home } = await world(t, { dir, env: { SWARMBOX_CORE_WORKTREE_CMD: wt } });
+  const { session: s } = await api.post('/v1/sessions', terminal({ worktree: { base: null } }));
+  assert.deepEqual([s.worktree.branch, s.worktree.base, /^wt_/.test(s.worktree.id)], ['sb/x', 'main', true]);
+  assert.equal((await api.bad('POST', '/v1/sessions', terminal({ worktree: { base: 'nowhere' } }))).message, 'no such base');
+  tabs.fails = Object.assign(new Error('no'), { code: 'no_session' });
+  assert.equal((await api.bad('POST', '/v1/sessions', terminal({ worktree: { base: 'main' } }))).code, 'unavailable');
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), [`create ${home}`, `create ${home} --base nowhere`, `create ${home} --base main`, `remove ${home}`]);
+});
+
+test('without the Chat engine the terminals work and a chat is unavailable', async (t) => {
+  const { api } = await world(t);
+  assert.deepEqual((await api.get('/v1')).agents[0].views, ['terminal']);
+  assert.deepEqual((({ code, retryable }) => [code, retryable])(await api.bad('POST', '/v1/sessions', opening())), ['unavailable', true]);
+  assert.equal((await api.bad('POST', '/v1/sessions', terminal({ model: 'm' }))).code, 'unsupported');
+});
+
+test('a message typed when the box fell is not typed again: nobody knows whether it arrived', async (t) => {
+  const w = await world(t);
+  const { session: { id } } = await w.api.post('/v1/sessions', terminal());
+  const body = say('once');
+  w.tabs.run = () => new Promise(() => {}); // it never comes back
+  const lost = w.api.act(id, 'messages', body).catch(() => 'cut');
+  await until(() => w.core.requests.get(body.request.id));
+  w.kill();
+  assert.equal(await lost, 'cut');
+  const again = await world(t, { dir: w.dir, tabs: Object.assign(fakeTabs(), { rows: w.tabs.rows }) });
+  assert.equal((await again.api.bad('POST', `/v1/sessions/${id}/messages`, body)).code, 'outcome_unknown');
+});
+
+test('the list comes in pages that name one moment', async (t) => {
+  const { api, tabs } = await world(t);
+  for (let i = 0; i < 205; i++) tabs.row({ created_ms: 1767000000000 + (i % 7) });
+  tabs.change();
+  await until(async () => (await list(api)).length === 200);
+  const a = await api.get('/v1/sessions');
+  tabs.rows.splice(3, 1);
+  tabs.change();
+  await until(async () => (await api.get('/v1/events?after=' + a.cursor)).events.length === 1);
+  const b = await api.get(`/v1/sessions?page=${encodeURIComponent(a.next)}`);
+  assert.deepEqual([b.cursor, b.next, new Set([...a.sessions, ...b.sessions].map((s) => s.id)).size], [a.cursor, null, 205]);
+  assert.equal((await api.bad('GET', '/v1/sessions?page=x')).code, 'bad_request');
+});

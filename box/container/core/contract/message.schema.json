@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/message.schema.json",
+  "title": "Send a message to an agent",
+  "description": "POST /v1/sessions/ID/messages. The same for a chat and for a terminal. The message is written down before it is sent and is given to the agent once.",
+  "$defs": {
+    "content": {
+      "type": "object",
+      "required": ["text", "images"],
+      "properties": {
+        "text": { "type": "string" },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["mime", "data"],
+            "properties": {
+              "mime": { "enum": ["image/png", "image/jpeg", "image/gif", "image/webp"] },
+              "data": { "description": "base64", "type": "string", "minLength": 4, "pattern": "^[A-Za-z0-9+/]+=*$" }
+            },
+            "additionalProperties": false
+          },
+          "maxItems": 20
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [{ "properties": { "text": { "minLength": 1 } } }, { "properties": { "images": { "minItems": 1 } } }]
+    }
+  },
+  "type": "object",
+  "required": ["request", "content", "when"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "content": { "$ref": "#/$defs/content" },
+    "when": {
+      "description": "now: also during a turn, if the agent takes it. idle: after the turn. if_idle: refused with busy when it is not idle, for who must not interrupt a person.",
+      "enum": ["now", "idle", "if_idle"]
+    }
+  },
+  "additionalProperties": false
+}

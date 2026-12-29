@@ -1,0 +1,221 @@
+// swarmbox-core with the real Chat engine and a fake agent, by box-v1 only: what a client can do with a conversation, and what it is told.
+import { after, test } from 'node:test';
+import { answering, ask, assert, doing, fakeTabs, fold, fs, opening, say, serve, tempDir, until } from '../support/core/kit.mjs';
+import { engine } from '../support/core/engine.mjs';
+
+const ends = [];
+const dir = tempDir({ after: (f) => ends.push(f) });
+const E = await engine(dir);
+const tabs = fakeTabs();
+const C = await serve({ after: (f) => ends.unshift(f) }, dir, { env: E.env, tabs, lingerMs: 50 });
+const { api } = C;
+ends.unshift(E.end);
+after(async () => { for (const f of ends) await f(); });
+
+const cursor = async () => (await api.get('/v1/sessions')).cursor;
+const since = async (c, id) => (await api.get(`/v1/events?after=${c}`)).events.filter((e) => e.session_id === id);
+const types = (l) => l.map((e) => e.type.slice(8)).filter((x) => x !== 'changed');
+const idle = (id) => until(async () => { const s = await api.session(id); return s.state === 'idle' && s; }, 'the end of the turn');
+const turning = (c, id) => until(async () => (await since(c, id)).some((e) => e.type === 'session.turn_started'), 'the turn');
+const open = async (more) => { const { session } = await api.post('/v1/sessions', opening({ mode: 'default', ...more })); await until(async () => (await api.session(session.id)).state !== 'starting', 'the agent'); return session; };
+
+test('hello says what the box is, what it serves and its agents', async () => {
+  const h = await api.get('/v1');
+  assert.deepEqual([h.draft, h.box.name, Object.keys(h.capabilities)], [true, 'swarmbox-test-core', ['events', 'sessions', 'conversations']]);
+  assert.deepEqual(h.agents.map((a) => [a.id, a.installed, a.views, a.modes.map((m) => m.role)]), [['demo', true, ['chat', 'terminal'], ['bypass']], ['plain', false, ['terminal'], []]]);
+  assert.equal((await api.get('/v1')).box.id, h.box.id);
+});
+
+test('a session opened with a message: its answer, its events with who asked, its last words', async () => {
+  const c = await cursor();
+  const body = opening({ title: 'The api', message: { text: 'hello there', images: [] } });
+  const r = await api.post('/v1/sessions', body);
+  assert.deepEqual([r.repeated, r.session.title, r.session.opened_by, r.session.folder, r.session.view], [false, 'The api', body.request.author, { root: 'home', path: '' }, 'chat']);
+  const s = await idle(r.session.id);
+  assert.match(s.last_reply, /You said: hello there/);
+  const told = await since(c, s.id);
+  assert.deepEqual(types(told), ['opened', 'turn_started', 'turn_ended']);
+  assert.equal(told[0].request_id, body.request.id);
+  const began = told.find((e) => e.type === 'session.turn_started');
+  assert.deepEqual([began.data.message, began.request_id], [r.message_id, body.request.id]);
+  assert.equal(told.at(-1).data.session.revision, s.revision);
+  assert.deepEqual(told.map((e) => e.data.session.revision), told.map((_, i) => i + 1));
+  const talk = await api.get(`/v1/sessions/${s.id}/conversation`);
+  assert.deepEqual([talk.items[0].by, talk.items[0].message_id, talk.items[0].text], [body.request.author, r.message_id, 'hello there']);
+});
+
+test('the same request again gets the first answer, and another one under its name is refused', async () => {
+  const s = await open();
+  const body = say('only once');
+  const [a, b] = await Promise.all([api.act(s.id, 'messages', body), api.act(s.id, 'messages', body)]);
+  assert.deepEqual([a.repeated, b.repeated, a.message_id], [false, true, b.message_id]);
+  await idle(s.id);
+  assert.deepEqual({ ...await api.act(s.id, 'messages', body), repeated: false }, a);
+  assert.equal(E.heard().filter((l) => l === 'only once').length, 1);
+  assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/messages`, { ...body, when: 'idle' })).code, 'request_reused');
+});
+
+test('a refused request may be asked again under its name', async () => {
+  const s = await open();
+  await api.act(s.id, 'messages', say('ask'));
+  await until(async () => (await api.session(s.id)).state === 'waiting', 'the request');
+  const body = say('not now', { when: 'if_idle' });
+  assert.deepEqual(await api.bad('POST', `/v1/sessions/${s.id}/messages`, body), { code: 'busy', message: 'it is working: stop it or wait', retryable: true, request_id: body.request.id });
+  const { asks: [a] } = await api.get(`/v1/sessions/${s.id}/conversation`);
+  await api.act(s.id, 'answers', answering(a.id, 'y'));
+  await idle(s.id);
+  assert.equal((await api.act(s.id, 'messages', body)).repeated, false);
+  await idle(s.id);
+});
+
+test('an answer goes to the agent once, and the events say who gave it', async () => {
+  const s = await open();
+  const c = await cursor();
+  await api.act(s.id, 'messages', say('ask'));
+  const waits = await until(async () => { const x = await api.session(s.id); return x.state === 'waiting' && x; }, 'the request');
+  assert.equal(waits.asks, 1);
+  const { asks: [a] } = await api.get(`/v1/sessions/${s.id}/conversation`);
+  assert.deepEqual([a.kind, a.command, a.options.map((o) => o.role)], ['permission', 'make it', ['allow', 'deny']]);
+  assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/answers`, answering(a.id, 'maybe'))).code, 'bad_request');
+  const body = answering(a.id, 'y');
+  await api.act(s.id, 'answers', body);
+  assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/answers`, answering(a.id, 'n'))).code, 'already_answered');
+  await idle(s.id);
+  const told = await since(c, s.id);
+  assert.deepEqual(types(told), ['turn_started', 'waiting', 'answered', 'turn_ended']);
+  const answered = told.find((e) => e.type === 'session.answered');
+  assert.deepEqual([answered.data.ask_id, answered.data.by, answered.request_id], [a.id, body.request.author, body.request.id]);
+});
+
+test('a question is answered by the words of an option', async () => {
+  const s = await open();
+  await api.act(s.id, 'messages', say('form'));
+  const a = await until(async () => (await api.get(`/v1/sessions/${s.id}/conversation`)).asks[0], 'the question');
+  assert.deepEqual(a.questions, [{ id: 'color', text: 'Which color?', many: false, free: true, options: [{ label: 'blue', about: null }, { label: 'green', about: null }] }]);
+  assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/answers`, ask({ ask_id: a.id, option: null, answers: { size: ['1'] }, note: null }))).code, 'bad_request');
+  await api.act(s.id, 'answers', ask({ ask_id: a.id, option: null, answers: { color: ['green'] }, note: null }));
+  assert.match((await idle(s.id)).last_reply, /"color":"green"/);
+});
+
+test('stop ends the turn as stopped; a message for later waits for the end, and can be taken back', async () => {
+  const s = await open();
+  const c = await cursor();
+  await api.act(s.id, 'messages', say('slower'));
+  await turning(c, s.id);
+  const [later, never] = [await api.act(s.id, 'messages', say('later one', { when: 'idle' })), await api.act(s.id, 'messages', say('never', { when: 'idle' }))];
+  const { queue } = await api.get(`/v1/sessions/${s.id}/conversation`);
+  assert.deepEqual(queue.map((q) => [q.message_id, q.text, q.by.client]), [[later.message_id, 'later one', 'cli'], [never.message_id, 'never', 'cli']]);
+  await api.act(s.id, 'actions', doing('unqueue', { message_id: never.message_id }));
+  await api.act(s.id, 'actions', doing('unqueue', { message_id: later.message_id }));
+  await api.act(s.id, 'messages', say('the later one', { when: 'idle' }));
+  assert.ok(!E.heard().includes('the later one'));
+  const stop = doing('stop');
+  await api.act(s.id, 'actions', stop);
+  const ended = await until(async () => (await since(c, s.id)).find((e) => e.type === 'session.turn_ended'), 'the end');
+  assert.deepEqual([ended.data.outcome, ended.request_id], ['stopped', stop.request.id]);
+  assert.ok(!E.heard().includes('never'));
+});
+
+test('messages for later go one by one, each in a turn of its own', async () => {
+  const s = await open();
+  const c = await cursor();
+  await api.act(s.id, 'messages', say('slow'));
+  await turning(c, s.id);
+  for (const w of ['first of two', 'second of two']) await api.act(s.id, 'messages', say(w, { when: 'idle' }));
+  await until(async () => types(await since(c, s.id)).filter((x) => x === 'turn_ended').length === 3, 'three turns');
+  assert.deepEqual(types(await since(c, s.id)), ['turn_started', 'turn_ended', 'turn_started', 'turn_ended', 'turn_started', 'turn_ended']);
+});
+
+test('who follows a conversation ends with the same as who asks for it whole', async () => {
+  const s = await open();
+  const ws = await api.listen();
+  ws.talk(s.id);
+  await ws.until((h) => h.op === 'conversation', 'the conversation');
+  await api.act(s.id, 'messages', say('tour'));
+  await idle(s.id);
+  const whole = await api.get(`/v1/sessions/${s.id}/conversation`);
+  const mine = await until(() => { const f = fold(ws.of('c')); return f.n === Number(whole.cursor.split(':')[1]) && f; }, 'the last change');
+  assert.deepEqual([mine.items, mine.asks, mine.queue, mine.live], [whole.items, whole.asks, whole.queue, whole.live]);
+  assert.deepEqual([...new Set(whole.items.map((i) => i.type))].sort(), ['plan', 'text', 'thought', 'tool', 'user']);
+  const edit = whole.items.find((i) => i.kind === 'edit');
+  assert.deepEqual(edit.diffs[0].file, { root: 'session', path: 'src/api.py' });
+  assert.ok(ws.of('c').some((h) => h.op === 'changes' && h.changes.some((x) => x.op === 'append')), 'the text came in pieces');
+  // going on from a number brings only what came after it
+  const again = await api.listen();
+  again.talk(s.id, whole.cursor);
+  await again.until((h) => h.op === 'listening');
+  await api.act(s.id, 'messages', say('one more'));
+  await idle(s.id);
+  await again.until((h) => h.op === 'changes');
+  assert.ok(!again.heard.some((h) => h.op === 'conversation'));
+  const before = await api.get(`/v1/sessions/${s.id}/conversation?before=${encodeURIComponent(whole.items[3].id)}`);
+  assert.deepEqual(before.items, whole.items.slice(0, 3));
+  ws.close(); again.close();
+});
+
+test('title, model and mode change, and only what was given', async () => {
+  const s = await open();
+  const c = await cursor();
+  const body = ask({ title: 'New name' });
+  assert.equal((await api.good('PATCH', `/v1/sessions/${s.id}`, body)).session.title, 'New name');
+  assert.equal((await since(c, s.id)).find((e) => e.data.session.title === 'New name').request_id, body.request.id);
+  await until(async () => (await api.get(`/v1/sessions/${s.id}/conversation`)).live.models.length, 'the settings of the agent');
+  await api.good('PATCH', `/v1/sessions/${s.id}`, ask({ model: 'm2', mode: 'edits' }));
+  const { live } = await until(async () => { const x = await api.get(`/v1/sessions/${s.id}/conversation`); return x.live.mode === 'edits' && x; }, 'the mode');
+  assert.deepEqual([live.model, live.models.map((m) => m.id)], ['m2', ['m1', 'm2']]);
+  assert.equal((await api.bad('PATCH', `/v1/sessions/${s.id}`, ask({ mode: 'fly' }))).code, 'bad_request');
+});
+
+test('a picture is sent, named by its hash and fetched', async () => {
+  const s = await open();
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  await api.act(s.id, 'messages', ask({ content: { text: '', images: [{ mime: 'image/png', data: png }] }, when: 'now' }));
+  await idle(s.id);
+  const [image] = (await api.get(`/v1/sessions/${s.id}/conversation`)).items[0].images;
+  const got = await api.call('GET', `/v1/sessions/${s.id}/images/${image.id}`, undefined, { raw: true });
+  assert.deepEqual([got.type, got.body.toString('base64')], ['image/png', png]);
+  assert.equal((await api.bad('GET', `/v1/sessions/${s.id}/images/${'0'.repeat(16)}`)).code, 'not_found');
+});
+
+test('a closed session is gone from the list, with an event, for who listened to it too', async () => {
+  const s = await open();
+  const c = await cursor();
+  const ws = await api.listen();
+  ws.talk(s.id);
+  await ws.until((h) => h.op === 'conversation');
+  const body = doing('close');
+  assert.equal((await api.act(s.id, 'actions', body)).session.state, 'closed');
+  assert.equal((await api.act(s.id, 'actions', body)).repeated, true);
+  assert.equal((await api.bad('GET', `/v1/sessions/${s.id}`)).code, 'not_found');
+  const [e] = await since(c, s.id);
+  assert.deepEqual([e.type, e.request_id, e.data.session.state], ['session.closed', body.request.id, 'closed']);
+  assert.equal((await ws.until((h) => h.op === 'refused')).error.code, 'not_found');
+  ws.close();
+});
+
+test('to the terminal and back it is one session', async () => {
+  const s = await open();
+  await api.act(s.id, 'messages', say('first'));
+  await idle(s.id);
+  assert.deepEqual((({ view, state }) => [view, state])((await api.act(s.id, 'actions', doing('to_terminal'))).session), ['terminal', 'idle']);
+  assert.equal((await api.bad('PATCH', `/v1/sessions/${s.id}`, ask({ model: 'm1' }))).code, 'unsupported');
+  assert.equal((await api.get(`/v1/sessions/${s.id}/conversation`)).items[0].text, 'first');
+  assert.equal((await api.act(s.id, 'actions', doing('to_chat'))).session.view, 'chat');
+  await api.act(s.id, 'messages', say('second'));
+  assert.match((await idle(s.id)).last_reply, /second/);
+});
+
+test('what cannot be done is refused in the words of the contract', async () => {
+  const s = await open();
+  const post = (b) => api.bad('POST', '/v1/sessions', b);
+  assert.equal((await post(opening({ agent: 'nobody' }))).code, 'bad_request');
+  assert.equal((await post(opening({ agent: 'plain' }))).code, 'unsupported');
+  assert.equal((await post(opening({ folder: { root: 'home', path: 'not/there' } }))).code, 'bad_request');
+  assert.equal((await post(opening({ folder: { root: 'session', path: '' } }))).code, 'bad_request');
+  assert.equal((await post('{')).code, 'bad_request');
+  assert.equal((await post({ ...opening(), more: 1 })).message, 'session-open.more is not known');
+  for (const where of ['/v1/nothing', '/v2', '/v1/sessions/ses_0000000000', `/v1/sessions/${s.id}/nothing`, '/v1/sessions/%', `/v1/sessions/${s.id}/images/..%2fx`]) assert.match((await api.bad('GET', where)).code, /^(not_found|bad_request)$/);
+  assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/messages`, say('x', { when: 'soon' }))).code, 'bad_request');
+  assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/actions`, doing('unqueue', { message_id: 'msg_0000000000' }))).code, 'not_found');
+  assert.equal((await api.bad('GET', '/v1/events?after=nonsense')).code, 'bad_request');
+});

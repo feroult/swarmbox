@@ -10,6 +10,7 @@ GUARDS = (
     "test_layout.py",
     "test_dockerfile.py",
     "test_guard_agents.py",
+    "test_guard_blocks.py",
     "test_guard_mux.py",
 )
 
@@ -219,6 +220,16 @@ AREAS = {
         "test_tabs_chat.py",
         "test_sysop_chat.py",
     ),
+    # The core of the box (docs/core.md): box-v1, over the Chat engine and the terminals.
+    "core": (
+        "test_core_rules.mjs",
+        "test_core_listen.mjs",
+        "test_core_terminals.mjs",
+        "test_core_chat.mjs",
+        "test_core_fall.mjs",
+        "test_core_service.py",
+        "test_contracts.py",
+    ),
     "release": (
         "test_dev_build.py",
         "test_dev_check.py",
@@ -278,7 +289,10 @@ PATH_RULES = (
     ("container/addons/claude/agent/chat.mjs", "areas", ("chat",)),
     ("container/addons/antigravity/agent/chat.mjs", "areas", ("chat",)),
     ("container/addons/", "areas", ("addons",)),
-    ("container/web/herdr/chat/", "areas", ("chat",)),
+    ("container/core/", "areas", ("core",)),
+    ("container/scripts/swarmbox-core.sh", "areas", ("core",)),
+    ("tests/support/core/", "areas", ("core",)),
+    ("container/web/herdr/chat/", "areas", ("chat", "core")),
     ("container/web/herdr/chat-link.mjs", "areas", ("herdr", "chat")),
     ("container/web/herdr/routes-chat.mjs", "areas", ("herdr", "chat")),
     ("container/web/herdr/worktree-ops.mjs", "areas", ("herdr", "worktree")),
@@ -309,7 +323,7 @@ PATH_RULES = (
     ("container/host/", "areas", ("host",)),
     ("install.sh", "areas", ("host",)),
     ("cloudflare-setup.py", "areas", ("host",)),
-    ("container/scripts/swarmbox-tabs.py", "areas", ("tabs", "chat")),
+    ("container/scripts/swarmbox-tabs.py", "areas", ("tabs", "chat", "core")),
     ("container/scripts/swarmbox_tabs_base.py", "areas", ("tabs", "chat")),
     ("container/scripts/swarmbox_chats.py", "areas", ("tabs", "chat")),
     ("container/scripts/swarmbox-state.py", "areas", ("tabs",)),

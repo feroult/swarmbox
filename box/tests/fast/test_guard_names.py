@@ -162,6 +162,8 @@ LEGIT_FILES = [
     ("box/tests/slow/test_chat_browser.py", "the test of that page"),
     ("box/container/web/herdr/chat/**", "the Chat: an agent's tool calls are items of its conversation"),
     ("box/container/addons/*/agent/chat.mjs", "an agent addon's chat adapter: the tool calls of its LLM"),
+    ("box/container/core/**", "the core serves box-v1: an agent's tool calls are items of a conversation"),
+    ("box/tests/fast/test_core_*.mjs", "tests of the core: the tool calls of an agent"),
     ("contracts/box-v1/**", "the contract of the box: an agent's tool calls are items of a conversation"),
     ("box/docs/chat-mode.md", "the design of the Chat: the items of a conversation are messages and tool calls"),
     ("box/tests/fast/test_chat_*.py", "tests of the Chat: the tool calls of an agent"),
