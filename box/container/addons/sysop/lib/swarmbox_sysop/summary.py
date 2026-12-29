@@ -12,7 +12,7 @@ Gates (3.5), cheapest first, each skip one `summary <tab>: skip on <trigger>, <w
      <SB_RUN_DIR>/sysop/watching.json says {"until": E} with E later than now (the gateway renews it every 20 s). Events that come while
      nobody watches are remembered, not summarized; when watching starts, the tabs that changed since their last summary are queued once
      (trigger `catchup`), the blocked and failed ones first.
-  2. never the sysop's own tab (it is not in `swarmbox-tabs list`), and never a plain shell with no requests and < MIN_SCREEN_CHARS on screen.
+  2. never the sysop's own tab (it is not in the list), and never a plain shell with no requests and < MIN_SCREEN_CHARS on screen.
   3. the same input (state, requests, screen tail, prompt version) as the last summary.
   4. per tab: one call every TAB_INTERVAL s (a burst coalesces into one summary, of the last event), at most TAB_PER_HOUR an hour.
   5. per box: one call at a time (the worker), at most BOX_PER_HOUR an hour; a tab queued again replaces its pending entry.
@@ -443,7 +443,7 @@ class Summarizer:
         if not self.watching(now):
             return self._skip(tab, trigger, self._nobody())
         st = self._st(tab)
-        # Gate 2: the tab as `swarmbox-tabs list` shows it (the sysop's own tab is never listed).
+        # Gate 2: the tab as the list shows it (the sysop's own tab is never listed).
         title, agent_kind, cwd = str(body.get("title") or ""), autoname._agent_kind(body.get("agent") or "shell"), str(body.get("cwd") or "")
         state = st["state"]
         try:

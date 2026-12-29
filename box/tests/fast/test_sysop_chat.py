@@ -1,51 +1,46 @@
 """The Sysop with a conversation of the Chat (docs/chat-mode.md): its own code, which knows no chat, finds one, reads it, prompts it and answers
-what it asks, through the real swarmbox-tabs and the real engine with the fake agent.
+what it asks, through the real core and engine with the fake agent.
 
 Run: python3 tests/fast/test_sysop_chat.py
 """
 import os
 import shutil
 import sys
-import time
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
-from chat_support import chat_world  # noqa: E402
-from tabs_support import TABS_PATH, FakeHc  # noqa: E402
+from core_support import CoreWorld  # noqa: E402
+from waiting import wait_until  # noqa: E402
 
 from swarmbox_sysop import mcpserver, paths, tabsclient  # noqa: E402
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
-class SysopOnAChat(unittest.TestCase):
+class SysopOnAChat(CoreWorld):
     def setUp(self):
-        self.ft = FakeHc()
-        self.addCleanup(self.ft.close)
-        self.ft.term("t1", "shell")
-        self.ft.save()
-        self.dir, env = chat_world(self)
+        super().setUp()
         self.e = ss.Env()
         self.addCleanup(self.e.cleanup)
         # the registry of agents of this process is that of the chat's world: its agent is `demo`
-        names = {k: v for k, v in env.items() if k.startswith("SWARMBOX_TEST_")}
-        p = mock.patch.dict(os.environ, names)
+        p = mock.patch.dict(os.environ, {k: v for k, v in self.env.items() if k.startswith("SWARMBOX_TEST_")})
         p.start()
         self.addCleanup(p.stop)
-        self.tabs = tabsclient.Tabs(cmd=[sys.executable, "-S", TABS_PATH], env=dict(env, FAKE_HC_STATE=self.ft.state_path, SB_TABS_BIN=self.ft.bin))
+        self.tabs = tabsclient.Tabs(env=self.env)
         self.tabs.record_prompt = lambda *a: True       # the Studio's, which is not here
-        self.tab = self.tabs.call(["open", "--agent", "demo", "--cwd", self.dir + "/work", "--chat", "--title", "The api"])["tab"]
+        session = self.change("/sessions", agent="demo", view="chat", folder={"root": "box", "path": self.dir[1:] + "/work"}, worktree=None, mode=None, model=None,
+                              title="The api", resume=None, context=True, keep=True, message=None)["session"]["id"]
+        self.tab = next(r["tab"] for r in self.tabs.list_tabs() if r.get("session") == session)
         self.pth = self.e.paths.make()
 
     def state(self, want):
-        end = time.monotonic() + 15
-        while time.monotonic() < end:
-            row = next(t for t in self.tabs.list_tabs() if t["tab"] == self.tab)
-            if (row.get("status") or {}).get("state") == want:
-                return row
-            time.sleep(0.05)
-        self.fail("the chat is not %s: %r" % (want, row))
+        row = {}
+
+        def there():
+            row.update(next(t for t in self.tabs.list_tabs() if t["tab"] == self.tab))
+            return (row.get("status") or {}).get("state") == want
+        self.assertTrue(wait_until(there, 15), "the chat is not %s: %r" % (want, row))
 
     def test_the_brain_reads_prompts_and_answers_it(self):
         ctx = mcpserver.Context({"goal": "g1", "source": "voice", "goal_dir": paths.private_dir(self.pth.goal_dir("g1")), "audit": self.pth.audit,

@@ -155,7 +155,7 @@ class StateTests(unittest.TestCase):
     def test_section_without_a_value_names_the_sections_and_points_to_help(self):
         p = subprocess.run([sys.executable, STATE_PATH, "--section"], env=self.env, capture_output=True, text=True, timeout=15)
         self.assertEqual(p.returncode, 2)
-        self.assertEqual(json.loads(p.stdout), {"err": "usage", "msg": "--section takes workspace, system or all"})
+        self.assertEqual(json.loads(p.stdout), {"err": "usage", "msg": "--section takes workspace or system"})
         self.assertEqual(p.stderr, "try: swarmbox-state --help\n")
 
 

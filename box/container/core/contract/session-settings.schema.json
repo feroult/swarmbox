@@ -8,6 +8,7 @@
   "properties": {
     "request": { "$ref": "common.schema.json#/$defs/request" },
     "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "title_by": { "description": "Who found the title: a person (when nothing is said), or a program that watches the work. The title of a program does not take the place of a person's: refused with named_by_a_person.", "enum": ["person", "program"] },
     "mode": { "type": "string", "minLength": 1 },
     "model": { "type": "string", "minLength": 1 },
     "effort": { "type": "string", "minLength": 1 },

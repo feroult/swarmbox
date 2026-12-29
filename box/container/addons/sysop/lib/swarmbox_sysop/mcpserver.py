@@ -1,5 +1,5 @@
 """The MCP server of the sysop (stdio, JSON-RPC 2.0, one JSON object per line, standard library only). The brain starts it from its MCP config
-(`swarmbox-sysop mcp`, one process per goal) and talks to it; every tool acts on the box through the TABS (the command swarmbox-tabs, see
+(`swarmbox-sysop mcp`, one process per goal) and talks to it; every tool acts on the box through the TABS (asked of the core, see
 tabsclient.py), never through herdr-core directly. The model never sees the bus.
 
 Tools (tab is the `tab` of list_tabs, a herdr terminal address such as t3; the label 1:name, a bare index or a unique name are accepted; omitted = the active tab):
@@ -17,7 +17,7 @@ Rules of the server (docs: policy.py, ipc.py):
     denied or unapproved action returns an isError result that says so and that nothing was typed.
   * run and input answer with the SETTLED screen: the server reads the screen every 0.1 s until it did not change for 0.5 s, at most 6 s
     (1.5 s for an agent, whose screen moves for as long as it works), and stops at once when the user writes.
-  * errors of swarmbox-tabs (dialog_open, busy_tab, slash_refused, no_such_tab, tabs_unavailable, ...) are isError results with its words and a hint.
+  * errors of the box (dialog_open, busy_tab, slash_refused, no_such_tab, tabs_unavailable, ...) are isError results with its words and a hint.
   * the budgets of the policy (steps, time) apply to every tool but say and done; `stopped` in the goal folder refuses everything.
   * a tool failure is an isError result for the model to read; only an unknown method or tool is a protocol error. Nothing but protocol lines is
     written to stdout; the server's own log is mcp.log in the goal folder.
@@ -88,17 +88,17 @@ HINTS = {
     "slash_refused": "text that starts with / or ! is not a prompt: nothing was typed",
     "no_such_tab": "check the current tabs with box_state",
     "ambiguous_tab": "use the tab id from box_state",
-    "tabs_unavailable": "swarmbox-tabs cannot be run: the goal cannot act on the box",
-    "tabs_timeout": "swarmbox-tabs did not answer: read the tab before doing anything else",
+    "tabs_unavailable": "the box does not answer: the goal cannot act on it",
+    "tabs_timeout": "the box did not answer in time: read the tab before doing anything else",
     "no_backend": "herdr-core is not available: the goal cannot act on the box",
     "no_session": "herdr-core is not running: the goal cannot act on the box",
     "lock_error": "another action is typing in the tab: try again",
     "not_submitted": "the text may still be in the input box of the tab: read the tab before doing anything else",
 }
-# a send to an agent whose input box cannot be read and that did not report that it started working (swarmbox-tabs "verified": false)
+# a send to an agent whose input box cannot be read and that did not report that it started working ("verified": false)
 UNVERIFIED_NOTE = ("note: the agent did not show that it took the text (it may still be in its input box, or it answered at once): "
                    "read the screen below before sending it again.\n")
-# errors of swarmbox-tabs after which nothing was typed (the buffer of the policy stays as it was); any other error may have typed part of the text
+# errors after which nothing was typed (the buffer of the policy stays as it was); any other error may have typed part of the text
 NOT_TYPED = ("dialog_open", "busy_tab", "slash_refused", "no_such_tab", "ambiguous_tab", "bad_body", "usage", "tabs_unavailable",
              "no_session", "no_backend", "lock_error")
 
@@ -691,7 +691,7 @@ class Server:
                     try:
                         prefill = typed_on_prompt(self.tabs.screen(tab["tab"]))
                     except tabsclient.TabsError:
-                        pass     # a run into a dialog is refused by swarmbox-tabs itself (dialog_open)
+                        pass     # a run into a dialog is refused by the client itself (dialog_open)
                 verdict = self.policy.assess_run(tab, text, prefill)
             else:
                 # the screen of every kind of tab: a dialog of an agent is recognised by what it shows, not by the name of the process
@@ -1374,14 +1374,10 @@ class Server:
         return self.file_frame(path, what, self.redacted("\n".join(part)))
 
     def redacted(self, text):
-        """The text through the secrets filter of the box. Without the filter nothing is read (fail closed): a swarmbox-tabs older than
-        this sysop has no `redact`."""
+        """The text through the secrets filter of the box. Without the filter nothing is read (fail closed)."""
         try:
             return self.tabs.redact(text)
         except tabsclient.TabsError as e:
-            if e.code == "usage":
-                raise ToolError("error: read_file needs the secrets filter of the box (swarmbox-tabs redact), which this box does not have yet "
-                                "(update it: swarmbox update). Nothing was read. Read the file with read_tab on a tab that shows it instead.")
             raise ToolError(self.tabs_text(e))
 
     @staticmethod

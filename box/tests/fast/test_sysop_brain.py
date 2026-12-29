@@ -239,21 +239,16 @@ class Template(unittest.TestCase):
         for word in ("bus", "topic", "publish", "subscri", "swarmbox-tabs", "socket"):
             self.assertNotIn(word, p.lower(), "the model never sees the bus (or the command behind its tools)")
 
-    def test_the_mcp_config_carries_what_the_server_needs_for_the_tabs_and_not_the_bus(self):
-        env_keys = ("SB_TABS_BIN", "SB_TABS_HC_BIN", "SB_TABS_BACKEND", "SWARMBOX_SYSOP_TABS_CMD", "PATH")
+    def test_the_mcp_config_carries_what_the_server_needs_for_the_box_and_not_the_bus(self):
         saved = dict(os.environ)
         self.addCleanup(lambda: (os.environ.clear(), os.environ.update(saved)))
-        for k in env_keys:
-            os.environ.pop(k, None)
-        os.environ.update({"SB_TABS_HC_BIN": "/x/hc", "SB_TABS_BACKEND": "herdr", "SB_BUS_SOCKET": "/x/bus.sock", "PATH": "/a:/b"})
+        os.environ.update({"SWARMBOX_TEST_CORE_SOCKET": "/x/box.sock", "SB_BUS_SOCKET": "/x/bus.sock", "PATH": "/a:/b"})
         e = ss.Env()
         self.addCleanup(e.cleanup)
         out = os.path.join(e.dir, "mcp.json")
         brain.write_mcp_config(out, "/c.json", e.paths, ss.LIB)
         env = ipc.read_json(out)["mcpServers"]["sysop"]["env"]
-        self.assertEqual({k: env[k] for k in ("SB_TABS_HC_BIN", "SB_TABS_BACKEND", "PATH")},
-                         {"SB_TABS_HC_BIN": "/x/hc", "SB_TABS_BACKEND": "herdr", "PATH": "/a:/b"})
-        self.assertNotIn("SB_TABS_BIN", env)
+        self.assertEqual({k: env[k] for k in ("SWARMBOX_TEST_CORE_SOCKET", "PATH")}, {"SWARMBOX_TEST_CORE_SOCKET": "/x/box.sock", "PATH": "/a:/b"})
         self.assertNotIn("SB_BUS_SOCKET", env)
 
 

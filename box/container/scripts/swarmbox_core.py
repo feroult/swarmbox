@@ -32,7 +32,7 @@ class _Connection(http.client.HTTPConnection):
 class Core:
     def __init__(self, env=None, client="cli", timeout=30.0):
         e = os.environ if env is None else env
-        self.path = os.path.join(e.get("SB_RUN_DIR") or "/tmp/swarmbox", "core", "box.sock")
+        self.path = e.get("SWARMBOX_TEST_CORE_SOCKET") or os.path.join(e.get("SB_RUN_DIR") or "/tmp/swarmbox", "core", "box.sock")
         self.client, self.timeout = client, timeout
 
     def request(self):
@@ -77,3 +77,12 @@ def place_path(place, home):
     """A place of the contract as a path."""
     root = home if place["root"] == "home" else "/"
     return os.path.normpath(os.path.join(root, place["path"]))
+
+
+def place_of(path, home):
+    """A path (absolute, from ~ or from the home folder) as a place of the contract."""
+    home = os.path.normpath(home)
+    full = os.path.normpath(os.path.join(home, path[2:] if path.startswith("~/") else "" if path == "~" else path))
+    root, name = (home, "home") if full == home or full.startswith(home.rstrip("/") + "/") else ("/", "box")
+    rel = os.path.relpath(full, root)
+    return {"root": name, "path": "" if rel == "." else rel}

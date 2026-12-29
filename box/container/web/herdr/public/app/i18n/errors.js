@@ -9,6 +9,9 @@
 // Codes no person sees, so they need no words.
 export const UNWORDED = {
   no_icon: 'an agent icon an <img> asks for: a missing one shows no icon, not a message',
+  // what only the command `swarmbox` and the bots ask: the message of the program shows there
+  addon_create_failed: 'swarmbox addon new', addon_repair_failed: 'swarmbox addon repair', addon_use_failed: 'swarmbox addon use', overview_failed: 'swarmbox status',
+  stack_check_failed: 'swarmbox stack check', stack_info_failed: 'swarmbox stack info', stack_init_failed: 'swarmbox stack init', terminal_failed: 'swarmbox session screen, keys',
   bad_event: 'the trace of Speak (voice.js reportVoice) is sent without waiting for the answer: nobody reads it',
   // Settings > MCP (routes-mcp.mjs): swarmbox-mcp's own message says what is wrong (which field, which value) and shows as it is
   bad_name: 'swarmbox-mcp names what is wrong with the server name',

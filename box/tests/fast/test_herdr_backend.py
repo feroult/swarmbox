@@ -634,31 +634,6 @@ class HerdrShellBackendTest(unittest.TestCase):
 
 
 class HerdrSysopAndAssetsTest(unittest.TestCase):
-    def test_sysop_brain_forwards_tabs_env_and_web_source_note(self):
-        tmp = tempfile.mkdtemp(prefix="swarmbox-test-herdr-sysop.")
-        self.addCleanup(shutil.rmtree, tmp, True)
-        pth = sysop_paths.Paths({"SB_RUN_DIR": os.path.join(tmp, "run"), "SB_STATE_DIR": os.path.join(tmp, "state")})
-        mcp_path = os.path.join(tmp, "mcp.json")
-        old = {k: os.environ.get(k) for k in ("SWARMBOX_MUX", "SB_TABS_BACKEND", "SB_TABS_HC_BIN")}
-        os.environ["SWARMBOX_MUX"] = "herdr"
-        os.environ["SB_TABS_BACKEND"] = "herdr"
-        os.environ["SB_TABS_HC_BIN"] = "/usr/local/bin/hc"
-        try:
-            sysop_brain.write_mcp_config(mcp_path, os.path.join(tmp, "ctx.json"), pth, SYSOP_LIB)
-        finally:
-            for k, v in old.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-        with open(mcp_path, encoding="utf-8") as f:
-            doc = json.load(f)
-        env = doc["mcpServers"]["sysop"]["env"]
-        self.assertNotIn("SWARMBOX_MUX", env)
-        self.assertEqual(env["SB_TABS_BACKEND"], "herdr")
-        self.assertEqual(env["SB_TABS_HC_BIN"], "/usr/local/bin/hc")
-        self.assertIn("web", sysop_brain.SOURCE_NOTES)
-
     def test_sysop_snapshot_turns_are_the_recent_goals_as_a_conversation(self):
         if not shutil.which("node"):
             self.skipTest("node is not installed")

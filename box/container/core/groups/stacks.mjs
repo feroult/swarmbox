@@ -45,9 +45,22 @@ export default (box) => {
     if (p.orphan) refuse(409, 'orphan_project', `${p.orphan} is no worktree any more: remove the folder instead`);
     return { lane: LANE, target: p.path, work: box.work(BIN, [action, p.path], { code: `stack_${action}_failed` }) };
   };
+  const FOLDER = /^\//;
+  /** Any folder of the box, also one that is no project yet. */
+  const folderOf = (target) => (FOLDER.test(target) && fs.statSync(target, { throwIfNoEntry: false })?.isDirectory() ? target : refuse(400, 'bad_request', `not a folder: ${target}`));
+  const packages = (action) => (target, { packages: names, build }) => {
+    if (!Array.isArray(names) || !names.length || !names.every((n) => typeof n === 'string' && /^[\w.+-]{1,200}$/.test(n) && !n.startsWith('-'))) refuse(400, 'bad_request', 'packages is a list of names of nixpkgs');
+    return { lane: LANE, target: folderOf(target), work: box.work(BIN, [action, ...names, ...(build === false ? ['--no-build'] : [])], { cwd: target, code: `stack_${action}_failed` }) };
+  };
   return {
     read,
     views: {
+      async info(q) { const { project: at, available, ...o } = await box.state(BIN, ['info', folderOf(q.get('folder') || ''), '--json'], 'stack_info_failed'); return available ? { path: at, ...o } : { path: q.get('folder'), available }; },
+      async recipes() {
+        const r = await box.run(BIN, ['recipes']);
+        return { recipes: r.out.split('\n').filter(Boolean).map((l) => { const [name, ...about] = l.trim().split(/\s+/); return { name, about: about.join(' ') }; }) };
+      },
+      check: () => box.state(BIN, ['doctor', '--json'], 'stack_check_failed'),
       /** To trust a project is to run its code: what it declares, to be read before. */
       async review(q) {
         const p = await project(q.get('project') || '');
@@ -56,6 +69,11 @@ export default (box) => {
     },
     actions: {
       setup: whole('setup'), gc: whole('gc'),
+      init: (target, { recipe }) => {
+        if (recipe && !/^[a-z0-9][a-z0-9-]{0,39}$/.test(recipe)) refuse(400, 'bad_request', 'no such recipe');
+        return { lane: LANE, target: folderOf(target), work: box.work(BIN, ['init', recipe || 'empty', target], { code: 'stack_init_failed' }) };
+      },
+      add_packages: packages('add'), remove_packages: packages('remove'),
       trust: one('trust'), untrust: one('untrust'), build: one('build'), upgrade: one('upgrade'),
       async remove_orphan(target) {
         if (!(await box.repos.checkouts()).orphans.includes(target)) refuse(404, 'not_an_orphan', `not an orphan folder: ${target}`);

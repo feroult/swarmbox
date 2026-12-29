@@ -600,13 +600,13 @@ class Tools(unittest.TestCase):
             f.write("token=sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789\n")
         real = self.tabs.call
 
-        def old_tabs(argv, stdin):            # a swarmbox-tabs older than this sysop
+        def no_filter(argv, stdin):
             if argv[:1] == ["redact"]:
-                return {"err": "usage", "msg": "unknown command redact (swarmbox-tabs --help)"}, 2
+                return {"err": "terminal_failed", "msg": "the filter broke"}, 1
             return real(argv, stdin)
-        self.tabs.call = old_tabs
+        self.tabs.call = no_filter
         text = self.fail(srv, "read_file", path=log)
-        self.assertIn("Nothing was read", text)
+        self.assertIn("the filter broke", text)
         self.assertNotIn("sk-ant", text)
 
     def test_what_the_user_writes_meanwhile_comes_once_with_the_next_tool_result(self):

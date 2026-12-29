@@ -342,3 +342,29 @@ test('who listens hears that a group changed, with the request that changed it',
   assert.deepEqual(events.told.map((e) => [e.type, e.data, e.request_id]), [['group.changed', { group: 'logins' }, body.request.id]]);
   events.close();
 });
+
+test('addons: whether they are whole, and what who writes one asks for, in the words of the program', async (t) => {
+  const w = await world(t, { 'swarmbox-addon': `case $1 in doctor) echo 'swarmbox-addon doctor: t3 needs reinstall'; [ "$2" = --fix ];; validate) echo "swarmbox-addon validate: 1 manifest checked, 0 with errors";; use) echo 'swarmbox-addon: 9 is not a version name' >&2; exit 64;; new) echo "made $2";; esac` });
+  assert.deepEqual(await w.api.group('addons/check'), { ok: false, text: 't3 needs reinstall' });
+  assert.deepEqual(await w.api.group('addons/check?folder=/w/mine'), { ok: true, text: '1 manifest checked, 0 with errors' });
+  assert.equal((await w.api.work('addons', 'repair')).state, 'done');
+  assert.deepEqual((await w.api.does('addons', 'create', 'mine', { folder: '/w' })).result, { text: 'made mine' });
+  assert.deepEqual(await w.api.refuses('addons', 'use', 't3', { version: '9' }).then((e) => [e.code, e.message]), ['bad_request', '9 is not a version name']);
+  assert.deepEqual(w.p.calls('swarmbox-addon'), ['doctor', 'validate /w/mine', 'doctor --fix', 'new mine --dir /w', 'use t3 9']);
+});
+
+test('stacks: the environment of a project from nothing: what there is, a recipe, and the programs it needs', async (t) => {
+  const w = await world(t, { 'swarmbox-stack': `case "$1" in info) ${say({ project: '/p', trusted: false, packages: ['jq'] })};; recipes) printf 'empty      nothing yet\\nnode       Node.js and npm\\n';; add) pwd > "$0.cwd"; echo done >&2;; doctor) ${say({ ok: true, state: 'ready', checks: [] })};; *) echo made >&2;; esac` });
+  const at = path.join(w.home, 'shop');
+  fs.mkdirSync(at);
+  assert.deepEqual(await w.api.group(`stacks/info?folder=${at}`), { path: '/p', trusted: false, packages: ['jq'] });
+  assert.deepEqual((await w.api.group('stacks/recipes')).recipes, [{ name: 'empty', about: 'nothing yet' }, { name: 'node', about: 'Node.js and npm' }]);
+  assert.equal((await w.api.group('stacks/check')).state, 'ready');
+  assert.equal((await w.api.work('stacks', 'init', at, { recipe: 'node' })).message, 'made');
+  await w.api.work('stacks', 'add_packages', at, { packages: ['jq', 'gtk+3'], build: false });
+  assert.equal(fs.readFileSync(`${w.p.file('swarmbox-stack')}.cwd`, 'utf8').trim(), fs.realpathSync(at));
+  await w.api.work('stacks', 'remove_packages', at, { packages: ['jq'] });
+  assert.deepEqual(w.p.calls('swarmbox-stack').slice(-3), [`init node ${at}`, 'add jq gtk+3 --no-build', 'remove jq']);
+  await refused(w, 'stacks', 'swarmbox-stack', [['bad_request', 'init', '/nowhere/at/all'], ['bad_request', 'init', 'shop'], ['bad_request', 'init', at, { recipe: '--help' }],
+    ['bad_request', 'add_packages', at], ['bad_request', 'add_packages', at, { packages: ['--no-build'] }], ['bad_request', 'add_packages', at, { packages: ['a b'] }]]);
+});

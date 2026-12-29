@@ -100,7 +100,7 @@ test('the terminal of a chat is that chat: its turns, its silence and its name',
   assert.deepEqual(await w.told(c), ['changed', 'turn_started', 'stuck', 'changed', 'turn_ended']);
   assert.deepEqual((await w.list()).map((s) => [s.id, s.view, s.listed]), [[id, 'terminal', true]]);
   await w.api.good('PATCH', `/v1/sessions/${id}`, ask({ title: 'Both' }));
-  assert.deepEqual([w.tabs.ran.at(-1), w.chats.posts.at(-1)[0]], [['rename', row.tab, 'Both'], `chats/${chat.id}/labels`]);
+  assert.deepEqual([w.tabs.ran.at(-1), w.chats.posts.at(-1)[0]], [['rename', row.tab, 'Both', '--source', 'user'], `chats/${chat.id}/labels`]);
 });
 
 test('an agent of a chat that is stuck is said by the row of its process', async (t) => {

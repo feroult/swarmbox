@@ -13,7 +13,7 @@ THE RISK of an action (assess_run / assess_input), low, medium or high, plus `bl
     approval under confirm-risky. A request in words stays a prompt, also when it starts with a verb that is a command too ("make sure tests
     pass", "export CSV support") or mentions git or tests. A text that starts with one of the agent's reserved prefixes (its RESERVED_PREFIXES; `/` and `!`, a slash
     command and a shell escape, by default) is BLOCKED (no approval path:
-    the sysop never passes --slash to swarmbox-tabs, which refuses it anyway). A later line that starts so is medium. Any key
+    tabsclient.py refuses it anyway). A later line that starts so is medium. Any key
     while a dialog of the agent is open (its screen shows one, or it reports `blocked` with OSC 7501; Esc included: it rejects the request) is high, so it always needs the user's approval, never a
     countdown: a dialog is the USER's decision.
   * shell: classify_command(the whole line; for `run` the text already on the command line of the screen is part of it) from risk.py. The line is what is already typed plus the new text, because a command can be typed in
@@ -22,7 +22,7 @@ THE RISK of an action (assess_run / assess_input), low, medium or high, plus `bl
     line runs whatever is there (medium). {C-j}, {C-m} and {C-o} end a line like {Enter}. A command that drives herdr-core (hc), the bus, the sysop commands or the
     sysop's own files is high (risk.py): an approval is a file, and those commands type into any tab.
   * control characters in a text (ESC, C-c, a carriage return...) are blocked: keys are written {Key}. Text longer than MAX_TEXT is blocked.
-  * `{Key}` words follow swarmbox-tabs (parse_keys): only the known names are keys; an unknown {word} is an error for the brain, {{ and }}
+  * `{Key}` words are those the terminals know: only the known names are keys; an unknown {word} is an error for the brain, {{ and }}
     are literal braces.
   * it is not a sandbox: an alias, a script, a Makefile can do anything. The point is that the dangerous shapes cost a deliberate approval.
 
@@ -185,14 +185,14 @@ class PolicyError(Exception):
 
 
 def key_name(name):
-    """The name swarmbox-tabs gives to {name}, or None when {name} is not a key."""
+    """The name the terminals give to {name}, or None when {name} is not a key."""
     if name in KEYS or re.fullmatch(r"C-[a-z]", name) or re.fullmatch(r"M-[a-zA-Z0-9]", name) or re.fullmatch(r"F([1-9]|1[0-2])", name):
         return name
     return None
 
 
 def parse_input(text):
-    """text with {Key} tokens -> [("text", str) | ("key", name)], like swarmbox-tabs; an unknown {word} raises PolicyError."""
+    """text with {Key} tokens -> [("text", str) | ("key", name)], like the terminals; an unknown {word} raises PolicyError."""
     steps, pos, buf = [], 0, []
 
     def flush():

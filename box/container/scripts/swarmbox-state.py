@@ -1,19 +1,18 @@
 #!/usr/bin/python3 -S
 """swarmbox-state: canonical read-only world model of a SwarmBox (CLI and library, Python stdlib only).
 
-Composes live terminals (swarmbox-tabs), parked sessions (the core of the box), git worktrees (swarmbox-worktree),
+Composes what it reads on its standard input ({"tabs": the rows of swarmbox-tabs, "sessions": those of the core, "worktrees"}), the
 workspace git repositories, installed agents/addons, and box health/resources into one compact JSON snapshot
 matching the SwarmBox UI model: folders (a git one is a repo) -> agents & pending_worktrees, shells, parked, and system diagnostics.
 Schema 2: the key `repos` became `folders` (an agent in a folder without git is in it too, with git false; every folder says git).
 
-  swarmbox-state [--section workspace|system|all]
+  swarmbox-state [--section workspace|system]
 
 Output: JSON on stdout. Failures print {"err": CODE, "msg": TEXT} and exit non-zero.
 """
 import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -30,17 +29,7 @@ SCHEMA = 2
 SHELL_COMMANDS = ("bash", "sh", "zsh", "dash", "fish", "ksh", "ash", "-bash", "-sh", "-zsh")
 SKIP_SCAN_DIRS = frozenset({"node_modules", ".git", "venv", ".venv", "dist", "build", "target", "__pycache__"})
 _GENERIC_SHELL = re.compile(r"shell(?:-\d+)?", re.I)
-CMD_TIMEOUT = 10.0
 PODMAN_TIMEOUT = 3.0
-MAX_OUT = 4 << 20
-EXIT = {"usage": 2, "no_session": 4, "no_backend": 4, "timeout": 5}
-
-
-class StateError(Exception):
-    def __init__(self, code, message=""):
-        super().__init__("%s: %s" % (code, message) if message else code)
-        self.code = code
-        self.message = message
 
 
 def _xdg(env, var, fallback_rel):
@@ -48,27 +37,6 @@ def _xdg(env, var, fallback_rel):
     v = (env.get(var) or "").strip()
     base = (v.rstrip("/") or "/") if v.startswith("/") else os.path.join(home, fallback_rel)
     return os.path.join(base, "swarmbox")
-
-
-def _run_json_cmd(cmd, args, env, timeout=CMD_TIMEOUT):
-    argv = list(cmd) + list(args)
-    try:
-        p = subprocess.run(argv, input=b"", env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise StateError("timeout", "%s did not answer in %g s" % (argv[0], timeout))
-    except OSError as e:
-        raise StateError("unavailable", "cannot run %s: %s" % (argv[0], e.strerror or e))
-    out = p.stdout[:MAX_OUT]
-    try:
-        obj = json.loads(out.decode("utf-8", "replace"))
-    except ValueError:
-        tail = p.stderr.decode("utf-8", "replace").strip().splitlines()[-1:] or ["no output"]
-        raise StateError("protocol", "%s exited %d (%s)" % (argv[0], p.returncode, tail[0][:160]))
-    if isinstance(obj, dict) and "err" in obj:
-        raise StateError(str(obj["err"]), str(obj.get("msg", "")))
-    if p.returncode != 0:
-        raise StateError("protocol", "%s exited %d" % (argv[0], p.returncode))
-    return obj
 
 
 def _norm_real(p):
@@ -266,31 +234,11 @@ def agent_progress(t, env, now_ms, threshold_ms):
     return out
 
 
-def build_workspace(env=None, tabs_list=None, parked_list=None, worktrees_list=None):
+def build_workspace(env=None, tabs_list=(), parked_list=(), worktrees_list=()):
     """Build the compact workspace state: active, folders (with agents & pending_worktrees), shells, parked, installed_agents."""
     e = os.environ if env is None else env
     home = (e.get("HOME") or os.path.expanduser("~")).rstrip("/") or "/"
     data_dir = _xdg(e, "XDG_DATA_HOME", ".local/share")
-
-    if tabs_list is None:
-        tcmd = shlex.split(e.get("SWARMBOX_STATE_TABS_CMD") or e.get("SWARMBOX_SYSOP_TABS_CMD") or "swarmbox-tabs")
-        tabs_list = _run_json_cmd(tcmd, ["list"], e)
-        if not isinstance(tabs_list, list):
-            raise StateError("protocol", "swarmbox-tabs list did not return a list")
-
-    if parked_list is None:
-        try:
-            parked_list = [s for s in swarmbox_core.Core(e, timeout=5.0).sessions() if s["state"] == "parked"]
-        except swarmbox_core.CoreError:
-            parked_list = []
-
-    if worktrees_list is None:
-        wcmd = shlex.split(e.get("SWARMBOX_STATE_WORKTREE_CMD") or e.get("SWARMBOX_SYSOP_WORKTREE_CMD") or "swarmbox-worktree")
-        try:
-            raw_wt = _run_json_cmd(wcmd, ["list"], e, timeout=5.0)
-            worktrees_list = raw_wt if isinstance(raw_wt, list) else []
-        except StateError:
-            worktrees_list = []
 
     # 1. Discover git repos in HOME
     repo_map = {}  # key (realpath) -> repo entry
@@ -495,9 +443,7 @@ def build_system(env=None):
             warnings = [ln.strip() for ln in f if ln.strip()][:10]
     except OSError:
         pass
-    bus_up = os.path.exists(e.get("SB_BUS_SOCKET") or os.path.join(run_dir, "bus.sock"))
-    sysop_up = os.path.exists(os.path.join(run_dir, "sysop", "status.json"))
-    health = {"ready": ready, "bus": "up" if bus_up else "down", "sysop": "up" if sysop_up else "down"}
+    health = {"ready": ready}
     if warnings:
         health["warnings"] = warnings
 
@@ -576,14 +522,14 @@ def build_system(env=None):
     return out
 
 
-SECTIONS_MSG = "--section takes workspace, system or all"
+SECTIONS_MSG = "--section takes workspace or system"
 
 
 def _usage_error(msg):
     """A wrong argument: the JSON error its callers read on stdout, the pointer to --help for a person on stderr."""
     print(json.dumps({"err": "usage", "msg": msg}))
     print("try: swarmbox-state --help", file=sys.stderr)
-    return EXIT["usage"]
+    return 2
 
 
 def main(argv=None):
@@ -607,21 +553,16 @@ def main(argv=None):
             continue
         return _usage_error("unknown argument: %s" % a)
 
-    if section not in ("workspace", "system", "all"):
+    if section not in ("workspace", "system"):
         return _usage_error(SECTIONS_MSG)
-
-    try:
-        if section == "workspace":
-            res = build_workspace()
-        elif section == "system":
-            res = build_system()
-        else:
-            res = build_workspace()
-            sys_part = build_system()
-            res["system"] = {k: v for k, v in sys_part.items() if k != "schema"}
-    except StateError as e:
-        print(json.dumps({"err": e.code, "msg": e.message}))
-        return EXIT.get(e.code, 1)
+    if section == "system":
+        res = build_system()
+    else:
+        try:
+            given = json.load(sys.stdin)
+            res = build_workspace(tabs_list=given["tabs"], parked_list=[s for s in given["sessions"] if s["state"] == "parked"], worktrees_list=given["worktrees"])
+        except (ValueError, KeyError, TypeError) as e:
+            return _usage_error("the standard input does not say what there is (%s)" % (e or type(e).__name__))
 
     print(json.dumps(res, ensure_ascii=False))
     return 0

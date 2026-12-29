@@ -1,149 +1,155 @@
-"""The sysop's use of the box capabilities: `swarmbox-tabs`, `swarmbox-state`, and `swarmbox-worktree`
-(all run as child commands with JSON output, never imported by path from host files), and the core of the box (its parked sessions).
+"""The box as the sysop uses it: its sessions, what they show and its worktrees, all asked of the core (box-v1, docs/core.md), as every client does.
 
   box_state(section)           -> {"schema": 2, "active", "folders": [...], "shells": [...], "parked": [...], ...}
-  list_tabs()                  -> [{"tab": "t3", "label": "1:api", "index", "name", "dir", "cmd", "pane", "panes", "active"}]
-  screen(tab, lines=None)      -> {"tab", "pane", "text", "cursor", "alternate", "in_mode", "mode", "size", "lines"}
-  send(tab, run=T | input=T)   -> {"ok": true, "tab", "pane", "submitted"} (+ "verified" for a text submitted to an agent)
+  list_tabs()                  -> [{"tab": "t3", "session", "kind", "label": "1:api", "index", "name", "dir", "cmd", "active", ...}]
+  screen(tab, lines=None)      -> {"tab", "text", "cursor", "size", "lines", ...}
+  send(tab, run=T | input=T)   -> {"ok": true, "tab", "submitted"} (+ "verified": False when an agent did not show that it took it)
   open_tab(...) / focus_tab / rename_tab / close_tab / worktree
-  parked()                     -> the parked sessions (box-v1); resume(session) -> the tab it is again
+  parked()                     -> the parked sessions; resume(session) -> the tab it is again
   record_prompt(tab, text)     -> bool: tells the Web Studio a prompt was typed into an agent tab (its last-prompt bar), over loopback HTTP
 
-A failure is TabsError(code, msg), with the command's {"err", "msg"} or tabs_unavailable / tabs_timeout / tabs_protocol.
+The sysop says a tab as a person does (t3, c3); a session is found by it at each call. A failure is TabsError(code, msg), in the words of the core, but for
+those the model is told about (WORDS).
 """
 import json
 import os
-import shlex
-import shutil
-import signal
-import subprocess
-import sys
 import urllib.parse
 import urllib.request
 
 from .agents import core
 
-READ_TIMEOUT = 20.0        # list, screen, state: hc calls have a timeout of 5 s each inside the command
-SEND_TIMEOUT = 120.0       # send: the lock wait (30 s), the pauses between keys and the check that the text left the input box
-MAX_OUT = 4 << 20
-ENV_CMD = "SWARMBOX_SYSOP_TABS_CMD"
-ENV_STATE_CMD = "SWARMBOX_SYSOP_STATE_CMD"
-ENV_WORKTREE_CMD = "SWARMBOX_SYSOP_WORKTREE_CMD"
+READ_TIMEOUT = 20.0        # list, screen, state
+SEND_TIMEOUT = 120.0       # send: the wait for an earlier one (30 s), the pauses between keys and the check that the text left the input box
 ENV_STUDIO_URL = "SWARMBOX_SYSOP_STUDIO_URL"     # the Web Studio's base URL (tests); else http://127.0.0.1:<SWARMBOX_WEB_PORT or 7681>
 STUDIO_TIMEOUT = 2.0
-
-# swarmbox-state (it runs swarmbox-tabs list itself) reports what failed under its own words; the sysop's tools speak the tabs' words.
-_STATE_ERR = {"unavailable": "tabs_unavailable", "protocol": "tabs_protocol", "timeout": "tabs_timeout"}
-# The checkout's swarmbox-state, for a sysop run from the repository (the tests): in the box the command is on PATH.
-_STATE_SIBLING = os.path.join(os.path.dirname(os.path.abspath(__file__)), *[os.pardir] * 4, "scripts", "swarmbox-state.py")
+WORDS = {"unavailable": "tabs_unavailable", "timeout": "tabs_timeout", "not_found": "no_such_tab", "busy": "busy_tab", "bad_request": "usage"}
 
 
 class TabsError(Exception):
-    """code is the command's err word, or tabs_unavailable / tabs_timeout / tabs_protocol."""
-
     def __init__(self, code, msg=""):
         Exception.__init__(self, "%s: %s" % (code, msg) if msg else code)
         self.code, self.msg = code, msg
 
 
+def query(where, **given):
+    given = {k: v for k, v in given.items() if v is not None}
+    return where + ("?" + urllib.parse.urlencode(given) if given else "")
+
+
 class Tabs:
-    def __init__(self, cmd=None, env=None, read_timeout=READ_TIMEOUT, send_timeout=SEND_TIMEOUT):
-        e = os.environ if env is None else env
-        self.cmd = list(cmd) if cmd else shlex.split(e.get(ENV_CMD) or "swarmbox-tabs")
-        self.env = dict(e)
+    def __init__(self, env=None, read_timeout=READ_TIMEOUT, send_timeout=SEND_TIMEOUT):
+        self.env = dict(os.environ if env is None else env)
         self.read_timeout, self.send_timeout = read_timeout, send_timeout
 
-    def _run_json(self, argv, stdin=None, timeout=None, label="swarmbox-tabs", env=None):
-        timeout = timeout or self.read_timeout
+    # ---- the core
+    def ask(self, method, where, body=None, timeout=None):
         try:
-            # its own process group, so a timeout also ends what the command started (swarmbox-state runs swarmbox-tabs)
-            p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                 env=self.env if env is None else env, start_new_session=True)
-        except OSError as e:
-            raise TabsError("tabs_unavailable", "cannot run %s: %s" % (argv[0], e.strerror or e))
-        try:
-            stdout, stderr = p.communicate(stdin.encode("utf-8", "replace") if stdin is not None else b"", timeout=timeout)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(p.pid, signal.SIGKILL)
-            except OSError:
-                pass
-            p.communicate()
-            raise TabsError("tabs_timeout", "%s did not answer in %g s" % (label, timeout))
-        out = stdout[:MAX_OUT]
-        try:
-            obj = json.loads(out.decode("utf-8", "replace"))
-        except ValueError:
-            tail = stderr.decode("utf-8", "replace").strip().splitlines()[-1:] or ["no output"]
-            raise TabsError("tabs_protocol", "%s exited %d and printed no JSON (%s)" % (label, p.returncode, tail[0][:200]))
-        if isinstance(obj, dict) and "err" in obj:
-            raise TabsError(str(obj["err"]), str(obj.get("msg", "")))
-        if p.returncode != 0:
-            raise TabsError("tabs_protocol", "%s exited %d without an error object" % (label, p.returncode))
-        return obj
+            return core.Core(self.env, client="sysop", timeout=timeout or self.read_timeout).call(method, where, body)
+        except core.CoreError as e:
+            raise TabsError(WORDS.get(e.code, e.code), e.message)
 
-    def call(self, args, stdin=None, timeout=None):
-        """Run swarmbox-tabs; return parsed JSON or raise TabsError."""
-        return self._run_json(self.cmd + list(args), stdin=stdin, timeout=timeout, label="swarmbox-tabs")
+    def read(self, where, **given):
+        return self.ask("GET", query("/" + where, **given))["state"]
 
-    def _state_cmd(self):
-        explicit = self.env.get(ENV_STATE_CMD)
-        if explicit:
-            return shlex.split(explicit)
-        if shutil.which("swarmbox-state", path=self.env.get("PATH")):
-            return ["swarmbox-state"]
-        if os.path.isfile(_STATE_SIBLING):
-            return [sys.executable, "-S", _STATE_SIBLING]
-        raise TabsError("tabs_unavailable", "swarmbox-state is not installed")
+    def act(self, group, action, target=None, timeout=None, **args):
+        return self.ask("POST", "/%s/actions" % group, {"action": action, "target": target, "args": args}, timeout)["result"] or {}
 
+    def _row(self, tab):
+        for r in self.list_tabs():
+            if r["tab"] == tab and r.get("session"):
+                return r
+        raise TabsError("no_such_tab", "no tab %s" % tab)
+
+    def _session(self, tab):
+        return "/sessions/%s" % self._row(tab)["session"]
+
+    # ---- what there is
     def box_state(self, section="workspace"):
-        """The box's world model from swarmbox-state, which reads the tabs through this client's swarmbox-tabs command."""
         sec = str(section or "workspace").strip().lower()
-        env = dict(self.env, SWARMBOX_STATE_TABS_CMD=shlex.join(self.cmd))
-        try:
-            return self._run_json(self._state_cmd() + ["--section", sec], timeout=self.read_timeout, label="swarmbox-state", env=env)
-        except TabsError as e:
-            if e.code in _STATE_ERR:
-                raise TabsError(_STATE_ERR[e.code], e.msg)
-            raise
+        if sec not in ("workspace", "system", "all"):
+            raise TabsError("usage", "section must be workspace, system, or all")
+        out = self.read("overview/system" if sec == "system" else "overview")
+        if sec == "all":
+            out["system"] = {k: v for k, v in self.read("overview/system").items() if k != "schema"}
+        return out
 
     def list_tabs(self):
-        res = self.call(["list"])
-        if not isinstance(res, list):
-            raise TabsError("tabs_protocol", "list did not give a list")
-        return [t for t in res if isinstance(t, dict) and isinstance(t.get("tab"), str)]
+        return self.read("screens")["screens"]
 
     def screen(self, tab, lines=None):
-        args = ["screen", tab]
-        if lines:
-            args += ["--lines", str(int(lines))]
-        res = self.call(args)
-        if not isinstance(res, dict) or not isinstance(res.get("text"), str):
-            raise TabsError("tabs_protocol", "screen did not give a screen")
-        return res
+        return dict(self.read("screens/text", session=tab, lines=int(lines) if lines else None), tab=tab)
 
     def requests(self, tab):
         """The user's last messages in a chat, oldest first."""
-        res = self.call(["requests", tab])
-        if not isinstance(res, dict) or not isinstance(res.get("requests"), list):
-            raise TabsError("tabs_protocol", "requests did not give a list")
-        return [str(r) for r in res["requests"]]
+        return [str(r) for r in self.read("screens/asked", session=tab)["requests"]]
 
     def redact(self, text):
-        """The text with the secrets removed, by the one filter of the box (`swarmbox-tabs redact`, the one every screen passes)."""
-        res = self.call(["redact"], stdin=text + "\n")
-        if not isinstance(res, dict) or not isinstance(res.get("text"), str):
-            raise TabsError("tabs_protocol", "redact did not give a text")
-        return res["text"]
+        """The text with the secrets removed, by the one filter of the box, the one every screen passes."""
+        return self.act("screens", "redact", text=text)["text"]
 
+    # ---- a tab
     def send(self, tab, run=None, input=None):
-        """Type `run` and press Enter, or type `input` as it is ({Esc} {C-c} {Enter} ... are keys). A `run` is always sent with --queue."""
+        """Give `run` as a message (typed, then Enter), or type `input` as it is ({Esc} {C-c} {Enter} ... are keys)."""
         if (run is None) == (input is None):
             raise TabsError("usage", "send takes run or input")
-        text = run if run is not None else input
-        args = ["send", tab, "--run" if run is not None else "--input", "-"] + (["--queue"] if run is not None else [])
-        return self.call(args, stdin=text + "\n", timeout=self.send_timeout)
+        if input is not None:
+            self.act("screens", "keys", tab, timeout=self.send_timeout, text=input)
+            return {"ok": True, "tab": tab, "submitted": False}
+        row = self._row(tab)
+        if row.get("agent") and run.lstrip()[:1] in ("/", "!"):
+            raise TabsError("slash_refused", "a message that starts with %s is a command of the agent, not a prompt" % run.lstrip()[0])
+        if row.get("agent") and str((row.get("status") or {}).get("state") or "").startswith("blocked"):
+            raise TabsError("dialog_open", "it waits for an answer")
+        try:
+            self.ask("POST", "/sessions/%s/messages" % row["session"], {"content": {"text": run, "images": []}, "when": "now"}, self.send_timeout)
+        except TabsError as e:
+            if e.code != "outcome_unknown":
+                raise
+            return {"ok": True, "tab": tab, "submitted": True, "verified": False}
+        return {"ok": True, "tab": tab, "submitted": True}
 
+    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None):
+        o = self.ask("POST", "/sessions", {
+            "agent": None if agent in (None, "", "shell") else str(agent), "view": "terminal",
+            "folder": core.place_of(cwd or "~", self.env.get("HOME") or "/"),
+            "worktree": {"base": None} if worktree else None, "mode": None, "model": None, "title": str(title or name)[:120] if title or name else None,
+            "resume": None, "context": True, "keep": True, "message": None}, self.send_timeout)["session"]
+        row = next((r for r in self.list_tabs() if r.get("session") == o["id"]), {})
+        return dict(row, ok=True, agent=o["agent"] or "shell")
+
+    def rename_tab(self, tab, title, source="auto"):
+        row = self._row(tab)
+        self.ask("PATCH", "/sessions/" + row["session"], {"title": str(title), "title_by": "person" if source == "user" else "program"})
+        return {"ok": True, "tab": tab, "title": str(title), "old_title": str(row.get("title") or row.get("name") or tab), "source": source}
+
+    def focus_tab(self, tab):
+        self.act("screens", "focus", tab)
+        return {"ok": True, "tab": tab}
+
+    def close_tab(self, tab):
+        self.ask("POST", self._session(tab) + "/actions", {"action": "close"})
+        return {"ok": True, "tab": tab}
+
+    def parked(self):
+        try:
+            return [s for s in core.Core(self.env, client="sysop", timeout=self.read_timeout).sessions() if s["state"] == "parked"]
+        except core.CoreError as e:
+            raise TabsError(WORDS.get(e.code, e.code), e.message)
+
+    def resume(self, session):
+        """A parked session at work again: the row of its tab, or {}."""
+        self.ask("POST", "/sessions/%s/actions" % session, {"action": "resume"})
+        return next((r for r in self.list_tabs() if r.get("session") == session), {})
+
+    def worktree(self, action, path=None, clean=False, force=False):
+        if action == "list":
+            return self.read("worktrees")["worktrees"]
+        if action == "status":
+            return self.read("worktrees/status", worktree=path)
+        args = {"clean": True} if action == "merge" and clean else {"force": True} if action == "remove" and force else {}
+        return self.act("worktrees", action, path, timeout=self.send_timeout, **args)
+
+    # ---- the Web Studio
     def studio_url(self):
         base = self.env.get(ENV_STUDIO_URL)
         if base:
@@ -153,7 +159,7 @@ class Tabs:
 
     def record_prompt(self, tab, text):
         """Tell the Web Studio that `text` was submitted to the agent of `tab` (POST /api/tabs/<tab>/prompts), so its last-prompt bar
-        shows it: swarmbox-tabs types past the Studio, which sees no key of it. Best effort: False when the Studio does not answer."""
+        shows it: the Studio sees no key of it. Best effort: False when the Studio does not answer."""
         url = "%s/api/tabs/%s/prompts" % (self.studio_url(), urllib.parse.quote(str(tab), safe=""))
         data = json.dumps({"text": text, "src": "sysop"}).encode("utf-8")
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
@@ -163,54 +169,3 @@ class Tabs:
                 return bool(json.loads(resp.read().decode("utf-8", "replace") or "{}").get("recorded"))
         except (OSError, ValueError):
             return False
-
-    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None):
-        args = ["open"]
-        if name:
-            args += ["--name", str(name)]
-        if cwd:
-            args += ["--cwd", str(cwd)]
-        if agent:
-            args += ["--agent", str(agent)]
-        if title:
-            args += ["--title", str(title)]
-        if worktree:
-            args += ["--worktree"]
-        return self.call(args)
-
-    def rename_tab(self, tab, title, source="auto"):
-        return self.call(["rename", str(tab), str(title), "--source", str(source)])
-
-    def _core(self):
-        return core.Core(self.env, client="sysop", timeout=self.read_timeout)
-
-    def parked(self):
-        try:
-            return [s for s in self._core().sessions() if s["state"] == "parked"]
-        except core.CoreError as e:
-            raise TabsError(e.code, e.message)
-
-    def resume(self, session):
-        """A parked session at work again: the row of its tab, or {}."""
-        try:
-            self._core().act(session, "resume")
-        except core.CoreError as e:
-            raise TabsError(e.code, e.message)
-        return next((r for r in self.list_tabs() if r.get("session") == session), {})
-
-    def worktree(self, action, path=None, clean=False, force=False):
-        wt_cmd = shlex.split(self.env.get(ENV_WORKTREE_CMD) or "swarmbox-worktree")
-        args = [str(action)]
-        if path is not None:
-            args.append(str(path))
-        if action == "merge" and clean:
-            args.append("--clean")
-        if action == "remove" and force:
-            args.append("--force")
-        return self._run_json(wt_cmd + args, timeout=self.read_timeout, label="swarmbox-worktree")
-
-    def focus_tab(self, tab):
-        return self.call(["focus", str(tab)])
-
-    def close_tab(self, tab):
-        return self.call(["close", str(tab)])

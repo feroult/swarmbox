@@ -308,32 +308,14 @@ class Reading(Rig):
         self.tabs.ls_error = ("no_session", "herdr-core is not running")
         self.assertIn("no_session", self.fail("box_state"))
 
-    def test_herdr_gone_is_an_error_the_model_can_read(self):
+    def test_a_box_that_does_not_answer_is_an_error_the_model_can_read_and_nothing_was_typed(self):
         self.tabs.stop()
         t = self.fail("box_state")
-        self.assertIn("no_backend", t)
-        self.assertIn("cannot act on the box", t)
-
-
-    def test_a_command_that_cannot_be_run_is_an_error_and_nothing_was_typed(self):
-        self.srv.tabs = tabsclient.Tabs(cmd=["/nonexistent/swarmbox-tabs"])
-        t = self.fail("box_state")
         self.assertIn("tabs_unavailable", t)
-        self.assertIn("cannot be run", t)
-
-    def test_a_send_that_could_not_start_leaves_the_memory_of_the_line_empty(self):
-        self.srv.tabs = tabsclient.Tabs(cmd=["/nonexistent/swarmbox-tabs"])
+        self.assertIn("cannot act on it", t)
         self.srv.resolve = lambda arg: {"tab": "@1", "label": "0:shell", "cmd": "bash"}
         self.assertIn("tabs_unavailable", self.fail("input", tab="@1", text="r"))
         self.assertFalse(self.srv.policy.buf("@1").text, "nothing was typed")
-
-    def test_garbage_from_the_command_is_a_protocol_error(self):
-        self.srv.tabs = tabsclient.Tabs(cmd=["sh", "-c", "echo not json; exit 3"])
-        self.assertIn("tabs_protocol", self.fail("box_state"))
-
-    def test_a_command_that_hangs_is_killed_at_the_timeout(self):
-        self.srv.tabs = tabsclient.Tabs(cmd=["sh", "-c", "exec sleep 30"], read_timeout=0.05)
-        self.assertIn("tabs_timeout", self.fail("box_state"))
 
 
 class Typing(Rig):
@@ -1238,7 +1220,7 @@ class TimerRunsTypeOnlyWhereTold(Rig):
     def test_a_tab_opened_for_the_automation_is_used_by_the_next_runs_and_never_opened_twice(self):
         x = self.automation()
         self.assertIn("in the background", self.ok("tab", action="open", name="clock-work"))
-        self.assertEqual(self.tabs.ops, [("open", {"--name": "clock-work", "--agent": "shell"})], "opened without focus")
+        self.assertEqual(self.tabs.ops, [("open", {"--name": "clock-work", "--cwd": "~/", "--agent": "shell"})], "opened without focus")
         tid = [t for t in self.tabs.tabs if t not in ("@1", "@2")][0]
         self.build(source="schedule", automation=x["id"])          # the next run
         self.ok("run", tab=tid, command="date +%H:%M:%S")

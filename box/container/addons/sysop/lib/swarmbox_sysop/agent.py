@@ -2,7 +2,7 @@
 
 Publishes the resident SwarmBox Sysop as a first-class interactive agent terminal inside `herdr-core`
 with label `swarmbox.role=sysop`:
-  - SwarmBox Web UI, Terminal Cockpit, and `swarmbox-tabs` hide `swarmbox.role=sysop` terminals so
+  - SwarmBox Web UI, Terminal Cockpit, and the core hide `swarmbox.role=sysop` terminals so
     Sysop never duplicates as a regular tab and never operates on itself.
   - External `herdr-app` clients (or `hc ls`) see `sysop` natively in their Agent Inbox with live
     OSC 7501 state updates (`idle`, `working`, `blocked:permission`, `done`, `error`) and can send

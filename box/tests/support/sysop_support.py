@@ -259,7 +259,7 @@ class FakeBus:
 class FakeTabs:
     """A fake `swarmbox-tabs`: the stub command tests/support/fixtures/sysop/bin/swarmbox-tabs forwards its arguments and its stdin to this object (a
     unix socket in a thread), which records the call and answers with scripted JSON, as the real command does ({"err","msg"} for a failure).
-    Use `cmd_env` (SWARMBOX_SYSOP_TABS_CMD) in an environment, or `client()` for a tabsclient.Tabs on it.
+    The core of the box as the sysop asks it (box-v1) stands on them: `cmd_env` names its socket for a process, `client()` is a tabsclient.Tabs on it.
 
     tabs        {id: {"tab", "label", "index", "name", "dir", "cmd", "active", "pane", "panes"}}
     screens     {id: text or callable(fake, id) -> text}
@@ -281,6 +281,7 @@ class FakeTabs:
         self.screens = {"@1": "$ ", "@2": "> "}
         self.sent, self.calls, self.reads, self.errors, self.ls_error, self.get_error = [], [], [], {}, None, None
         self.on_send, self.send_delay, self.send_extra = None, 0.0, {}
+        self.sessions, self.worktrees, self.state_env = [], [], {}     # what the core has besides; the environment of the overview
         self.ops = []           # [("open", {opt: value}) | ("focus", tab) | ("close", tab)] of every accepted tab operation
         self.up = False
         self.srv = None
@@ -289,49 +290,86 @@ class FakeTabs:
     @property
     def cmd_env(self):
         # the Studio a prompt is told to (tabsclient.record_prompt): a closed port, never the box's own Web Studio
-        return {"SWARMBOX_SYSOP_TABS_CMD": "%s --fake-socket %s" % (os.path.join(FAKE_BIN, "swarmbox-tabs"), self.path),
-                "SWARMBOX_SYSOP_STUDIO_URL": "http://127.0.0.1:9"}
+        return {"SWARMBOX_TEST_CORE_SOCKET": self.path, "SWARMBOX_SYSOP_STUDIO_URL": "http://127.0.0.1:9"}
 
     def client(self, **kw):
         from swarmbox_sysop import tabsclient
-        if os.environ.get("SB_TEST_TABS_PROCESS") == "1" or "cmd" in kw:
-            return tabsclient.Tabs(env=dict(os.environ, **self.cmd_env), **kw)
         fake = self
 
         class _InProcessTabs(tabsclient.Tabs):
-            def call(self, args, stdin=None, timeout=None):
+            def ask(self, method, where, body=None, timeout=None):
                 if not fake.up:
-                    raise tabsclient.TabsError("no_backend", "fake tabs: nobody listens")
-                argv = list(args)
-                out, rc = fake.call(argv, stdin if (stdin is not None and argv[:1] in (["send"], ["redact"])) else "")
-                if isinstance(out, dict) and "err" in out:
-                    raise tabsclient.TabsError(str(out["err"]), str(out.get("msg", "")))
-                if rc != 0:
-                    raise tabsclient.TabsError("tabs_protocol", "swarmbox-tabs exited %d without an error object" % rc)
-                return out
-
-            def box_state(self, section="workspace"):
-                if self.env.get(tabsclient.ENV_STATE_CMD):
-                    return super().box_state(section=section)
-                sec = str(section or "workspace").strip().lower()
-                if sec not in ("workspace", "system", "all"):
-                    raise tabsclient.TabsError("usage", "section must be workspace, system, or all")
-                st_mod = _load_state_mod()
-                try:
-                    if sec == "system":
-                        return st_mod.build_system(env=self.env)
-                    tabs_list = self.list_tabs()
-                    wts = None if (self.env.get("SWARMBOX_STATE_WORKTREE_CMD") or self.env.get(tabsclient.ENV_WORKTREE_CMD)) else []
-                    res = st_mod.build_workspace(env=self.env, tabs_list=tabs_list, parked_list=[], worktrees_list=wts)
-                    if sec == "all":
-                        sys_part = st_mod.build_system(env=self.env)
-                        res["system"] = {k: v for k, v in sys_part.items() if k != "schema"}
-                    return res
-                except st_mod.StateError as e:
-                    code = tabsclient._STATE_ERR.get(e.code, e.code)
-                    raise tabsclient.TabsError(code, e.message)
+                    raise tabsclient.TabsError("tabs_unavailable", "fake core: nobody listens")
+                status, o = fake.answer(method, "/v1" + where, body)
+                if status >= 300:
+                    raise tabsclient.TabsError(tabsclient.WORDS.get(o["error"]["code"], o["error"]["code"]), o["error"]["message"])
+                return o
 
         return _InProcessTabs(env=dict(os.environ, **self.cmd_env), **kw)
+
+    # ---- what the core says of them (box-v1), over what `call` does
+    def answer(self, method, where, body):
+        from urllib.parse import parse_qs, urlsplit
+        u = urlsplit(where)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        body = body or {}
+        args = body.get("args") or {}
+        target = body.get("target")
+        at = u.path[len("/v1/"):]
+        session = lambda tab: {"id": "ses_" + tab, "agent": (self.tabs.get(tab) or {}).get("agent")}    # noqa: E731
+
+        def did(argv, stdin="", give=lambda o: {"job": None, "result": {}}):
+            out, rc = self.call(argv, stdin)
+            if isinstance(out, dict) and "err" in out:
+                code = {"no_such_tab": "not_found", "busy_tab": "busy", "bad_body": "bad_request"}.get(out["err"], out["err"])
+                return 409, {"error": {"code": code, "message": str(out.get("msg", ""))}}
+            return 200, give(out)
+        state = lambda s: {"group": at.split("/")[0], "view": None, "state": s}    # noqa: E731
+        if at == "screens":
+            return did(["list"], give=lambda rows: state({"screens": [dict({"session": "ses_" + r["tab"], "kind": "terminal"}, **r) for r in rows]}))
+        if at == "screens/text":
+            return did(["screen", q["session"]] + (["--lines", q["lines"]] if "lines" in q else []), give=lambda o: state(dict(o, session=q["session"])))
+        if at == "screens/asked":
+            return did(["requests", q["session"]], give=state)
+        if at == "screens/actions":
+            if body["action"] == "redact":
+                return did(["redact"], args["text"] + "\n", lambda o: {"job": None, "result": o})
+            if body["action"] == "keys":
+                return did(["send", target, "--input", "-"], args["text"] + "\n")
+            return did([body["action"], target])
+        if at.startswith("overview"):
+            mod = _load_state_mod()
+            env = dict(os.environ, **self.state_env)
+            if at.endswith("system"):
+                return 200, state(mod.build_system(env=env))
+            rows, rc = self.call(["list"], "")
+            return (200, state(mod.build_workspace(env=env, tabs_list=rows))) if isinstance(rows, list) else did(["list"])
+        if at == "sessions" and method == "GET":
+            return 200, {"sessions": self.sessions, "cursor": "fake:0", "next": None}
+        if at == "sessions":
+            place = body["folder"]
+            wt = ["--worktree"] if body["worktree"] else []
+            name = body["title"] or body["agent"] or "shell"
+            return did(["open", "--name", name, "--cwd", ("~/" if place["root"] == "home" else "/") + place["path"], "--agent", body["agent"] or "shell"] + wt,
+                       give=lambda o: {"session": {"id": "ses_" + o["tab"], "agent": body["agent"]}, "message_id": None})
+        m = at.split("/")
+        if m[0] == "sessions":
+            tab = m[1][len("ses_"):]
+            give = lambda o: {"session": session(tab), "message_id": None}    # noqa: E731
+            if len(m) == 2:
+                return did(["rename", tab, body["title"], "--source", "user" if body.get("title_by") == "person" else "auto"], give=give)
+            if m[2] == "messages":
+                status, o = did(["send", tab, "--run", "-", "--queue"], body["content"]["text"] + "\n", lambda o: dict(give(o), sent=o))
+                if status == 200 and o.pop("sent").get("verified") is False:
+                    return 409, {"error": {"code": "outcome_unknown", "message": "it was typed, but the agent did not begin"}}
+                return status, o
+            return did([body["action"], tab], give=give)
+        if m[0] == "worktrees":
+            if at == "worktrees":
+                return 200, state({"worktrees": self.worktrees})
+            return did(["worktree", (body.get("action") or "status"), target or q.get("worktree")] + (["--clean"] if args.get("clean") else []),
+                       give=lambda o: state(o) if method == "GET" else {"job": None, "result": o})
+        return 404, {"error": {"code": "not_found", "message": "the fake core has no %s" % at}}
 
     def start(self):
         try:
@@ -365,9 +403,14 @@ class FakeTabs:
     def _conn(self, c):
         try:
             f = c.makefile("rb")
-            req = json.loads(f.readline())
-            out, rc = self.call(req["argv"], req.get("stdin", ""))
-            c.sendall((json.dumps({"out": out, "rc": rc}) + "\n").encode())
+            method, where, _ = f.readline().decode().split(" ", 2)
+            size = 0
+            for ln in iter(f.readline, b"\r\n"):
+                k, _, v = ln.decode().partition(":")
+                size = int(v) if k.lower() == "content-length" else size
+            status, o = self.answer(method, where, json.loads(f.read(size)) if size else None)
+            data = json.dumps(o).encode()
+            c.sendall(b"HTTP/1.1 %d x\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % (status, len(data)) + data)
         except (OSError, ValueError, KeyError):
             pass
         finally:

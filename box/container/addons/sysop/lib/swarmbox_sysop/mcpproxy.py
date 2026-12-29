@@ -10,7 +10,7 @@ NO_GOAL = "no goal is running: the sysop's tools answer only while a goal runs"
 
 def proxy(path, fin=None, fout=None, reconnect=False):
     """`swarmbox-sysop mcp-proxy SOCKET`: what the brain starts as its MCP server. It only carries bytes between its standard streams and
-    the socket of the real server, which the service runs outside the brain's sandbox: the server's writes (its files, swarmbox-tabs,
+    the socket of the real server, which the service runs outside the brain's sandbox: the server's writes (its files, the core,
     git) are not limited by the brain's Landlock domain, and the server's environment is not the brain's.
 
     With reconnect (a resident brain, docs/sysop-design.md, "The resident process"): the brain lives across goals but each goal has a server of its

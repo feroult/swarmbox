@@ -64,9 +64,7 @@ def presets():
 AUTO = "auto"   # the default: the brain of the agent that agents.pick chooses
 
 
-TABS_ENV = ("HOME", "PATH", "SB_TABS_BIN", "SB_TABS_BACKEND", "SB_TABS_HC_BIN", "HC_SESSION",
-            "SWARMBOX_SYSOP_TABS_CMD", "SWARMBOX_SYSOP_STATE_CMD", "SWARMBOX_SYSOP_WORKTREE_CMD",
-            "SWARMBOX_STATE_TABS_CMD", "SWARMBOX_STATE_WORKTREE_CMD")
+BOX_ENV = ("HOME", "PATH", "SWARMBOX_TEST_CORE_SOCKET")
 PLACEHOLDERS = ("mcp_config", "model", "system_prompt", "system_prompt_file", "max_turns", "goal_dir", "agent_dir")
 _TOKEN = re.compile(r"\{\{|\}\}|\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
@@ -534,19 +532,19 @@ def write_mcp_config(path, ctx_path, paths, libdir, socket_path=None, reconnect=
         return
     env = {"PYTHONPATH": libdir, "PYTHONDONTWRITEBYTECODE": "1", "SWARMBOX_SYSOP_CONTEXT": ctx_path,
            "SB_RUN_DIR": os.path.dirname(paths.run), "SB_STATE_DIR": os.path.dirname(paths.state)}
-    # what the server needs to run `swarmbox-tabs` as the service would (the command finds herdr-core and its locks by these): only what is set
-    for k in TABS_ENV:
+    # what the server needs to ask the core as the service would: only what is set
+    for k in BOX_ENV:
         if os.environ.get(k):
             env[k] = os.environ[k]
     ipc.write_json(path, {"mcpServers": {"sysop": {"command": sys.executable, "args": ["-B", "-m", "swarmbox_sysop", "mcp"], "env": env}}})
 
 
 def server_env(ctx_path, paths, libdir, base=None):
-    """The environment of the MCP server the service hosts: what it needs to run `swarmbox-tabs` as the service would, its context, the
+    """The environment of the MCP server the service hosts: what it needs to ask the core as the service would, its context, the
     library. Not the brain's secrets: it never runs the brain's program."""
     base = os.environ if base is None else base
     env = {k: base[k] for k in BASE_ENV if base.get(k)}
-    for k in TABS_ENV + ("SB_BUS_SOCKET", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "HC_SOCKET"):
+    for k in BOX_ENV + ("SB_BUS_SOCKET", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "HC_SOCKET"):
         if base.get(k):
             env[k] = base[k]
     for k, v in base.items():

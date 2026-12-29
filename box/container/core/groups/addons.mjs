@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { readJson } from '../../api/files.mjs';
-import { run } from '../../api/run.mjs';
+import { lastLines, run } from '../../api/run.mjs';
 import { refuse } from './programs.mjs';
 
 const BIN = 'swarmbox-addon';
@@ -94,6 +94,7 @@ export async function addonsOf(env) {
 
 export default (box) => {
   const read = async () => ({ addons: await addonsOf(box.env) });
+  const lane = 'addons';
   const change = (action, allowed, argsOf) => async (target) => {
     const a = (await read()).addons.find((x) => x.name === target) || refuse(404, 'unknown_addon', `no addon ${target}`);
     if (!allowed(a)) refuse(409, `addon_${action}_refused`, `${a.name} cannot be ${action}d here`);
@@ -105,9 +106,31 @@ export default (box) => {
       }),
     };
   };
+  const text = (r) => [r.out, r.err].filter(Boolean).join('\n').replace(/^swarmbox-addon(?: [a-z]+)?: /gm, '');
   return {
     read,
+    views: {
+      /** What is installed and whether it is whole, or the addons written in a folder: in the words of the program. */
+      async check(q) {
+        const folder = q.get('folder');
+        const r = await box.run(BIN, folder ? ['validate', folder] : ['doctor'], { ms: 60000 });
+        if (r.code === 127 || r.code === 64) refuse(r.code === 64 ? 400 : 503, r.code === 64 ? 'bad_request' : 'unavailable', lastLines(r));
+        return { ok: r.ok, text: text(r) };
+      },
+    },
     actions: {
+      async use(target, { version }) {
+        const r = await box.run(BIN, ['use', target, String(version || '')], { ms: 60000 });
+        if (!r.ok) refuse(r.code === 64 ? 400 : 409, r.code === 64 ? 'bad_request' : 'addon_use_failed', lastLines(r));
+        return { message: lastLines(r, 1) };
+      },
+      /** The skeleton of a new addon: in the person's own folder of addons, or in the one given. */
+      async create(target, { folder }) {
+        const r = await box.run(BIN, ['new', target, ...(folder ? ['--dir', folder] : [])]);
+        if (!r.ok) refuse(r.code === 64 ? 400 : 409, r.code === 64 ? 'bad_request' : 'addon_create_failed', lastLines(r));
+        return { text: text(r) };
+      },
+      repair: () => ({ lane, work: box.work(BIN, ['doctor', '--fix'], { code: 'addon_repair_failed', ms: INSTALL_MS, lines: 6 }) }),
       install: change('install', () => true, (a) => ['install', a.name]),
       // one that follows the newest is installed again; a pinned one goes to the version the image names, with its data kept
       update: change('update', (a) => a.can_update, (a) => ['install', a.name, ...(a.update === 'image' ? [] : ['--force'])]),

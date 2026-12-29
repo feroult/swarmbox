@@ -344,3 +344,13 @@ describe('worktrees', { concurrency: 8 }, () => {
     assert.match(w.sent(a)[0], /Traga a main .*responda em português/s);
   });
 });
+
+test('a worktree is made by whoever has no session to put in it, and the old ones are listed before anything goes', async (t) => {
+  const w = await world(t);
+  const made = await w.act('worktrees', 'create', w.repo, { branch: 'mine' });
+  assert.deepEqual([made.branch, made.base, fs.existsSync(path.join(made.path, 'a.txt'))], ['mine', 'main', true]);
+  assert.match(made.worktree, /^wt_/);
+  assert.equal((await w.api.group('worktrees/old?days=0')).dry_run, true);
+  assert.equal((await w.api.wrong('worktrees/old?days=soon')).code, 'bad_request');
+  assert.equal((await w.api.refuses('worktrees', 'create', 'shop')).code, 'bad_path');
+});

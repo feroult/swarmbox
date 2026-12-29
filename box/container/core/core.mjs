@@ -58,6 +58,9 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   };
   /** The agents of the open sessions, for a group that asks one of them for something. */
   const people = {
+    /** A session and the address of what it shows, by its name or by that address; null when nothing of it runs. */
+    screen(target) { const r = sessions.get(target) || [...sessions.byId.values()].find((x) => x.address === target || tabOf(x) === target); return r && !isParked(r) ? { session: r.session.id, tab: tabOf(r) || r.address } : null; },
+    sessions: () => sessions.list(),
     list: () => [...sessions.byId.values()].filter((r) => r.session.agent).map((r) => ({
       session: r.session.id, tab: isChat(r) ? r.address : tabOf(r) || null, title: r.session.title, agent: r.session.agent, state: r.session.state, stuck: Boolean(r.session.stuck_since), tasks: (isChat(r) ? r.told && r.told.tasks : r.row && (r.row.status || {}).background) || 0, changed_at: r.session.changed_at, path: pathOf(r.session.folder, { home }),
     })),
@@ -81,7 +84,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     const o = asked.work ? asked : await groups.act(name, asked, { request, begin: beginFor(request) });
     return o && o.work ? { job: begun(name, asked, o, request), result: null } : { job: null, result: o || null };
   };
-  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, agentNames: async () => (await agents()).names, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
+  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, tabs, agentNames: async () => (await agents()).names, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
   journal.watchers.add((e) => {
     groups.heard(e);
     const [group] = e.type === 'job.ended' ? e.data.kind.split('.') : [];
@@ -229,12 +232,15 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       return {};
     },
 
-    async settings(r, { title, mode, model, effort, kept: keep }) {
+    async settings(r, { title, title_by: by, mode, model, effort, kept: keep }) {
       const tab = tabOf(r);
+      const source = by === 'program' ? 'auto' : 'user';
+      const named = isChat(r) ? ((r.told || {}).labels || {})['swarmbox.title_source'] : (r.spot || {}).source;
+      if (title && source === 'auto' && named === 'user') throw new Refusal('named_by_a_person', 'a person gave this session its name', 409);
       if (isParked(r)) {
         if (mode || model || effort) throw parked();
         await sessions.then(() => {
-          r.spot = { ...r.spot, ...(keep === undefined ? {} : { keep }), ...(title ? { source: 'user' } : {}) };
+          r.spot = { ...r.spot, ...(keep === undefined ? {} : { keep }), ...(title ? { source } : {}) };
           sessions.tell(r, { ...parkedView(r.session), ...(title ? { title } : {}), ...(keep === undefined ? {} : { kept: keep }) }, []);
         });
         return {};
@@ -242,8 +248,8 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       if (keep === false && isChat(r)) throw unsupported('a chat is always kept');
       if (keep !== undefined && !isChat(r)) await tabs.run(['label', tab, `swarmbox.keep=${keep ? '' : 'off'}`]);
       if (tab && (mode || model || effort)) throw unsupported('the mode, the model and the effort of a terminal are chosen in it');
-      if (title && tab) await tabs.run(['rename', tab, title]);
-      if (title && isChat(r)) await chats.post(`chats/${r.address}/labels`, { labels: { 'swarmbox.title': title, 'swarmbox.title_source': 'user' } });
+      if (title && tab) await tabs.run(['rename', tab, title, '--source', source]);
+      if (title && isChat(r)) await chats.post(`chats/${r.address}/labels`, { labels: { 'swarmbox.title': title, 'swarmbox.title_source': source } });
       for (const [k, v] of Object.entries({ mode, model, effort })) if (v) await chats.post(`chats/${r.address}/${k}`, { [k]: v });
       return {};
     },

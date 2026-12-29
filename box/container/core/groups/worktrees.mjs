@@ -140,9 +140,12 @@ export default (box) => {
     async read() { return { worktrees: (await list()).map(view) }; },
     views: {
       status: async (q) => status(await find(q.get('worktree') || '')),
+      /** Those that are merged or idle for that many days, with nothing in them that would be lost. */
+      old: async (q) => { const days = q.get('days'); if (days && !/^\d{1,4}$/.test(days)) refuse(400, 'bad_request', 'days is a number'); return git(['cleanup', ...(days ? ['--days', days] : [])]); },
       diff: async (q) => { const f = q.get('file'); return git(['diff', await find(q.get('worktree') || ''), ...(f ? ['--file', f] : [])]); },
     },
     actions: {
+      async create(target, { base, branch }) { return view(await git(['create', place(target), ...(base ? ['--base', String(base)] : []), ...(branch ? ['--branch', String(branch)] : [])], { ms: 60000 })); },
       commit,
       /** Asks the agent to bring the base in and resolve what does not fit. */
       async resolve(target, { session }, { request }) {

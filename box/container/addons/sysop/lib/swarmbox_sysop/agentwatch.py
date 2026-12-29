@@ -6,7 +6,7 @@ does not, which is how a restart of the whole box is told from a restart of the 
 of a run folder, and the saved list keeps it.
 
 At the start of the sysop, once the tabs have had SETTLE seconds to come back (the core brings the agents back), the saved list is compared with
-`swarmbox-tabs list` once. An agent that was working and is now gone, or idle in a new session (the box restarted and its agent came
+the sessions once. An agent that was working and is now gone, or idle in a new session (the box restarted and its agent came
 back in another tab), was stopped by the restart: `on_found(stopped, box_restarted, at)` is called once with them, and the new list is saved at
 once, so a second restart never says it again. An agent whose tab lived through a restart of the sysop alone ended on its own, and is
 not named. Nothing is called when no agent was stopped.
@@ -65,7 +65,7 @@ def name_of(row):
 
 
 def agents_of(rows):
-    """The agent tabs of a `swarmbox-tabs list`, as they are saved."""
+    """The agent tabs of the list, as they are saved."""
     out = []
     for r in rows or ():
         if not isinstance(r, dict) or not r.get("tab") or not r.get("agent"):
