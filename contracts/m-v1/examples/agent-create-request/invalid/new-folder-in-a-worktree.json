@@ -1,8 +1,0 @@
-{
-  "kind": "claude",
-  "cwd": "~/clients/acme-landing",
-  "new_folder": {
-    "git_init": true
-  },
-  "worktree_choice": "new"
-}

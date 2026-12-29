@@ -60,7 +60,7 @@ that ignores the mark loses nothing but sleep. `power_version` 1.2 or later in a
 
 ## The rules
 
-The rules of [m-v1](../README.md#the-rules) apply: closed objects and enums (the box may send only what is written here),
+The [rules of every contract](../README.md#the-rules) apply: closed objects and enums (the box may send only what is written here),
 a nullable field is always sent, a field that may be missing is never `null`, a minor version only adds, snake_case names,
 times in RFC 3339 UTC with a `Z`, and a change to this folder is its own step.
 
