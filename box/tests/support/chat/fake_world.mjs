@@ -19,7 +19,8 @@ export default ({ acp, env }) => acp({
   bypass: 'default',
   processMode: { id: 'free', name: 'Free', role: 'bypass' },
   command: (S) => ({ args: S.info.mode === 'free' ? ['--free'] : [] }),
-  terminal: (S) => ({ yolo: S.info.mode === 'free', args: ['--resume', S.info.nativeId] }),
+  terminal: (S) => ({ yolo: S.info.mode === 'free', args: S.info.nativeId ? ['--resume', S.info.nativeId] : [] }),
+  past: () => fs.readdirSync(env.FAKE_AGENT_DIR).filter((f) => f.endsWith('.json')).map((f) => ({ id: f.slice(0, -5), title: '', at: fs.statSync(env.FAKE_AGENT_DIR + '/' + f).mtimeMs })),
   authMethod: () => null,
   commands: {
     clock: async (S, args) => { await new Promise((r) => setTimeout(r, Number(args) || 0)); return 'It is **noon**.\\n\\n| City | Hour |\\n|---|---:|\\n| Rio | 12 |'; },
@@ -87,9 +88,9 @@ export async function boot(options = {}) {
 }
 export const heard = () => { try { return fs.readFileSync(`${T}/agent/heard.txt`, 'utf8').trim().split('\n'); } catch (_) { return []; } };
 export const logOf = (id) => fs.readFileSync(`${T}/state/swarmbox/chat/${id}/log.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-export async function finish() {
+export async function finish(code = 0) {
   if (live) for (const id of [...live.engine.chats.keys()]) await live.engine.call(id, 'close').catch(() => {});
   await sleep(200); // a holder leaves just after its last word
-  process.exit(0);
+  process.exit(code);
 }
 export { T, fs, need, sleep, textOf, toolOf };

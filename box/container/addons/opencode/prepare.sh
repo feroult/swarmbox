@@ -37,7 +37,7 @@ chmod 600 "$tmp"
 # build_opencode_config: the template with the local provider filled in, or removed when it is off or wrong.
 build_opencode_config() {
     local url=${LOCAL_LLM_URL:-} model=${LOCAL_LLM_MODEL:-} ctx=${LOCAL_LLM_CONTEXT:-65536} outp=${LOCAL_LLM_OUTPUT:-8192}
-    local ep="$run_dir/local-llm.json" vals engine= images=false
+    local ep="$run_dir/local-llm.json" vals engine= images=null
     if [ -z "$url" ] && [ -f "$ep" ]; then
         if vals=$(jq -er '[.url, .model, (.context // 65536), (.output // 8192), (.engine // "" | gsub("\n"; " ")), (.images == true)] | map(tostring) | join("\n")' "$ep" 2>/dev/null); then
             { read -r url; read -r model; read -r ctx; read -r outp; read -r engine; read -r images; } <<< "$vals"
@@ -67,7 +67,7 @@ build_opencode_config() {
        '(if $engine != "" then .provider.local.name = ($engine + " local") else . end)
         | .provider.local.options = {baseURL: $url, apiKey: $key}
         | .provider.local.models = {($m): ({name: $m, limit: {context: $ctx, output: $out}}
-            + if $images then {attachment: true, modalities: {input: ["text", "image"], output: ["text"]}} else {} end)}
+            + if $images == null then {} else {attachment: $images, modalities: {input: (["text"] + if $images then ["image"] else [] end), output: ["text"]}} end)}
         | .model = ("local/" + $m)' "$template" > "$tmp"
 }
 

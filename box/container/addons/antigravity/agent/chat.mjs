@@ -1,10 +1,11 @@
 // Antigravity in the Chat (docs/chat-mode.md): its own ACP server, `agy acp`, unmodified. What is not here is the protocol's (acp.mjs).
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const WINDOWS = { '5h': '5 hours', weekly: '7 days' };
-const LIST_LINE = /^([0-9a-f-]{36})\s+\S+ \S+\s+(\S+ \S+)\s+\S+\s+(.*)$/; // id, created, updated, steps, title
+const EXITED = /^Command exited with code -?\d+\.(?:\s*Command output:\r?\n)?/; // before the output of a command: the code is told apart
+const PROVIDER_ERROR = /^\s*⚠ (?:agent executor error: (?:generating and executing: )?([\s\S]*)|((?:Individual quota reached|You've reached your [^\n]*(?:quota|limit))[\s\S]*))/;
 
 export default ({ acp, usageText, env }) => {
   const home = env.HOME;
@@ -21,6 +22,34 @@ export default ({ acp, usageText, env }) => {
         }))) });
       } catch (_) { resolve({ note: String(stderr || (err && err.message) || 'The quota could not be read.').trim().split('\n')[0].replace(/^error: /, '') }); }
     });
+  });
+  // The conversations of a folder: `agy conversations list` has those of every folder, with minutes only, so its ACP server is asked.
+  const sessions = (cmd, cwd) => new Promise((resolve) => {
+    const found = [];
+    let rest = '';
+    const p = spawn(cmd, ['acp'], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] });
+    const done = () => { clearTimeout(late); p.kill(); resolve(found); };
+    const late = setTimeout(done, 8000);
+    const say = (id, method, params) => p.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    p.on('error', done);
+    p.on('close', done);
+    p.stdin.on('error', () => {});
+    p.stdout.setEncoding('utf8');
+    p.stdout.on('data', (d) => {
+      const lines = (rest + d).split('\n');
+      rest = lines.pop();
+      for (const line of lines) {
+        let m;
+        try { m = JSON.parse(line); } catch (_) { continue; }
+        if (m.id === undefined || m.method) continue;
+        if (!m.result) { done(); return; }
+        for (const c of m.result.sessions || []) if (c.cwd === cwd) found.push({ id: c.sessionId, title: String(c.title || '').trim(), at: Date.parse(c.updatedAt) || 0 });
+        const cursor = m.result.nextCursor;
+        if (m.id === 0 || (cursor && m.id < 10)) say(m.id + 1, 'session/list', { cwd, ...(cursor ? { cursor } : {}) });
+        else { done(); return; }
+      }
+    });
+    say(0, 'initialize', { protocolVersion: 1, clientCapabilities: {} });
   });
   return acp({
     commands: { usage: async (S, args, { cmd }) => usageText({ context: S.info.context, ...await quota(cmd, S.info.cwd) }) },
@@ -39,13 +68,9 @@ export default ({ acp, usageText, env }) => {
       return /subagent/.test(u.name || '') ? 'agent' : u.kind;
     },
     askedIn: (u) => (u.name === 'ask_question' && u.rawInput && Array.isArray(u.rawInput.questions) ? u.rawInput.questions.map((q) => ({ text: String(q.question || '') })) : null),
-    errorIn: (text) => (text.match(/^\s*⚠ agent executor error: (?:generating and executing: )?([\s\S]*)/) || [])[1]?.trim() || '',
-    past(cwd, cmd) {
-      let out = '';
-      try { out = execFileSync(cmd, ['conversations', 'list'], { cwd, encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (_) { return []; }
-      return out.split('\n').map((l) => l.match(LIST_LINE)).filter(Boolean)
-        .map((m) => ({ id: m[1], title: m[3].trim(), at: Date.parse(`${m[2].replace(' ', 'T')}Z`) || 0 }));
-    },
+    errorIn: (text) => { const m = text.match(PROVIDER_ERROR); return m ? (m[1] || m[2] || '').trim() : ''; },
+    toolPatch: (u, p) => (p.output && EXITED.test(p.output) ? { output: p.output.replace(EXITED, '') } : null),
+    past: (cwd, cmd) => sessions(cmd, cwd),
     kept(S) {
       try { return fs.readdirSync(path.join(home, '.gemini', 'antigravity-cli', 'conversations')).some((f) => f.startsWith(S.info.nativeId)); } catch (_) { return false; }
     },

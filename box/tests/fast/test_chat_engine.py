@@ -22,7 +22,7 @@ const code = (p) => p.then(() => 'ok', (e) => e.code);
 const said = (c) => textOf(c.items);
 try {
 %%s
-} catch (err) { console.error(err.stack); await Promise.race([finish(), sleep(3000)]); process.exit(1); }
+} catch (err) { console.error(err.stack); await Promise.race([finish(1), sleep(3000)]); process.exit(1); }
 await finish();
 """ % json.dumps(WORLD)
 
@@ -69,7 +69,7 @@ class Chat(unittest.TestCase):
         await c.say('alpha'); await c.done(); await c.call('sleep');
         fs.writeFileSync(`${T}/agent/broken`, '');
         need(await code(c.call('prompt', { text: 'beta' })) === 'no_start', 'no word');
-        await c.until((x) => x.info.error);
+        await c.until((x) => x.info.error && !x.wants.size);
         need(/broken today|code 3/.test(c.info.error) && !c.wants.size, [c.info.error, c.wants.size]);
         fs.unlinkSync(`${T}/agent/broken`);
         await c.say('gamma'); await c.done();
@@ -141,6 +141,16 @@ class Chat(unittest.TestCase):
         await c.call('stop'); await c.done();
         need(c.items.some((i) => i.code === 'stopped') && !c.items.some((i) => i.live) && !/the end/.test(said(c)), c.items);
         await c.say('after'); await c.done(); need(/You said: after/.test(said(c)), said(c));
+        """)
+
+    def test_a_request_with_the_number_of_one_of_the_process_before_is_answered(self):
+        self.run_js("""
+        const w = await boot(); const c = await w.fresh(); const ids = [];
+        for (let i = 0; i < 2; i++) {
+          await c.say('ask'); const a = await c.asked(); ids.push(a.id);
+          await c.answer(a, { option: a.options[0].id }); await c.done(); await c.call('sleep'); await c.until((x) => !x.info.proc);
+        }
+        need(ids[0] === ids[1] && !c.asks.size, ids);
         """)
 
     def test_stop_with_a_request_or_a_question_open_answers_it(self):
@@ -271,7 +281,7 @@ class Chat(unittest.TestCase):
         const go = (o) => w.a.post('/v1/chats/adopt', { tab: 't5', argv: ['demo', '--all'], ...o });
         need(await code(go()) === 'busy' && !tabs.closed.length, 'cut its work');
         row.status = { state: 'idle' };
-        const c = await w.open((await go()).id); await c.until((x) => x.info.proc);
+        const c = await w.open((await go()).id); await c.until((x) => x.info.proc && /alpha/.test(said(x)));
         need(tabs.closed.join() === 't5' && c.info.nativeId === native && /alpha/.test(said(c)), 'not the same conversation');
         const { labels } = await w.a.get(`/v1/chats/${c.id}`);
         need(labels['swarmbox.title'] === 'Fix it' && labels['swarmbox.title_source'] === 'auto', labels);
@@ -293,6 +303,34 @@ class Chat(unittest.TestCase):
         const { id } = await go();
         need(tabs.closed.join() === 't5' && logOf(id)[0].v.nativeId === 'n1', logOf(id)[0]);
         """ % json.dumps(WORLD))
+
+    def test_a_terminal_that_names_no_conversation_is_taken_only_when_it_can_be_told(self):
+        self.run_js("""
+        const tabs = fakeTabs(); const w = await boot({ tabs });
+        const row = (tab) => ({ tab, agent: 'demo', dir: `${T}/work`, status: { state: 'idle' } });
+        const write = (id, at) => { fs.writeFileSync(`${T}/agent/${id}.json`, '["alpha"]'); fs.utimesSync(`${T}/agent/${id}.json`, at / 1000, at / 1000); };
+        const now = Date.now(); const go = (o) => w.a.post('/v1/chats/adopt', { tab: 't5', argv: ['demo'], created: now - 5000, ...o });
+        tabs.rows = [row('t5'), row('t6')]; write('old', now - 60000); write('n1', now);
+        need(await code(go()) === 'not_told' && !tabs.closed.length, 'another tab may have it');
+        tabs.rows = [row('t5')]; write('n2', now);
+        need(await code(go()) === 'not_told' && !tabs.closed.length, 'two of them');
+        need(await code(go({ created: now + 60000, argv: ['demo', 'resume', '--last'] })) === 'not_told' && !tabs.closed.length, 'an older one, not named');
+        fs.rmSync(`${T}/agent/n2.json`);
+        need(logOf((await go()).id)[0].v.nativeId === 'n1' && tabs.closed.join() === 't5', 'the only one');
+        tabs.rows = [row('t5')];
+        need(logOf((await go({ argv: ['demo', 'resume', 'old'] })).id)[0].v.nativeId === 'old', 'the one it was started with');
+        """)
+
+    def test_a_chat_nobody_wrote_in_starts_new_in_the_terminal_and_brings_back_what_was_said_there(self):
+        self.run_js("""
+        const tabs = fakeTabs(); const w = await boot({ tabs }); const c = await w.fresh();
+        await c.until((x) => x.info.nativeId); const first = c.info.nativeId; fs.rmSync(`${T}/agent/${first}.json`, { force: true });
+        await c.call('terminal');
+        need(!tabs.opened[0].args.length, tabs.opened[0].args);
+        await sleep(20); fs.writeFileSync(`${T}/agent/there.json`, '["alpha in the terminal"]');
+        tabs.rows[0].status = { state: 'idle' }; await c.call('chat');
+        await c.until((x) => x.info.nativeId === 'there' && /alpha in the terminal/.test(said(x)));
+        """)
 
     def test_a_terminal_closed_by_hand_brings_the_conversation_back(self):
         self.run_js("""

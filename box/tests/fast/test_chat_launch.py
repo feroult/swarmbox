@@ -56,7 +56,9 @@ class Launch(unittest.TestCase):
                 "SB_STATE_DIR": os.path.join(self.home, "state", "swarmbox"), "SB_DATA_DIR": os.path.join(self.home, "data"), "SWARMBOX_YOLO": yolo}
 
     def in_a_tab(self, agent, yolo):
-        subprocess.run(["bash", "-c", 'eval "$(swarmbox-agents sh)" && "$1"', "tab", agent["cmd"]], cwd=self.work, env=self.env(yolo), check=True)
+        shell = os.path.join(os.path.dirname(agent["dir"]), "shell.sh")
+        script = 'eval "$(swarmbox-agents sh)" && ' + ('source "$2" && ' if agent["hooks"]["shell"] and os.path.isfile(shell) else '') + '"$1"'
+        subprocess.run(["bash", "-c", script, "tab", agent["cmd"], shell], cwd=self.work, env=self.env(yolo), check=True)
         with open(os.path.join(self.home, "argv")) as f:
             argv = f.read().split("\0")[:-1]
         with open(os.path.join(self.home, "env")) as f:
@@ -64,8 +66,8 @@ class Launch(unittest.TestCase):
         return argv, env
 
     def in_a_chat(self, agent, yolo):
-        js = "import { launchOf } from %s; const [cmd, cwd, yolo] = process.argv.slice(2); console.log(JSON.stringify(await launchOf({ cmd }, { cwd, yolo: yolo === '1', chat: 'c1' })));" % json.dumps(LAUNCH)
-        p = subprocess.run(["node", "--input-type=module", "-", agent["cmd"], self.work, yolo], input=js, env=self.env(yolo), stdout=subprocess.PIPE,
+        js = "import { launchOf } from %s; const [cmd, dir, cwd, yolo] = process.argv.slice(2); console.log(JSON.stringify(await launchOf({ cmd, dir }, { cwd, yolo: yolo === '1', chat: 'c1' })));" % json.dumps(LAUNCH)
+        p = subprocess.run(["node", "--input-type=module", "-", agent["cmd"], agent["dir"], self.work, yolo], input=js, env=self.env(yolo), stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, universal_newlines=True)
         self.assertEqual(p.returncode, 0, p.stderr)
         return json.loads(p.stdout)
@@ -82,9 +84,14 @@ class Launch(unittest.TestCase):
                     argv, env = self.in_a_tab(a, yolo)
                     got = self.in_a_chat(a, yolo)
                     self.assertEqual(got["cmd"], a["cmd"])
-                    self.assertEqual(got["yolo"] + got["mcp"] + got["context"], argv)
-                    self.assertEqual(got["yolo"], a["yolo_args"] if yolo == "1" else [])
-                    self.assertTrue(got["context"], "no context")
+                    if a["hooks"]["shell"]:
+                        for w in got["yolo"]:
+                            self.assertIn(w, argv)
+                    else:
+                        self.assertEqual(got["yolo"] + got["mcp"] + got["context"], argv)
+                        self.assertEqual(got["yolo"], a["yolo_args"] if yolo == "1" else [])
+                        if a["context_args"]:
+                            self.assertTrue(got["context"], "no context")
                     self.assertEqual(got["env"].get(secret), "saved-key")
                     self.assertEqual({k: env[k] for k in got["env"]}, got["env"])
 

@@ -239,7 +239,7 @@ jobs:
         run: |
           set -o pipefail
           podman run --rm --entrypoint bash -v "$PWD:/box:ro" "$SWARMBOX_IMAGE_TAG" -c '
-            swarmbox-addon install claude && swarmbox-addon install antigravity &&
+            for a in claude antigravity codex copilot opencode grok; do swarmbox-addon install "$a" || exit 1; done &&
             PYTHONDONTWRITEBYTECODE=1 SWARMBOX_TEST_REAL_AGENTS=1 python3 /box/tests/slow/test_chat_real.py' 2>&1 | tee chat.out
           if grep -q 'skipped' chat.out; then echo "the real chat tests were skipped"; exit 1; fi
       - name: Remove the image

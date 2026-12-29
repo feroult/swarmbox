@@ -69,7 +69,7 @@ async function adopt(row) {
   dom.btnChatPlace.disabled = true;
   try {
     const argv = (row.foreground && row.foreground.argv) || [];
-    const r = await boxFetch('/api/chat/chats/adopt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tab: row.address, argv }) });
+    const r = await boxFetch('/api/chat/chats/adopt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tab: row.address, argv, created: row.created_ms }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { showTermToast(errorText(d, t('chat.failed')), 'error', 6000); return; }
     lastOf.set(row.address, d.id); // the Studio goes there when the list has it (app.js, otherView)

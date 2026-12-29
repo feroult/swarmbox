@@ -1,0 +1,8 @@
+- Added: the Chat works with Codex, GitHub Copilot, OpenCode and Grok too, with their models, permission modes, requests, `/usage`, older conversations, and the way to the terminal and back.
+- Fixed: the Chat button over a terminal never closes it for an empty chat: when its conversation cannot be told, the terminal stays open and the Studio says why.
+- Fixed: in the Chat, the first request of an agent that woke up again could be refused with "it was already answered".
+- Fixed: in the Chat, a message to an agent that cannot start again comes back with the reason, instead of waiting for ever.
+- Fixed: in the Chat, `/usage` answers when the agent was asleep.
+- Fixed: the Chat of Antigravity lists the conversations of its own folder only, shows a used-up quota as an error, and marks a command that failed.
+- Fixed: a picture sent to a local model that cannot read pictures no longer spoils the rest of an OpenCode conversation.
+- Fixed: a chat back from the terminal keeps its answers, pictures, hours and `/usage`, and adds what was said there.

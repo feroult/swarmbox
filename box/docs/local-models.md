@@ -91,7 +91,7 @@ keys (`swarmbox config set KEY VALUE`, then `swarmbox reset`) stay the defaults 
 ## Images
 
 With `models.vision` on (the default), a model that can read images loads with its vision projector, and the endpoint file says
-`"images": true`: OpenCode then accepts images (pasted or attached) and sends them to it. Settings › Local models shows it as Images.
+`"images": true`: OpenCode then accepts images (pasted or attached) and sends them to it. Without it OpenCode is told that the model reads text only. Settings › Local models shows it as Images.
 
 - **Basalt:** a `.basalt` pack holds its projector (the `vision/mmproj` section). The service reads the pack's header and starts the
   engine with `vision: dynamic` (the encoder runs inside the engine on the GPU: no memory at rest). A pack without a projector loads

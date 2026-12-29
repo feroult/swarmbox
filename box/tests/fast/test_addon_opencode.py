@@ -218,7 +218,8 @@ class PrepareRenderTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         p = self.data()["provider"]["local"]
         self.assertEqual(p["options"]["baseURL"], "http://127.0.0.1:17690/v1")
-        self.assertEqual(p["models"], {"qwen3-8b": {"name": "qwen3-8b", "limit": {"context": 32768, "output": 8192}}})
+        self.assertEqual(p["models"], {"qwen3-8b": {"name": "qwen3-8b", "limit": {"context": 32768, "output": 8192},
+                                                    "attachment": False, "modalities": {"input": ["text"], "output": ["text"]}}})
         self.assertEqual(self.data()["model"], "local/qwen3-8b")
         r = self.prepare(LOCAL_LLM_URL="http://h/v1", LOCAL_LLM_MODEL="mine")
         self.assertEqual(self.data()["model"], "local/mine")
@@ -247,7 +248,12 @@ class PrepareRenderTest(unittest.TestCase):
         self.assertEqual((m["attachment"], m["modalities"]), (True, {"input": ["text", "image"], "output": ["text"]}))
         write(os.path.join(self.run_dir, "local-llm.json"), json.dumps(ep))
         self.assertEqual(self.prepare().returncode, 0)
-        self.assertNotIn("modalities", self.data()["provider"]["local"]["models"]["m"])
+        m = self.data()["provider"]["local"]["models"]["m"]
+        # said, not left out: OpenCode then tells the model that there was a picture, and no request with one spoils the conversation
+        self.assertEqual((m["attachment"], m["modalities"]), (False, {"input": ["text"], "output": ["text"]}))
+        # what the variables name can be any model: nothing is said about it
+        self.assertEqual(self.prepare(LOCAL_LLM_URL="http://h/v1", LOCAL_LLM_MODEL="mine").returncode, 0)
+        self.assertNotIn("modalities", self.data()["provider"]["local"]["models"]["mine"])
 
     def test_the_file_is_private_with_the_mcp_mirror_too_whatever_the_umask(self):
         # the configuration can hold LOCAL_LLM_KEY: the file that is moved into place (the mirror step writes a second one) is mode 600

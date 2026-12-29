@@ -19,10 +19,18 @@ BIN_DIR = os.environ.get("CHAT_BIN_DIR") or os.path.expanduser("~/.local/bin")
 @unittest.skipUnless(os.environ.get("SWARMBOX_TEST_REAL_AGENTS") == "1", "needs the real agents: SWARMBOX_TEST_REAL_AGENTS=1, CHAT_BIN_DIR")
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class RealAgents(unittest.TestCase):
+    def _has_program(self, p):
+        candidates = (
+            os.path.join(BIN_DIR, p),
+            os.path.expanduser(os.path.join("~/.local/share/swarmbox/addons", p, "current/bin", p)),
+            os.path.join("/opt/swarmbox/addons", p, "current/bin", p),
+        )
+        return any(os.path.exists(c) for c in candidates)
+
     def check(self, what, *programs):
         for p in programs:
-            if not os.path.exists(os.path.join(BIN_DIR, p)):
-                self.skipTest("no %s in %s" % (p, BIN_DIR))
+            if not self._has_program(p):
+                self.skipTest("no %s in %s or addons" % (p, BIN_DIR))
         p = subprocess.run(["sh", SCRIPT, what], env=dict(os.environ, CHAT_BIN_DIR=BIN_DIR), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            universal_newlines=True, timeout=300)
         print(p.stdout)
@@ -33,6 +41,18 @@ class RealAgents(unittest.TestCase):
 
     def test_agy(self):
         self.check("agy", "agy")
+
+    def test_codex(self):
+        self.check("codex", "codex")
+
+    def test_copilot(self):
+        self.check("copilot", "copilot")
+
+    def test_opencode(self):
+        self.check("opencode", "opencode")
+
+    def test_grok(self):
+        self.check("grok", "grok")
 
     def test_endurance(self):
         self.check("endurance", "claude", "agy")

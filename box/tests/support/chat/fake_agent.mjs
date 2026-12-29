@@ -5,7 +5,6 @@
 // FAKE_AGENT_DIR: it keeps its conversations there, and appends each prompt it hears to heard.txt.
 import fs from 'node:fs';
 import path from 'node:path';
-import readline from 'node:readline';
 
 const dir = process.env.FAKE_AGENT_DIR;
 if (fs.existsSync(path.join(dir, 'broken'))) { console.error('it is broken today'); process.exit(3); }
@@ -128,7 +127,11 @@ async function prompt(id, p) {
   say({ id, result: { stopReason } });
 }
 
-readline.createInterface({ input: process.stdin }).on('line', (line) => {
+// not readline: it ends a line at U+2028 too, which may be inside a message
+let rest = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); lines.forEach(hear); });
+function hear(line) {
   const m = JSON.parse(line);
   const p = m.params || {};
   if (!m.method) { waits.get(m.id)(m); waits.delete(m.id); return; }
@@ -151,4 +154,5 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     case 'session/cancel': stop = true; break;
     default: say({ id: m.id, error: { code: -32601, message: 'no' } });
   }
-}).on('close', () => process.exit(0));
+}
+process.stdin.on('end', () => process.exit(0));
