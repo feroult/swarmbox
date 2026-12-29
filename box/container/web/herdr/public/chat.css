@@ -180,7 +180,8 @@
 .c-step[data-kind="agent"] > .c-step-head .c-target { font-family: inherit; font-size: inherit; }
 .c-peek { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-style: italic; font-size: calc(12.5px * var(--ui, 1)); }
 .c-target { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: calc(12px * var(--ui, 1)); color: var(--text); opacity: 0.86; background: none; padding: 0; }
-.c-step-right { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 7px; }
+/* how it went stands by the words, not across the line: on a wide screen nobody would tie the two */
+.c-step-right { flex: none; display: inline-flex; align-items: center; gap: 7px; }
 .c-meta { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .c-meta.is-bad { color: var(--error); background: color-mix(in srgb, var(--error) 10%, transparent); padding: 1px 8px; border-radius: var(--r-pill); font-family: var(--mono); font-size: calc(11px * var(--ui, 1)); font-weight: 550; }
 .c-meta.is-ask { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); padding: 1px 8px; border-radius: var(--r-pill); font-family: var(--mono); font-size: calc(11px * var(--ui, 1)); font-weight: 550; }
