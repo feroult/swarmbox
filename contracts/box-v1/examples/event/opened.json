@@ -1,0 +1,28 @@
+{
+  "cursor": "k3f9:1036",
+  "type": "session.opened",
+  "at": "2026-12-28T21:58:40Z",
+  "session_id": "ses_01JG8Z4K7Q",
+  "request_id": "req_01JG900000",
+  "data": {
+    "session": {
+      "id": "ses_01JG8Z4K7Q",
+      "revision": 1,
+      "environment": { "id": "box", "kind": "box" },
+      "agent": "claude",
+      "view": "chat",
+      "state": "starting",
+      "problem": null,
+      "stuck_since": null,
+      "title": "",
+      "folder": { "root": "home", "path": "shop-api" },
+      "worktree": { "id": "wt_01JG8Z4K80", "branch": "sb/wt-41c0", "base": "main" },
+      "owner": null,
+      "asks": 0,
+      "last_reply": null,
+      "opened_by": { "client": "studio", "device": null },
+      "created_at": "2026-12-28T21:58:40Z",
+      "changed_at": "2026-12-28T21:58:40Z"
+    }
+  }
+}

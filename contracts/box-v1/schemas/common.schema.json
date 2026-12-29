@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/common.schema.json",
+  "title": "Shared definitions of box-v1",
+  "description": "Types the other box-v1 schemas refer to.",
+  "$defs": {
+    "timestamp": { "description": "RFC 3339, UTC, with a Z.", "type": "string", "format": "date-time", "pattern": "Z$" },
+    "session_id": {
+      "description": "A session. Unique in every box and never used again: a client may keep sessions of several boxes in one list.",
+      "type": "string",
+      "pattern": "^ses_[0-9A-HJKMNP-TV-Z]{10,26}$"
+    },
+    "message_id": { "description": "A message somebody sent to an agent.", "type": "string", "pattern": "^msg_[0-9A-HJKMNP-TV-Z]{10,26}$" },
+    "job_id": {
+      "description": "A long job of the box (an addon being installed, a stack being built).",
+      "type": "string",
+      "pattern": "^job_[0-9A-HJKMNP-TV-Z]{10,26}$"
+    },
+    "worktree_id": { "description": "A worktree the box manages.", "type": "string", "pattern": "^wt_[0-9A-HJKMNP-TV-Z]{10,26}$" },
+    "request_id": {
+      "description": "Made by the client, one for each thing it asks. The same id asked again gets the first answer again and does nothing twice.",
+      "type": "string",
+      "pattern": "^req_[0-9A-HJKMNP-TV-Z]{10,26}$"
+    },
+    "item_id": {
+      "description": "One item of a conversation; it means something only inside its session.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "cursor": {
+      "description": "<journal>:<n>, a place in a numbered sequence. n grows by one with no gaps. Another journal means that the sequence began again and the client takes a new snapshot. A client keeps it and gives it back; it compares n only between cursors of the same journal.",
+      "type": "string",
+      "pattern": "^[a-z0-9]{1,16}:(0|[1-9][0-9]*)$"
+    },
+    "author": {
+      "description": "Who asked. It says who claims to ask, for the record: it is not a permission, because everything in the box runs as one user.",
+      "type": "object",
+      "required": ["client", "device"],
+      "properties": {
+        "client": {
+          "description": "Which program asks: studio, mobile, cli, sysop, t3. An open word.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,31}$"
+        },
+        "device": {
+          "description": "The paired device, written by the gateway for what comes from outside; null inside the box.",
+          "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 128 }, { "type": "null" }]
+        }
+      },
+      "additionalProperties": false
+    },
+    "request": {
+      "description": "What every request that changes something carries.",
+      "type": "object",
+      "required": ["id", "author"],
+      "properties": { "id": { "$ref": "#/$defs/request_id" }, "author": { "$ref": "#/$defs/author" } },
+      "additionalProperties": false
+    },
+    "environment": {
+      "description": "Where the session runs. Always {id: box, kind: box} in this version.",
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+        "kind": {
+          "description": "box today. An open word: a client that does not know it shows the session as any other.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "place": {
+      "description": "A file or a folder. Never an absolute path, so that a session may one day run elsewhere.",
+      "type": "object",
+      "required": ["root", "path"],
+      "properties": {
+        "root": {
+          "description": "session: the folder of the session. home: the home folder of the box. box: anywhere else, from its root.",
+          "enum": ["session", "home", "box"]
+        },
+        "path": {
+          "description": "Relative to root, with no .. in it; empty for the root itself.",
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^([^/]|$)",
+          "not": { "pattern": "(^|/)\\.\\.(/|$)" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "agent_id": {
+      "description": "claude, codex, copilot... An open word: agents come as addons.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+    },
+    "outcome": {
+      "description": "How a turn ended: by itself, because somebody stopped it, or by an error.",
+      "enum": ["done", "stopped", "failed"]
+    }
+  }
+}

@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/item.schema.json",
+  "title": "One item of a conversation",
+  "description": "What a client draws, in order. A client shows a type it does not know as a line with its type, and never drops the others.",
+  "$defs": {
+    "user": {
+      "type": "object",
+      "required": ["id", "at", "parent", "type", "text", "images", "by", "message_id"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/item_id" },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "parent": {
+          "description": "The tool item of the helper it belongs to; null in the conversation itself.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/item_id" }, { "type": "null" }]
+        },
+        "type": { "const": "user" },
+        "text": { "type": "string" },
+        "images": {
+          "type": "array",
+          "items": {
+            "description": "GET /v1/sessions/ID/images/IMAGE",
+            "type": "object",
+            "required": ["id", "mime"],
+            "properties": { "id": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" }, "mime": { "type": "string", "pattern": "^image/" } },
+            "additionalProperties": false
+          }
+        },
+        "by": {
+          "description": "null when it was typed in the agent's own terminal.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/author" }, { "type": "null" }]
+        },
+        "message_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/message_id" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    },
+    "text": {
+      "type": "object",
+      "required": ["id", "at", "parent", "type", "text", "live"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/item_id" },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "parent": {
+          "description": "The tool item of the helper it belongs to; null in the conversation itself.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/item_id" }, { "type": "null" }]
+        },
+        "type": { "const": "text" },
+        "text": { "description": "Markdown.", "type": "string" },
+        "live": { "description": "It still grows.", "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "thought": {
+      "type": "object",
+      "required": ["id", "at", "parent", "type", "text", "live"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/item_id" },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "parent": {
+          "description": "The tool item of the helper it belongs to; null in the conversation itself.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/item_id" }, { "type": "null" }]
+        },
+        "type": { "const": "thought" },
+        "text": { "type": "string" },
+        "live": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "tool": {
+      "type": "object",
+      "required": [
+        "id",
+        "at",
+        "parent",
+        "type",
+        "name",
+        "kind",
+        "title",
+        "status",
+        "input",
+        "output",
+        "output_cut",
+        "exit_code",
+        "diffs",
+        "images",
+        "background"
+      ],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/item_id" },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "parent": {
+          "description": "The tool item of the helper it belongs to; null in the conversation itself.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/item_id" }, { "type": "null" }]
+        },
+        "type": { "const": "tool" },
+        "name": { "description": "The agent's own name for it.", "type": "string", "minLength": 1 },
+        "kind": { "enum": ["read", "edit", "execute", "search", "fetch", "agent", "mcp", "question", "plan", "other"] },
+        "title": { "type": "string" },
+        "status": {
+          "description": "writing: the agent still writes the call. pending: it waits for an answer.",
+          "enum": ["writing", "pending", "running", "done", "failed", "denied", "stopped"]
+        },
+        "input": { "description": "What it was given, as text to show.", "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "output": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "output_cut": { "description": "The output was longer than what is here.", "type": "boolean" },
+        "exit_code": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+        "diffs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["file", "hunks"],
+            "properties": {
+              "file": { "$ref": "common.schema.json#/$defs/place" },
+              "hunks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["old_start", "new_start", "lines"],
+                  "properties": {
+                    "old_start": { "type": "integer", "minimum": 0 },
+                    "new_start": { "type": "integer", "minimum": 0 },
+                    "lines": {
+                      "description": "Each begins with a space, + or -.",
+                      "type": "array",
+                      "items": { "type": "string", "pattern": "^[ +-]" }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "description": "GET /v1/sessions/ID/images/IMAGE",
+            "type": "object",
+            "required": ["id", "mime"],
+            "properties": { "id": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" }, "mime": { "type": "string", "pattern": "^image/" } },
+            "additionalProperties": false
+          }
+        },
+        "background": { "description": "It goes on after the turn.", "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "plan": {
+      "type": "object",
+      "required": ["id", "at", "parent", "type", "steps"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/item_id" },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "parent": {
+          "description": "The tool item of the helper it belongs to; null in the conversation itself.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/item_id" }, { "type": "null" }]
+        },
+        "type": { "const": "plan" },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "status"],
+            "properties": { "text": { "type": "string", "minLength": 1 }, "status": { "enum": ["pending", "running", "done"] } },
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "notice": {
+      "type": "object",
+      "required": ["id", "at", "parent", "type", "level", "code", "text", "args"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/item_id" },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "parent": {
+          "description": "The tool item of the helper it belongs to; null in the conversation itself.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/item_id" }, { "type": "null" }]
+        },
+        "type": { "const": "notice" },
+        "level": { "enum": ["info", "warning", "error"] },
+        "code": { "description": "What a client translates. An open word.", "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "text": { "description": "The same in English.", "type": "string", "minLength": 1 },
+        "args": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } }
+      },
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "required": ["type"],
+  "oneOf": [
+    { "$ref": "#/$defs/user" },
+    { "$ref": "#/$defs/text" },
+    { "$ref": "#/$defs/thought" },
+    { "$ref": "#/$defs/tool" },
+    { "$ref": "#/$defs/plan" },
+    { "$ref": "#/$defs/notice" }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "op": "listen",
+  "id": "c1",
+  "channel": "conversation",
+  "after": null
+}

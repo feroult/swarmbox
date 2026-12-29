@@ -1,4 +1,4 @@
-"""The contracts at the repository root (contracts/m-v1, contracts/power-v1) for the box's tests: what the box answers must be
+"""The contracts at the repository root (contracts/box-v1, m-v1, power-v1) for the box's tests: what the box answers must be
 valid against the same schemas the other side's tests read. A JSON Schema (draft 2020-12) validator of the parts those schemas
 use, standard library only (tests/README.md); tests/fast/test_contracts.py proves it against every example of each contract.
 Without `family`, a name is one of /m/v1's.
@@ -14,7 +14,7 @@ SCHEMAS = os.path.join(ROOT, "schemas")
 EXAMPLES = os.path.join(ROOT, "examples")
 VECTORS = os.path.join(ROOT, "vectors")
 BASE = "https://swarmbox.dev/contracts/"
-FAMILIES = ("m-v1", "power-v1")
+FAMILIES = ("box-v1", "m-v1", "power-v1")
 
 _cache = {}
 

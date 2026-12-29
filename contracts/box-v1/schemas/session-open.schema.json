@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/session-open.schema.json",
+  "title": "Open a session",
+  "description": "POST /v1/sessions. Answered as soon as the session exists: it never waits for the Sysop, a model or the agent.",
+  "type": "object",
+  "required": ["request", "agent", "view", "folder", "worktree", "mode", "model", "title", "message"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "agent": {
+      "description": "null for a plain shell, which has a terminal only.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/agent_id" }, { "type": "null" }]
+    },
+    "view": { "enum": ["chat", "terminal"] },
+    "folder": { "$ref": "common.schema.json#/$defs/place" },
+    "worktree": {
+      "description": "Not null: a new worktree of the repository in folder, from base (null: its main branch).",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["base"],
+          "properties": { "base": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] } },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "mode": {
+      "description": "One of the agent's modes; null: the box's own choice.",
+      "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+    },
+    "model": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+    "title": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 120 }, { "type": "null" }] },
+    "message": {
+      "description": "The first message, sent when the agent can listen.",
+      "anyOf": [{ "$ref": "message.schema.json#/$defs/content" }, { "type": "null" }]
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [{ "if": { "properties": { "agent": { "type": "null" } } }, "then": { "properties": { "view": { "const": "terminal" } } } }]
+}

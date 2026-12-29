@@ -1,0 +1,8 @@
+{
+  "id": "i8",
+  "at": "2026-12-28T22:10:02Z",
+  "parent": "i5",
+  "type": "text",
+  "text": "Done: `total()` now refuses an empty list.",
+  "live": false
+}

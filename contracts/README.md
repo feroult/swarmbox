@@ -1,14 +1,18 @@
 # Contracts: what the box and the app agree on
 
 The Mobile API `/m/v1` as files that tests read on both sides. [power-v1/](power-v1/README.md) is another one: what a host
-that runs the box in a virtual machine asks it before suspending the VM. The prose that explains it is in
+that runs the box in a virtual machine asks it before suspending the VM. The prose that explains `/m/v1` is in
 [mobile/docs/architecture/04-contracts.md](../mobile/docs/architecture/04-contracts.md) (REST, errors, events) and
 [05-realtime-and-offline.md](../mobile/docs/architecture/05-realtime-and-offline.md) (the journal, resume); the data model
 is [03-data-model.md](../mobile/docs/architecture/03-data-model.md). Where a schema and the prose differ, the schema is the
 contract and the prose is fixed in the same change.
 
+[box-v1/](box-v1/README.md) is a draft that nothing serves yet: the one API of the box for every client. It takes the place of
+`/m/v1` when the core refactor lands ([design/core](../design/core/README.md)).
+
 ```
 contracts/
+├── box-v1/               the box for every client, a draft (box-v1/README.md)
 ├── power-v1/             may the box sleep now (power-v1/README.md)
 └── m-v1/
     ├── schemas/          JSON Schema (draft 2020-12), one file per message or shared type, $id under

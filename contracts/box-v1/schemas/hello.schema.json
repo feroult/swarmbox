@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/hello.schema.json",
+  "title": "What this box is and can do",
+  "description": "GET /v1. The first thing a client asks, and again after every reconnection.",
+  "type": "object",
+  "required": ["api", "version", "draft", "box", "capabilities", "journal", "agents", "now"],
+  "properties": {
+    "api": { "const": "box-v1" },
+    "version": { "description": "The minor grows with every addition.", "type": "string", "pattern": "^1\\.(0|[1-9][0-9]*)$" },
+    "draft": { "description": "true while the contract may still change without a new major.", "type": "boolean" },
+    "box": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^box_[0-9A-HJKMNP-TV-Z]{10,26}$" },
+        "name": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "capabilities": {
+      "description": "The groups this box serves and the version of each: events, sessions, conversations, terminals. A group that is not here is not served; one a client does not know is ignored.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "type": "integer", "minimum": 1 }
+    },
+    "journal": {
+      "description": "The events that can still be asked for.",
+      "type": "object",
+      "required": ["head", "oldest"],
+      "properties": { "head": { "$ref": "common.schema.json#/$defs/cursor" }, "oldest": { "$ref": "common.schema.json#/$defs/cursor" } },
+      "additionalProperties": false
+    },
+    "agents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "installed", "views", "modes", "can"],
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/agent_id" },
+          "name": { "type": "string", "minLength": 1 },
+          "installed": { "type": "boolean" },
+          "views": {
+            "description": "How a session of it can be opened.",
+            "type": "array",
+            "items": { "enum": ["chat", "terminal"] },
+            "uniqueItems": true
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "role"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "name": { "type": "string", "minLength": 1 },
+                "role": {
+                  "description": "What the mode means for any agent; a client translates this, not name.",
+                  "enum": ["ask", "edits", "plan", "auto", "bypass"]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "can": {
+            "description": "images, plan, cost, helpers... An open list: a client shows only what is here.",
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[a-z_]+$" },
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "now": { "$ref": "common.schema.json#/$defs/timestamp" }
+  },
+  "additionalProperties": false
+}

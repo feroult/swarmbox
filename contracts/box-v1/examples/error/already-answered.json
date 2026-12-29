@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "already_answered",
+    "message": "the permission was answered from mobile",
+    "retryable": false,
+    "request_id": "req_01JG900003"
+  }
+}

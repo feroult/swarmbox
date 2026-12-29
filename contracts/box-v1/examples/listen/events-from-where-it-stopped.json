@@ -1,0 +1,7 @@
+{
+  "op": "listen",
+  "id": "ev",
+  "channel": "events",
+  "after": "k3f9:1039",
+  "types": null
+}

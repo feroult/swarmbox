@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/ask.schema.json",
+  "title": "What an agent waits for",
+  "description": "A permission, one or more questions, or a plan to approve.",
+  "type": "object",
+  "required": ["id", "at", "kind", "title", "item_id", "command", "diffs", "text", "options", "questions"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/item_id" },
+    "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "kind": { "enum": ["permission", "question", "plan"] },
+    "title": { "type": "string" },
+    "item_id": {
+      "description": "The tool item it is about.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/item_id" }, { "type": "null" }]
+    },
+    "command": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+    "diffs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "hunks"],
+        "properties": {
+          "file": { "$ref": "common.schema.json#/$defs/place" },
+          "hunks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["old_start", "new_start", "lines"],
+              "properties": {
+                "old_start": { "type": "integer", "minimum": 0 },
+                "new_start": { "type": "integer", "minimum": 0 },
+                "lines": {
+                  "description": "Each begins with a space, + or -.",
+                  "type": "array",
+                  "items": { "type": "string", "pattern": "^[ +-]" }
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "text": { "description": "The plan, in Markdown, or the reason the agent gave.", "anyOf": [{ "type": "string" }, { "type": "null" }] },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "role"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "label": { "type": "string", "minLength": 1 },
+          "role": {
+            "description": "What a client translates and colours.",
+            "enum": ["allow", "always", "deny", "approve", "keep_planning", "choice"]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "text", "many", "free", "options"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "text": { "type": "string", "minLength": 1 },
+          "many": { "description": "More than one may be chosen.", "type": "boolean" },
+          "free": { "description": "Own words are taken.", "type": "boolean" },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["label", "about"],
+              "properties": {
+                "label": { "type": "string", "minLength": 1 },
+                "about": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    { "if": { "properties": { "kind": { "const": "question" } } }, "then": { "properties": { "questions": { "minItems": 1 } } } },
+    {
+      "if": { "properties": { "kind": { "enum": ["permission", "plan"] } } },
+      "then": { "properties": { "options": { "minItems": 1 }, "questions": { "maxItems": 0 } } }
+    }
+  ]
+}

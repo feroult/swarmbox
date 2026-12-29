@@ -1,0 +1,24 @@
+{
+  "api": "box-v1",
+  "version": "1.4",
+  "draft": false,
+  "box": { "id": "box_01JF00Q2ZT", "name": "swarmbox" },
+  "capabilities": { "events": 1, "sessions": 2, "conversations": 1, "terminals": 1, "previews": 1 },
+  "journal": { "head": "k3f9:1042", "oldest": "k3f9:1" },
+  "agents": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "installed": true,
+      "views": ["chat", "terminal"],
+      "modes": [
+        { "id": "default", "name": "Ask", "role": "ask" },
+        { "id": "plan", "name": "Plan", "role": "plan" },
+        { "id": "bypassPermissions", "name": "Auto-approve", "role": "bypass" }
+      ],
+      "can": ["images", "plan", "cost", "helpers"]
+    },
+    { "id": "grok", "name": "Grok", "installed": false, "views": ["chat", "terminal"], "modes": [], "can": [] }
+  ],
+  "now": "2026-12-28T22:10:05Z"
+}

@@ -1,0 +1,5 @@
+{
+  "op": "refused",
+  "id": "c1",
+  "error": { "code": "not_found", "message": "no such session", "retryable": false, "request_id": null }
+}

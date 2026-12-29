@@ -1,0 +1,7 @@
+{
+  "request": { "id": "req_01JG900003", "author": { "client": "mobile", "device": "dev_8c1f" } },
+  "ask_id": "perm-3",
+  "option": "deny",
+  "answers": null,
+  "note": "Use the unit tests only."
+}

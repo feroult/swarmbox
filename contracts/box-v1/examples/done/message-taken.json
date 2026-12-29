@@ -1,0 +1,24 @@
+{
+  "request_id": "req_01JG900001",
+  "repeated": false,
+  "session": {
+    "id": "ses_01JG8Z4K7Q",
+    "revision": 11,
+    "environment": { "id": "box", "kind": "box" },
+    "agent": "claude",
+    "view": "chat",
+    "state": "working",
+    "problem": null,
+    "stuck_since": null,
+    "title": "Refuse empty totals in calc.py",
+    "folder": { "root": "home", "path": "shop-api" },
+    "worktree": { "id": "wt_01JG8Z4K80", "branch": "sb/wt-41c0", "base": "main" },
+    "owner": null,
+    "asks": 0,
+    "last_reply": null,
+    "opened_by": { "client": "studio", "device": null },
+    "created_at": "2026-12-28T21:58:40Z",
+    "changed_at": "2026-12-28T22:08:10Z"
+  },
+  "message_id": "msg_01JG8ZZ9C1"
+}

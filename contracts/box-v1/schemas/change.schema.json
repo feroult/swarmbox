@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/change.schema.json",
+  "title": "One change of a conversation",
+  "description": "n follows the cursor of the conversation, with no gaps. A client that finds one asks for the channel again.",
+  "$defs": {
+    "item": {
+      "description": "A new item, or the whole of one that changed: it takes the place of the one with its id.",
+      "type": "object",
+      "required": ["n", "op", "item"],
+      "properties": { "n": { "type": "integer", "minimum": 1 }, "op": { "const": "item" }, "item": { "$ref": "item.schema.json" } },
+      "additionalProperties": false
+    },
+    "append": {
+      "description": "More text at the end of a field.",
+      "type": "object",
+      "required": ["n", "op", "item_id", "field", "text"],
+      "properties": {
+        "n": { "type": "integer", "minimum": 1 },
+        "op": { "const": "append" },
+        "item_id": { "$ref": "common.schema.json#/$defs/item_id" },
+        "field": { "enum": ["text", "output", "input"] },
+        "text": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "ask": {
+      "type": "object",
+      "required": ["n", "op", "ask"],
+      "properties": { "n": { "type": "integer", "minimum": 1 }, "op": { "const": "ask" }, "ask": { "$ref": "ask.schema.json" } },
+      "additionalProperties": false
+    },
+    "ask_gone": {
+      "description": "Answered, here or elsewhere, or no longer asked.",
+      "type": "object",
+      "required": ["n", "op", "ask_id"],
+      "properties": {
+        "n": { "type": "integer", "minimum": 1 },
+        "op": { "const": "ask_gone" },
+        "ask_id": { "$ref": "common.schema.json#/$defs/item_id" }
+      },
+      "additionalProperties": false
+    },
+    "queued": {
+      "type": "object",
+      "required": ["n", "op", "queued"],
+      "properties": {
+        "n": { "type": "integer", "minimum": 1 },
+        "op": { "const": "queued" },
+        "queued": { "$ref": "conversation.schema.json#/$defs/queued" }
+      },
+      "additionalProperties": false
+    },
+    "unqueued": {
+      "description": "Given to the agent, or taken back.",
+      "type": "object",
+      "required": ["n", "op", "message_id"],
+      "properties": {
+        "n": { "type": "integer", "minimum": 1 },
+        "op": { "const": "unqueued" },
+        "message_id": { "$ref": "common.schema.json#/$defs/message_id" }
+      },
+      "additionalProperties": false
+    },
+    "live": {
+      "description": "The whole of it.",
+      "type": "object",
+      "required": ["n", "op", "live"],
+      "properties": {
+        "n": { "type": "integer", "minimum": 1 },
+        "op": { "const": "live" },
+        "live": { "$ref": "conversation.schema.json#/$defs/live" }
+      },
+      "additionalProperties": false
+    },
+    "cleared": {
+      "description": "The conversation began again: no items.",
+      "type": "object",
+      "required": ["n", "op"],
+      "properties": { "n": { "type": "integer", "minimum": 1 }, "op": { "const": "cleared" } },
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "required": ["n", "op"],
+  "oneOf": [
+    { "$ref": "#/$defs/item" },
+    { "$ref": "#/$defs/append" },
+    { "$ref": "#/$defs/ask" },
+    { "$ref": "#/$defs/ask_gone" },
+    { "$ref": "#/$defs/queued" },
+    { "$ref": "#/$defs/unqueued" },
+    { "$ref": "#/$defs/live" },
+    { "$ref": "#/$defs/cleared" }
+  ]
+}

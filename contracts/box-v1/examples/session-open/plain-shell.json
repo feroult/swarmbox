@@ -1,0 +1,11 @@
+{
+  "request": { "id": "req_01JG900009", "author": { "client": "studio", "device": null } },
+  "agent": null,
+  "view": "terminal",
+  "folder": { "root": "home", "path": "shop-api" },
+  "worktree": null,
+  "mode": null,
+  "model": null,
+  "title": null,
+  "message": null
+}

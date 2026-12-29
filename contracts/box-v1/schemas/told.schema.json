@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/told.schema.json",
+  "title": "What the box says on the WebSocket",
+  "description": "Every message names what it answers (id).",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["op", "id", "cursor"],
+      "properties": {
+        "op": { "const": "listening" },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "cursor": { "description": "It goes on from here.", "$ref": "common.schema.json#/$defs/cursor" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["op", "id", "events", "cursor"],
+      "properties": {
+        "op": { "const": "events" },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "events": { "type": "array", "items": { "$ref": "event.schema.json" }, "minItems": 1 },
+        "cursor": {
+          "description": "The client keeps this one after it dealt with these. With types, it may be ahead of the last event given.",
+          "$ref": "common.schema.json#/$defs/cursor"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The whole of it: at the beginning, and again whenever the box cannot, or will not, send every change (a slow client). It takes the place of what the client had.",
+      "type": "object",
+      "required": ["op", "id", "conversation"],
+      "properties": {
+        "op": { "const": "conversation" },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "conversation": { "$ref": "conversation.schema.json" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["op", "id", "changes"],
+      "properties": {
+        "op": { "const": "changes" },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "changes": { "type": "array", "items": { "$ref": "change.schema.json" }, "minItems": 1 }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Events only: there is a gap. The client takes a new snapshot (GET /v1/sessions) and listens again from its cursor. This id is over.",
+      "type": "object",
+      "required": ["op", "id", "reason"],
+      "properties": {
+        "op": { "const": "reset" },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "reason": { "enum": ["too_old", "other_journal", "too_slow"] }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "This id is over.",
+      "type": "object",
+      "required": ["op", "id", "error"],
+      "properties": {
+        "op": { "const": "refused" },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "error": { "$ref": "error.schema.json#/properties/error" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["op", "id"],
+      "properties": {
+        "op": { "const": "unlistened" },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

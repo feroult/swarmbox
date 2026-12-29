@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/session.schema.json",
+  "title": "A session: one agent, or one plain shell, at work somewhere",
+  "description": "The whole of it. A list keeps the newest it was given and replaces it whole.",
+  "type": "object",
+  "required": [
+    "id",
+    "revision",
+    "environment",
+    "agent",
+    "view",
+    "state",
+    "problem",
+    "stuck_since",
+    "title",
+    "folder",
+    "worktree",
+    "owner",
+    "asks",
+    "last_reply",
+    "opened_by",
+    "created_at",
+    "changed_at"
+  ],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/session_id" },
+    "revision": {
+      "description": "Grows with every change of this session. The higher one wins, whatever the order they arrive in.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "environment": { "$ref": "common.schema.json#/$defs/environment" },
+    "agent": { "description": "null for a plain shell.", "anyOf": [{ "$ref": "common.schema.json#/$defs/agent_id" }, { "type": "null" }] },
+    "view": { "description": "Where the conversation is now. A session is never in both.", "enum": ["chat", "terminal"] },
+    "state": {
+      "description": "idle: it waits for the next message. waiting: it cannot go on without an answer (asks). failed: it cannot go on; problem says why. An agent whose process sleeps is idle.",
+      "enum": ["starting", "idle", "working", "waiting", "login_needed", "failed", "closed"]
+    },
+    "problem": {
+      "description": "Set in failed only.",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": { "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }, "message": { "type": "string", "minLength": 1 } },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "stuck_since": {
+      "description": "Since when a working agent gives no sign of life; an observation of the box, not a state of the agent.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }]
+    },
+    "title": { "type": "string" },
+    "folder": { "$ref": "common.schema.json#/$defs/place" },
+    "worktree": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["id", "branch", "base"],
+          "properties": {
+            "id": { "$ref": "common.schema.json#/$defs/worktree_id" },
+            "branch": { "type": "string", "minLength": 1 },
+            "base": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "owner": {
+      "description": "The service that runs it for itself (sysop). A client does not show it among the agents. null: a person's.",
+      "anyOf": [{ "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" }, { "type": "null" }]
+    },
+    "asks": { "description": "How many answers it waits for.", "type": "integer", "minimum": 0 },
+    "last_reply": {
+      "description": "The beginning of the agent's last answer, for a list.",
+      "anyOf": [{ "type": "string", "maxLength": 280 }, { "type": "null" }]
+    },
+    "opened_by": { "$ref": "common.schema.json#/$defs/author" },
+    "created_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "changed_at": { "$ref": "common.schema.json#/$defs/timestamp" }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    { "if": { "properties": { "state": { "const": "failed" } } }, "then": { "properties": { "problem": { "type": "object" } } } },
+    { "if": { "properties": { "state": { "const": "waiting" } } }, "then": { "properties": { "asks": { "minimum": 1 } } } }
+  ]
+}

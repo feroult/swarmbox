@@ -1,0 +1,5 @@
+{
+  "op": "changes",
+  "id": "c1",
+  "changes": [{ "n": 58, "op": "append", "item_id": "i3", "field": "text", "text": " The test" }]
+}

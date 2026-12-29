@@ -1,0 +1,12 @@
+{
+  "id": "perm-3",
+  "at": "2026-12-28T22:08:51Z",
+  "kind": "permission",
+  "title": "python3 -m pytest -q",
+  "item_id": "i5",
+  "command": "python3 -m pytest -q",
+  "diffs": [],
+  "text": null,
+  "options": [],
+  "questions": []
+}

@@ -1,0 +1,11 @@
+{
+  "request": { "id": "req_01JG90000A", "author": { "client": "t3", "device": null } },
+  "agent": "codex",
+  "view": "chat",
+  "folder": { "root": "home", "path": "shop-api" },
+  "worktree": null,
+  "mode": "ask",
+  "model": null,
+  "title": "Update the README",
+  "message": null
+}

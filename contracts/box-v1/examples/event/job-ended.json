@@ -1,0 +1,8 @@
+{
+  "cursor": "k3f9:1054",
+  "type": "job.ended",
+  "at": "2026-12-28T22:58:00Z",
+  "session_id": null,
+  "request_id": "req_01JG900008",
+  "data": { "job": "job_01JG91AAAA", "kind": "addon.install", "outcome": "done" }
+}

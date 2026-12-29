@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/done.schema.json",
+  "title": "The answer of every request that changes a session",
+  "description": "The state after it. What it sets going arrives as events, with the same request_id.",
+  "type": "object",
+  "required": ["request_id", "repeated", "session", "message_id"],
+  "properties": {
+    "request_id": { "$ref": "common.schema.json#/$defs/request_id" },
+    "repeated": { "description": "true: this request had been done before, and this is its first answer again.", "type": "boolean" },
+    "session": { "$ref": "session.schema.json" },
+    "message_id": {
+      "description": "The message that was written down, when there was one.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/message_id" }, { "type": "null" }]
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,72 @@
+{
+  "session_id": "ses_01JG8Z4K7Q",
+  "cursor": "r8a1:31",
+  "items": [
+    {
+      "id": "i1",
+      "at": "2026-12-28T22:08:10Z",
+      "parent": null,
+      "type": "user",
+      "text": "Now run the tests.",
+      "images": [],
+      "by": { "client": "studio", "device": null },
+      "message_id": "msg_01JG8ZZ9C1"
+    },
+    {
+      "id": "i5",
+      "at": "2026-12-28T22:08:51Z",
+      "parent": null,
+      "type": "tool",
+      "name": "Bash",
+      "kind": "execute",
+      "title": "python3 -m pytest -q",
+      "status": "pending",
+      "input": "python3 -m pytest -q",
+      "output": null,
+      "output_cut": false,
+      "exit_code": null,
+      "diffs": [],
+      "images": [],
+      "background": false
+    }
+  ],
+  "older": 0,
+  "asks": [
+    {
+      "id": "perm-3",
+      "at": "2026-12-28T22:08:51Z",
+      "kind": "permission",
+      "title": "python3 -m pytest -q",
+      "item_id": "i5",
+      "command": "python3 -m pytest -q",
+      "diffs": [],
+      "text": null,
+      "options": [
+        { "id": "allow", "label": "Allow", "role": "allow" },
+        { "id": "always", "label": "Always allow pytest", "role": "always" },
+        { "id": "deny", "label": "Deny", "role": "deny" }
+      ],
+      "questions": []
+    }
+  ],
+  "queue": [
+    {
+      "message_id": "msg_01JG8ZZ9C2",
+      "text": "Then update the README.",
+      "by": { "client": "mobile", "device": "dev_8c1f" },
+      "at": "2026-12-28T22:09:00Z"
+    }
+  ],
+  "live": {
+    "turn": true,
+    "activity": "tool:Bash",
+    "mode": "default",
+    "model": "sonnet",
+    "effort": null,
+    "models": [{ "id": "sonnet", "name": "Sonnet", "efforts": ["low", "high"] }],
+    "commands": [{ "name": "compact", "about": "Shorten the conversation" }],
+    "context": { "used": 21400, "size": 200000 },
+    "cost_usd": 0.12,
+    "tasks": []
+  }
+}

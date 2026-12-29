@@ -1,0 +1,28 @@
+{
+  "id": "i2",
+  "at": "2026-12-28T22:09:40Z",
+  "parent": null,
+  "type": "tool",
+  "name": "Edit",
+  "kind": "edit",
+  "title": "calc.py",
+  "status": "done",
+  "input": null,
+  "output": null,
+  "output_cut": false,
+  "exit_code": null,
+  "diffs": [
+    {
+      "file": { "root": "session", "path": "calc.py" },
+      "hunks": [
+        {
+          "old_start": 1,
+          "new_start": 1,
+          "lines": [" def total(xs):", "+    if not xs:", "+        raise ValueError(\"no values\")", "     return sum(xs)"]
+        }
+      ]
+    }
+  ],
+  "images": [],
+  "background": false
+}

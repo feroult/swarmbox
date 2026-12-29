@@ -1,0 +1,11 @@
+{
+  "request": { "id": "req_01JG900000", "author": { "client": "studio", "device": null } },
+  "agent": null,
+  "view": "chat",
+  "folder": { "root": "home", "path": "shop-api" },
+  "worktree": { "base": null },
+  "mode": null,
+  "model": null,
+  "title": null,
+  "message": { "text": "Make total() refuse an empty list, with a test.", "images": [] }
+}

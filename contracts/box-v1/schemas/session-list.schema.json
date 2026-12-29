@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/session-list.schema.json",
+  "title": "The open sessions",
+  "description": "GET /v1/sessions. A snapshot: after it a client listens to the events from cursor and misses nothing.",
+  "type": "object",
+  "required": ["sessions", "cursor", "next"],
+  "properties": {
+    "sessions": { "type": "array", "items": { "$ref": "session.schema.json" } },
+    "cursor": {
+      "description": "The journal's head when the list was taken; the same in every page of one list.",
+      "$ref": "common.schema.json#/$defs/cursor"
+    },
+    "next": { "description": "Ask for the next page with it; null in the last one.", "anyOf": [{ "type": "string" }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

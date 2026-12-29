@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/answer.schema.json",
+  "title": "Answer what an agent asks",
+  "description": "POST /v1/sessions/ID/answers. The first answer counts; a later one gets already_answered.",
+  "type": "object",
+  "required": ["request", "ask_id", "option", "answers", "note"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "ask_id": { "$ref": "common.schema.json#/$defs/item_id" },
+    "option": {
+      "description": "The id of one of the options; null when answers is given.",
+      "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+    },
+    "answers": {
+      "description": "For a question: what was chosen or written, by the id of each question.",
+      "anyOf": [
+        {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 }
+        },
+        { "type": "null" }
+      ]
+    },
+    "note": {
+      "description": "Words for the agent beside the choice: why not.",
+      "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+    }
+  },
+  "additionalProperties": false,
+  "oneOf": [
+    { "properties": { "option": { "type": "string" }, "answers": { "type": "null" } } },
+    { "properties": { "option": { "type": "null" }, "answers": { "type": "object" } } }
+  ]
+}

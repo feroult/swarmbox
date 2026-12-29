@@ -1,0 +1,8 @@
+{
+  "cursor": "k3f9:1053",
+  "type": "worktree.merge_failed",
+  "at": "2026-12-28T22:52:30Z",
+  "session_id": null,
+  "request_id": null,
+  "data": { "worktree": "wt_01JG8Z4K80", "into": "main", "reason": "conflict", "files": [{ "root": "session", "path": "calc.py" }] }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "ses_01JG8YV0XN",
+  "revision": 5,
+  "environment": { "id": "box", "kind": "box" },
+  "agent": "codex",
+  "view": "chat",
+  "state": "failed",
+  "problem": { "code": "no_start", "message": "codex: command not found" },
+  "stuck_since": null,
+  "title": "Update the README",
+  "folder": { "root": "home", "path": "shop-api" },
+  "worktree": null,
+  "owner": null,
+  "asks": 0,
+  "last_reply": null,
+  "opened_by": { "client": "t3", "device": null },
+  "created_at": "2026-12-28T21:58:40Z",
+  "changed_at": "2026-12-28T22:10:03Z"
+}

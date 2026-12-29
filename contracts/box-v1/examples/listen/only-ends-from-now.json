@@ -1,0 +1,7 @@
+{
+  "op": "listen",
+  "id": "ends",
+  "channel": "events",
+  "after": null,
+  "types": ["session.turn_ended"]
+}

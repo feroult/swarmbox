@@ -1,0 +1,69 @@
+# box-v1: the box, for every client
+
+**Draft.** Nothing serves it yet. It may change freely until T3 Code has worked on it ([design/core](../../design/core/README.md)); `hello.draft` says so on the
+wire. It begins with what every client needs: events, sessions and conversations.
+
+The Web Studio, the mobile app, the command line, the Sysop and T3 Code are equal clients of this one API. A client uses the part it needs.
+
+## The calls
+
+HTTP with JSON to ask, one WebSocket to listen. Inside the box they travel on a unix socket, outside over HTTPS through the gateway: the
+path and the login differ, the messages never do.
+
+| Call | Takes | Gives |
+|---|---|---|
+| `GET /v1` | | `hello` |
+| `GET /v1/sessions` | `?page=` | `session-list` |
+| `GET /v1/sessions/ID` | | `session` |
+| `POST /v1/sessions` | `session-open` | `done` |
+| `PATCH /v1/sessions/ID` | `session-settings` | `done` |
+| `POST /v1/sessions/ID/messages` | `message` | `done` |
+| `POST /v1/sessions/ID/answers` | `answer` | `done` |
+| `POST /v1/sessions/ID/actions` | `action` | `done` |
+| `GET /v1/sessions/ID/conversation` | `?before=ITEM` | `conversation` |
+| `GET /v1/sessions/ID/images/IMAGE` | | the picture |
+| `GET /v1/events` | `?after=CURSOR&limit=N` | `event-page` |
+| `GET /v1/listen` (WebSocket) | `listen` | `told` |
+
+Anything that is not 2xx carries `error`.
+
+## Events
+
+An event is a fact that happened (`event`): a turn began or ended, an agent waits for an answer, a branch was merged, the box woke up. The box
+keeps them in a numbered journal on disk.
+
+1. **No silent gap.** The journal has a limit. Who returns too late is told (`reset`), takes `GET /v1/sessions` and goes on from its cursor.
+2. **The numbers survive a restart.** A cursor is `<journal>:<n>`. Another journal means that the count began again: also a `reset`.
+3. **A repeated event does not repeat the action.** An event may arrive twice. Who acts on events saves the cursor with what it did.
+4. **An old event does not start an old action.** `at` says when it happened; who acts on it decides whether it is too late.
+5. **A slow client never holds the box.** The box drops what it had for it and says so: a `reset` for events, the whole `conversation` again for a chat.
+6. **Facts and streams are apart.** Text as it is written, and a terminal, are not events. They have channels of their own and are not in the journal.
+
+The numbers of two journals (the box's and the Sysop's) say nothing about each other. There are no webhooks: who wants events listens.
+
+A list of sessions is a snapshot and then events: each event of a session carries the whole `session`, and the higher `revision` wins.
+
+## Rules
+
+Those of [../README.md](../README.md), and:
+
+- **Every request that changes something has a name and an author** (`request`). The same name asked again gets the first answer (`repeated: true`) and
+  does nothing twice; the same name with another body is refused (`request_reused`). The events it causes carry it.
+- **The author is a record, not a permission.** Everything in the box runs as one user and could claim any name. For what comes from outside, the gateway
+  writes the device.
+- **Ids are unique in the world** and never used again.
+- **No absolute path.** A place is relative to the session's folder, to the home folder or to the box (`place`).
+- **Every session says where it runs** (`environment`), today always `{"id": "box", "kind": "box"}`. A client shows a kind it does not know as any other session.
+- **Open words.** `client`, `kind` of an environment, `code`, agents, capabilities and event types grow. What a client does not know it ignores or
+  shows plainly; it never stops on it.
+- **Opening a session never waits** for the Sysop, a model or the agent.
+- **A request that no person caused** (a timer of an open page) carries the mark of power-v1 (`X-SwarmBox-Background: 1`), so that it does not keep a box
+  awake. A client tells a box that sleeps, one that is waking and a lost connection apart.
+
+## Not here yet
+
+- Groups that come with the code that serves them: terminals (binary, a socket of their own), files, worktrees, jobs, previews, usage, power,
+  administration, settings. A settings write will carry the version it read; a secret can be written and never read.
+- How a service opens a session for itself (`owner`) with the restricted profile: `agent-v1`, inside the box only.
+- How a client learns that the Sysop is still preparing the context of a repository: `sysop-v1`.
+- How long the journal is. To be measured with the first server.

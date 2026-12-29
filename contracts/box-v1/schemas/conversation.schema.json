@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/conversation.schema.json",
+  "title": "A conversation as it is now",
+  "description": "GET /v1/sessions/ID/conversation, and the first thing the channel conversation says. ?before=ITEM gives the page before.",
+  "$defs": {
+    "live": {
+      "type": "object",
+      "required": ["turn", "activity", "mode", "model", "effort", "models", "commands", "context", "cost_usd", "tasks"],
+      "properties": {
+        "turn": { "type": "boolean" },
+        "activity": {
+          "description": "What it does now: thinking, writing, tool:Bash. A stream, so never an event.",
+          "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }]
+        },
+        "mode": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "model": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "effort": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "efforts"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "name": { "type": "string", "minLength": 1 },
+              "efforts": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "about"],
+            "properties": { "name": { "type": "string", "minLength": 1 }, "about": { "anyOf": [{ "type": "string" }, { "type": "null" }] } },
+            "additionalProperties": false
+          }
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["used", "size"],
+              "properties": { "used": { "type": "integer", "minimum": 0 }, "size": { "type": "integer", "minimum": 1 } },
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        },
+        "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+        "tasks": {
+          "description": "What it left running in the background.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name"],
+            "properties": { "id": { "type": "string", "minLength": 1 }, "name": { "type": "string" } },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "queued": {
+      "type": "object",
+      "required": ["message_id", "text", "by", "at"],
+      "properties": {
+        "message_id": { "$ref": "common.schema.json#/$defs/message_id" },
+        "text": { "type": "string" },
+        "by": { "$ref": "common.schema.json#/$defs/author" },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "required": ["session_id", "cursor", "items", "older", "asks", "queue", "live"],
+  "properties": {
+    "session_id": { "$ref": "common.schema.json#/$defs/session_id" },
+    "cursor": {
+      "description": "A sequence of its own: it has nothing to do with the journal's.",
+      "$ref": "common.schema.json#/$defs/cursor"
+    },
+    "items": { "type": "array", "items": { "$ref": "item.schema.json" }, "maxItems": 500 },
+    "older": { "description": "How many items came before these.", "type": "integer", "minimum": 0 },
+    "asks": { "type": "array", "items": { "$ref": "ask.schema.json" } },
+    "queue": { "description": "Messages the agent was not given yet.", "type": "array", "items": { "$ref": "#/$defs/queued" } },
+    "live": { "$ref": "#/$defs/live" }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,8 @@
+{
+  "cursor": "k3f9:1042",
+  "type": "session.turn_ended",
+  "at": "2026-12-28T22:10:03Z",
+  "session_id": "ses_01JG8Z4K7Q",
+  "request_id": null,
+  "data": { "session": { "id": "ses_01JG8Z4K7Q", "state": "idle" }, "outcome": "done" }
+}
