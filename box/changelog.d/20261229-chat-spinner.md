@@ -1,0 +1,2 @@
+- Fixed: in the Chat, the spinner of a step no longer looks stuck while the agent writes a command or a command prints a lot.
+- Fixed: in the Chat, a long command or file opened while the agent writes it no longer loses its first lines; it follows the end until you scroll up.
