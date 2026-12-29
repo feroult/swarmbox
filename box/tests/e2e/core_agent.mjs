@@ -2,6 +2,7 @@
 //   node core_agent.mjs AGENT [only]     E2E_TOGETHER=N: N of these run now; the core is restarted once, when all of them have a turn in progress
 import { execFileSync } from 'node:child_process';
 import { answering, assert, client, doing, fold, fs, opening, path, say, sleep, until } from '../support/core/kit.mjs';
+import { yes } from '../support/yes.mjs';
 
 const [, , agent, only = ''] = process.argv;
 // The core is restarted under everybody's feet (a step below). A client then asks again, with the same request: it is done once.
@@ -140,10 +141,7 @@ await step('the same session in the terminal and back, with its memory', async (
   assert.equal(s.view, 'terminal');
   await until(async () => ['idle', 'waiting'].includes((await api.session(s.id)).state), 'the agent in the terminal', 60000);
   if ((await api.session(s.id)).state === 'waiting') { // does it trust this folder? A person says yes in the terminal
-    const { tab } = JSON.parse(execFileSync('swarmbox-tabs', ['watch', '--once'], { encoding: 'utf8' })).tabs.find((x) => x.session === s.id);
-    execFileSync('swarmbox-tabs', ['send', tab, '--input', '{Down}']);
-    await until(() => /❯[^\n]*Yes/.test(JSON.parse(execFileSync('swarmbox-tabs', ['screen', tab], { encoding: 'utf8' })).text), 'the choice of yes');
-    execFileSync('swarmbox-tabs', ['send', tab, '--input', '{Enter}']);
+    await yes(JSON.parse(execFileSync('swarmbox-tabs', ['watch', '--once'], { encoding: 'utf8' })).tabs.find((x) => x.session === s.id).tab);
   }
   await until(async () => (await api.session(s.id)).state === 'idle', 'idle in the terminal', 30000);
   const c = await cursor();

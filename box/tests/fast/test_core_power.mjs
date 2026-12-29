@@ -154,6 +154,20 @@ test('a message at a time: the machine learns the minute, the box is awake aroun
   assert.deepEqual((await w.power.state()).asked, []);
 });
 
+test('why a message whose time has come is not said yet is told once for each reason', async (t) => {
+  const w = world(t);
+  w.agents = [w.agent('working')];
+  w.power.wake(null, { in_s: 1, session: 'ses_a', text: 'go on' }, request);
+  const looks = async (n) => { for (let i = 0; i < n; i += 1) { w.pass(2 * S); await w.power.tick(); } };
+  await looks(3);
+  w.agents = [w.agent('idle')];
+  w.refuse = 'busy';
+  await looks(3);
+  w.refuse = null;
+  await looks(3);
+  assert.deepEqual(w.lines.map((l) => l.replace(/^the message \S+ /, '')), ['waits: its session is working', 'waits: no']);
+});
+
 test('a message is dropped when it may have been said, when its session is over, and an hour after its time', async (t) => {
   const w = world(t);
   const late = () => w.power.wake(null, { in_s: 1, session: 'ses_a', text: 'go on' }, request);

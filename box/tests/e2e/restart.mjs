@@ -2,6 +2,7 @@
 //   node restart.mjs first|second|third AGENT...
 import { execFileSync } from 'node:child_process';
 import { assert, client, doing, fs, opening, path, say, sleep, until } from '../support/core/kit.mjs';
+import { yes } from '../support/yes.mjs';
 
 const [, , phase, ...agents] = process.argv;
 const api = client('/tmp/swarmbox/core/box.sock');
@@ -23,10 +24,7 @@ async function step(name, f) {
 async function ready(id) {
   await until(async () => ['idle', 'waiting'].includes((await api.session(id)).state), 'the agent to be ready', LONG);
   if ((await api.session(id)).state !== 'waiting') return;
-  const { tab } = rows().find((x) => x.session === id);
-  if (!/❯[^\n]*Yes/.test(tabs('screen', tab).text)) tabs('send', tab, '--input', '{Down}');
-  await until(() => /❯[^\n]*Yes/.test(tabs('screen', tab).text), 'the choice of yes');
-  tabs('send', tab, '--input', '{Enter}');
+  await yes(rows().find((x) => x.session === id).tab);
   await until(async () => (await api.session(id)).state === 'idle', 'idle', LONG);
 }
 async function turn(id, text) {

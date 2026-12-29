@@ -35,7 +35,7 @@ export class Power {
    * `works()`: what the box itself does now; `say(session, text, request)`; `told(event)`.
    */
   constructor({ env, dir, run = '', machine, agents, known, works, say, told, changed = () => {}, now = Date.now, log = () => {}, lookMs = LOOK_MS, wait = (ms) => new Promise((ok) => { setTimeout(ok, ms); }) }) {
-    Object.assign(this, { env, run, machine, agents, known, works, say, told, changed, now, log, lookMs, wait, file: path.join(dir, 'power.json'), here: new Map(), saying: new Set(), queue: Promise.resolve() });
+    Object.assign(this, { env, run, machine, agents, known, works, say, told, changed, now, log, lookMs, wait, file: path.join(dir, 'power.json'), here: new Map(), saying: new Set(), held: new Map(), queue: Promise.resolve() });
     const was = readJson(this.file) || {};
     const same = was.run === run; // else the box itself started again: what an agent waited on is gone with its program
     this.asked = new Map((was.asked || []).filter((a) => same || a.kind !== 'wait').map((a) => [a.id, a]));
@@ -111,7 +111,7 @@ export class Power {
   release(name) {
     if (name && !this.asked.has(name)) throw new Refusal('not_found', 'nothing asked has this name', 404);
     const gone = name ? [name] : [...this.asked.keys()];
-    for (const id of gone) this.asked.delete(id);
+    for (const id of gone) { this.asked.delete(id); this.held.delete(id); }
     this.save();
     return { released: gone };
   }
@@ -173,7 +173,7 @@ export class Power {
       const over = a.kind === 'wake' ? now - a.at > (a.text ? LATE_MS : 3 * MINUTE) : a.until <= now || (a.pid && this.machine.born(a.pid) !== a.born);
       if (over || (sure && a.session && !people.has(a.session))) gone.push(a);
     }
-    for (const a of gone) { this.asked.delete(a.id); if (a.text) this.log(`the message ${a.id} was not said: ${people.has(a.session) ? 'its session was never free' : 'its session is over'}`); }
+    for (const a of gone) { this.asked.delete(a.id); this.held.delete(a.id); if (a.text) this.log(`the message ${a.id} was not said: ${people.has(a.session) ? 'its session was never free' : 'its session is over'}`); }
     let less = gone.length > 0;
     for (const [id, h] of Object.entries(this.heard)) if ((sure && !people.has(id)) || (h.pid && this.machine.born(h.pid) !== h.born)) { delete this.heard[id]; less = true; }
     if (less) { this.save(); this.changed(); }
@@ -309,18 +309,31 @@ export class Power {
     if (this.notice()) return; // the terminals are still coming back: at the next look
     this.prune();
     const states = new Map(this.agents().map((a) => [a.session, a.state]));
-    await Promise.all([...this.asked.values()].filter((a) => a.text && a.at <= this.now() && states.get(a.session) === 'idle' && !this.saying.has(a.id)).map(async (a) => {
+    const due = [...this.asked.values()].filter((a) => a.text && a.at <= this.now() && !this.saying.has(a.id));
+    for (const a of due) if (states.get(a.session) !== 'idle') this.waitsFor(a, `its session is ${states.get(a.session) || 'not there yet'}`);
+    await Promise.all(due.filter((a) => states.get(a.session) === 'idle').map(async (a) => {
       this.saying.add(a.id);
       try {
         await this.say(a.session, a.text, a.request);
       } catch (err) {
-        if (err.code !== 'outcome_unknown' && err.code !== 'not_found') return; // busy, or a question is open: at the next look
+        if (err.code !== 'outcome_unknown' && err.code !== 'not_found') { // busy, or a question is open: at the next look
+          this.waitsFor(a, err.message);
+          return;
+        }
         this.log(`the message ${a.id}: ${err.message}`);
       } finally { this.saying.delete(a.id); }
+      this.held.delete(a.id);
       this.asked.delete(a.id);
       this.save();
       this.changed();
     }));
+  }
+
+  /** Why a message whose time has come is not said yet: told once for each reason. */
+  waitsFor(a, why) {
+    if (this.held.get(a.id) === why) return;
+    this.held.set(a.id, why);
+    this.log(`the message ${a.id} waits: ${why}`);
   }
 
   start() { this.timer = setInterval(() => { this.tick().catch((err) => this.log(err.stack || String(err))); }, this.lookMs); this.timer.unref(); }
