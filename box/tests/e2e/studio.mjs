@@ -1,6 +1,7 @@
 // The Web Studio in a headless Chromium inside the box (studio.sh): everything is done by pressing and typing on the page; the API only tells what came of it.
 import { execFileSync } from 'node:child_process';
 import { assert, client, fs, opening, path, until } from '../support/core/kit.mjs';
+import * as bots from '../support/bots/kit.mjs';
 import { Page } from '../support/t3/page.mjs';
 import { yes } from '../support/yes.mjs';
 
@@ -102,5 +103,27 @@ await step('on a telephone: the sessions are in the menu, and a chat is read and
 });
 await step('no error of a script on the telephone', async () => assert.deepEqual(page.errors, []));
 page.close();
+
+if (fs.existsSync('/tmp/mic.wav')) {
+  execFileSync('swarmbox-addon', ['install', 'sysop'], { stdio: 'pipe' });
+  const sysop = bots.client('/tmp/swarmbox/bots/bots.sock');
+  await until(async () => (await sysop.view()).bot.state === 'idle', 'the Sysop ready', 60000);
+  await until(() => fetch(`${URL}voice/v1`).then((r) => r.ok, () => false), 'the voice ready', 60000);
+  page = await open({ flags: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-audio-capture=/tmp/mic.wav'] });
+  await step('what is said into the microphone of the page is a turn of the Sysop, in the words that were said', async () => {
+    const app = (state, ms) => until(() => page.eval(`document.getElementById('app').dataset.voiceState === '${state}'`), `the microphone ${state}`, ms);
+    await page.eval("localStorage.setItem('swarmbox-voice-engine', 'box')");
+    await until(() => page.eval("(() => { const b = document.getElementById('btn-mic'); return Boolean(b && b.offsetParent && !b.disabled); })()"), 'Speak');
+    await page.eval("document.getElementById('btn-mic').click()");
+    await app('recording', 15000);
+    await new Promise((ok) => { setTimeout(ok, 12000); }); // the recording is 11 s long, and begins again
+    await page.eval("document.getElementById('btn-desktop-rec-send').click()");
+    const turn = await until(async () => (await sysop.view()).turns.find((x) => /country/i.test(x.text || '')), 'the words as a turn', 60000);
+    await until(async () => (await sysop.view()).turns.find((x) => x.id === turn.id).ended_at, 'the answer', LONG);
+    assert.deepEqual(page.errors, []);
+    return turn.text;
+  });
+  page.close();
+}
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');
 process.exit(failed ? 1 : 0);

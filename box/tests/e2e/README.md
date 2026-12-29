@@ -20,7 +20,7 @@ E2E_IMAGE=swarmbox-test-NAME sh tests/e2e/core_agents.sh claude codex
 | `gateway.sh` | a telephone that has only the port ([gateway.md](../../docs/gateway.md)) |
 | `previews.sh [AGENT]` | the previews ([previews.md](../../docs/previews.md)) |
 | `command.sh [AGENT]` | the command `swarmbox` in the box ([commands.md](../../docs/commands.md)) |
-| `studio.sh [AGENT]` | the Web Studio in a real browser on a whole box ([web-terminal.md](../../docs/web-terminal.md)) |
+| `studio.sh [AGENT]` | the Web Studio in a real browser on a whole box; with `E2E_WAV` (a WAV file with speech) also the microphone of the page, through the voice of the box, to the Sysop ([web-terminal.md](../../docs/web-terminal.md)) |
 | `cockpit.sh [AGENT]` | the terminal cockpit on a real pty ([cockpit.md](../../docs/cockpit.md)) |
 | `t3.sh` | T3 Code on the box ([t3.md](../../docs/t3.md)) |
 

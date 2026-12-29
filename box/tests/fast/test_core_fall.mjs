@@ -86,7 +86,8 @@ test('what the agent did while the core was away is told when it is back, in ord
   assert.deepEqual(names(all), ['turn_started', 'waiting', 'answered', 'turn_ended', 'turn_started', 'turn_ended']);
   assert.equal(all[0].request_id, first.request.id);
   assert.equal(all.find((e) => e.type === 'session.answered').data.by, null);
-  assert.deepEqual(all.map((e) => e.at), all.map((e) => e.at).sort());
+  const facts = all.filter((e) => e.type !== 'session.changed').map((e) => e.at); // a change has the time the core saw it: the fact after it may have happened before
+  assert.deepEqual(facts, [...facts].sort());
   assert.ok(all.at(-1).at < back, 'told late, with the time it happened');
   assert.match(all.findLast((e) => e.type === 'session.turn_ended').data.session.last_reply, /from the Studio/);
 });

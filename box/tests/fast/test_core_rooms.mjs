@@ -194,3 +194,42 @@ test('what is not of the contract ends the socket', async (t) => {
   const w = world(t);
   for (const bad of ['hello', '{"type":"input","data":"x"}']) { const a = await w.shows('a', '100x30'); a.emit('message', bad); assert.equal(a.code, 1008); }
 });
+
+test('coming in front: who has the terminal keeps it, a claim takes it, and the person is told of once', async (t) => {
+  const w = world(t);
+  const a = await w.shows('a', '100x30');
+  const b = await w.shows('b', '90x25', { mode: 'background' });
+  w.front.length = 0;
+  const focus = (ws, more = {}) => ws.say({ type: 'focus', focused: true, ...more });
+  a.told.length = 0;
+  focus(a);
+  assert.deepEqual([w.front, last(a, 'resized').cols, w.changes()], [[], 100, []], 'it was in front already');
+  a.say({ type: 'focus', focused: false });
+  assert.equal(a.stream.front, false);
+  focus(a);
+  assert.deepEqual([w.front, a.stream.front], [[['t1', 'a']], true], 'it comes back');
+  focus(b, { cols: 91, rows: 26 });
+  assert.deepEqual([w.changes(), w.front.length], [[], 1]);
+  focus(b, { claim: true });
+  assert.deepEqual([w.changes(), w.front.at(-1), last(a, 'resizing').owner, last(b, 'resizing').owner], [['91x26'], ['t1', 'b'], false, false]);
+  await until(() => last(b, 'resized')?.owner);
+  focus(b);
+  assert.equal(w.front.length, 2);
+});
+
+test('a client that is somewhere else does not take the size of a terminal it only looks at again; the last in use does', async (t) => {
+  const w = world(t, { sizes: { t1: [100, 30], t2: [100, 30] } });
+  await w.shows('a', '110x35', { tab: 't2' });
+  const again = async (client, size) => { const n = w.changes().length; await w.shows(client, size, { mode: 'again' }); return w.changes().length > n; };
+  assert.deepEqual([await again('b', '60x20'), await again('', '61x20'), await again('a', '62x20')], [false, false, true]);
+  assert.deepEqual([w.rooms.isHere('a'), w.rooms.isHere('nobody')], [true, false]);
+});
+
+test('a client that says nothing for too long is let go; one that is there is asked now and then', async (t) => {
+  const w = world(t, { pingMs: 10, lostMs: 60 });
+  const [quiet, there] = [await w.shows('a', '100x30'), await w.shows('b', '100x30', { mode: 'background' })];
+  let pings = 0;
+  there.ping = () => { pings += 1; there.heard = Date.now(); };
+  await until(() => !quiet.open && pings > 2);
+  assert.equal(there.open, true);
+});
