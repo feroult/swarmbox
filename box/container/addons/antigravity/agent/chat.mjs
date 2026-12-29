@@ -56,6 +56,20 @@ export default ({ acp, usageText, env }) => {
     processMode,
     can: { images: true, cost: false, plan: false, helpers: false },
     command: (S, launch) => ({ args: ['acp', ...(isBypass(S) ? launch.yolo : []), ...launch.mcp, ...launch.context] }),
+    // Closed (chat/closed.mjs): its settings deny it a shell, the web and any write, and what they leave to be asked (a file outside its folder) the engine
+    // refuses. It reads what its servers offer from its own folder, so reading itself is not denied. Measured with 1.6.4.
+    closed(S, { profile, home, write, env: given, owner }) {
+      const calls = profile.servers.flatMap((s) => s.calls.map((c) => `\`${c}\` of \`${s.name}\``));
+      const how = calls.length ? `\n\nWhat you can call, each with \`call_mcp_tool\` (\`ServerName\`, \`ToolName\`, \`Arguments\`): ${calls.join(', ')}. Never call a file, shell or browser function of your own: they are refused.` : '';
+      const token = path.join('.gemini', 'antigravity-cli', 'antigravity-oauth-token');
+      const key = given.GEMINI_API_KEY || given.GOOGLE_API_KEY;
+      if (!key) { try { write(token, fs.readFileSync(path.join(owner, token), 'utf8')); } catch (_) { /* not signed in: it says so */ } }
+      write(path.join('.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify({
+        toolPermission: 'request-review', allowNonWorkspaceAccess: false, showFeedbackSurvey: false, ...(key ? { modelProvider: 'gemini' } : {}),
+        permissions: { allow: profile.servers.map((s) => `mcp(${s.name}/*)`), deny: ['write_file(*)', 'command(*)', 'read_url(*)', 'execute_url(*)', 'download_url(*)'] },
+      }));
+      return { args: ['acp', '--add-dir', path.dirname(write(path.join('rules', 'AGENTS.md'), profile.instructions + how))], env: {} };
+    },
     terminal: (S) => ({ yolo: isBypass(S), args: S.info.nativeId ? ['--conversation', S.info.nativeId] : [] }),
     authMethod: (methods) => {
       const has = (id) => methods.some((m) => m.id === id);
@@ -69,7 +83,11 @@ export default ({ acp, usageText, env }) => {
     },
     askedIn: (u) => (u.name === 'ask_question' && u.rawInput && Array.isArray(u.rawInput.questions) ? u.rawInput.questions.map((q) => ({ text: String(q.question || '') })) : null),
     errorIn: (text) => { const m = text.match(PROVIDER_ERROR); return m ? (m[1] || m[2] || '').trim() : ''; },
-    toolPatch: (u, p) => (p.output && EXITED.test(p.output) ? { output: p.output.replace(EXITED, '') } : null),
+    toolPatch: (u, p) => {
+      const { ServerName: server, ToolName: name, Arguments: input } = (u.name === 'call_mcp_tool' && u.rawInput) || {};
+      if (server && name) return { name: `mcp__${server}__${name}`, title: name, input: input || {} };
+      return p.output && EXITED.test(p.output) ? { output: p.output.replace(EXITED, '') } : null;
+    },
     past: (cwd, cmd) => sessions(cmd, cwd),
     kept(S) {
       try { return fs.readdirSync(path.join(home, '.gemini', 'antigravity-cli', 'conversations')).some((f) => f.startsWith(S.info.nativeId)); } catch (_) { return false; }

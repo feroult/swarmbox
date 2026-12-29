@@ -2,6 +2,7 @@
 import { notFound } from '../api/refusal.mjs';
 import { pageOf } from '../api/journal.mjs';
 import { createServer as serverOf } from '../api/server.mjs';
+import { numberIn } from '../api/words.mjs';
 
 /** `core`: core.mjs. */
 export function createServer(core, options) {
@@ -13,6 +14,7 @@ export function createServer(core, options) {
   const readOne = {
     '': (id) => core.session(id),
     conversation: (id, q) => core.conversation(id, q.get('before')),
+    changes: async (id, q) => (await core.talk(id)).page(q.get('after'), q.has('wait_s') ? numberIn(q, 'wait_s', 60) * 1000 : 0),
   };
   // method and word -> [schema, what the core does]
   const change = {

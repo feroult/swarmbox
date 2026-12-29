@@ -52,6 +52,8 @@ function filesOf(cwd, query) {
 }
 
 export function createApi(engine) {
+  // the conversations a list shows; with ?all=1 those of the services too (the core of the box asks so)
+  const shown = (q) => (q.get('all') === '1' ? () => true : (S) => S.meta.listed !== false);
   const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
 
   function stream(req, res, open) {
@@ -89,12 +91,13 @@ export function createApi(engine) {
         if (kind === 'files') { json(res, 200, { files: await filesOf(url.searchParams.get('cwd') || engine.env.HOME, url.searchParams.get('q') || '') }); return; }
         if (kind === 'stream') {
           stream(req, res, (say) => {
-            say({ op: 'chats', boot: engine.boot, chats: [...engine.chats.values()].map((S) => S.summary()) });
-            return engine.watch(say);
+            const is = shown(url.searchParams);
+            say({ op: 'chats', boot: engine.boot, chats: [...engine.chats.values()].filter(is).map((S) => S.summary()) });
+            return engine.watch((o) => { if (o.listed !== false || url.searchParams.get('all') === '1') say(o); });
           });
           return;
         }
-        if (kind === 'chats' && !id) { json(res, 200, { boot: engine.boot, chats: [...engine.chats.values()].map((S) => S.summary()) }); return; }
+        if (kind === 'chats' && !id) { json(res, 200, { boot: engine.boot, chats: [...engine.chats.values()].filter(shown(url.searchParams)).map((S) => S.summary()) }); return; }
         if (kind === 'chats') {
           const S = engine.get(id);
           if (!what) { json(res, 200, S.summary()); return; }

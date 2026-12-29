@@ -29,6 +29,11 @@ export default ({ acp, env }) => acp({
     pass: async () => null,
     settle: async (S, args, { ask }) => JSON.stringify(await ask({ w: 'session/set_model#x', v: { jsonrpc: '2.0', id: 'session/set_model#x', method: 'session/set_model', params: { sessionId: S.info.nativeId, modelId: 'm2' } } })),
   },
+  closed: (S, { profile, home, write }, resume) => {
+    if (profile.env.REFUSE) throw new Error('it cannot be closed today');
+    write('rules.md', profile.instructions);
+    return { args: ['--closed'], env: { FAKE_AGENT_DIR: home.config } };
+  },
   kept: (S) => fs.existsSync(env.FAKE_AGENT_DIR + '/' + S.info.nativeId + '.json'),
 });
 `;

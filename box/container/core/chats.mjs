@@ -72,7 +72,7 @@ export class Chats {
     let tries = 0;
     const open = () => {
       if (this.stopped) return;
-      this.off = this.stream('stream', (o) => { tries = 0; this.here = true; told(o); }, (err) => {
+      this.off = this.stream('stream?all=1', (o) => { tries = 0; this.here = true; told(o); }, (err) => {
         if (this.here) this.log(`the chat engine is away: ${err.message}`);
         this.here = false;
         this.timer = setTimeout(open, this.backoff[Math.min(tries, this.backoff.length - 1)]);

@@ -11,6 +11,7 @@ const KEEP = 4000;       // changes kept
 const LINGER_MS = 30000; // how long a conversation nobody listens to is still followed
 const PAGE = 200;
 const CATCH_UP_MS = 2000;
+const TOGETHER_MS = 15;
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -100,8 +101,9 @@ export class Talk {
         const now = itemOf(it, this.ctx);
         if (!now || same(now, was)) return null;
         this.shown.set(o.id, now);
-        const grew = was && typeof was[o.field] === 'string' && now[o.field] === was[o.field] + o.text && same({ ...was, [o.field]: '' }, { ...now, [o.field]: '' });
-        return grew ? { op: 'append', item_id: o.id, field: o.field, text: o.text } : { op: 'item', item: now };
+        const field = o.field === 'typing' ? 'input' : o.field;
+        const grew = was && typeof was[field] === 'string' && now[field] === was[field] + o.text && same({ ...was, [field]: '' }, { ...now, [field]: '' });
+        return grew ? { op: 'append', item_id: o.id, field, text: o.text } : { op: 'item', item: now };
       }
       case 'info': {
         Object.assign(this.info, o.patch);
@@ -136,6 +138,23 @@ export class Talk {
     if (n === null || n > this.n || n < first - 1) return { conversation: this.whole(), n: this.n };
     const changes = this.changes.slice(n + 1 - first, n + 1 - first + limit);
     return { changes, n: changes.length ? changes.at(-1).n : n };
+  }
+
+  /** For who has no WebSocket: what came after the cursor, waited for when there is nothing yet. */
+  async page(after, ms) {
+    const n = after === null ? null : this.numberOf(after);
+    if (n !== null && n >= this.n && ms > 0 && !this.ended) {
+      await new Promise((resolve) => {
+        let soon = null;
+        const come = () => { soon ??= setTimeout(done, TOGETHER_MS); };
+        const done = () => { clearTimeout(timer); clearTimeout(soon); off(); resolve(); };
+        const timer = setTimeout(done, ms);
+        const off = this.read(come);
+      });
+    } else this.read(() => {})(); // it is followed a while longer
+    if (this.ended) throw this.why || unavailable('it is no longer followed');
+    const s = this.since(n);
+    return { cursor: `${this.id}:${s.n}`, changes: s.changes || [], conversation: s.conversation || null };
   }
 
   numberOf(cursor) {

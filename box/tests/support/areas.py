@@ -221,6 +221,7 @@ AREAS = {
         "test_core_previews.mjs",
         "test_core_screens.mjs",
         "test_core_chat.mjs",
+        "test_core_closed.mjs",
         "test_core_fall.mjs",
         "test_core_moves.mjs",
         "test_core_jobs.mjs",

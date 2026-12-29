@@ -75,6 +75,7 @@ export function acp(agent) {
     bypass: processMode ? processMode.id : agent.bypass,
     command: agent.command,
     terminal: agent.terminal,
+    ...(agent.closed ? { closed: agent.closed } : {}),
     past: agent.past || (() => []),
     kept: agent.kept || (() => true),
     commands: agent.commands || {},
@@ -99,7 +100,8 @@ export function acp(agent) {
       }
       if (x.step === 'authenticate') return [...errors, rpc('authenticate', 0, { methodId: x.auth })];
       if (x.step === 'session') {
-        const at = { cwd: S.info.cwd, mcpServers: [] };
+        const servers = ((S.meta.profile || {}).servers || []).map(({ name, command, args, env }) => ({ name, command, args, env: Object.entries(env).map(([k, value]) => ({ name: k, value })) }));
+        const at = { cwd: S.info.cwd, mcpServers: servers };
         if (!x.resume) return [...errors, rpc('session/new', 0, at)];
         const method = x.load || !x.canResume ? 'session/load' : 'session/resume';
         return [...errors, rpc(method, 0, { sessionId: x.resume, ...at })];

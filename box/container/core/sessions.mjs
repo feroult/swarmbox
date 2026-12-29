@@ -243,7 +243,7 @@ export class Sessions {
       const at = time(e.at || this.now());
       const s = r.session;
       const session = {
-        ...e.session, id: s ? s.id : r.id, revision: s ? s.revision + 1 : 1, environment: BOX, owner: null, listed: true,
+        ...e.session, id: s ? s.id : r.id, revision: s ? s.revision + 1 : 1, environment: BOX, owner: (r.told && r.told.owner) || null, listed: !r.told || r.told.listed !== false,
         opened_by: s ? s.opened_by : r.opened_by, created_at: s ? s.created_at : time(r.created), changed_at: at,
       };
       const cause = this.causeOf(r, e);

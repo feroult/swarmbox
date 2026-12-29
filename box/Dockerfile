@@ -280,6 +280,8 @@ COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-bo
 COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-t3
 # The core for a program in Python.
 COPY container/scripts/swarmbox_core.py /usr/local/lib/swarmbox/swarmbox_core.py
+# Shuts a closed agent in before it starts (docs/chat-mode.md).
+COPY container/scripts/swarmbox_enclose.py /usr/local/lib/swarmbox/swarmbox_enclose.py
 # Restart, reset or rebuild the box from inside it, through the host's warden (docs/warden-design.md).
 COPY container/scripts/swarmbox-box.py /usr/local/lib/swarmbox/bin/swarmbox-box
 COPY container/scripts/swarmbox-worktree.py /usr/local/lib/swarmbox/bin/swarmbox-worktree
@@ -317,7 +319,7 @@ COPY container/host/ /usr/local/share/swarmbox/host/
 COPY cloudflare-setup.py /usr/local/share/swarmbox/host/cloudflare-setup.py
 COPY container/entrypoint.sh /usr/local/lib/swarmbox/bin/swarmbox-entrypoint
 RUN chmod 644 /etc/swarmbox/starship.toml /etc/swarmbox/bashrc.sh /etc/ssh/ssh_config.d/swarmbox.conf /etc/nix/nix.conf /usr/local/lib/swarmbox/stack-env.sh \
-        /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_settings.py /usr/local/lib/swarmbox/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_core.py /usr/local/lib/swarmbox/swarmbox_tabs_base.py /usr/local/lib/swarmbox/swarmbox_chats.py /usr/local/lib/swarmbox/swarmbox_agent_auth.py /usr/local/lib/swarmbox/swarmbox_gpu.py /usr/local/lib/swarmbox/swarmbox_mcp.py /usr/local/lib/swarmbox/swarmbox_mcp_remote.py /etc/swarmbox/scripts/starship-init.sh && \
+        /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_settings.py /usr/local/lib/swarmbox/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_core.py /usr/local/lib/swarmbox/swarmbox_enclose.py /usr/local/lib/swarmbox/swarmbox_tabs_base.py /usr/local/lib/swarmbox/swarmbox_chats.py /usr/local/lib/swarmbox/swarmbox_agent_auth.py /usr/local/lib/swarmbox/swarmbox_gpu.py /usr/local/lib/swarmbox/swarmbox_mcp.py /usr/local/lib/swarmbox/swarmbox_mcp_remote.py /etc/swarmbox/scripts/starship-init.sh && \
     chmod 755 /usr/local/lib/swarmbox/bin /usr/local/lib/swarmbox/bin/* /usr/local/bin/swarmbox && \
     ln -sf /usr/local/lib/swarmbox/bin/swarmbox-open /usr/local/bin/xdg-open && \
     chmod 755 /usr/local/share/swarmbox/host/swarmbox-host /usr/local/share/swarmbox/herdr-web/server.mjs /usr/local/share/swarmbox/herdr-web/cockpit.mjs && \

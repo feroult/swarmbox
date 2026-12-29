@@ -1,0 +1,2 @@
+- Added: a service of the box can have a conversation with a closed agent (Claude Code, Antigravity): it reaches the calls it was given, writes in its own folder and does not start when it cannot be shut in
+- Fixed: the cost of a Claude conversation counted only since its process last started

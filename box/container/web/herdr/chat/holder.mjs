@@ -2,7 +2,7 @@
 // The holder of one agent in program mode: it owns the agent's stdin and stdout and writes down everything that passes, so the engine
 // can stop, crash or be updated while the agent works. It understands nothing of what it carries.
 //
-//   node holder.mjs DIR        DIR/start.json: {cmd, args, cwd, env, unset, resume, sock}
+//   node holder.mjs DIR        DIR/start.json: {cmd, args, cwd, env, clean, unset, resume, sock}
 //
 // DIR/log.jsonl grows by one line per message: {t, d, v[, w]}. d: "start", "i" (to the agent), "o" (from it), "e" (its stderr, or a line
 // that is not JSON), "end", and whatever the engine asks it to write down. The socket speaks lines of JSON:
@@ -41,7 +41,7 @@ function log(d, v, w) {
   for (const c of clients) c.write(buf);
 }
 
-const env = { ...process.env, ...start.env };
+const env = { ...(start.clean ? {} : process.env), ...start.env }; // clean: what is not given is not there
 for (const k of start.unset || []) delete env[k];
 const child = spawn(start.cmd, start.args, { cwd: start.cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
 log('start', { pid: child.pid || null, holder: process.pid, args: start.args, resume: start.resume || null });

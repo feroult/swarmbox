@@ -78,9 +78,9 @@ const diffsOf = (list, ctx) => (Array.isArray(list) ? list : []).map((d) => ({
 }));
 const imagesOf = (list) => (list || []).map(({ id, mime }) => ({ id, mime }));
 
-function inputOf(input) {
+function inputOf(input, whole = false) {
   if (input === undefined || input === null || input === '') return null;
-  const s = typeof input === 'string' ? input : typeof input.command === 'string' ? input.command : JSON.stringify(input, null, 2);
+  const s = typeof input === 'string' ? input : !whole && typeof input.command === 'string' ? input.command : JSON.stringify(input, null, 2);
   return s === '{}' ? null : start(s, MAX_TEXT) || null;
 }
 
@@ -105,7 +105,7 @@ export function itemOf(it, ctx) {
       const output = outputOf(it);
       return {
         ...base, name: text(it.name) || text(it.kind) || 'other', kind: KINDS.has(it.kind) ? it.kind : 'other', title: text(it.title),
-        status: STATUS.has(it.status) ? it.status : 'running', input: inputOf(it.input), output, output_cut: Boolean(output && output.length >= MAX_TEXT),
+        status: STATUS.has(it.status) ? it.status : 'running', input: it.status === 'writing' ? start(it.typing || '', MAX_TEXT) || null : inputOf(it.input, it.kind === 'mcp'), output, output_cut: Boolean(output && output.length >= MAX_TEXT),
         exit_code: Number.isInteger(it.exit) ? it.exit : null, diffs: diffsOf(it.diffs, ctx), images: imagesOf(it.images), background: Boolean(it.back),
       };
     }

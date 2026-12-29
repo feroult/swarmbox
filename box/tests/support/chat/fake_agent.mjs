@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A tiny agent that speaks ACP, for the fast tests of the chat engine: no model, no network. What it is told picks what it does:
 //   slow (a second of writing), slower (writes until told to stop), ask (a permission), form (a question), odd (a request no client knows), noisy (a command that prints all the time), tour (one step of each kind), work (a long job),
-//   many N (N answers), die, bye; anything else is said back
+//   many N (N answers), die, bye, env (the names in its environment), servers (what it was given), write FILE (as who would escape); anything else is said back
 // FAKE_AGENT_DIR: it keeps its conversations there, and appends each prompt it hears to heard.txt.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +12,7 @@ const say = (o) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...o
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let sid = '';
 let heard = [];
+let servers = [];
 let stops = 0; // a stop is of the turns that were there when it came
 let n = 0;
 const waits = new Map();
@@ -125,6 +126,12 @@ async function prompt(id, p) {
     }
   } else if (/^many/.test(said)) {
     for (let i = 1; i <= Number(said.slice(5)); i++) text(`Answer ${i}: ${'some words of it '.repeat(6)}`, `${m}-${i}`);
+  } else if (/^env/.test(said)) text(Object.keys(process.env).sort().join(' '), m);
+  else if (/^servers/.test(said)) text(JSON.stringify(servers), m);
+  else if (/^write /.test(said)) {
+    let done = 'written';
+    try { fs.writeFileSync(said.slice(6), 'x'); } catch (e) { done = e.code; }
+    text(done, m);
   } else if (/^die/.test(said)) process.kill(process.pid, 'SIGKILL');
   else if (/^bye/.test(said)) process.exit(0);
   else if (/^recall/.test(said)) text(`before: ${heard.slice(0, -1).join(' | ')}`, m);
@@ -139,6 +146,7 @@ process.stdin.on('data', (d) => { const lines = (rest + d).split('\n'); rest = l
 function hear(line) {
   const m = JSON.parse(line);
   const p = m.params || {};
+  if (p.mcpServers) servers = p.mcpServers;
   if (!m.method) { waits.get(m.id)(m); waits.delete(m.id); return; }
   switch (m.method) {
     case 'initialize': say({ id: m.id, result: { protocolVersion: 1, authMethods: [] } }); break;

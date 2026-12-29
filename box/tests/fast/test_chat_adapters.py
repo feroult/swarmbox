@@ -348,6 +348,37 @@ class Adapters(unittest.TestCase):
         need(adapters.codex.terminal(C).yolo && adapters.codex.prompt(C, { id: 'p2', text: 'hi' }).v.params.approvalPolicy === 'never', 'codex bypass');
         """)
 
+    def test_a_closed_agent_is_left_with_the_calls_of_its_servers(self):
+        self.run_js("""
+        const profile = { kind: 'closed', instructions: 'Keep the house.', servers: [{ name: 'house', command: '/bin/house', args: [], env: { K: 'v' }, calls: ['look', 'open_door'] }], env: {}, disk: 'own' };
+        const files = {};
+        const o = { profile, home: { root: '/h', config: '/h/config', work: '/h/work', tmp: '/h/tmp' }, write: (n, t) => { files[n] = t; return `/h/${n}`; }, env: {}, owner: '/nowhere' };
+        const c = adapters.claude.closed(session('claude'), o, { id: 'n1' });
+        const of = (f) => c.args[c.args.indexOf(f) + 1];
+        need(of('--tools') === '' && of('--setting-sources') === '' && of('--permission-mode') === 'dontAsk' && of('--allowedTools') === 'mcp__house__look,mcp__house__open_door', c);
+        need(['--strict-mcp-config', '--disable-slash-commands'].every((w) => c.args.includes(w)) && of('--resume') === 'n1' && JSON.parse(of('--settings')).disableAllHooks, c);
+        need(JSON.parse(files['config/servers.json']).mcpServers.house.env.K === 'v' && /^Keep the house/.test(files['config/instructions.md']) && c.env.CLAUDE_CONFIG_DIR === '/h/config', files);
+        for (const [env, provider] of [[{}, undefined], [{ GEMINI_API_KEY: 'k' }, 'gemini']]) {
+          const a = adapters.agy.closed(session('agy'), { ...o, env }, null);
+          const s = JSON.parse(files['.gemini/antigravity-cli/settings.json']);
+          need(s.permissions.allow.join() === 'mcp(house/*)' && ['write_file(*)', 'command(*)', 'read_url(*)'].every((w) => s.permissions.deny.includes(w)) && s.allowNonWorkspaceAccess === false && s.modelProvider === provider, s);
+          need(a.args.join(' ') === 'acp --add-dir /h/rules' && /Keep the house[^]*`open_door` of `house`/.test(files['rules/AGENTS.md']), a);
+        }
+        """)
+
+    def test_the_cost_of_a_conversation_adds_up_over_the_starts_of_its_agent(self):
+        self.run_js("""
+        const S = session('claude');
+        const start = { t: 1, d: 'start', v: { pid: 1 } };
+        const spent = (usd) => ({ t: 1, d: 'o', v: { type: 'result', subtype: 'success', is_error: false, total_cost_usd: usd } });
+        const log = [start, spent(1), spent(2), start, spent(0.5)];
+        for (const l of log) S.feed(l);
+        need(S.info.cost === 2.5, S.info.cost);
+        const T = session('claude');
+        for (const l of adapters.claude.trim(log)) T.feed(l);
+        need(T.info.cost === 2.5, T.info.cost);
+        """)
+
     def test_codex_reviews_names_a_skill_and_lives_without_a_list_of_models(self):
         self.run_js("""
         const a = adapters.codex; const S = session('codex');

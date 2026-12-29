@@ -145,6 +145,23 @@ export default ({ hunks, usageText, env, maxOutput }) => {
       ],
       env: { CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' },
     }),
+    // Closed (chat/closed.mjs): no program of its own, no settings but these, no hooks, no commands; what is not allowed is refused without asking. It
+    // reaches its servers' calls by their full names only, and says so to itself. Its instructions count from when they change (snapshot off): by default it
+    // goes on with those the conversation began with.
+    closed(S, { profile, home, write }, resume) {
+      const calls = profile.servers.flatMap((s) => s.calls.map((c) => `mcp__${s.name}__${c}`));
+      const how = calls.length ? `\n\nWhat you can call, by the exact names you call them: ${calls.join(', ')}. These instructions name them without the prefix; always call the full name: a bare name is refused and does nothing.` : '';
+      const mcp = write('config/servers.json', JSON.stringify({ mcpServers: Object.fromEntries(profile.servers.map(({ name, command, args, env: e }) => [name, { command, args, env: e }])) }));
+      return {
+        args: [
+          '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--replay-user-messages',
+          '--tools', '', '--strict-mcp-config', '--mcp-config', mcp, ...(calls.length ? ['--allowedTools', calls.join(',')] : []), '--permission-mode', 'dontAsk',
+          '--setting-sources', '', '--settings', '{"disableAllHooks":true}', '--disable-slash-commands', '--system-prompt-snapshot', 'off', '--system-prompt-file', write('config/instructions.md', profile.instructions + how),
+          ...(S.info.model && S.info.model !== 'default' ? ['--model', S.info.model] : []), ...(resume ? ['--resume', resume.id] : []),
+        ],
+        env: { CLAUDE_CONFIG_DIR: home.config, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' },
+      };
+    },
     terminal: (S) => {
       const yolo = S.info.mode === 'bypassPermissions';
       return { yolo, args: [...(S.info.nativeId ? ['--resume', S.info.nativeId] : []), ...(yolo ? [] : ['--permission-mode', S.info.mode || 'default'])] };
@@ -166,7 +183,7 @@ export default ({ hunks, usageText, env, maxOutput }) => {
 
     // ---- to the agent
     begin(S) {
-      S.x = { calls: {}, refuse: {}, message: {}, tools: {}, turns: 0, jobs: {} };
+      S.x = { calls: {}, refuse: {}, message: {}, tools: {}, turns: 0, jobs: {}, spent: S.info.cost || 0 };
       S.patch({ mode: S.info.mode || 'default' });
     },
     next(S) {
@@ -250,7 +267,7 @@ export default ({ hunks, usageText, env, maxOutput }) => {
         case 'assistant': this.assistant(S, m, parent); break;
         case 'user': this.user(S, m, parent); break;
         case 'result':
-          S.patch({ cost: m.total_cost_usd });
+          S.patch({ cost: S.x.spent + m.total_cost_usd }); // it counts from its start: the conversation had others before
           if (m.is_error && m.subtype !== 'success' && !/abort/.test(m.terminal_reason || '')) {
             const why = (m.errors || [m.subtype]).join('\n');
             S.notice('agent_error', why, { level: 'error', why });
@@ -467,11 +484,14 @@ export default ({ hunks, usageText, env, maxOutput }) => {
     // every turn (its set-up, its settings, the use of the context, the cost), all but the last word.
     trim(lines) {
       const last = {};
+      const runs = new Map(); // each line, in which start of the program
+      let run = 0;
+      for (const l of lines) { if (l.d === 'start') run += 1; runs.set(l, run); }
       const repeated = (l) => {
         if (l.d !== 'o') return '';
         const { type, subtype } = l.v;
         if (type === 'system' && subtype === 'init') return 'init';
-        if (type === 'result' && !l.v.is_error) return 'result';
+        if (type === 'result' && !l.v.is_error) return `result ${runs.get(l)}`; // each start of it counts its cost from zero
         const m = type === 'control_response' && l.v.response.subtype === 'success' ? /^(initialize|get_context_usage)#/.exec(l.v.response.request_id) : null;
         return m ? m[1] : '';
       };
@@ -484,21 +504,17 @@ export default ({ hunks, usageText, env, maxOutput }) => {
         return e.index === undefined ? null : `${k}${p || ''}/${at[p || '']}/${e.index}`;
       };
       const isPiece = (l) => l.d === 'o' && l.v.type === 'stream_event';
-      let run = 0;
       for (const l of lines) {
-        if (l.d === 'start') run += 1;
-        if (isPiece(l) && l.v.event.type === 'content_block_stop') whole.add(blockOf(l, `${run}:`)); else if (isPiece(l)) blockOf(l, '');
+        if (isPiece(l) && l.v.event.type === 'content_block_stop') whole.add(blockOf(l, `${runs.get(l)}:`)); else if (isPiece(l)) blockOf(l, '');
       }
-      run = 0;
       return lines.filter((l) => {
-        if (l.d === 'start') run += 1;
         if (l.d === 'o' && l.v.type === 'command_lifecycle') return false;
         if (l.d === 'o' && l.v.subtype === 'status' && !l.v.permissionMode) return false;
         if (repeated(l) && last[repeated(l)] !== l) return false;
         if (!isPiece(l)) return true;
         const { type } = l.v.event;
         if (type === 'message_start') { blockOf(l, ''); return true; }
-        const block = blockOf(l, `${run}:`);
+        const block = blockOf(l, `${runs.get(l)}:`);
         return block !== null && !whole.has(block);
       });
     },

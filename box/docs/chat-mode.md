@@ -167,6 +167,7 @@ The default export of `agent/chat.mjs` is a function that takes the kit (`acp`, 
 | `restartFor(S, mode)` | a setting this agent only takes at start |
 | `trim(lines)` | the log without what it repeats |
 | `commands` | the `/` commands it answers itself (optional) |
+| `closed(S, {profile, home, write, env, owner}, resume)` | the words, files and variables that start it closed (optional: without it the agent cannot be one) |
 
 ### Commands of its own
 
@@ -192,6 +193,22 @@ the conversation (`session/fork`) is faster, but the copy stays in its history a
 CI runs it every week with the newest agents (`tests/slow/test_chat_real.py`); the fast tests fold recordings of it. `CHAT_TERMINAL=1` adds the way
 to the terminal and back, in a `herdr-core` of its own (inside a box): run it for any change to `terminal`, `past` or `kept`. (Claude Code and Antigravity stop there at the first-run screens of an empty home.)
 
+### A closed agent
+
+A service of the box can have a conversation of its own with an agent that does nothing by itself: a *closed* one. It gives a profile (`contracts/box-v1`,
+`profile`): the instructions, the MCP servers and which of their calls it may use, and the variables. The person's setup, their MCP servers and the box's
+context do not come in. `closed.mjs` builds the start, and any part of it that fails is a start that fails: nothing runs half closed.
+
+- **Its own words take away what it could do**: the adapter's `closed`. What an agent still asks is refused by the engine; nobody is asked.
+- **Its environment is built, not inherited**: what a program needs to run, the agent's login, the variables of the profile.
+- **Its home is `home/` in the conversation's folder**, and goes with it. The binding file, the older conversations and the terminal do not know it.
+- **It is shut in before it starts** (`swarmbox_enclose.py`): by Landlock it writes in its home and nowhere else, no file passes 32 MB, and it ends with
+  its holder. A kernel without Landlock starts nothing, unless the profile says `"disk": "open"`.
+- **What Landlock does not do**: it stops no read, no network and no connection to a socket. The first line of defence is that the agent has no
+  shell and no file calls; this is the second.
+- Its profile can change between two turns: the process starts again with the next message, in the same conversation.
+- A session with `listed: false` is not in the lists of the page nor of `swarmbox session list`; only `?all=1` gives it.
+
 ### Claude Code
 
 `claude -p` with stream-json both ways, and `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`. The messages are typed in `sdk.d.ts` of
@@ -201,6 +218,7 @@ to the terminal and back, in a `herdr-core` of its own (inside a box): run it fo
 - An unknown control request is answered with an error, or the agent waits for ever.
 - Its transcript has almost the same words, so one reader serves live messages, old conversations and what happened in the terminal.
 - `/clear` changes the conversation's id.
+- Closed: `--system-prompt-snapshot off`, or a resumed conversation goes on with the instructions it began with. The cost it tells counts from its start, so the adapter adds them up.
 
 ### The agents that speak ACP
 
@@ -218,6 +236,8 @@ takes the place of the chat's.
 - Given a second prompt during a turn it ends the first at once and goes on writing its answer: the end of a prompt does not end its message.
 - It gives no cost. It does not ask before it writes in the system's temporary folder.
 - `past(cwd)` asks its ACP server (`session/list` with the folder): `agy conversations list` gives every folder's, to the minute. A used-up quota comes as words of the answer (`⚠ Individual quota reached…`): the adapter makes it an error.
+- Closed: it uses the person's sign-in when there is no API key, copied into its home. Reading is not denied, because it reads what its MCP servers offer from files
+  of its own; a read outside its folder is asked, and refused.
 
 ### Codex
 

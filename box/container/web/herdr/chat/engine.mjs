@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { getAgent, listAgents, resolveAgent } from '../agents.mjs';
 import { writeJsonAtomic } from '../state-file.mjs';
 import { acp } from './acp.mjs';
+import { closedLaunch, homeOf } from './closed.mjs';
 import { hunks } from './diff.mjs';
 import { launchOf, outside } from './launch.mjs';
 import { lineReader, parseJson } from './lines.mjs';
@@ -82,7 +83,7 @@ export function createEngine(options = {}) {
       if (!a.hooks.chat) continue;
       try {
         const { adapter } = await adapterOf(a.id);
-        out.push({ id: a.id, label: a.label, modes: adapter.modes, ask: adapter.ask, bypass: adapter.bypass, can: adapter.can });
+        out.push({ id: a.id, label: a.label, modes: adapter.modes, ask: adapter.ask, bypass: adapter.bypass, can: { ...adapter.can, ...(adapter.closed ? { closed: true } : {}) } });
       } catch (err) { log(`the chat adapter of ${a.id} does not load: ${err.message}`); }
     }
     return out;
@@ -216,6 +217,7 @@ export function createEngine(options = {}) {
   function pump(S) {
     if (!S.sock) return;
     const owed = S.adapter.next(S);
+    if (S.meta.profile) for (const a of S.asks.values()) owed.push(S.adapter.answer(S, a, { option: ((a.options || []).find((o) => o.role === 'deny') || { id: 'cancel' }).id })); // nobody is there to be asked
     if (S.adapter.ready(S)) for (const w of due(S)) owed.push(S.adapter.prompt(S, w));
     const fresh = owed.filter((m) => !S.inflight.has(m.w));
     for (const m of fresh) S.inflight.add(m.w);
@@ -240,15 +242,17 @@ export function createEngine(options = {}) {
       if (!fs.existsSync(S.info.cwd)) throw new ChatError('no_folder', `the folder is gone: ${S.info.cwd}`);
       const id = S.info.nativeId;
       await elsewhere(id, S);
-      const yolo = S.info.mode === S.adapter.bypass;
-      const given = await launch(agent, { cwd: S.info.cwd, yolo, env, chat: S.id, context: S.meta.context !== false });
       const resume = id ? { id, load: load || Boolean(S.meta.load) } : null;
-      const own = await S.adapter.command(S, given, resume);
+      let start;
+      if (S.meta.profile) start = await closedLaunch(agent, S.adapter, S, resume, { env, dir: path.join(stateDir, S.id) });
+      else {
+        const given = await launch(agent, { cwd: S.info.cwd, yolo: S.info.mode === S.adapter.bypass, env, chat: S.id, context: S.meta.context !== false });
+        const own = await S.adapter.command(S, given, resume);
+        start = { cmd: given.cmd, args: own.args, env: { ...given.env, ...own.env }, unset: given.unset || [] };
+      }
       const sock = sockOf(S);
       try { fs.unlinkSync(sock); } catch (_) {}
-      fs.writeFileSync(fileOf(S, 'start.json'), JSON.stringify({
-        cmd: given.cmd, args: own.args, cwd: S.info.cwd, env: { ...given.env, ...own.env }, unset: given.unset || [], resume, sock,
-      }), { mode: 0o600 });
+      fs.writeFileSync(fileOf(S, 'start.json'), JSON.stringify({ ...start, cwd: S.info.cwd, resume, sock }), { mode: 0o600 });
       S.offset = sizeOf(logOf(S));
       const run = S.info.run;
       const child = spawn(process.execPath, [HOLDER, path.join(stateDir, S.id)], { detached: true, stdio: 'ignore', env: outside(env) });
@@ -359,7 +363,7 @@ export function createEngine(options = {}) {
     });
     return S;
   }
-  const tell = (S) => { bind(S); const o = { op: 'chat', chat: S.summary() }; for (const f of watchers) f(o); };
+  const tell = (S) => { bind(S); const o = { op: 'chat', chat: S.summary(), listed: S.meta.listed !== false }; for (const f of watchers) f(o); };
 
   // Which conversation this address shows, where the status line writes it for a tab: what reads an agent's transcript (the Sysop, the
   // stuck detector) finds a chat's the same way.
@@ -368,7 +372,7 @@ export function createEngine(options = {}) {
     const { nativeId, cwd, agent } = S.info;
     const file = (nativeId && S.adapter.record && S.adapter.record(S)) || '';
     const key = `${nativeId}\0${file}`;
-    if (!nativeId || S.bound === key) return;
+    if (!nativeId || S.bound === key || S.meta.profile) return;
     S.bound = key;
     try {
       fs.mkdirSync(path.dirname(bindingOf(S)), { recursive: true, mode: 0o700 });
@@ -449,23 +453,25 @@ export function createEngine(options = {}) {
     return create({ agent: agent.id, cwd, labels, mode: auto ? adapter.bypass : adapter.ask, ...(kept ? { resume: nativeId } : {}), title: row.title && row.title !== path.basename(cwd) ? row.title : '', title_source: row.title_source === 'user' ? 'user' : 'auto' });
   }
 
-  async function create({ agent, cwd, mode, model, effort, resume, title, title_source: source, labels, context, text, images, message_id: messageId }) {
+  async function create({ owner = null, listed = true, profile = null, agent, cwd, mode, model, effort, resume, title, title_source: source, labels, context, text, images, message_id: messageId }) {
     const { agent: a, adapter } = await adapterOf(resolveAgent(agent, env) || agent);
+    if (profile && (!adapter.closed || mode || resume)) throw new ChatError('unsupported', `${a.id} cannot be closed${adapter.closed ? ' in a mode or in a conversation of before' : ''}`, 400);
     const dir = path.resolve(String(cwd || home).replace(/^~(?=\/|$)/, home));
     let real = '';
     try { real = fs.realpathSync(dir); } catch (_) {}
-    if (!real || !fs.statSync(real).isDirectory()) throw new ChatError('no_folder', `not a folder: ${dir}`, 400);
+    if (!profile && (!real || !fs.statSync(real).isDirectory())) throw new ChatError('no_folder', `not a folder: ${dir}`, 400);
     if (resume) await elsewhere(String(resume));
     const known = adapter.modes.map((m) => m.id);
-    const chosen = mode || (env.SWARMBOX_YOLO === '0' ? adapter.ask : adapter.bypass);
+    const chosen = profile ? null : mode || (env.SWARMBOX_YOLO === '0' ? adapter.ask : adapter.bypass);
     if (mode && known.length > 1 && !known.includes(mode)) throw new ChatError('bad_mode', `unknown mode ${mode}`, 400);
     const id = nextId();
+    fs.mkdirSync(path.join(stateDir, id), { recursive: true, mode: 0o700 });
+    if (profile) real = homeOf(path.join(stateDir, id)).work;
     const meta = {
       agent: a.id, cwd: real, mode: chosen, model: model || null, created: Date.now(), labels: { ...labels },
-      ...(context === false ? { context: false } : {}),
+      ...(context === false ? { context: false } : {}), ...(owner ? { owner } : {}), ...(listed ? {} : { listed: false }), ...(profile ? { profile } : {}),
     };
     if (title) Object.assign(meta.labels, { 'swarmbox.title': String(title).slice(0, 60), 'swarmbox.title_source': source === 'auto' ? 'auto' : 'user' });
-    fs.mkdirSync(path.join(stateDir, id), { recursive: true, mode: 0o700 });
     const S = add(id, meta, adapter);
     if (effort) S.info.effort = effort;
     if (resume) {
@@ -575,7 +581,18 @@ export function createEngine(options = {}) {
     },
     model: (S, { model }) => settings(S, { model }, () => S.adapter.setModel(S, model)),
     effort: (S, { effort }) => settings(S, { effort }, () => S.adapter.setEffort(S, effort)),
+    // Another profile in place of the one before: its process starts again with the next message.
+    async profile(S, { profile }) {
+      if (!S.meta.profile) throw new ChatError('unsupported', 'this conversation has no profile', 400);
+      if (JSON.stringify(profile) === JSON.stringify(S.meta.profile)) return {};
+      needsPause(S);
+      S.meta.profile = profile;
+      saveMeta(S);
+      await down(S);
+      return {};
+    },
     async mode(S, { mode }) {
+      if (S.meta.profile) throw new ChatError('unsupported', 'a closed agent has no modes', 400);
       if (!S.info.modes.some((m) => m.id === mode)) throw new ChatError('bad_mode', `unknown mode ${mode}`, 400);
       if (mode === S.info.mode) return {};
       if ((S.sock || S.starting) && S.adapter.restartFor && S.adapter.restartFor(S, mode)) {
@@ -598,7 +615,10 @@ export function createEngine(options = {}) {
       return { labels: S.meta.labels };
     },
     async sleep(S) { needsPause(S); await down(S); return {}; },
-    async terminal(S) { return moving(S, () => toTerminal(S)); },
+    async terminal(S) {
+      if (S.meta.profile) throw new ChatError('unsupported', 'a closed agent has no terminal', 400);
+      return moving(S, () => toTerminal(S));
+    },
     async chat(S) { return moving(S, () => toChat(S, { gone: false })); },
     async close(S) {
       if (S.info.place === 'terminal' && S.info.tab) await tabs.close(S.info.tab).catch(() => {});
@@ -607,14 +627,14 @@ export function createEngine(options = {}) {
       fs.rmSync(bindingOf(S), { force: true });
       const dir = path.join(stateDir, S.id);
       const onlyCopy = Boolean(S.items.length && !(S.info.nativeId && S.adapter.kept(S)));
-      if (keepDays > 0 || onlyCopy) {
+      if (!S.meta.profile && (keepDays > 0 || onlyCopy)) { // what a closed one leaves is its service's to keep
         fs.mkdirSync(closedDir, { recursive: true, mode: 0o700 });
         writeJsonAtomic(path.join(dir, 'closed.json'), { at: Date.now(), native_id: S.info.nativeId, ...(onlyCopy ? { only_copy: true } : {}) });
         fs.renameSync(dir, path.join(closedDir, S.id));
       } else fs.rmSync(dir, { recursive: true, force: true });
-      for (const f of watchers) f({ op: 'gone', id: S.id });
+      for (const f of watchers) f({ op: 'gone', id: S.id, listed: S.meta.listed !== false });
       for (const f of S.subs) f({ op: 'gone' });
-      return { kept: keepDays > 0 || onlyCopy };
+      return { kept: !S.meta.profile && (keepDays > 0 || onlyCopy) };
     },
   };
 

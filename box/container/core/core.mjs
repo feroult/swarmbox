@@ -46,7 +46,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
 
   const told = (e) => journal.add({ session_id: null, at: time(now()), ...e });
   const jobs = new Jobs({ dir: stateDir, told, boxRun, now, log });
-  const liveFolders = () => sessions.list().filter((s) => s.agent).map((s) => pathOf(s.folder, { home }));
+  const liveFolders = () => sessions.list().filter((s) => s.agent && s.listed).map((s) => pathOf(s.folder, { home }));
   const repos = {
     /** The checkouts the box made (git knows each), and what a removed one left behind. */
     async checkouts() {
@@ -60,7 +60,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   const people = {
     /** A session and the address of what it shows, by its name or by that address; null when nothing of it runs. */
     screen(target) { const r = sessions.get(target) || [...sessions.byId.values()].find((x) => x.address === target || tabOf(x) === target); return r && !isParked(r) ? { session: r.session.id, tab: tabOf(r) || r.address } : null; },
-    sessions: () => sessions.list(),
+    sessions: () => sessions.list().filter((s) => s.listed),
     list: () => [...sessions.byId.values()].filter((r) => r.session.agent).map((r) => ({
       session: r.session.id, tab: isChat(r) ? r.address : tabOf(r) || null, title: r.session.title, agent: r.session.agent, state: r.session.state, stuck: Boolean(r.session.stuck_since), tasks: (isChat(r) ? r.told && r.told.tasks : r.row && (r.row.status || {}).background) || 0, changed_at: r.session.changed_at, path: pathOf(r.session.folder, { home }),
     })),
@@ -149,21 +149,23 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   const parked = () => new Refusal('parked', 'it is parked: resume it first', 409);
   const does = {
     async open(_, body, asked) {
-      const { agent, view, mode, model, title, message } = body;
-      if (body.folder.root === 'session') throw badRequest('a new session has no folder yet: give one of home or box');
+      const { agent, view, mode, model, title, message, owner = null, listed = true, profile = null } = body;
+      if (body.folder.root === 'session' && !profile) throw badRequest('a new session has no folder yet: give one of home or box');
       let r = sessions.get(asked.session);
       if (!r && asked.again && view === 'chat') { // it may have been made before the core fell
-        const { chats: all } = await chats.get('chats');
+        const { chats: all } = await chats.get('chats?all=1');
         const c = all.find((x) => (x.labels || {})['swarmbox.session'] === asked.session);
         if (c) { await sessions.then(() => sessions.touchChat(c.id)); r = sessions.get(asked.session); }
       } else if (!r && asked.again) { const o = await tabs.now(); await sessions.then(() => sessions.sawTabs(o)); r = sessions.get(asked.session); }
       if (r) return { session: r.session, message: message && view === 'chat' ? asked.about : null };
 
-      let folder = pathOf(body.folder, { home });
+      let folder = profile ? home : pathOf(body.folder, { home }); // a closed agent gets one of its own
       if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw badRequest(`not a folder: ${folder}`);
       const { chat, list } = await agents();
       if (agent && !list.some((a) => a.id === agent)) throw badRequest(`no agent ${agent}`);
       if (view === 'chat' && !chat.has(agent)) { if (!chats.here) throw unavailable('the chat engine is away'); throw unsupported(`${agent} has no chat`); }
+      if (profile && !(chat.get(agent).can || {}).closed) throw unsupported(`${agent} cannot be closed`);
+      if (view === 'terminal' && (owner || !listed)) throw unsupported('a session of a service is a chat');
       if (view === 'chat' && !body.keep) throw unsupported('a chat is always kept');
       if (view === 'chat' && body.resume) throw unsupported('a chat does not go on with the conversation of a terminal: open the terminal, then to_chat');
       if (view === 'terminal' && model) throw unsupported('the model of a terminal is chosen in it');
@@ -178,7 +180,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       try {
         if (view === 'chat') {
           const made = chats.post('chats', {
-            agent, cwd: folder, labels, context: body.context, ...(mode ? { mode } : {}), ...(model ? { model } : {}), ...(title ? { title, title_source: 'user' } : {}),
+            agent, cwd: folder, labels, context: body.context, ...(owner ? { owner } : {}), ...(listed ? {} : { listed }), ...(profile ? { profile } : {}), ...(mode ? { mode } : {}), ...(model ? { model } : {}), ...(title ? { title, title_source: 'user' } : {}),
             ...(message ? { text: message.text, images: message.images, message_id: uuidOf(asked.about) } : {}),
           });
           // answered as soon as the session is there: the engine answers when the first message was taken
@@ -196,7 +198,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
         if (w && !sessions.get(asked.session)) await w.undo();
         throw err;
       } finally { sessions.coming.delete(asked.session); }
-      groups.note(pathOf(body.folder, { home }));
+      if (!profile) groups.note(pathOf(body.folder, { home }));
       return { session: r.session, message: message && view === 'chat' ? asked.about : null };
     },
 
@@ -232,8 +234,9 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       return {};
     },
 
-    async settings(r, { title, title_by: by, mode, model, effort, kept: keep }) {
+    async settings(r, { title, title_by: by, mode, model, effort, kept: keep, profile }) {
       const tab = tabOf(r);
+      if (profile && !isChat(r)) throw unsupported('a terminal has no profile');
       const source = by === 'program' ? 'auto' : 'user';
       const named = isChat(r) ? ((r.told || {}).labels || {})['swarmbox.title_source'] : (r.spot || {}).source;
       if (title && source === 'auto' && named === 'user') throw new Refusal('named_by_a_person', 'a person gave this session its name', 409);
@@ -250,7 +253,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       if (tab && (mode || model || effort)) throw unsupported('the mode, the model and the effort of a terminal are chosen in it');
       if (title && tab) await tabs.run(['rename', tab, title, '--source', source]);
       if (title && isChat(r)) await chats.post(`chats/${r.address}/labels`, { labels: { 'swarmbox.title': title, 'swarmbox.title_source': source } });
-      for (const [k, v] of Object.entries({ mode, model, effort })) if (v) await chats.post(`chats/${r.address}/${k}`, { [k]: v });
+      for (const [k, v] of Object.entries({ profile, mode, model, effort })) if (v) await chats.post(`chats/${r.address}/${k}`, { [k]: v });
       return {};
     },
 

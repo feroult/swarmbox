@@ -17,7 +17,7 @@ export const say = (text, more = {}) => ask({ content: { text, images: [] }, whe
 export const answering = (askId, option, more = {}) => ask({ ask_id: askId, option, answers: null, note: null, ...more });
 export const doing = (action, more = {}) => ask({ action, ...more });
 
-const SHAPES = [[/^POST \/v1\/sessions/, 'done'], [/^GET \/v1$/, 'hello'], [/^GET \/v1\/sessions(\?|$)/, 'session-list'], [/^GET \/v1\/sessions\/[^/?]+$/, 'session'], [/\/conversation(\?|$)/, 'conversation'], [/^GET \/v1\/events/, 'event-page'],
+const SHAPES = [[/^POST \/v1\/sessions/, 'done'], [/^GET \/v1$/, 'hello'], [/^GET \/v1\/sessions(\?|$)/, 'session-list'], [/^GET \/v1\/sessions\/[^/?]+$/, 'session'], [/\/conversation(\?|$)/, 'conversation'], [/\/changes\?/, 'change-page'], [/^GET \/v1\/events/, 'event-page'],
   [/^GET \/v1\/jobs$/, 'job-list'], [/^GET \/v1\/jobs\/[^/]+$/, 'job'], [/^GET \/v1\/[a-z]+(\/[a-z]+)?(\?|$)/, 'group-state'], [/^POST \/v1\/[a-z]+(\/[^/]+)?\/actions$/, 'group-done']];
 
 export function client(socketPath) {

@@ -71,6 +71,8 @@ Node, with no dependency.
 9. **What waits for an agent waits on disk.** A "commit and merge" is made when a turn of its agent ends with everything committed, once, also when the core
    fell in between.
 10. **A session is the same one in a terminal and in a chat.** The label `swarmbox.session` carries its name across.
+11. **A session of a service is a session as any other, that says so.** `owner` names the service, `listed: false` keeps it out of the lists of a person, and a
+   closed agent has a `profile` (docs/chat-mode.md, "A closed agent"). It keeps the box awake while it works, and no worktree or folder is its own.
 
 ## Files
 
