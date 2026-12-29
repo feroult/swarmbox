@@ -66,7 +66,7 @@ Those of [../README.md](../README.md), and:
 
 - Groups that come with the code that serves them: terminals (binary, a socket of their own), files, worktrees, jobs, previews, usage, power,
   administration, settings. A settings write will carry the version it read; a secret can be written and never read.
-- How a service opens a session for itself (`owner`) in a restricted profile, for which it names the tools and the folders it may write in:
-  `agent-v1`, inside the box only.
+- How a service opens a session for itself (`owner`) and says what the agent may do in it, from a closed profile to that of any agent of the
+  box: `agent-v1`, inside the box only.
 - How a client learns that the Sysop is still preparing the context of a repository, and the bots themselves: `bots-v1`.
 - How long the journal is. To be measured with the first server.
