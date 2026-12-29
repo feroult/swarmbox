@@ -8,6 +8,7 @@ Status: **built** on the branch `refactor/core` (2026-12-29); it goes to `main` 
 - [PLAN.md](PLAN.md): the order of work, and what is done.
 - [DECISIONS.md](DECISIONS.md): each decision taken on the way, with the alternatives and the reason.
 - [PROOFS.md](PROOFS.md): what was run, on what, and what came out.
+- [DELIVERY.md](DELIVERY.md): each step, planned and implemented, with its commits and its proof; what is out, or fragile.
 
 In short: `swarmbox-core` owns what belongs to the box and serves `box-v1`; a bots service serves `bots-v1`, and the Sysop is the bot that comes with
 the box; a gateway has the only port. The Web Studio, the app, the command, the cockpit and T3 Code are clients of those APIs, and none has a private

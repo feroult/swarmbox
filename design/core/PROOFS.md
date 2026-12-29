@@ -387,7 +387,7 @@ Everything on one image, built from `ac99ef0c`, with the logins of the real agen
 | `previews.sh`, `worktrees.sh` | 5 each | all passed |
 
 The failure: the step that kills an agent asked for the program in front of the terminal in a moment when there was none (Grok). It waits for it now, and that step
-passed 18 of 18 times after it, three for each agent. The whole of `core_agents.sh` was not run again for it.
+passed 18 of 18 times after it, three for each agent. The whole of `core_agents.sh` was run again in section 8.
 
 Copilot's message in the terminal was sent twice by the harness: the box said that it did not see the agent begin (`outcome_unknown`), as the contract has it.
 
@@ -403,7 +403,7 @@ Mutation (a change is made in the code, and a test has to notice):
 | t3 | 480 | 297 | 422 |
 | bots | 177 | 115 | 153 |
 
-After the new tests mostly the survivors were run again, not all of them. `core/power.mjs`, `core/groups` and `core/terminals` were not in this run.
+After the new tests mostly the survivors were run again, not all of them. `core/power.mjs`, `core/groups` and `core/terminals` were not in this run: section 8 has them, and a later count of the rest.
 
 What these last rounds found, each fixed and with a test (`tests/regressions.md`, or the file of its block):
 
@@ -417,3 +417,79 @@ What these last rounds found, each fixed and with a test (`tests/regressions.md`
 - A folder with a link to itself was not listed.
 
 Not proven: the app on a real telephone, a notice on one, a real Cloudflare account, the suspension of a real machine. Known and left: decisions 266 and 268.
+
+## 8. The whole again, on the last commit
+
+One image built from `3251fd56`, a clean tree. After it only tests and these documents changed. A quiet machine: the slow suite alone, then the six agents alone, then
+the other harnesses three at a time, then `power.sh` alone.
+
+| Harness | Steps | Result |
+|---|---|---|
+| `core_agents.sh`, six agents, the whole of it | 60 | all passed |
+| `restart.sh`, six agents, two restarts | 22 | all passed |
+| `power.sh`, six agents, a box frozen for 100 s | 18 | all passed |
+| `t3.sh` | 43 | all passed |
+| `bots_sysop.sh` | 13 | all passed |
+| `box_admin.sh` | 13 | all passed |
+| `gateway.sh` | 12 | all passed |
+| `studio.sh` (with the voice), `command.sh`, `cockpit.sh` | 6 each | all passed |
+| `previews.sh`, `worktrees.sh` | 5 each | all passed |
+
+Fast suite 288 files, 3607 tests, 0 failed, 29 s. Slow suite 21 files, 170 tests, 0 failed, 74 skipped (they need Podman, the network or the real agents). Image smoke
+test 20 steps, 0 failed, 6 skipped (they need a third level of Podman).
+
+Two things failed first, and neither was the product:
+
+- **Grok did not answer once**, in `core_agents.sh` and `t3.sh`. Its service said `401 Invalid or expired credentials`: a login of Grok lasts six hours, it had ended, and
+  a test box gets no token to renew it, so that it cannot spoil the owner's. The five other agents failed one step with it, the one where all six wait for each other.
+  Grok's own program renewed the login, and `core_agents.sh`, `restart.sh` and `t3.sh` were run again whole.
+- **The image test typed once into a tab and nobody saw it.** The kernel writes down that a terminal was read once in 8 s, and the first 5 s of one count as its start
+  (measured). A person who goes on typing is seen, and the limit it feeds is of 10 minutes. The test types again now.
+
+### OpenCode with a real model
+
+Its free models are still out of use. Ten were asked, one by one, with `opencode run` (2.6.7, 2026-12-29 20:42 UTC). Nine answered:
+
+    Error: Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.
+
+and one: `Error: Model unavailable: opencode/subq-savant-1.4-free`.
+
+So it was run with a real model of this machine instead (`inkling-2-mini`, on `llama-server`): the ten steps of `core_agents.sh` for one agent, all passed: it opens, holds
+one conversation, asks for a permission, is stopped, has messages that wait and are taken back, goes on over a fall of the core, moves to the terminal and back, closes,
+has a terminal of its own, and is killed. In the table above it has the scripted model, which is what can be repeated.
+
+### The voice
+
+- `gateway.sh`: a paired telephone, which has only the port, sends speech and gets its text back from the real Whisper.
+- `studio.sh` with `E2E_WAV`: Chromium with a recording as its microphone. The page hears "And so, my fellow Americans, ask not what your country can do for you…",
+  and the text becomes a turn of the Sysop.
+
+Not proven: a microphone and a room, on a real telephone.
+
+### Mutation
+
+A change is made in the code, and a test has to notice. The parts that had never been measured:
+
+| | Mutants | Noticed |
+|---|---|---|
+| `core/power.mjs` | 233 | 215 |
+| `core/groups` | 687 | 561 |
+| `core/terminals` | 227 | 185 |
+| `bots/goals` | 498 | 420 |
+
+The others counted again, without the constants. What survived the tests nearest to it was run against all the fast tests of its block:
+
+| | Mutants | Noticed |
+|---|---|---|
+| core, the rest | 1272 | 1121 |
+| api | 311 | 268 |
+| gateway | 472 | 401 |
+| t3 | 404 | 369 |
+| bots, the rest | 144 | 131 |
+
+Thirty controls, runs with no change in the code, were all green. No fault of the product was found this way. The gaps it showed in the tests are closed, among them: a
+push that nobody asked for, a fall between the merge and its record, a box that cannot see its agents and must not sleep, and the default of `HOST_ACCESS`, off. The
+counts are of before those last tests.
+
+What survives was gone through, line by line of the code. It is a limit moved by one (`>` for `>=` on a time or a size), the text of a log, a `<` inside HTML, a default of an argument that
+every caller gives, or a change that makes no difference. The slow and browser tests, which see some of it, were not part of the count.
