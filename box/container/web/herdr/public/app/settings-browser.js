@@ -5,17 +5,16 @@
 //   connected before it stops; whether it keeps cookies and logins between starts (a kept profile, from the next start: the page says
 //   so while the running one has the other).
 // - The remote browser of the host (BROWSER_URL): a creation setting of the box, staged in the host bar like the others.
-// State and changes: GET /api/browser, POST /api/browser/{mode,start,stop,settings} (routes-browser.mjs). While the section is on
+// State and changes: the core's group `browser`. While the section is on
 // screen the state is read again every few seconds: the browser starts and stops on its own (an agent's first call, the idle stop).
 
-import { boxFetch } from './box-call.js';
+import { actGroup, readGroup } from './box-api.js';
 import { state, actions } from './state.js';
-import { t, errorText } from './i18n.js';
+import { t } from './i18n.js';
 import {
   el, closeSettings, currentHostField, effectiveHostValue, flashSettingsFeedback, makeBusyBtn, makeGroup, makeHostInputRow,
   makeSettingRow, makeSkeleton, makeSwitch, renderSettingsBody, segRadios,
 } from './settings.js';
-import { backgroundFetch } from './background.js';
 
 const S = { data: null, error: '', loading: false, busy: '', timer: null };   // busy: mode, start, stop, idle or profile
 const IDLE_CHOICES = [5, 10, 30, 60, 0];
@@ -24,15 +23,6 @@ const shown = () => state.settingsOpen && state.settingsSection === 'browser';
 const rerender = () => { if (shown()) renderSettingsBody(); };
 
 export const browserBusy = () => Boolean(S.busy);
-
-async function call(url, body, { background = false } = {}) {
-  const init = body === undefined ? { cache: 'no-store' }
-    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-  const r = await (background ? backgroundFetch(url, init) : boxFetch(url, init));
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(errorText(data, t('settings.browser_failed')));
-  return data;
-}
 
 const SCOPE_META = {
   live: { cls: 's-badge s-scope s-scope-live', key: 'settings.scope_live' },
@@ -49,7 +39,7 @@ export async function loadBrowser({ background = false } = {}) {
   let changed = !background;
   try {
     const prev = S.data ? JSON.stringify(S.data) : null;
-    const nextData = await call('/api/browser', undefined, { background });
+    const nextData = await readGroup('browser', { background, fallback: t('settings.browser_failed') });
     if (background && prev === JSON.stringify(nextData) && !S.error) changed = false;
     else changed = true;
     S.data = nextData;
@@ -66,13 +56,12 @@ export async function loadBrowser({ background = false } = {}) {
   if (shown()) S.timer = setTimeout(() => { S.timer = null; if (shown() && !S.busy) loadBrowser({ background: true }); }, POLL_MS);
 }
 
-async function act(what, url, body, okText) {
+async function act(what, action, target, args, okText) {
   if (S.busy) return;
   S.busy = what;
   rerender();
   try {
-    const d = await call(url, body);
-    if (S.data && d && typeof d === 'object' && 'running' in d) S.data = { ...S.data, ...d };
+    S.data = (await actGroup('browser', action, target, args, { fallback: t('settings.browser_failed') })).result;
     if (okText) flashSettingsFeedback(okText);
   } catch (err) {
     flashSettingsFeedback(err.message || t('settings.browser_failed'), 'warn');
@@ -81,9 +70,9 @@ async function act(what, url, body, okText) {
   await loadBrowser();
 }
 
-const setMode = (mode) => act('mode', '/api/browser/mode', { mode }, t('settings.browser_mode_saved'));
-const setIdle = (n) => act('idle', '/api/browser/settings', { idleMinutes: n }, t('settings.saved'));
-const setProfile = (p) => act('profile', '/api/browser/settings', { profile: p }, t('settings.saved'));
+const setMode = (mode) => act('mode', 'mode', mode, {}, t('settings.browser_mode_saved'));
+const setIdle = (n) => act('idle', 'settings', '', { idle_minutes: n }, t('settings.saved'));
+const setProfile = (p) => act('profile', 'settings', '', { profile: p }, t('settings.saved'));
 
 function openPage() {
   closeSettings();
@@ -118,7 +107,7 @@ function renderShared(d) {
   const busy = Boolean(S.busy);
   const parts = [];
   if (d.running) {
-    parts.push(t('settings.browser_mem', { n: Math.round((Number(d.rssKB) || 0) / 1024) }));
+    parts.push(t('settings.browser_mem', { n: Math.round((Number(d.memory_kb) || 0) / 1024) }));
     parts.push(t('settings.browser_tabs', { n: Array.isArray(d.tabs) ? d.tabs.length : 0 }));
     parts.push(t('settings.browser_connections', { n: Number(d.connections) || 0 }));
   }
@@ -127,7 +116,7 @@ function renderShared(d) {
     : el('button', {
       type: 'button', id: 'browser-toggle', class: 'sbtn-ghost', disabled: busy ? 'disabled' : null,
       text: t(d.running ? 'settings.browser_stop' : 'settings.browser_start'),
-      onClick: () => (d.running ? act('stop', '/api/browser/stop', {}) : act('start', '/api/browser/start', {})),
+      onClick: () => (d.running ? act('stop', 'stop') : act('start', 'start')),
     });
   const stateRow = el('div', { class: 's-row' }, [
     el('div', { class: 's-row-info' }, [
@@ -143,7 +132,7 @@ function renderShared(d) {
     ]),
   ]);
 
-  const idleNow = Number(d.idleMinutes) || 0;
+  const idleNow = Number(d.idle_minutes) || 0;
   const choices = IDLE_CHOICES.includes(idleNow) ? IDLE_CHOICES : [...IDLE_CHOICES, idleNow].sort((a, b) => (a || 1e9) - (b || 1e9));
   const idleSel = el('select', {
     id: 'browser-idle', class: 's-select', 'aria-label': t('settings.browser_idle_title'), disabled: busy ? 'disabled' : null,
@@ -165,7 +154,7 @@ function renderShared(d) {
     makeSettingRow({ title: t('settings.browser_idle_title'), desc: t('settings.browser_idle_desc'), control: idleSel }),
     makeSettingRow({ title: t('settings.browser_keep_title'), desc: t('settings.browser_keep_desc'), control: keepSw }),
   ]);
-  if (d.running && d.runningProfile && d.runningProfile !== d.profile) {
+  if (d.running && d.running_profile && d.running_profile !== d.profile) {
     card.appendChild(el('div', { class: 's-note', role: 'note', id: 'browser-restart-note',
       text: t(kept ? 'settings.browser_keep_next_start' : 'settings.browser_fresh_next_start') }));
   }

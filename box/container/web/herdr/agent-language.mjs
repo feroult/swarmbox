@@ -1,31 +1,16 @@
-// The box's two languages, in $XDG_CONFIG_HOME/swarmbox/language.json:
+// The box's two languages, settings of its core (docs/core.md, "Settings"):
 //
-//   { "ui": "auto" | "en-US" | "pt-BR", "agent": "auto" | "en-US" | "pt-BR", "detected": "pt-BR" | "en-US" | null }
-//
-// `ui` is the language of the Web Studio's words (public/app/i18n.js): `auto` lets each browser show its own language, a locale
-// makes every device show that one. `agent` is the language the box speaks to agents: the prompts of the Studio's buttons (Ask to
+// `language.people` is the language of the Web Studio's words (public/app/i18n.js): `auto` lets each browser show its own language, a locale
+// makes every device show that one. `language.agents` is the language the box speaks to agents: the prompts of the Studio's buttons (Ask to
 // commit, Resolve, the verify hand-off) and the language the sysop narrates and writes to agents in; `auto` means "the same as the
-// interface": the `ui` locale when one is chosen, else `detected`, the first supported language of the browser that opened the Studio
-// last (the page reports it at load). The sysop service reads the same file (swarmbox_sysop/language.py), so a schedule that runs with
+// interface": the `people` locale when one is chosen, else `language.seen`, the first supported language of the browser that opened the Studio
+// last (the page reports it at load). The sysop reads the same settings (swarmbox_sysop/language.py), so a schedule that runs with
 // no browser open speaks the same language. Only the words for people are translated: the language of commits, code and docs is the
 // repository's own convention, which the coding agent reads from the project, so every prompt that makes one says to follow it.
 
-import os from 'node:os';
-import path from 'node:path';
-import { readStateJson, writeJsonAtomic } from './state-file.mjs';
+import { settingOf } from './settings-file.mjs';
 
 export const AGENT_LOCALES = ['en-US', 'pt-BR'];
-const CHOICES = new Set(['auto', ...AGENT_LOCALES]);
-
-function configDir(env = process.env) {
-  const xdg = env.XDG_CONFIG_HOME;
-  const base = typeof xdg === 'string' && xdg.startsWith('/') ? xdg.replace(/\/+$/, '') : path.join(env.HOME || os.homedir(), '.config');
-  return path.join(base, 'swarmbox');
-}
-
-export function languageFile(env = process.env) {
-  return path.join(configDir(env), 'language.json');
-}
 
 // matchLocale('pt-PT') -> 'pt-BR', 'en-GB' -> 'en-US', 'es' -> null: a supported language by its primary subtag.
 export function matchLocale(tag) {
@@ -49,34 +34,10 @@ export function detectLocale(tags) {
   return null;
 }
 
-// A damaged language.json reads as `auto` and is never replaced: a write throws DamagedStateFile (state-file.mjs).
-export function readLanguagePrefs(env = process.env) {
-  const r = readStateJson(languageFile(env));
-  const d = r.data;
-  return {
-    ui: d && CHOICES.has(d.ui) ? d.ui : 'auto',
-    agent: d && CHOICES.has(d.agent) ? d.agent : 'auto',
-    detected: d && AGENT_LOCALES.includes(d.detected) ? d.detected : null,
-  };
-}
-
-// patch: { ui?: a choice, agent?: a choice, detected?: a list of browser tags or one tag }. Writes only when something changed.
-export function writeLanguagePrefs(patch = {}, env = process.env) {
-  const r = readStateJson(languageFile(env));
-  if (r.state === 'damaged') throw r.error;
-  const cur = readLanguagePrefs(env);
-  const next = { ...cur };
-  for (const field of ['ui', 'agent']) {
-    if (patch[field] === undefined) continue;
-    if (!CHOICES.has(patch[field])) throw new Error(`${field} must be one of ${[...CHOICES].join(', ')}`);
-    next[field] = patch[field];
-  }
-  if (patch.detected !== undefined) next.detected = detectLocale(Array.isArray(patch.detected) ? patch.detected : [patch.detected]);
-  if (next.ui !== cur.ui || next.agent !== cur.agent || next.detected !== cur.detected) {
-    writeJsonAtomic(languageFile(env), { ...(r.data || {}), ...next });
-  }
-  return next;
-}
+export const readLanguagePrefs = (env = process.env) => {
+  const seen = settingOf('language.seen', 'none', env);
+  return { ui: settingOf('language.people', 'auto', env), agent: settingOf('language.agents', 'auto', env), detected: seen === 'none' ? null : seen };
+};
 
 // The language the box writes to agents in: the agent choice, else the interface's choice, else the detected one; null when none
 // says (the prompts are then in English and ask the agent to keep the conversation's language, as before this setting existed).

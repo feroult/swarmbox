@@ -103,7 +103,8 @@ dom.connCardEl = card;
 dom.connHintEl = {};
 initBoxCalls();
 const out = {};
-const post = (name, url = '/api/box-settings') => {
+state.settingsOpen = true; // what goes to the layout from Settings is a setting (box-call.js)
+const post = (name, url = '/api/layout') => {
   boxFetch(url, { method: 'POST', body: name }).then(async (r) => { out[name] = [r.status, await r.json()]; }, (e) => { out[name] = String(e); });
 };
 const done = (v) => { console.log(JSON.stringify(v)); process.exit(0); };
@@ -228,6 +229,28 @@ done({ ran, out, sent });
         self.assertEqual(got["ran"], ["cut", "warm", "held"])
         self.assertEqual({k: v[0] for k, v in got["out"].items()}, {"cut": 200, "warm": 200, "held": 200})
 
+    def test_what_a_block_of_the_box_is_asked_is_sent_again_as_it_was_and_goes_in_order(self):
+        # its body has its name, which the block keeps on disk: no name of this page beside it, and a box that restarted meanwhile answers too
+        got = self.page(r"""
+const marks = [];
+const real = fetch;
+let lost = true;
+globalThis.fetch = (url, init = {}) => {
+  if (!url.startsWith('/box/v1/')) return real(url, init);
+  marks.push([init.body, Object.keys(init.headers || {}).filter((h) => h.startsWith('X-SwarmBox-Action')).length]);
+  if (lost) { lost = false; mode = 'down'; return Promise.reject(new TypeError('cut')); }
+  return Promise.resolve(reply(200, { ok: init.body }));
+};
+const change = (name, lane) => boxFetch('/box/v1/settings/actions', { method: 'POST', body: name, lane }).then((r) => { out[name] = r.status; });
+change('one', 'theme'); change('two', 'theme');
+await run(130000);
+const told = dom.connHintEl.textContent.includes('2 actions');
+mode = 'up'; instance = 'two';
+await run(20000);
+done({ marks, told, out });
+""")
+        self.assertEqual(got, {"marks": [["one", 0], ["one", 0], ["two", 0]], "told": True, "out": {"one": 200, "two": 200}})
+
     def test_a_box_that_restarted_with_the_answer_is_not_asked_to_do_it_again(self):
         got = self.page(r"""
 loseAnswer = 'down';
@@ -319,6 +342,7 @@ done({ out, before, ran });
     def test_a_clock_the_page_tells_by_itself_is_not_named_as_something_asked_for(self):
         got = self.page(r"""
 const { noteSeen, patchLayout } = await import('./sidebar-layout.js');
+state.settingsOpen = false;
 state.terminals = [{ id: 't1', address: 't1', name: 'one', labels: {} }];
 state.layout = { groups: [], cards: {}, collapsed: [], folded: {}, seen: {}, woke: {}, accents: {}, prefs: {} };
 mode = 'down';
@@ -360,7 +384,6 @@ DIRECT = {
     "app/box-host.js": 1,         # no card anywhere
     "app/i18n.js": 1,             # the boot's language, under the splash
     "app/state.js": 1,            # the agents' registry read again: the page keeps the one it has
-    "app/settings-box.js": 3,     # a box that restarts because the person asked: the card says so already
     "app/terminal.js": 1,         # an image, after boxReady
     "app/voice.js": 3,            # a recording, after boxReady; the voice addon's own health; the trace of Speak
     "app/touch-scroll.js": 1,     # a debug trace

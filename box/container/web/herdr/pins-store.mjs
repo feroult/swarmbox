@@ -18,6 +18,7 @@ import { runCommandEnv } from './commands.mjs';
 import { readJsonSafe } from './state-file.mjs';
 import { readStateJson, withFlock, writeJsonAtomic } from './state-file.mjs';
 import { installStates } from './addons-status.mjs';
+import { settingOf } from './settings-file.mjs';
 
 const __clientDir = path.dirname(fileURLToPath(import.meta.url));
 const HOME = process.env.HOME || os.homedir() || '/home/agent';
@@ -33,8 +34,6 @@ const BUS_BIN = process.env.SWARMBOX_TEST_BUS_BIN || 'swarmbox-bus';
 const WORKTREE_BIN = process.env.SWARMBOX_TEST_WORKTREE_BIN || '';
 
 export const PINS_FILE = path.join(SB_CONFIG_DIR, 'pins.json');
-export const SESSION_PREFS_FILE = path.join(SB_CONFIG_DIR, 'session-prefs.json');
-export const WORKTREE_PREFS_FILE = path.join(SB_CONFIG_DIR, 'worktree-prefs.json');
 
 // The agent id of a name: an agent command, or another name of it (the OSC 7501 app it reports, its addon name). '' for anything
 // else, `yolo` included: yolo is the shell function that runs the default agent, not an agent. The registry (agents.mjs) answers.
@@ -338,78 +337,16 @@ export function listInstalledAgents(env = process.env) {
   return found;
 }
 
-const VALID_BOOT_MODES = new Set(['autostart', 'parked']);
+/** Whether the sessions of before start with the box (`autostart`) or wait for a press (`parked`): a setting of the box. */
+export const readSessionPrefs = () => ({ boot_mode: settingOf('sessions.at_start', 'autostart') });
+/** When an agent about to work where another one works gets a folder of its own, and whether that one brings the .env files. */
+export const readWorktreePrefs = () => ({ mode: settingOf('worktrees.when', 'ask'), copy_env: settingOf('worktrees.copy_env', true) });
 
-// session-prefs.json and worktree-prefs.json: a damaged file reads as the defaults and is never replaced (a write throws
-// DamagedStateFile); a write keeps the keys it does not know.
-function readPrefsDoc(file) {
-  const r = readStateJson(file);
-  if (r.state === 'damaged') throw r.error;
-  return r.data || {};
-}
-
-function prefsOrNull(file) {
-  try {
-    return readPrefsDoc(file);
-  } catch (_) {
-    return null;
-  }
-}
-
-export function readSessionPrefs() {
-  const d = prefsOrNull(SESSION_PREFS_FILE);
-  return {
-    boot_mode: d && VALID_BOOT_MODES.has(d.boot_mode) ? d.boot_mode : 'autostart',
-  };
-}
-
-export function writeSessionPrefs(patch = {}) {
-  const doc = readPrefsDoc(SESSION_PREFS_FILE);
-  const cur = readSessionPrefs();
-  if (patch.boot_mode !== undefined) {
-    if (!VALID_BOOT_MODES.has(patch.boot_mode)) throw new Error('boot_mode must be autostart or parked');
-    cur.boot_mode = patch.boot_mode;
-  }
-  writeJsonAtomic(SESSION_PREFS_FILE, { ...doc, ...cur });
-  // Sync autostart flag across all persisted sessions so boot restoration matches the global setting
-  const wantAuto = cur.boot_mode === 'autostart';
-  if (readPins().some((p) => Boolean(p.autostart) !== wantAuto)) {
-    updatePins((pins) => {
-      let changed = false;
-      for (const p of pins) {
-        if (Boolean(p.autostart) !== wantAuto) {
-          p.autostart = wantAuto;
-          changed = true;
-        }
-      }
-      return changed;
-    });
-  }
-  return cur;
-}
-
-const VALID_WT_MODES = new Set(['ask', 'auto', 'off']);
-
-export function readWorktreePrefs() {
-  const d = prefsOrNull(WORKTREE_PREFS_FILE);
-  return {
-    mode: d && VALID_WT_MODES.has(d.mode) ? d.mode : 'ask',
-    copy_env: d && typeof d.copy_env === 'boolean' ? d.copy_env : true,
-  };
-}
-
-export function writeWorktreePrefs(patch = {}) {
-  const doc = readPrefsDoc(WORKTREE_PREFS_FILE);
-  const cur = readWorktreePrefs();
-  if (patch.mode !== undefined) {
-    if (!VALID_WT_MODES.has(patch.mode)) throw new Error('mode must be ask, auto, or off');
-    cur.mode = patch.mode;
-  }
-  if (patch.copy_env !== undefined) {
-    cur.copy_env = Boolean(patch.copy_env);
-  }
-  writeJsonAtomic(WORKTREE_PREFS_FILE, { ...doc, ...cur });
-  return cur;
+/** Every session that is kept follows the setting. */
+export function syncAutostart() {
+  const want = readSessionPrefs().boot_mode === 'autostart';
+  if (!readPins().some((p) => Boolean(p.autostart) !== want)) return;
+  updatePins((pins) => { for (const p of pins) p.autostart = want; return true; });
 }
 
 function resolveWorktreeCommand() {

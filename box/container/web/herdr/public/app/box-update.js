@@ -1,8 +1,8 @@
 // A newer SwarmBox is out: what the page says outside Settings (docs/warden-design.md, "Knowing there is a newer release"). Three
 // levels, from the quietest: a dot on every Settings button and on Settings › System, a pill in the sidebar (both while the release
 // is on offer), and a toast once per release (this browser remembers which it announced), never over an open dialog. Each one leads
-// to Settings › System, where the Box card has the changelog and Update. The data is GET /api/box/update (the last check, never the
-// network: the gateway checks by itself every 6 h), read a few seconds after the page loads and every hour while the page shows (a
+// to Settings › System, where the Box card has the changelog and Update. The data is the view `updates` of the core's group `box` (the last check, never the
+// network: the box checks by itself every 6 h), read a few seconds after the page loads and every hour while the page shows (a
 // hidden tab skips the hour, and reads it when it shows again if the last read is an hour old); Settings refreshes it too (loadBox,
 // Check now, Skip). The hourly read is a background request (background.js): a host's front door does not wake a sleeping VM for it.
 
@@ -11,8 +11,7 @@ import { t } from './i18n.js';
 import { el } from './dom.js';
 import { showActionToast } from './ui-chrome.js';
 import { openSettings } from './settings.js';
-import { backgroundFetch } from './background.js';
-import { boxNow } from './box-call.js';
+import { readGroup } from './box-api.js';
 
 const FIRST_MS = 4000;
 const EVERY_MS = 3600000;
@@ -26,10 +25,10 @@ export function updateOffered(u) {
 /** The newest release is shown in Settings (also one that just failed to come up here: as such, with Skip first) but news it is not
  *  then: the dot, the pill and the toast are for updateOffered only. */
 export function updateShown(u) {
-  return Boolean(u && u.newer && u.latest && !(u.prefs && u.prefs.skip === u.latest));
+  return Boolean(u && u.newer && u.latest && !(u.settings && u.settings.skip === u.latest));
 }
 
-/** Takes an answer of /api/box/update (or the update part of /api/box) and shows what it says everywhere. */
+/** Takes what the last check found, with its settings, and shows what it says everywhere. */
 export function applyBoxUpdate(u) {
   state.boxUpdate = u && typeof u === 'object' ? u : null;
   paint();
@@ -95,15 +94,12 @@ function announce(u) {
 
 let lastReadAt = 0;
 
-/** Reads /api/box/update and shows it; { background: true } when a timer asks (background.js). A failure, a 503 of a host that let
+/** Reads the last check and shows it; { background: true } when a timer asks (background.js). A failure, a 503 of a host that let
  *  a sleeping VM sleep included, keeps what the page shows. */
 export async function loadBoxUpdate({ background = false } = {}) {
   lastReadAt = Date.now();
   try {
-    const opts = { cache: 'no-store' };
-    const r = await (background ? backgroundFetch('/api/box/update', opts) : boxNow('/api/box/update', opts));
-    if (!r.ok) return;
-    applyBoxUpdate(await r.json());
+    applyBoxUpdate(await readGroup('box', { view: 'updates', background, now: !background }));
   } catch (_) {}
 }
 

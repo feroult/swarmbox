@@ -9,8 +9,8 @@ discards it, and parking keeps it. The Web Studio has no manual pin control; a m
 1. **Agent sessions survive restarts and resets:** every open agent tab is pinned in the workspace (`~/.config/swarmbox/pins.json`), which
    survives `swarmbox stop`, host reboots, `swarmbox reset` and image updates.
 2. **Live auto-follow:** a pinned tab tracks its current folder (`cwd`) and agent as the user works.
-3. **Boot mode:** one global setting (Settings > SwarmBox, "Restore Sessions on Restart"; `boot_mode` in
-   `~/.config/swarmbox/session-prefs.json`) decides whether pinned sessions start on boot (`autostart`, the default) or wait as `PARKED`
+3. **Boot mode:** one global setting (Settings > SwarmBox, "Restore Sessions on Restart"; `sessions.at_start`
+   of the box's settings) decides whether pinned sessions start on boot (`autostart`, the default) or wait as `PARKED`
    cards to wake in one click (`parked`). Changing it rewrites `autostart` on every pin.
 4. **Resume where you left off (`continue` by default):** waking a pinned agent runs its resume form (`RESUME_ARGS` of its `agent.conf`:
    `--continue`, Codex `resume --last`) in its saved `cwd`, and starts fresh when that fails at once.

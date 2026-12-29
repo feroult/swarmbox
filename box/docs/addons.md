@@ -323,8 +323,7 @@ whose transcripts changed this week but gave none. Its tests are fixtures in the
 then the `swarmbox.agent` label, trusted only when the terminal is not a bare login shell; never the tab name. "Live" detection (auto-pins)
 stops after the first two.
 
-**The default agent** (`default_agent`): the box's own choice (`default_agent` in `~/.config/swarmbox/session-prefs.json`, while it names an
-installed agent), else `AGENT` when it names an agent, else the first agent of `WITH`, else the first installed agent, else none. The host
+**The default agent** (`default_agent`): the setting `AGENT` of the box, or the host's, when it names an installed agent, else the first agent of `WITH`, else the first installed agent, else none. The host
 passes `AGENT` and `WITH` raw; the box resolves them. `yolo`, New agent, worktree open and the sysop all take this answer.
 
 **Pseudo-agents** are built into the resolver, not declared: `shell` (a login shell), `yolo` (the default agent, resolved at launch; what

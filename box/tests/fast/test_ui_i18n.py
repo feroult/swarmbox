@@ -274,7 +274,7 @@ SERVER_DIR = os.path.join(ROOT, "container", "web", "herdr")
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class ServerErrors(unittest.TestCase):
-    def test_every_error_code_the_server_sends_has_words_or_a_reason(self):
+    def test_every_error_code_the_server_and_the_core_send_has_words_or_a_reason(self):
         sent = set()
         for name in os.listdir(SERVER_DIR):
             if name.endswith(".mjs"):
@@ -284,6 +284,12 @@ class ServerErrors(unittest.TestCase):
         for name in os.listdir(chat):
             with open(os.path.join(chat, name), encoding="utf-8") as f:
                 sent.update(re.findall(r"new ChatError\((?:[^,']*\? )?'([a-z_]+)'", f.read()))
+        core = os.path.join(ROOT, "container", "core")
+        for path in [os.path.join(core, n) for n in ("jobs.mjs", "settings.mjs")] + [os.path.join(core, "groups", n) for n in os.listdir(os.path.join(core, "groups"))]:
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            sent.update(re.findall(r"(?:\brefuse\(\d+, |new Refusal\(|problem: \{ code: )'([a-z_]+)'", text))
+            sent.update(re.findall(r"'([a-z]+(?:_[a-z]+)*_(?:failed|unavailable))'", text))
         out = run_node(self, "import C, { UNWORDED } from %s; console.log(JSON.stringify({ C, U: UNWORDED }));"
                        % json.dumps("file://" + os.path.join(CATALOG_DIR, "errors.js")))
         worded = set(out["C"]["en-US"])

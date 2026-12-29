@@ -1,9 +1,9 @@
-// Web Studio themes (synchronized with cockpit via /api/theme) and live terminal appearance preferences.
+// Web Studio themes (synchronized with cockpit by a setting of the box) and live terminal appearance preferences.
 
-import { boxFetch } from './box-call.js';
+import { applySettings } from './box-config.js';
 import { state, dom, actions } from './state.js';
 
-// Curated dark and light themes synchronized with the cockpit via /api/theme (~/.config/swarmbox/herdr-web-theme).
+// Curated dark and light themes synchronized with the cockpit by a setting of the box.
 // Default: Catppuccin Mocha. Every theme defines every token app.css reads (tests/fast/test_theme_tokens.py), and its `color-scheme`,
 // so native controls (selects, scrollbars, spinners, autofill) are drawn dark or light to match.
 export const DEFAULT_THEME = 'catppuccin';
@@ -581,10 +581,6 @@ export function applyTheme(name, persist = false) {
   try { localStorage.setItem('swarmbox-herdr-theme', key); } catch (_) {}
   syncAppearanceControls();
   if (persist) {
-    boxFetch('/api/theme', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ theme: key }),
-    }).catch(() => {});
+    applySettings({ theme: key }, { settings: {} }).catch(() => {});
   }
 }

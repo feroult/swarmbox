@@ -1,5 +1,5 @@
 // Shared SwarmBox × herdr-core runtime client, active-tab tracker, and facade
-// re-exporting themes, sysop store, box config, and pins/prefs helpers used by
+// re-exporting themes, sysop store and pins/prefs helpers used by
 // both server.mjs (Web UI) and cockpit.mjs (Terminal Cockpit).
 
 import fs from 'node:fs';
@@ -686,13 +686,10 @@ export {
   THEME_ORDER,
   HERDR_THEMES,
   readSavedTheme,
-  saveTheme,
 } from './themes.mjs';
 
 export { readSentinel } from './sentinel-file.mjs';
 export { runCommand, runCommandEnv } from './commands.mjs';
-
-export { readBoxConfigSnapshot } from './box-config.mjs';
 
 export {
   normalizeAgentName,
@@ -709,13 +706,12 @@ export {
   readPins,
   writePins,
   makePinId,
+  syncAutostart,
   syncPinsFromTerminals,
   buildPinsSnapshot,
   listInstalledAgents,
   readSessionPrefs,
-  writeSessionPrefs,
   readWorktreePrefs,
-  writeWorktreePrefs,
   runWorktreeCmd,
   publishTabEvent,
 } from './pins-store.mjs';

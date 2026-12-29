@@ -1,5 +1,5 @@
 // The usage page (/usage, usage.html; the Studio's Usage panel shows it with ?embed=1): what the agents of the box spent, from
-// GET /api/usage (`swarmbox-usage --json --timeline --timeline-by agent`, docs/usage.md), for a period of whole local days (24 hours:
+// the core's group `usage` (`swarmbox-usage --json --timeline --timeline-by agent`, docs/usage.md), for a period of whole local days (24 hours:
 // the hours) against the same days of the week (or month) before.
 //
 // Two readings of the same report. Dollars: how much, at what pace, how well the cache did and in how many sessions; each day per
@@ -13,6 +13,7 @@ import { copyText, el } from './app/dom.js';
 import { applyI18n, t, relativeTime, locale } from './app/i18n.js';
 import { THEMES, DEFAULT_THEME } from './app/themes.js';
 import { initPageBox, pageRead } from './app/page-box.js';
+import { readGroup } from './app/box-api.js';
 
 export const PERIODS = ['24h', '7d', '30d', ''];
 export const MEASURES = ['cost', 'tokens'];
@@ -383,11 +384,7 @@ function savePrefs() {
 // background: a timer's read (app/background.js)
 async function fetchReport(extra, { background = false } = {}) {
   const q = new URLSearchParams({ ...periodQuery(view.prefs.since, Date.now()), ...extra });
-  const opts = { cache: 'no-store' };
-  const r = await pageRead(`/api/usage?${q}`, opts, { background, limit: 50000 });   // a long ledger takes its time
-  const data = await r.json().catch(() => null);
-  if (!r.ok) throw new Error((data && (data.message || data.error)) || `HTTP ${r.status}`);
-  return data;
+  return readGroup('usage', { query: Object.fromEntries(q), background, by: (url, init) => pageRead(url, init, { background, limit: 50000 }) }); // a long ledger takes its time
 }
 
 // { background: true }: the minute's poll, a background request (app/background.js); its failure (a host that answers 503 while the
@@ -436,7 +433,7 @@ async function loadDetail({ background = false } = {}) {
   d.loading = true;
   render();
   try {
-    const data = await fetchReport({ by: 'session', worktree: d.path }, { background });
+    const data = await fetchReport({ by: 'session', folder: d.path }, { background });
     if (askedDetail !== key) return;
     d.data = data;
     d.error = '';

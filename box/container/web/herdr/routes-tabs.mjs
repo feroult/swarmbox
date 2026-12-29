@@ -23,7 +23,6 @@ import {
   uniqueTabName,
   writeActiveTab,
   writePins,
-  writeSessionPrefs,
 } from './hc-client.mjs';
 import { botsOf } from './bots-link.mjs';
 import { chatsOf } from './chat-link.mjs';
@@ -655,22 +654,6 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
     writePins(pins);
     hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
     sendJson(res, 201, { ok: true, pin: rec, pins: buildPinsSnapshot(hc.listSnapshot()) });
-    return true;
-  }
-
-  if (pathname === '/api/pins/prefs' && req.method === 'GET') {
-    sendJson(res, 200, { prefs: readSessionPrefs() });
-    return true;
-  }
-  if (pathname === '/api/pins/prefs' && req.method === 'PATCH') {
-    const body = await readBody(req);
-    try {
-      const prefs = writeSessionPrefs(body);
-      hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
-      sendJson(res, 200, { ok: true, prefs, pins: buildPinsSnapshot(hc.listSnapshot()) });
-    } catch (err) {
-      sendJson(res, 400, { error: 'bad_prefs', message: err.message });
-    }
     return true;
   }
 

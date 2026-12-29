@@ -25,7 +25,7 @@ case $- in *i*) ;; *) [ -n "${SWARMBOX_CMD:-}" ] || return 0 ;; esac
 }
 # the settings chosen in the box (Settings of the Web Studio) over the host's: AGENT, YOLO, TZ, BROWSER_URL... for this shell and its agents
 # shellcheck source=/dev/null
-[ -r "$SB_CONFIG_DIR/box-settings.env" ] && . "$SB_CONFIG_DIR/box-settings.env"
+[ -r "$SB_CONFIG_DIR/settings.env" ] && . "$SB_CONFIG_DIR/settings.env"
 _sb_image_addons=${SWARMBOX_IMAGE_ADDONS_DIR:-/usr/local/lib/swarmbox/addons}
 _sb_image_shims=${SWARMBOX_IMAGE_SHIMS_DIR:-/usr/local/lib/swarmbox/shims}
 
@@ -73,7 +73,7 @@ alias egrep='egrep --color=auto'
 
 # --- Worktree collision guard for manual agent launches in interactive shells ---
 # Checks whether another live agent tab occupies the current Git working tree before an agent starts
-# interactively (the agent functions call it). Honors worktree-prefs.json (ask|auto|off) and stays
+# interactively (the agent functions call it). Honors the setting `worktrees.when` (ask|auto|off) and stays
 # silent in non-TTY scripts, for --help and --version, and when launched via Web Studio
 # (SWARMBOX_WORKTREE_GUARD=0, where the gateway popover already ran the guard). An agent's one-shot
 # form (its PRINT_FLAGS, such as -p) never calls it.

@@ -1,4 +1,4 @@
-// The Web Studio's settings files on disk, one way for all of them (pins.json, the prefs, language.json, devices.json, the theme):
+// The Web Studio's settings files on disk, one way for all of them (pins.json, devices.json):
 //
 // - readStateJson: missing, ok or damaged. A damaged file (not JSON, not an object, or a `schema` newer than the code knows) is
 //   never taken for an empty one: a reader degrades, a writer refuses (DamagedStateFile, code state_damaged) and the file stays

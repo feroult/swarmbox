@@ -22,7 +22,8 @@ A stage is closed only when its fast tests, its slow tests in nested Podman and 
 - [x] The bridge on `box-v1` and `bots-v1`, the addon, end to end with T3 itself and every agent
 
 ## 3. The core owns the box
-- [ ] Wakes, pins, merges, usage, jobs, administration, settings, sentinel, power
+- [x] Jobs, administration, settings, usage
+- [ ] Worktrees and merges, pins, wakes and power, sentinel, previews
 - [ ] One command, `swarmbox`
 
 ## The Sysop's model on the Chat engine

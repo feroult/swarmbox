@@ -20,6 +20,7 @@ import {
   readSentinel,
   readSessionPrefs,
   readWorktreePrefs,
+  syncAutostart,
   syncPinsFromTerminals,
   terminalCwd,
   writePins,
@@ -28,6 +29,7 @@ import { enrichTerminalsWithRepo } from './repo-discovery.mjs';
 import { statusSeen, stuckOf, stuckThresholdMs, transcriptMtimeMs } from './agents.mjs';
 import { botsOf, joined } from './bots-link.mjs';
 import { chatsOf } from './chat-link.mjs';
+import { followSettings } from './settings-file.mjs';
 import { readStackLoading } from './stack-loading.mjs';
 
 // stuckTerminals(terms, now, env) -> { address: { since_ms } } for the agents that say `working` and whose status (state, progress or
@@ -397,10 +399,11 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     queueBurst(event);
   });
 
-  // The shared theme file, the sentinel's state and what only time changes; broadcast only on actual changes.
+  // The settings of the box, the sentinel's state and what only time changes; broadcast only on actual changes.
   // Every 4th tick (~2.4s) when a browser is open, also refresh live foreground cwd/metadata.
   let pollTick = 0;
   const sysopTimer = setInterval(() => {
+    if (followSettings()) { chatsOf(hc).refresh(); syncAutostart(); } // the Chat comes or goes
     const diskTheme = readSavedTheme();
     const themeChanged = diskTheme !== currentTheme;
     if (themeChanged) currentTheme = diskTheme;
@@ -533,7 +536,6 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   return {
     eventClients,
     getTheme: () => currentTheme,
-    setTheme: (name) => { currentTheme = name; },
     refreshTheme: () => { currentTheme = readSavedTheme(); return currentTheme; },
     buildSnapshot,
     broadcast,

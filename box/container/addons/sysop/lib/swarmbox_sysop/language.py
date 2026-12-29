@@ -1,6 +1,6 @@
-"""The box's language for agents, as the Web Studio keeps it (container/web/herdr/agent-language.mjs):
-$XDG_CONFIG_HOME/swarmbox/language.json, {"ui": ..., "agent": "auto" | "en-US" | "pt-BR", "detected": "pt-BR" | "en-US" | null}.
-An `agent` of "auto" means the same as the interface: the `ui` locale when one is chosen, else the detected one.
+"""The box's language for agents, from the box's settings (docs/core.md): `language.agents` (auto, en-US, pt-BR), `language.people` (the
+interface's own choice) and `language.seen` (what the browser that opened the Studio last speaks). `auto` for the agents means the same as
+the interface: the locale chosen there, else the one seen.
 
 The sysop reads it at the start of each goal, so a schedule or a trigger that runs with no browser open speaks the same language as
 the Studio's buttons. It is a default, not a rule: once the user writes to the sysop in another language, the sysop answers in theirs.
@@ -16,28 +16,18 @@ def path(env=None):
     e = os.environ if env is None else env
     xdg = e.get("XDG_CONFIG_HOME", "")
     base = xdg if xdg.startswith("/") else os.path.join(e.get("HOME") or os.path.expanduser("~"), ".config")
-    return os.path.join(base.rstrip("/") or "/", "swarmbox", "language.json")
+    return os.path.join(base.rstrip("/") or "/", "swarmbox", "settings.json")
 
 
 def resolve(env=None):
-    """The agent choice, else the interface's choice, else the detected one, else None."""
+    """The agents' choice, else the interface's, else the language seen, else None."""
     try:
         with open(path(env), encoding="utf-8") as f:
-            d = json.load(f)
-    except (OSError, ValueError):
+            values = json.load(f)["values"]
+        chosen = [values.get("language." + k) for k in ("agents", "people", "seen")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
-    if not isinstance(d, dict):
-        return None
-    agent = d.get("agent")
-    if agent in LOCALES:
-        return agent
-    if agent not in (None, "auto"):
-        return None
-    ui = d.get("ui")
-    if ui in LOCALES:
-        return ui
-    detected = d.get("detected")
-    return detected if ui in (None, "auto") and detected in LOCALES else None
+    return next((v for v in chosen if v in LOCALES), None)
 
 
 def block(env=None):

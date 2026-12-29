@@ -1,4 +1,4 @@
-// Quiet low-disk indicator: polls GET /api/storage lazily (60 s after load and hourly while the tab is visible) as a background
+// Quiet low-disk indicator: polls the box's `storage` group lazily (60 s after load and hourly while the tab is visible) as a background
 // request (X-SwarmBox-Background: 1, background.js), so a host's front door never wakes a sleeping VM for it and a 503 or error is
 // ignored quietly. When disk.level is 'warn' or 'critical', shows a subtle pill in the sidebar foot and a dot on Settings and
 // Settings › Storage; clicking opens Settings › Storage.
@@ -6,7 +6,7 @@
 import { state } from './state.js';
 import { t } from './i18n.js';
 import { el } from './dom.js';
-import { backgroundFetch } from './background.js';
+import { readGroup } from './box-api.js';
 import { openSettings } from './settings.js';
 import { fmtBytes } from './settings-containers.js';
 
@@ -19,7 +19,7 @@ export function storageNoticeLevel(data) {
   return level === 'warn' || level === 'critical' ? level : '';
 }
 
-/** Updates the low-disk indicator everywhere from a GET /api/storage answer. */
+/** Updates the low-disk indicator everywhere from a the box's `storage` group answer. */
 export function applyStorageNotice(data) {
   if (data && typeof data === 'object') state.storage = data;
   paint();
@@ -74,14 +74,12 @@ function paintPill(level, disk) {
 let lastReadAt = 0;
 const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
-/** Background read of /api/storage: skipped while hidden; errors and 503s (sleeping VM) are ignored quietly. */
+/** Background read of the storage group: skipped while hidden; errors and 503s (sleeping VM) are ignored quietly. */
 export async function pollStorage() {
   if (hidden()) return;
   lastReadAt = Date.now();
   try {
-    const r = await backgroundFetch('/api/storage', { cache: 'no-store' });
-    if (!r.ok) return;
-    applyStorageNotice(await r.json());
+    applyStorageNotice(await readGroup('storage', { background: true }));
   } catch (_) {}
 }
 

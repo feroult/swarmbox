@@ -4,14 +4,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Chats } from './chats.mjs';
 import { readJson, writeJson } from '../api/files.mjs';
-import { idOf, newId, uuidOf } from '../api/ids.mjs';
-import { Journal, eventsOf } from '../api/journal.mjs';
+import { hashOf, idOf, newId, uuidOf } from '../api/ids.mjs';
+import { groupsOf } from './groups/index.mjs';
+import { hands } from './groups/programs.mjs';
+import { Jobs, bornAt } from './jobs.mjs';
+import { Journal, eventsOf, machine } from '../api/journal.mjs';
 import { Once } from '../api/once.mjs';
 import { Refusal, badRequest, notFound, unavailable, unsupported } from '../api/refusal.mjs';
 import { Requests } from '../api/requests.mjs';
+import { jsonOf, run as runProgram } from '../api/run.mjs';
 import { Sessions } from './sessions.mjs';
+import { Settings } from './settings.mjs';
 import { agentOf, askId, itemOf } from './shape.mjs';
-import { pathOf } from '../api/words.mjs';
+import { partsOf, projectsOf } from './repos.mjs';
+import { pathOf, time } from '../api/words.mjs';
 import { Tabs } from './tabs.mjs';
 import { Talks } from './talk.mjs';
 
@@ -21,8 +27,9 @@ const AGENTS_MS = 5000;
 
 export const stateDirOf = (env) => path.join(env.XDG_STATE_HOME && env.XDG_STATE_HOME.startsWith('/') ? env.XDG_STATE_HOME : path.join(env.HOME || '/', '.local', 'state'), 'swarmbox', 'core');
 
-export function createCore({ env = process.env, stateDir = stateDirOf(env), runDir = env.SB_RUN_DIR || '/tmp/swarmbox', now = Date.now, log = () => {}, journal: limits, lingerMs, chats, tabs, crash = () => {} } = {}) {
+export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env), runDir = env.SB_RUN_DIR || '/tmp/swarmbox', now = Date.now, log = () => {}, journal: limits, lingerMs, chats, tabs, crash = () => {} } = {}) {
   const home = env.HOME || '/';
+  const settings = new Settings({ env });
   fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   const journal = new Journal(stateDir, limits);
   const requests = new Requests(stateDir);
@@ -31,6 +38,40 @@ export function createCore({ env = process.env, stateDir = stateDirOf(env), runD
   const sessions = new Sessions({ dir: stateDir, journal, requests, chats, tabs, home, now, log });
   const talks = new Talks({ chats, lingerMs });
   const requested = new Once(requests, { now, crash });
+
+  // ---- the administration
+
+  const boxRun = hashOf([machine(), bornAt(1)]);
+  const told = (e) => journal.add({ session_id: null, at: time(now()), ...e });
+  const jobs = new Jobs({ dir: stateDir, told, boxRun, now, log });
+  const liveFolders = () => sessions.list().filter((s) => s.agent).map((s) => pathOf(s.folder, { home }));
+  const repos = {
+    /** The checkouts the box made (git knows each), and what a removed one left behind. */
+    async checkouts() {
+      const o = jsonOf(await runProgram('swarmbox-worktree', ['scan'], { env, ms: 30000 })) || {};
+      const { worktrees = [], orphans = [] } = o;
+      const roots = projectsOf({ home, folders: liveFolders() }).flatMap((p) => p.parts);
+      return { worktrees, orphans, folders: [...new Set([...roots, ...[...worktrees, ...orphans].flatMap(partsOf)].map((p) => p.path))] };
+    },
+  };
+  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders }));
+
+  /** Every action of a group, and what is asked of a job. */
+  function act({ group, id, body }) {
+    const { request } = body;
+    return requested.do(request, [group, id, { ...body, request: null }], () => ({ job: newId('job') }), async (kept) => {
+      if (group === 'jobs') return { job: jobs.stop(id), result: null };
+      const had = jobs.byId.get(kept.job);
+      if (had) return { job: had.view, result: null }; // begun before the core fell
+      const begun = (name, asked, o, job = newId('job')) => jobs.begin({ lane: name, target: asked.target || '', kind: `${name}.${asked.action}`, ...o, id: job, request });
+      /** What an action begins besides: an action of another group, or a work of its own. */
+      const begin = async (name, asked) => begun(name, asked, asked.work ? asked : await groups.act(name, asked));
+      const o = await groups.act(group, body, { begin });
+      if (o && o.work) return { job: begun(group, body, o, kept.job), result: null };
+      told({ type: 'group.changed', request_id: request.id, data: { group } });
+      return { job: null, result: o || null };
+    });
+  }
 
   const boxFile = path.join(stateDir, 'box.json');
   let box = readJson(boxFile);
@@ -233,12 +274,12 @@ export function createCore({ env = process.env, stateDir = stateDirOf(env), runD
   }
 
   return {
-    journal, sessions, requests, once,
+    journal, sessions, works: jobs, requests, once,
 
     async hello() {
       return {
         api: 'box-v1', version: VERSION, draft: true, box: { id: box.id, name: env.SWARMBOX_NAME || 'swarmbox' },
-        capabilities: { events: 1, sessions: 1, conversations: 1 }, journal: { head: journal.cursor(), oldest: journal.cursor(journal.oldest) },
+        capabilities: { events: 1, sessions: 1, conversations: 1, jobs: 1, ...Object.fromEntries(groups.names.map((g) => [g, 1])) }, journal: { head: journal.cursor(), oldest: journal.cursor(journal.oldest) },
         agents: (await agents()).list, now: new Date(now()).toISOString(),
       };
     },
@@ -282,8 +323,16 @@ export function createCore({ env = process.env, stateDir = stateDirOf(env), runD
       return o;
     },
 
-    start() { sessions.start(); },
+    group: async (name, view, query) => ({ group: name, view: view || null, state: await groups.read(name, view, query) }),
+    hasGroup: (name) => groups.has(name),
+    jobs: () => ({ jobs: jobs.list(), cursor: journal.cursor() }),
+    job: (id) => jobs.get(id),
+    act,
+
+    start() { jobs.start(); groups.start(); sessions.start(); },
     stop() {
+      groups.stop();
+      jobs.close();
       chats.stop();
       const gone = tabs.stop();
       talks.stop();

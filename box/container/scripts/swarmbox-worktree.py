@@ -22,7 +22,6 @@ so multiple coding agents can work concurrently on the same repository without c
   swarmbox-worktree push DIR [--stream]
   swarmbox-worktree verify DIR [--cmd CMD]
   swarmbox-worktree recap [REPO_DIR] [--since EPOCH] [--peek] [--text]
-  swarmbox-worktree prefs [get | set [--mode ask|auto|off] [--copy-env 0|1]]
   swarmbox-worktree guard [DIR] [--agent NAME] [--exclude TAB] [--shell]
 
 cleanup lists the managed worktrees that are merged or idle for N days (default 14) and held by nothing (no uncommitted change,
@@ -51,11 +50,11 @@ for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox
         sys.path.insert(0, _d)
         break
 import swarmbox_agents  # noqa: E402  - the agent registry: which programs are agents (docs/addons.md)
+from swarmbox_settings import setting  # noqa: E402
 
 GIT_TIMEOUT = 20.0
 MAX_ENV_BYTES = 64 * 1024
 SKIP_ENV_NAMES = frozenset({".env.example", ".env.sample", ".env.template", ".env.dist"})
-VALID_MODES = ("ask", "auto", "off")
 EXIT = {"usage": 2, "bad_arg": 2}
 
 
@@ -144,66 +143,9 @@ def _meta_dir(root):
     return os.path.join(root, ".meta")
 
 
-def prefs_path(env=None):
-    return os.path.join(config_dir(env), "worktree-prefs.json")
-
-
 def read_prefs(env=None):
-    """The worktree prefs; the defaults for a missing file. A damaged one (not a JSON object) also reads as the defaults, with
-    "damaged": its path, and write_prefs never replaces it."""
-    p = prefs_path(env)
-    out = {"mode": "ask", "copy_env": True}
-    try:
-        with open(p, encoding="utf-8") as f:
-            d = json.load(f)
-    except FileNotFoundError:
-        return out
-    except (OSError, ValueError):
-        d = None
-    if not isinstance(d, dict):
-        out["damaged"] = p
-        return out
-    if d.get("mode") in VALID_MODES:
-        out["mode"] = d["mode"]
-    if isinstance(d.get("copy_env"), bool):
-        out["copy_env"] = d["copy_env"]
-    return out
-
-
-def write_prefs(mode=None, copy_env=None, env=None):
-    p = prefs_path(env)
-    doc = {}
-    try:
-        with open(p, encoding="utf-8") as f:
-            doc = json.load(f)
-    except FileNotFoundError:
-        pass
-    except (OSError, ValueError):
-        doc = None
-    if not isinstance(doc, dict):
-        raise WorktreeError("state_damaged", "this file is damaged: %s" % p)
-    cur = read_prefs(env)
-    if mode is not None:
-        if mode not in VALID_MODES:
-            raise WorktreeError("bad_arg", "mode must be one of: %s" % ", ".join(VALID_MODES))
-        cur["mode"] = mode
-    if copy_env is not None:
-        cur["copy_env"] = bool(copy_env)
-    os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
-    tmp = "%s.tmp.%d.%s" % (p, os.getpid(), secrets.token_hex(2))
-    try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(dict(doc, **cur), f, indent=2)        # the keys this code does not know stay
-            f.write("\n")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, p)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-    return cur
+    """When an agent gets a worktree of its own (ask, auto or off), and whether .env files go with it: two settings of the box."""
+    return {"mode": setting("worktrees.when", "ask", env), "copy_env": setting("worktrees.copy_env", True, env)}
 
 
 def _git(cwd, *args, check=True, timeout=GIT_TIMEOUT):
@@ -2670,7 +2612,7 @@ def _apply_worktree_labels(tab_id, wt, agent="", env=None):
 def guard_shell_launch(target_dir, agent="", exclude_tab=None, env=None):
     """Interactive shell collision guard invoked before launching an agent in a terminal.
 
-    Honors worktree-prefs.json (`ask` | `auto` | `off`):
+    Honors the setting `worktrees.when` (`ask` | `auto` | `off`):
     - `off`, or no agent in the working tree nor (from the main checkout) in the repository's worktrees -> {"action": "same", ...}
     - `auto` -> creates an isolated worktree, labels the current tab, returns {"action": "worktree", "path": ...}
     - `ask` -> prompts on /dev/tty (or stdin in tests) with [W] New worktree / [S] Same folder / [C] Cancel
@@ -2797,7 +2739,7 @@ def run_cli(argv, env=None):
     if not argv:
         raise WorktreeError(
             "usage",
-            "command required: inspect, list, scan, remove-orphan, create, status, diff, sync, merge, remove, cleanup, repo-status, undo-merge, fetch, pull, push, verify, recap, prefs, guard",
+            "command required: inspect, list, scan, remove-orphan, create, status, diff, sync, merge, remove, cleanup, repo-status, undo-merge, fetch, pull, push, verify, recap, guard",
         )
     cmd, a = argv[0], argv[1:]
     if cmd == "inspect":
@@ -2913,24 +2855,6 @@ def run_cli(argv, env=None):
             since = int(opts["--since"])
         res = recap(rest[0] if rest else None, since=since, mark=not ("--peek" in opts or since is not None), env=env)
         return ("__text__", format_recap(res)) if "--text" in opts else res
-    if cmd == "prefs":
-        if not a or a[0] == "get":
-            return read_prefs(env=env)
-        if a[0] == "set":
-            opts, rest = _parse_args(a[1:], ("--mode", "--copy-env"), ())
-            if rest:
-                raise WorktreeError("usage", "usage: prefs set [--mode ask|auto|off] [--copy-env 0|1]")
-            ce = None
-            if "--copy-env" in opts:
-                raw = opts["--copy-env"].strip().lower()
-                if raw in ("1", "true", "yes", "on"):
-                    ce = True
-                elif raw in ("0", "false", "no", "off"):
-                    ce = False
-                else:
-                    raise WorktreeError("bad_arg", "--copy-env expects 0 or 1")
-            return write_prefs(mode=opts.get("--mode"), copy_env=ce, env=env)
-        raise WorktreeError("usage", "usage: prefs [get | set ...]")
     if cmd == "guard":
         opts, rest = _parse_args(a, ("--agent", "--exclude"), ("--shell",))
         if len(rest) > 1:

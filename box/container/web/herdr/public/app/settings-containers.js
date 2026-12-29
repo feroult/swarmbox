@@ -1,17 +1,16 @@
 // Settings > Containers (docs/nested-podman.md, "Freeing space"): what the nested Podman of the box holds (`swarmbox-podman status
 // --json`): the space of its images, containers and volumes, and freeing it: a prune of one kind (a second click), or removing one
-// image, container or volume. Each runs as THE job of the containers (jobs.mjs key `containers`). Nothing that runs or is in use is
+// image, container or volume. Each runs as THE job of the core's group `containers`. Nothing that runs or is in use is
 // offered, and the box refuses it too: swarmbox-podman prunes only what Podman calls unused and never forces a removal.
 
-import { boxFetch } from './box-call.js';
+import { actGroup, readGroup } from './box-api.js';
 import { state } from './state.js';
 import { t, errorText, locale, relativeTime } from './i18n.js';
-import { followJob, startJob } from './jobs.js';
+import { followJob, kindOf, lineOf, problemOf, startJob } from './jobs.js';
 import {
   el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, renderSettingsBody, segRadios,
 } from './settings.js';
 
-export const CONTAINERS_JOB = 'containers';
 const PRUNES = ['stopped', 'dangling', 'unused', 'volumes'];
 const LIST_TABS = ['containers', 'images', 'volumes'];
 const LIST_SHOWN = 12;   // rows of a list before "Show all"
@@ -19,7 +18,6 @@ const armed = new Map();   // `prune:<what>` or `<kind>:<name>` -> timer: every 
 let activeListTab = 'containers';
 const shown = () => state.settingsOpen && state.settingsSection === 'containers';
 const rerender = () => { if (shown()) renderSettingsBody(); };
-const jobLine = (job) => ((job && job.progress) || '').replace(/^swarmbox-podman: /, '');
 
 // 6.6 GB, 780 kB: decimal units, as Podman prints them
 export function fmtBytes(b) {
@@ -33,10 +31,7 @@ export function fmtBytes(b) {
 
 export async function loadContainers() {
   try {
-    const r = await boxFetch('/api/containers', { cache: 'no-store' });
-    const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, t('errors.containers_status_failed')));
-    state.containers = data;
+    state.containers = await readGroup('containers', { fallback: t('errors.containers_status_failed') });
     state.containersError = '';
   } catch (err) {
     state.containersError = err.message || String(err);
@@ -47,14 +42,14 @@ export async function loadContainers() {
 // followContainersJob(job): the page follows a job of the containers, started here or found running when Settings opened
 export async function followContainersJob(job) {
   if (state.containersBusy) return;
-  state.containersBusy = { action: job.action, target: job.target || '' };
-  state.containersProgress = jobLine(job);
+  state.containersBusy = { action: kindOf(job)[1], target: job.target };
+  state.containersProgress = lineOf(job);
   rerender();
-  const end = await followJob(job, (j) => { state.containersProgress = jobLine(j); rerender(); });
-  const ok = end.state === 'ok';
+  const end = await followJob(job, (j) => { state.containersProgress = lineOf(j); rerender(); });
+  const ok = end.state === 'done';
   const msgText = ok
     ? (end.message || '').split('\n').filter(Boolean).pop() || t('settings.containers_done')
-    : errorText(end, t('settings.containers_failed'));
+    : errorText(problemOf(end), t('settings.containers_failed'));
   state.containersMessage = { tone: ok ? 'ok' : 'warn', text: msgText };
   flashSettingsFeedback(msgText, ok ? 'ok' : 'warn');
   state.containersBusy = null;
@@ -62,15 +57,15 @@ export async function followContainersJob(job) {
   await loadContainers();
 }
 
-async function run(url, body, target) {
+async function run(action, target, args) {
   if (state.containersBusy) return;
-  state.containersBusy = { action: url.endsWith('/prune') ? 'prune' : 'remove', target };
+  state.containersBusy = { action, target: args ? `${target}:${args.names}` : target };
   state.containersMessage = null;
   rerender();
   let job = null;
   let errText = '';
   try {
-    const s = await startJob(url, body);
+    const s = await startJob('containers', action, target, args);
     if (s.job) job = s.job;
     else errText = errorText(s.error, t('settings.containers_failed'));
   } catch (err) {
@@ -85,8 +80,8 @@ async function run(url, body, target) {
   else rerender();
 }
 
-const prune = (what) => run('/api/containers/prune', { what }, what);
-const remove = (kind, name) => run('/api/containers/remove', { kind, names: [name] }, `${kind}:${name}`);
+const prune = (what) => run('prune', what);
+const remove = (kind, name) => run('remove', kind, { names: [name] });
 
 // armedButton(key, label, onConfirm, opts): the first click arms it (Confirm, red), the second runs onConfirm; it disarms after 4 s
 function armedButton(key, label, onConfirm, { title = null, quiet = false, primary = false, disabled = false, id = null } = {}) {
@@ -183,11 +178,7 @@ async function setApiMode(mode) {
   state.containersApiMessage = null;
   rerender();
   try {
-    const r = await boxFetch('/api/containers/api', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }),
-    });
-    const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, t('errors.containers_api_failed', { detail: '' })));
+    const { result: data } = await actGroup('containers', 'service', mode, {}, { fallback: t('errors.containers_api_failed', { detail: '' }) });
     if (state.containers) state.containers.api = data.api;
     if (data.api && !data.api.supervised) state.containersApiMessage = { tone: 'ok', text: t('settings.containers_api_saved') };
     flashSettingsFeedback(t('settings.saved'));

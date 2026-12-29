@@ -1,5 +1,4 @@
-// Settings > MCP, "Find a server": a search of the MCP Registry (registry.modelcontextprotocol.io, docs/mcp.md), made by this server so
-// that the page needs no other origin. The registry searches the server's name only (a substring) and has no ranking, so the answer is
+// Settings > MCP, "Find a server": a search of the MCP Registry (registry.modelcontextprotocol.io, docs/mcp.md). The registry searches the server's name only (a substring) and has no ranking, so the answer is
 // filtered and ordered here:
 //   - a name's io.github. prefix does not match ("github" would find every server published from a GitHub account);
 //   - who published it: a reverse-DNS namespace (com.notion/...) is a domain its publisher proved to own, io.github.<org>/... a GitHub
@@ -8,7 +7,7 @@
 //   - `own`: the namespace's name is what was searched ("notion" and com.notion), most likely the service itself: first.
 // Answers are cached for a while: the page searches as the person types.
 
-import { httpRequest } from './http-client.mjs';
+import { httpRequest } from '../../api/http.mjs';
 
 const REGISTRY = 'https://registry.modelcontextprotocol.io';
 const TTL_MS = 10 * 60 * 1000;
@@ -16,10 +15,6 @@ const CACHE_MAX = 200;
 const FETCH_TIMEOUT_MS = 10000;
 const MAX_RESULTS = 60;
 const cache = new Map();   // query -> {at, items, more}
-
-export function registryBase() {
-  return (process.env.SWARMBOX_MCP_REGISTRY_URL || REGISTRY).replace(/\/+$/, '');
-}
 
 // publisherOf('com.notion/mcp') = {kind: 'domain', who: 'notion.com', label: 'notion'}; io.github.getsentry/x = {kind: 'github', ...}
 export function publisherOf(name) {
@@ -94,8 +89,8 @@ export function normalize(answer, query) {
   return out.slice(0, MAX_RESULTS);
 }
 
-// search(query): {items, more} from the cache or the registry; throws an Error with .code = 'registry_unavailable'
-export async function search(query, { now = Date.now() } = {}) {
+// search(query): {items, more} from the cache or the registry; throws an Error with .code = 'mcp_registry_unavailable'
+export async function search(query, base = REGISTRY, { now = Date.now() } = {}) {
   const q = String(query || '').trim().toLowerCase();
   const hit = cache.get(q);
   if (hit && now - hit.at < TTL_MS) return { items: hit.items, more: hit.more };
@@ -103,8 +98,8 @@ export async function search(query, { now = Date.now() } = {}) {
   // the names, so a word of "io.github." fills it with GitHub accounts (a search of "github" ends at io.github.0x...): the GitHub account
   // of that name (io.github.github/) is asked too, and comes first
   const word = q.split(/\s+/)[0];
-  const ask = (term) => httpRequest(`${registryBase()}/v0.1/servers?search=${encodeURIComponent(term)}&version=latest&limit=100`,
-    { timeoutMs: FETCH_TIMEOUT_MS, headers: { Accept: 'application/json', 'User-Agent': 'swarmbox-studio' } });
+  const ask = (term) => httpRequest(`${base.replace(/\/+$/, '')}/v0.1/servers?search=${encodeURIComponent(term)}&version=latest&limit=100`,
+    { timeoutMs: FETCH_TIMEOUT_MS, headers: { Accept: 'application/json', 'User-Agent': 'swarmbox' } });
   const [main, own] = await Promise.allSettled([ask(word), ask(`io.github.${word}/`)]);
   let answer;
   try {
@@ -113,7 +108,7 @@ export async function search(query, { now = Date.now() } = {}) {
     answer = main.value.json();
   } catch (err) {
     const e = new Error(err.name === 'TimeoutError' ? 'the MCP Registry did not answer in time' : (err.message || 'the MCP Registry cannot be reached'));
-    e.code = 'registry_unavailable';
+    e.code = 'mcp_registry_unavailable';
     throw e;
   }
   let first = [];

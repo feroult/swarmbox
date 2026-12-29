@@ -1,19 +1,18 @@
 // Settings > MCP (docs/mcp.md): the box's MCP servers, which every agent of the box gets in its own format. Two groups, the way Packages
-// is: "Find a server" searches the MCP Registry as the person types (GET /api/mcp/registry, through the Studio's server) and adds what it
+// is: "Find a server" searches the MCP Registry as the person types (the core's view `registry`) and adds what it
 // finds, or a custom server (on the internet, on this computer, or a command in the box); "Your servers" lists the box's servers, one
 // compact row each, the ones that need something first, its details (address, tools, test, actions) opened in place.
-// The list, its state and last test come from GET /api/mcp (`swarmbox-mcp list --json`); every change is a POST that runs swarmbox-mcp,
+// The list, its state and last test come from the core's group `mcp`; every change is an action of that group,
 // which gives the new list to the agents. A secret is typed here, sent once to the box and never shown again (the list says only whether
 // it is set). Connect runs OAuth in a new window: the authorization server sends the browser back to /api/mcp/oauth/callback, whose page
 // tells this one on the `swarmbox-mcp` BroadcastChannel; meanwhile this page polls the list, for a browser without the channel.
 
-import { boxFetch } from './box-call.js';
+import { actGroup, readGroup } from './box-api.js';
 import { state, dom, agentLabel } from './state.js';
 import { scrollWithin } from './ui-chrome.js';
 import { t, errorText, relativeTime } from './i18n.js';
 import { glyph } from './disclosure.js';
 import { el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, makeSwitch, renderSettingsBody } from './settings.js';
-import { backgroundFetch } from './background.js';
 
 const S = {
   data: null,        // {servers, hostAccess}
@@ -72,9 +71,7 @@ export async function loadMcp({ background = false } = {}) {
   if (S.loading) return;
   S.loading = true;
   try {
-    const r = await (background ? backgroundFetch('/api/mcp', { cache: 'no-store' }) : boxFetch('/api/mcp', { cache: 'no-store' }));
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(errorText(data, t('settings.mcp_load_failed')));
+    const data = await readGroup('mcp', { background, fallback: t('settings.mcp_load_failed') });
     S.data = { servers: Array.isArray(data.servers) ? data.servers : [], hostAccess: data.hostAccess !== false };
     S.error = '';
     for (const s of S.data.servers) {
@@ -101,10 +98,9 @@ function schedulePoll() {
   S.pollTimer = setTimeout(() => { S.pollTimer = null; if (S.logins.size) loadMcp({ background: true }); }, 2000);
 }
 
-async function post(path, body = {}) {
-  const r = await boxFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await r.json().catch(() => ({}));
-  return { ok: r.ok, status: r.status, data };
+/** { ok, data }: the result of an action, or its refusal as errorText takes it. */
+async function ask(action, name, args = {}) {
+  try { return { ok: true, data: (await actGroup('mcp', action, name, args)).result || {} }; } catch (err) { return { ok: false, data: err.data || { message: err.message } }; }
 }
 
 async function act(name, action, body = {}, { done = null, keepMessage = false } = {}) {
@@ -112,14 +108,9 @@ async function act(name, action, body = {}, { done = null, keepMessage = false }
   S.busy.set(name, action);
   if (!keepMessage) S.messages.delete(name);
   rerender();
-  let res = null;
-  try {
-    res = await post(`/api/mcp/servers/${encodeURIComponent(name)}/${action}`, body);
-    if (!res.ok) S.messages.set(name, { tone: 'warn', text: errorText(res.data, t('settings.mcp_action_failed')) });
-    else if (done) S.messages.set(name, { tone: 'ok', text: done });
-  } catch (err) {
-    S.messages.set(name, { tone: 'warn', text: err.message || t('settings.network_error') });
-  }
+  const res = await ask(action, name, body);
+  if (!res.ok) S.messages.set(name, { tone: 'warn', text: errorText(res.data, t('settings.mcp_action_failed')) });
+  else if (done) S.messages.set(name, { tone: 'ok', text: done });
   S.busy.delete(name);
   if (S.messages.has(name)) S.open.add(name);
   await loadMcp();
@@ -129,7 +120,7 @@ async function act(name, action, body = {}, { done = null, keepMessage = false }
 // connect(name, win): OAuth in a window opened by the click itself (no popup blocker stops it); its address comes when the box has it
 async function connect(name, win = null) {
   if (!win) { try { win = window.open('', '_blank'); } catch (_) { win = null; } }
-  const res = await act(name, 'login', { origin: window.location.origin });
+  const res = await act(name, 'login', { return_to: `${window.location.origin}/api/mcp/oauth/callback` });
   if (!res || !res.ok || !res.data.url) {
     if (win) win.close();
     return;
@@ -243,10 +234,8 @@ async function search(q) {
   F.searching = true;
   rerender();
   try {
-    const r = await boxFetch(`/api/mcp/registry?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
-    const data = await r.json().catch(() => ({}));
+    const data = await readGroup('mcp', { view: 'registry', query: { q }, fallback: t('settings.mcp_find_failed') });
     if (seq !== F.seq) return;
-    if (!r.ok) throw new Error(errorText(data, t('settings.mcp_find_failed')));
     // the earlier answer stays until this one comes, so that the list does not blink at every letter
     F.results = { q, items: Array.isArray(data.items) ? data.items : [], more: Boolean(data.more) };
     F.error = '';
@@ -324,9 +313,9 @@ function pick(item) {
   // a remote that asks for nothing in its headers: the box asks it how it signs in (an OAuth login, a key, or nothing)
   if (source.kind === 'remote' && !p.inputs.length) {
     p.probe = { state: 'checking' };
-    post('/api/mcp/probe', { url: source.remote.url }).then((res) => {
+    readGroup('mcp', { view: 'probe', query: { url: source.remote.url } }).then((found) => {
       if (S.pick !== p) return;
-      p.probe = res.ok ? { state: 'done', auth: res.data.auth, reach: res.data.reach } : { state: 'done', auth: 'unknown', reach: '' };
+      p.probe = { state: 'done', auth: found.auth, reach: found.reach };
       if (p.probe.auth === 'token') {
         p.inputs = [{ id: 'h:Authorization', where: 'header', name: 'Authorization', key: secretKeyFor(`${p.name}_token`), prefix: 'Bearer ', suffix: '',
           secret: true, required: true, hint: '' }];
@@ -397,12 +386,7 @@ async function addPicked() {
   if (oauth) { try { win = window.open('', '_blank'); } catch (_) { win = null; } }
   p.saving = true;
   rerender();
-  let res;
-  try {
-    res = await post('/api/mcp/servers', { name: p.name, config: spec.config, secrets: spec.secrets });
-  } catch (err) {
-    res = { ok: false, data: { message: err.message || t('settings.network_error') } };
-  }
+  const res = await ask('add', p.name, { config: spec.config, secrets: spec.secrets });
   p.saving = false;
   if (!res.ok) {
     if (win) win.close();
@@ -1002,14 +986,7 @@ async function saveDraft() {
   }
   d.saving = true;
   rerender();
-  let res;
-  try {
-    res = d.mode === 'add'
-      ? await post('/api/mcp/servers', { name: d.name, config: spec.config, secrets: spec.secrets })
-      : await post(`/api/mcp/servers/${encodeURIComponent(d.name)}/edit`, { config: spec.config, secrets: spec.secrets });
-  } catch (err) {
-    res = { ok: false, data: { message: err.message || t('settings.network_error') } };
-  }
+  const res = await ask(d.mode === 'add' ? 'add' : 'edit', d.name, { config: spec.config, secrets: spec.secrets });
   d.saving = false;
   if (!res.ok) {
     d.error = errorText(res.data, t('settings.mcp_action_failed'));

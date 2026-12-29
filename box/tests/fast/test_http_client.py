@@ -1,4 +1,4 @@
-"""The Studio server's outbound HTTP (container/web/herdr/http-client.mjs) under `node --lite-mode`, as the box runs the server.
+"""The Studio server's outbound HTTP (container/api/http.mjs, of the blocks) under `node --lite-mode`, as the box runs the server.
 
 Lite mode has no WebAssembly, and fetch (undici) needs it: every fetch of the server failed in the box while the tests, run without
 the flag, passed. Here the client runs with the flag against a small python server on a random port of 127.0.0.1, and a guard keeps
@@ -78,7 +78,7 @@ class LiteMode(unittest.TestCase):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
-        script = SCRIPT.replace("CLIENT", json.dumps(os.path.join(HERDR, "http-client.mjs")))
+        script = SCRIPT.replace("CLIENT", json.dumps(os.path.join(ROOT, "container", "api", "http.mjs")))
         p = subprocess.run(["node", "--lite-mode", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30,
                            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "BASE": "http://127.0.0.1:%d" % srv.server_port})
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -106,7 +106,7 @@ class NoFetchInTheServer(unittest.TestCase):
                     code = line.split("//", 1)[0]
                     if call.search(code):
                         found.append("%s:%d" % (name, n))
-        self.assertEqual(found, [], "the box runs the server under node --lite-mode, where fetch fails: use http-client.mjs")
+        self.assertEqual(found, [], "the box runs the server under node --lite-mode, where fetch fails: use node:http")
 
 
 if __name__ == "__main__":

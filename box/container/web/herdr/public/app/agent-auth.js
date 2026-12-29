@@ -1,12 +1,11 @@
 // Unified agent login sheet ("Connect your agents") and per-agent connect dialog.
 // One login per agent serves both interactive agent tabs and Sysop (when the agent is brain-capable).
 
-import { boxFetch } from './box-call.js';
+import { actGroup, readGroup } from './box-api.js';
 import { state, actions } from './state.js';
 import { t, errorText } from './i18n.js';
 import { openDialog, closeDialog, isDialogOpen } from './dialog-focus.js';
 import { pixelIconHtml } from './icons.js';
-import { backgroundFetch } from './background.js';
 
 const DISMISSED_KEY = 'swarmbox-herdr-auth-dismissed';
 const ACTIVE_STATES = new Set(['starting', 'waiting', 'checking']);
@@ -96,10 +95,7 @@ export function updateAuthPill() {
 // { background: true }: a timer's read (the polls of the open dialogs; background.js); any failure keeps what shows
 export async function fetchAgentAuth({ background = false } = {}) {
   try {
-    const opts = { cache: 'no-store' };
-    const r = await (background ? backgroundFetch('/api/agents/auth', opts) : boxFetch('/api/agents/auth', opts));
-    if (!r.ok) return state.agentAuth || null;
-    const data = await r.json();
+    const data = await readGroup('logins', { background });
     if (data && Array.isArray(data.agents)) {
       state.agentAuth = data;
       updateAuthPill();
@@ -112,23 +108,21 @@ export async function fetchAgentAuth({ background = false } = {}) {
   }
 }
 
-async function postAuth(body) {
-  const r = await boxFetch('/api/agents/auth', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  let j = null;
-  try { j = await r.json(); } catch (_) { j = null; }
-  if (j && Array.isArray(j.agents)) {
-    state.agentAuth = { agents: j.agents, any_connected: Boolean(j.any_connected) };
+/** { ok, body }: an action on the login of one agent; `body` is a refusal as errorText takes it. */
+async function login(agent, action, args = {}) {
+  try {
+    const { result } = await actGroup('logins', action, agent, args);
+    state.agentAuth = { agents: result.agents, any_connected: Boolean(result.any_connected) };
     updateAuthPill();
+    return { ok: true, body: {} };
+  } catch (err) {
+    await fetchAgentAuth(); // what it got to
+    return { ok: false, body: err.data || {} };
   }
-  return { ok: r.ok, status: r.status, body: j || {} };
 }
 
 export async function disconnectAgentAuth(agentId) {
-  const r = await postAuth({ agent: agentId, action: 'disconnect' });
+  const r = await login(agentId, 'disconnect');
   if (sheetRoot && isDialogOpen(sheetRoot)) renderSheet();
   if (typeof actions.loginChanged === 'function') actions.loginChanged();
   return r.ok;
@@ -315,7 +309,7 @@ async function startBrowserSession() {
   activeLocalError = '';
   activeSession = { state: 'starting' };
   renderModal();
-  const r = await postAuth({ agent: activeAgentId, action: 'start' });
+  const r = await login(activeAgentId, 'start');
   activeBusy = false;
   const ag = agentAuthStatus(activeAgentId);
   activeSession = (ag && ag.session) || null;
@@ -334,7 +328,7 @@ async function sendOAuthCode(codeVal) {
   activeBusy = true;
   activeLocalError = '';
   renderModal();
-  const r = await postAuth({ agent: activeAgentId, action: 'code', code: clean });
+  const r = await login(activeAgentId, 'code', { code: clean });
   activeBusy = false;
   if (!r.ok) activeLocalError = errorText(r.body, t('auth.err_network'));
   const ag = agentAuthStatus(activeAgentId);
@@ -356,7 +350,7 @@ async function saveApiKey(keyVal, envVar) {
   activeBusy = true;
   activeLocalError = '';
   renderModal();
-  const r = await postAuth({ agent: activeAgentId, action: 'apikey', key: clean, env: envVar || (ag && ag.api_env) || '' });
+  const r = await login(activeAgentId, 'api_key', { key: clean, variable: envVar || (ag && ag.api_env) || '' });
   activeBusy = false;
   if (!r.ok) {
     activeLocalError = errorText(r.body, t('auth.err_failed'));
@@ -376,7 +370,7 @@ async function saveCustomEndpoint(urlVal, modelVal, keyVal) {
   activeBusy = true;
   activeLocalError = '';
   renderModal();
-  const r = await postAuth({ agent: activeAgentId, action: 'custom_endpoint', url: cleanUrl, model: cleanModel, key: cleanKey });
+  const r = await login(activeAgentId, 'endpoint', { url: cleanUrl, model: cleanModel, key: cleanKey });
   activeBusy = false;
   if (!r.ok) {
     activeLocalError = errorText(r.body, t('auth.err_failed'));
@@ -410,7 +404,7 @@ function renderMethodSwitch(ag) {
         if (activeMethod === 'key') return;
         if (activeSession && ACTIVE_STATES.has(activeSession.state)) {
           stopPoll();
-          postAuth({ agent: activeAgentId, action: 'cancel' }).catch(() => {});
+          login(activeAgentId, 'cancel');
         }
         activeMethod = 'key';
         activeSession = null;
@@ -650,7 +644,7 @@ export function closeAgentConnect() {
   const aid = activeAgentId;
   modalRoot.classList.remove('open');
   closeDialog(modalRoot, { hideAfter: 200 });
-  if (running && aid) postAuth({ agent: aid, action: 'cancel' }).catch(() => {});
+  if (running && aid) login(aid, 'cancel');
   activeAgentId = '';
   activeSession = null;
   activeLocalError = '';

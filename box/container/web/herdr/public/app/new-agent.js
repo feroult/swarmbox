@@ -97,9 +97,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   let busyTimer = null;
   if (startWhere) openBusy(); else busyTimer = setTimeout(openBusy, 150);
 
-  let agents = Array.isArray(state.installedAgents) ? state.installedAgents : [];
-  const [cfgData, firstInfo, projData, chats] = await Promise.all([
-    agents.length === 0 ? getJson('/api/config') : Promise.resolve(null),
+  const agents = Array.isArray(state.installedAgents) ? state.installedAgents : [];
+  const [firstInfo, projData, chats] = await Promise.all([
     checkCwd(selectedCwd),
     startWhere ? getJson('/api/projects') : Promise.resolve(null),
     chatAgents(),
@@ -107,10 +106,6 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   clearTimeout(busyTimer);
   // closed (Esc) while it loaded, or opened again since
   if (my !== openGen || (opened && !alive())) return;
-  if (cfgData && Array.isArray(cfgData.installed_agents)) {
-    state.installedAgents = cfgData.installed_agents;
-    agents = state.installedAgents;
-  }
   if (firstInfo && firstInfo.prefs) state.worktreePrefs = firstInfo.prefs;
 
   let wtInfo = firstInfo;

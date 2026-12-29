@@ -12,7 +12,6 @@ import {
   resolveDefaultAgent,
   uniqueTabName,
   writeActiveTab,
-  writeWorktreePrefs,
 } from './hc-client.mjs';
 import {
   describeDir,
@@ -105,18 +104,6 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
     const cwd = rawCwd && rawCwd.startsWith('/') ? rawCwd : HOME;
     const info = await worktreeHub.inspectWorkingTreeForCwd(cwd, hc.listSnapshot());
     sendJson(res, 200, info);
-    return true;
-  }
-
-  if (pathname === '/api/worktrees/prefs' && req.method === 'PATCH') {
-    const body = await readBody(req);
-    try {
-      const prefs = writeWorktreePrefs(body);
-      hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
-      sendJson(res, 200, { ok: true, prefs });
-    } catch (err) {
-      sendJson(res, 400, { error: 'bad_prefs', message: err.message });
-    }
     return true;
   }
 

@@ -188,13 +188,13 @@ export const state = {
   pendingBoxSettings: new Map(),   // settings sent to the box and not answered yet (settings.js applyBoxSettings)
   installingAddons: new Set(),
   addonMessages: new Map(),
-  stacks: null,          // GET /api/stacks: the state, store and projects of Settings > Stacks
+  stacks: null,          // GET /box/v1/stacks: the state, store and projects of Settings > Stacks
   stacksError: '',
   stacksBusy: '',        // 'setup' | 'gc' while one runs
   stacksMessage: null,   // { tone, text } of the last action
   stacksProjectBusy: '', // the path of the project an action runs on
   stacksProgress: '',    // the last line the running stack action wrote
-  packages: null,        // GET /api/packages: the packages of the whole box (Settings > Packages)
+  packages: null,        // GET /box/v1/packages: the packages of the whole box (Settings > Packages)
   packagesError: '',
   packagesQuery: '',     // the search as typed, its results ({ query, total, results }), and what a failed one said
   packagesResults: null,
@@ -203,7 +203,7 @@ export const state = {
   packagesBusy: null,    // { action, names } while a job of the packages runs
   packagesProgress: '',  // the last line it wrote
   packagesMessage: null, // { tone, text } of the last one
-  containers: null,      // GET /api/containers: what the nested Podman holds (Settings > Containers)
+  containers: null,      // GET /box/v1/containers: what the nested Podman holds (Settings > Containers)
   containersError: '',
   containersBusy: null,  // { action, target } while a job of the containers runs (target: a prune's kind, or kind:name)
   containersProgress: '', // the last line it wrote
@@ -211,12 +211,12 @@ export const state = {
   containersShowAll: new Set(), // the lists (containers, images, volumes) shown whole
   containersApiSaving: false, // a change of the API service's mode is on its way
   containersApiMessage: null, // { tone, text } of the last change
-  storage: null,         // GET /api/storage: disk usage & cleanup targets (Settings > Storage)
+  storage: null,         // GET /box/v1/storage: disk usage & cleanup targets (Settings > Storage)
   storageError: '',
   storageBusy: null,     // { target } while a storage cleanup job runs
   storageProgress: '',   // the last line it wrote
   storageMessage: null,  // { tone, text } of the last action
-  models: null,          // GET /api/models: Settings > Local models
+  models: null,          // GET /box/v1/models: Settings > Local models
   modelsError: '',
   modelsBusy: '',        // the model a download or a delete runs on
   modelsAction: '',      // fetch | remove: which one

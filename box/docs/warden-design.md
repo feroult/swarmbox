@@ -1,7 +1,7 @@
 # Restart and rebuild from inside the box: the warden (Design)
 
 Status: built for Linux and WSL with systemd: `swarmbox restart`, `swarmbox warden on|off|status|serve`, `swarmbox update --local`
-(`container/host/swarmbox-host`), `swarmbox-box` (`container/scripts/swarmbox-box.py`), the `/api/box` routes and the Box card of
+(`container/host/swarmbox-host`), `swarmbox-box` (`container/scripts/swarmbox-box.py`), the core's `box` group and the Box card of
 Settings › System, the check for a newer release and the `update` verb (2.1). macOS is not supported (3). `swarmbox setup` turns the warden on where it can run, and `load`
 (the rebuild) is a dev option, off until `swarmbox warden on --dev` (4.4).
 
@@ -79,10 +79,9 @@ a pending action (Allow / Cancel), for example after a creation setting changed.
   `$XDG_STATE_HOME/swarmbox/update-check.json` and asks again after 6 hours (1 after a failure, which keeps the last good result
   with its error). What it reports is measured against the version the box runs at that moment, so after an update the release
   is no longer news and the changelog keeps only the versions after the running one. Nothing about the user is sent.
-- **The gateway** runs `swarmbox-box check` a minute after it starts and every hour (the 6 hours are swarmbox-box's), unless
-  *Check for new releases by itself* is off. The prefs (`auto`, and `skip`: the release the user skipped, the same on every device)
-  are `$XDG_CONFIG_HOME/swarmbox/update-prefs.json`. `GET /api/box/update`, `POST /api/box/check` (Check now) and
-  `POST /api/box/update-prefs` (routes-box.mjs).
+- **The core** runs `swarmbox-box check` a minute after it starts and every hour (the 6 hours are swarmbox-box's), unless
+  *Check for new releases by itself* is off. That choice and the release the user skipped, the same on every device, are the core's
+  (`updates.json`); clients read and change them through the `box` group of [box-v1](../../contracts/box-v1/README.md) (`updates`, `check`).
 - **Outside Settings**, quiet first: a dot on every Settings button and on Settings › System, a pill at the foot of the sidebar, and
   a toast once per release (this browser remembers it), never over an open dialog. All lead to the Box card. A skipped release
   shows none of them; the next one does.
@@ -356,10 +355,9 @@ design puts the boundary: a box-built image gains nothing on the host (5.1), so 
 
 ## 6. Web Studio
 
-- `GET /api/box` (the status file, the box's own `ORIGIN` and the checkout's `HEAD`), `POST /api/box/{restart,reset,release,update,
-  rebuild}`, and for the release check `GET /api/box/update`, `POST /api/box/check` and `POST /api/box/update-prefs`
-  (`container/web/herdr/routes-box.mjs`). Behind the same login, every POST with an `Origin` check (they change state and are
-  reachable through the tunnel).
+- The `box` group of [box-v1](../../contracts/box-v1/README.md) (`container/core/groups/box.mjs`): the status file, the box's own `ORIGIN` and the
+  checkout's `HEAD`; `restart`, `reset`, `release`, `update` and `rebuild`, each a job that is done when the box is back; and the release check. Through the
+  Studio they are behind the same login, and every change has an `Origin` check, for the tunnel reaches them.
 - The card, the overlay and the reconnect with a backoff. The pending state comes from `status.json`, never from a guess in the
   browser.
 
@@ -412,7 +410,7 @@ host reboot ([design.md](design.md)). The warden stays the box's way to *ask*. T
 
 Steps 1 to 4 (retire the dev scripts; the host's restart, mount, label, units, verbs and rollback; `swarmbox-box`, the routes and
 the card; the rebuild with the laundering and `swarmbox update --local`) are done. Tests: `tests/fast/test_host_warden.py`,
-`test_box_cli.py`, `test_box_web.py`; the socket tests run the real `swarmbox-box` against `warden serve` under
+`test_box_cli.py`, `test_core_groups.mjs`; the socket tests run the real `swarmbox-box` against `warden serve` under
 `systemd-socket-activate`.
 
 Step 5, the same verbs for every client, comes with box-v1's administration.

@@ -131,7 +131,7 @@ exit 1, or 2 for a usage error.
 Settings > MCP has two groups, the way Packages does:
 
 - **Find a server** searches the official [MCP Registry](https://registry.modelcontextprotocol.io) as the person types (350 ms after the
-  last key, two letters at least; Enter at once). The Studio's server asks the registry (`mcp-registry.mjs`: the first word to the
+  last key, two letters at least; Enter at once). The core asks the registry (`container/core/groups/mcp-registry.mjs`: the first word to the
   registry's name search, every word then matched against name, title and description; answers kept 10 minutes) and returns at most 60.
   The registry has no popularity: results are ranked by the publisher's own server first (the namespace is the word searched), then
   verified, then title. **Verified** (✓, the filter on by default) means the server runs on the domain its publisher proved it owns (a
@@ -150,8 +150,7 @@ access is off and is set on the host only (it gives the box the computer's servi
 on the computer. On Linux such a server must listen on more than
 127.0.0.1; a box started on another network may keep the old address of the computer until it restarts.
 
-Routes: `GET /api/mcp`, `GET /api/mcp/registry?q=`, `POST /api/mcp/probe` `{url}`, `POST /api/mcp/servers` (add),
-`POST /api/mcp/servers/<name>/<action>`, `GET /api/mcp/oauth/callback`. Secrets go to `swarmbox-mcp` on its standard input, never as an
+All of it is the `mcp` group of the core ([box-v1](../../contracts/box-v1/README.md)). Secrets go to `swarmbox-mcp` on its standard input, never as an
 argument.
 
 ## Decisions

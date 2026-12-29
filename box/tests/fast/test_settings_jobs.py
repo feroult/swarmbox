@@ -90,23 +90,47 @@ globalThis.answer = () => ({ status: 200, body: {} });
 globalThis.fetch = async (url, opts = {}) => {
   const method = opts.method || 'GET';
   calls.push({ method, url, body: opts.body ? JSON.parse(opts.body) : null });
-  const a = globalThis.answer(method, url);
+  const a = globalThis.answer(method, url, opts.body ? JSON.parse(opts.body) : null);
   if (!a) throw new TypeError('Failed to fetch');
   return { ok: a.status >= 200 && a.status < 300, status: a.status, json: async () => a.body };
 };
 const tick = (ms = 0) => new Promise((r) => realTimeout(r, ms));
-// a read of a job (GET /api/jobs/<id>) waits for step(), which lets one through and waits for the page to handle it
+// The blocks of the box as a page asks them. `shows`: what each group shows ('packages', 'box/about'); `does`: what an action gives ('packages.add'), a
+// state, { job } or no(...); `job`: a job as it is read. A function is asked each time. What nobody says is an empty answer.
+const no = (status, code = 'internal', message = '', fields) => ({ no: { status, body: { error: { code, message, retryable: false, request_id: null, ...(fields ? { fields } : {}) } } } });
+const jobOf = (kind, more = {}) => ({ id: 'j1', kind, target: '', state: 'running', stoppable: false, progress: '', detail: null, message: '', problem: null, result: null, ...more });
+const core = ({ shows = {}, does = {}, job = () => no(404, 'not_found') } = {}) => {
+  const said = (v, ...a) => (typeof v === 'function' ? v(...a) : v);
+  const good = (o, wrap) => (o && o.no ? o.no : { status: 200, body: wrap(o) });
+  const groups = { settings: { revision: 'r1', items: [] }, addons: { addons: [] }, 'box/about': { version: '1.0.0', commit: null, health: [], public_key: null }, ...shows };
+  globalThis.answer = (m, url, body) => {
+    const [where, query = ''] = url.replace(/^\/box\/v1\//, '').split('?');
+    if (!url.startsWith('/box/v1/')) return { status: 503, body: { error: { code: 'not_here', message: '' } } };
+    if (where === 'jobs') return { status: 200, body: { jobs: [] } };
+    if (/^jobs\/[^/]+$/.test(where)) return good(said(job, where.slice(5)), (o) => o);
+    if (m === 'POST') {
+      const [group] = where.split('/');
+      return good(said({ 'settings.set': { jobs: [], failed: [] }, ...does }[where.startsWith('jobs/') ? 'jobs.stop' : `${group}.${body.action}`], body), (o) => (o && o.job ? { job: o.job, result: null } : { job: null, result: o || {} }));
+    }
+    return good(said(groups[where], new URLSearchParams(query)), (o) => ({ group: where, state: o || {} }));
+  };
+};
+core();
+/** What was asked to change: ['packages.add', target, args]. */
+const asked = () => calls.filter((c) => c.method === 'POST').map((c) => [`${c.url.split('/')[3]}.${c.body.action}`, c.body.target, c.body.args]);
+// a read of a job (GET /box/v1/jobs/<id>) waits for step(), which lets one through and waits for the page to handle it
 const gate = [];
 const step = async () => { while (!gate.length) await tick(1); gate.shift()(); await tick(5); };
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, opts = {}) => {
-  if (String(url).startsWith('/api/jobs/')) await new Promise((r) => gate.push(r));
+  if (String(url).startsWith('/box/v1/jobs/')) await new Promise((r) => gate.push(r));
   return realFetch(url, opts);
 };
 const { state, dom } = await import('./state.js');
 dom.settingsBodyEl = document.body.appendChild(new El('div'));
 const settings = await import('./settings.js');
 const byId = (id) => document.getElementById(id);
+const NOBODY = { id: '', main: '', bots: [], settings: {}, revision: null }; // a box without bots
 const PKGS = { available: true, set_up: true, index: { release: 'nixpkgs-unstable', fetched: 1 }, packages: [{ attr: 'jq', version: '1.7' }] };
 """
 
@@ -127,12 +151,8 @@ state.settingsOpen = true; state.settingsSection = 'packages'; state.packages = 
 state.packagesResults = { total: 1, results: [{ attr: 'ripgrep', version: '14' }] };
 state.packagesQuery = 'rip';
 let reads = 0;
-globalThis.answer = (m, url) => {
-  if (url === '/api/packages/add') return { status: 202, body: { job: { id: 'j1', state: 'running', action: 'add', target: '@packages', progress: '' } } };
-  if (url.startsWith('/api/jobs/')) { reads += 1; return { status: 200, body: { id: 'j1', state: reads > 6 ? 'ok' : 'running', action: 'add', target: '@packages', progress: `line ${reads}` } }; }
-  if (url === '/api/packages') return { status: 200, body: PKGS };
-  return { status: 200, body: {} };
-};
+core({ shows: { packages: PKGS }, does: { 'packages.add': { job: jobOf('packages.add', { target: 'ripgrep' }) } },
+  job: () => { reads += 1; return jobOf('packages.add', { target: 'ripgrep', state: reads > 6 ? 'done' : 'running', progress: `line ${reads}` }); } });
 settings.renderSettingsBody();
 const install = document.body.querySelectorAll('[type="button"]').find((b) => b.textContent === 'Install');
 const job = install.click();
@@ -167,33 +187,29 @@ console.log(JSON.stringify({ mid, progress, value: after.value, query: state.pac
     def test_remove_confirms_on_a_second_press_of_the_same_focused_button(self):
         got = run_node(self, r"""
 state.settingsOpen = true; state.settingsSection = 'packages'; state.packages = PKGS;
-globalThis.answer = (m, url) => (url === '/api/packages/remove' ? { status: 500, body: {} } : { status: 200, body: PKGS });
+core({ shows: { packages: PKGS }, does: { 'packages.remove': no(500, '') } });
 settings.renderSettingsBody();
 byId('packages-remove-jq').focus();
 await byId('packages-remove-jq').click();
 const armed = { focused: document.activeElement === byId('packages-remove-jq'), text: byId('packages-remove-jq').textContent };
 await document.activeElement.click(); await tick(5);
-const posted = calls.filter((c) => c.method === 'POST').map((c) => [c.url, c.body]);
+const posted = asked();
 const footer = document.querySelector('[role="status"]');
 console.log(JSON.stringify({ armed, posted, status: footer && [footer.textContent, footer.getAttribute('aria-live')] }));
 """)
         self.assertEqual(got["armed"], {"focused": True, "text": "Confirm"})
-        self.assertEqual(got["posted"], [["/api/packages/remove", {"packages": ["jq"]}]])
+        self.assertEqual(got["posted"], [["packages.remove", None, {"packages": ["jq"]}]])
         self.assertEqual(got["status"], ["Failed", "polite"])  # worded, not "HTTP 500", and read out
 
     def test_a_job_already_running_is_followed_with_its_own_names(self):
         got = run_node(self, r"""
 state.settingsOpen = true; state.settingsSection = 'packages'; state.packages = { ...PKGS, index: { fetched: 1 } };
 state.packagesResults = { total: 1, results: [{ attr: 'ripgrep' }] };
-const running = { id: 'j9', state: 'running', action: 'update', target: '@packages', names: ['jq'], progress: '' };
-globalThis.answer = (m, url) => {
-  if (url === '/api/packages/add') return { status: 409, body: { job: running } };
-  if (url.startsWith('/api/jobs/')) return { status: 200, body: running };
-  return { status: 200, body: PKGS };
-};
+const running = jobOf('packages.update', { id: 'j9', target: 'jq' });
+core({ shows: { packages: PKGS }, does: { 'packages.add': no(409, 'job_busy', 'packages.update is running already', { job: 'j9' }) }, job: running });
 settings.renderSettingsBody();
 const install = document.body.querySelectorAll('[type="button"]').find((b) => b.textContent === 'Install');
-install.click(); await tick(5);
+install.click(); await step(); await tick(5);
 console.log(JSON.stringify({ busy: state.packagesBusy }));
 """)
         self.assertEqual(got["busy"], {"action": "update", "names": ["jq"]})   # and an index without a release did not throw
@@ -203,7 +219,7 @@ console.log(JSON.stringify({ busy: state.packagesBusy }));
 class BoxJob(unittest.TestCase):
     BOX = r"""
 state.settingsOpen = true; state.settingsSection = 'system'; state.boxConfig = { health: [], mcp: [] };
-state.box = { instance: 'g1', socket: '/run/w.sock', reachable: true, origin: { path: '/home/agent/swarmbox', commit: 'abc' },
+state.box = { run: 'g1', socket: '/run/w.sock', reachable: true, origin: { path: '/home/agent/swarmbox', commit: 'abc' },
   checkout: { exists: true, head: 'def4567' }, status: { warden: 'on', dev: true, image: { origin: 'box-build' } } };
 state.boxMenuOpen = true; state.boxFromOpen = true; state.boxFromPath = '~/sb';
 const box = await import('./settings-box.js');
@@ -211,28 +227,25 @@ const box = await import('./settings-box.js');
 
     def test_build_from_a_checkout_asks_twice_and_keeps_the_focus(self):
         got = run_node(self, self.BOX + r"""
-globalThis.answer = (m, url) => (url === '/api/box/rebuild' ? { status: 500, body: {} } : { status: 200, body: state.box });
+core({ shows: { box: () => state.box }, does: { 'box.rebuild': no(500, '') } });
 settings.renderSettingsBody();
 byId('box-from').focus(); byId('box-from').selectionStart = 1; byId('box-from').selectionEnd = 3;
 await byId('box-from').fire('keydown', { key: 'Enter' });
 const first = { posted: calls.filter((c) => c.method === 'POST').length, build: byId('box-build').textContent,
   focused: document.activeElement === byId('box-from'), caret: [byId('box-from').selectionStart, byId('box-from').selectionEnd] };
 await byId('box-build').click(); await tick(5);
-const posted = calls.filter((c) => c.method === 'POST').map((c) => [c.url, c.body]);
-console.log(JSON.stringify({ first, posted }));
+console.log(JSON.stringify({ first, posted: asked() }));
 """)
         self.assertEqual(got["first"], {"posted": 0, "build": "Confirm: sessions end", "focused": True, "caret": [1, 3]})
-        self.assertEqual(got["posted"], [["/api/box/rebuild", {"from": "~/sb"}]])
+        self.assertEqual(got["posted"], [["box.rebuild", None, {"from": "~/sb"}]])
 
     def test_progress_lines_change_only_their_text(self):
         got = run_node(self, self.BOX + r"""
 let reads = 0;
-globalThis.answer = (m, url) => {
-  if (url.startsWith('/api/jobs/')) { reads += 1; return { status: 200, body: { id: 'b1', state: reads > 4 ? 'failed' : 'running', action: 'rebuild', progress: `swarmbox-box: step ${reads}`, message: 'no space' } }; }
-  return { status: 200, body: state.box };
-};
+core({ shows: { box: () => state.box }, job: () => { reads += 1; const over = reads > 4;
+  return jobOf('box.rebuild', { state: over ? 'failed' : 'running', progress: `swarmbox-box: step ${reads}`, problem: over ? { code: 'box_failed', message: 'no space' } : null }); } });
 settings.renderSettingsBody();
-const follow = box.followBoxJob({ id: 'b1', state: 'running', action: 'rebuild', progress: '' });
+const follow = box.followBoxJob(jobOf('box.rebuild'));
 await tick(1);
 const node = byId('box-progress');
 const start = redraws;
@@ -255,9 +268,9 @@ class FollowJob(unittest.TestCase):
         got = run_node(self, r"""
 const { followJob } = await import('./jobs.js');
 let reads = 0;
-globalThis.answer = () => { reads += 1; return { status: 200, body: { id: 'j', state: reads > 3 ? 'ok' : 'running', progress: 'same', detail: { step: reads > 2 ? 2 : 1 } } }; };
+core({ job: () => { reads += 1; return jobOf('models.tune', { state: reads > 3 ? 'done' : 'running', progress: 'same', detail: { step: reads > 2 ? 2 : 1 } }); } });
 let updates = 0;
-const end = followJob({ id: 'j', state: 'running', progress: 'same', detail: { step: 1 } }, () => { updates += 1; });
+const end = followJob(jobOf('models.tune', { progress: 'same', detail: { step: 1 } }), () => { updates += 1; });
 for (let i = 0; i < 4; i += 1) await step();
 await end;
 console.log(JSON.stringify({ updates }));

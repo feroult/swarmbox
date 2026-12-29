@@ -33,7 +33,6 @@ from helpers import ROOT, stage_herdr_web  # noqa: E402
 TABS_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-tabs.py")
 ATTACH_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-attach.sh")
 HERDR_CLIENT = os.path.join(ROOT, "container", "web", "herdr", "hc-client.mjs")
-BOTS_LINK = os.path.join(os.path.dirname(HERDR_CLIENT), "bots-link.mjs")
 HERDR_SERVER = os.path.join(ROOT, "container", "web", "herdr", "server.mjs")
 SYSOP_LIB = os.path.join(ROOT, "container", "addons", "sysop", "lib")
 
@@ -816,93 +815,6 @@ assert.equal(show('**Resumo:** **swarmbox** e **`sabrina`** ok'), '<bold:Resumo:
             lvl, _ = sysop_risk.classify_command(safe)
             self.assertEqual(lvl, "low", safe)
 
-    def test_settings_addon_state_follows_the_install_record(self):
-        # Settings > Addons shows Install for an addon that is not installed. An addon that updates itself has no `current` link
-        # (its record is self/.swarmbox-env), so it must read as installed by that record, like `swarmbox-addon list` does; a
-        # managed addon whose link exists without the record is an install that did not finish. A floating install (`latest`) shows
-        # the version its program reports (`--version`, standard output only), read again when an update replaces the program; a
-        # pinned one shows its version; a program that cannot say leaves the channel.
-        if not shutil.which("node"):
-            self.skipTest("node not on PATH")
-        tmp = tempfile.mkdtemp(prefix="addon-state-")
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        image, data = os.path.join(tmp, "image"), os.path.join(tmp, "data", "swarmbox", "addons")
-        home_bin = os.path.join(tmp, "home", ".local", "bin")
-        os.makedirs(home_bin)
-
-        def prog(path, out):
-            with open(path, "w") as f:
-                f.write("#!/bin/sh\n[ \"$1\" = --version ] || exit 9\necho 'warning: noise' >&2\n%s\n" % out)
-            os.chmod(path, 0o755)
-
-        addons = (("selfup", "self", "latest"), ("selfmute", "self", "latest"), ("selfnone", "self", "latest"),
-                  ("floating", "managed", "latest"), ("managed", "managed", "1.2.3"), ("halfdone", "managed", "1.2.3"))
-        for name, update, version in addons:
-            os.makedirs(os.path.join(image, name))
-            with open(os.path.join(image, name, "addon.conf"), "w") as f:
-                f.write('SCHEMA=1\nNAME=%s\nDESCRIPTION="x"\nVERSION=%s\nUPDATE=%s\nCOMMANDS="%s"\n' % (name, version, update, name))
-        for name in ("selfup", "selfmute"):
-            os.makedirs(os.path.join(data, name, "self"))
-            open(os.path.join(data, name, "self", ".swarmbox-env"), "w").close()
-        prog(os.path.join(home_bin, "selfup"), "echo '2.1.332 (Claude Code)'")
-        prog(os.path.join(home_bin, "selfmute"), "exit 1")
-        os.makedirs(os.path.join(data, "selfnone", "self"))   # a folder without the record: not installed
-        for name, ver, record in (("floating", "latest", True), ("managed", "1.2.3", True), ("halfdone", "1.2.3", False)):
-            os.makedirs(os.path.join(data, name, ver, "bin"))
-            os.symlink(ver, os.path.join(data, name, "current"))
-            prog(os.path.join(data, name, ver, "bin", name), "echo 'opencode v2.4.2'")
-            if record:
-                open(os.path.join(data, name, ver, ".swarmbox-env"), "w").close()
-        js = """
-import fs from 'node:fs';
-import { readBoxConfigSnapshot } from %r;
-import { botsOf } from %r;
-const show = () => Object.fromEntries(readBoxConfigSnapshot(botsOf({}), process.env).addons
-  .map((a) => [a.name, [a.installed, a.installedVersion, a.selfUpdate]]));
-console.log(JSON.stringify(show()));
-// an update of itself replaces the program: the version shown follows
-const p = process.env.HOME + '/.local/bin/selfup';
-fs.writeFileSync(p + '.new', "#!/bin/sh\\necho 2.1.400\\n", { mode: 0o755 });
-fs.renameSync(p + '.new', p);
-console.log(JSON.stringify(show()));
-""" % (HERDR_CLIENT, BOTS_LINK)
-        env = dict(os.environ, HOME=os.path.join(tmp, "home"), XDG_DATA_HOME=os.path.join(tmp, "data"),
-                   XDG_CONFIG_HOME=os.path.join(tmp, "config"), SWARMBOX_IMAGE_ADDONS_DIR=image,
-                   SWARMBOX_TEST_IMAGE_STATE=os.path.join(tmp, "baked"))
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        first, second = [json.loads(l) for l in p.stdout.strip().splitlines()[-2:]]
-        self.assertEqual(first, {
-            "selfup": [True, "2.1.332", True], "selfmute": [True, "latest", True], "selfnone": [False, "", True],
-            "floating": [True, "2.4.2", False], "managed": [True, "1.2.3", False], "halfdone": [False, "", False]})
-        self.assertEqual(second["selfup"], [True, "2.1.400", True])
-        self.assertEqual(os.listdir(os.path.join(tmp, "home")), [".local"], "the version check made nothing in HOME")
-
-    def test_build_commit_is_the_baked_file_else_the_checkout_head(self):
-        # About shows the commit: the image's COMMIT file (the SWARMBOX_COMMIT build argument), else, run from a checkout, its HEAD
-        if not shutil.which("node"):
-            self.skipTest("node not on PATH")
-        tmp = tempfile.mkdtemp(prefix="sb-commit-")
-        self.addCleanup(shutil.rmtree, tmp, True)
-        baked = os.path.join(tmp, "COMMIT")
-        with open(baked, "w") as f:
-            f.write("0123456789abcdef0123456789abcdef01234567-dirty\n")
-        repo = os.path.join(tmp, "repo")
-        os.makedirs(repo)
-        git = ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
-        subprocess.run(["git", "init", "-q", repo], check=True)
-        subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "x"], check=True)
-        head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-        js = """
-import { readBuildCommit } from %r;
-console.log(JSON.stringify([readBuildCommit(%r, %r), readBuildCommit(%r, %r)]));
-""" % (os.path.join(os.path.dirname(HERDR_CLIENT), "box-config.mjs"), baked, repo, os.path.join(tmp, "none"), repo)
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True,
-                           env=dict(os.environ, HOME=tmp))
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertEqual(json.loads(p.stdout.strip().splitlines()[-1]),
-                         ["0123456789abcdef0123456789abcdef01234567-dirty", head])
-
     def test_every_module_parses_and_the_pure_helpers_answer(self):
         if not shutil.which("node"):
             self.skipTest("node not on PATH")
@@ -928,8 +840,7 @@ console.log(JSON.stringify([readBuildCommit(%r, %r), readBuildCommit(%r, %r)]));
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { isHiddenTerminal, sanitizeTabName, uniqueTabName, DEFAULT_THEME, THEME_ORDER, readBoxConfigSnapshot } from %s;
-import { botsOf } from %s;
+import { isHiddenTerminal, sanitizeTabName, uniqueTabName, DEFAULT_THEME, THEME_ORDER } from %s;
 for (const p of %s) {
   new vm.SourceTextModule(fs.readFileSync(p, 'utf8'), { identifier: p });
 }
@@ -944,15 +855,7 @@ assert.equal(uniqueTabName('shell', 'shell', [{ name: 'shell' }, { name: 'shell-
 assert.equal(DEFAULT_THEME, 'catppuccin');
 assert.equal(THEME_ORDER.length, 8);
 assert.equal(THEME_ORDER[0], 'catppuccin');
-const cfg = readBoxConfigSnapshot(botsOf({}), { SWARMBOX_WEB_PORT: '7699', SWARMBOX_VOICE_LANGUAGE: 'pt' });
-assert.equal(cfg.box.WEB_PORT.value, '7699');
-assert.equal(cfg.box.WEB_PORT.custom, true);
-assert.deepEqual([cfg.bot.id, cfg.bot.up, cfg.bot.settings], ['', false, {}]);
-assert.equal(cfg.voice.settings['voice.language'].value, 'pt');
-assert.ok(Array.isArray(cfg.addons));
-assert.ok(Array.isArray(cfg.mcp));
-""" % (json.dumps(HERDR_CLIENT), json.dumps(BOTS_LINK), json.dumps(herdr_modules), json.dumps(app_modules))
-        # a mktemp HOME and XDG folders: readBoxConfigSnapshot must not read (and run the --version of) the addons of whoever runs the tests
+""" % (json.dumps(HERDR_CLIENT), json.dumps(herdr_modules), json.dumps(app_modules))
         cfg_home = tempfile.mkdtemp(prefix="swarmbox-test-herdr-cfg.")
         self.addCleanup(shutil.rmtree, cfg_home, True)
         cfg_env = dict(os.environ, HOME=cfg_home, XDG_CONFIG_HOME=os.path.join(cfg_home, "config"),

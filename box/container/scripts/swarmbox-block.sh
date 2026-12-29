@@ -47,9 +47,9 @@ if [ "$1" = restart ]; then
     exit 0
 fi
 
-# the settings chosen in the box (box-settings.mjs) over the host's
+# the settings chosen in the box over the host's
 # shellcheck source=/dev/null
-[ -r "$SB_CONFIG_DIR/box-settings.env" ] && . "$SB_CONFIG_DIR/box-settings.env"
+[ -r "$SB_CONFIG_DIR/settings.env" ] && . "$SB_CONFIG_DIR/settings.env"
 
 if [ "$1" != run ]; then exec node "$BLOCK/command.mjs" "$@"; fi
 

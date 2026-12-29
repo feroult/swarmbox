@@ -1,31 +1,27 @@
 // Settings > Storage: disk usage breakdown (`swarmbox-disk status --json`) and cleanup actions (`swarmbox-disk clean TARGET`) as
-// THE job of storage (jobs.mjs key `storage`). Every cleanup button asks for a second click (armed 4 s); Docker/Podman volumes are
+// THE job of the core's group `storage`. Every cleanup button asks for a second click (armed 4 s); Docker/Podman volumes are
 // never deleted here (Settings > Containers handles individual volumes).
 
-import { boxFetch } from './box-call.js';
+import { readGroup } from './box-api.js';
 import { state } from './state.js';
 import { t, errorText } from './i18n.js';
-import { followJob, startJob } from './jobs.js';
+import { followJob, lineOf, problemOf, startJob } from './jobs.js';
 import { fmtBytes } from './settings-containers.js';
 import { applyStorageNotice } from './storage-notice.js';
 import {
   el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, openSettings, renderSettingsBody,
 } from './settings.js';
 
-export const STORAGE_JOB = 'storage';
 const BUCKETS = ['containers', 'nix', 'worktrees', 'addons', 'agents', 'caches', 'system'];
 const ACTIONS = ['containers', 'nix', 'worktrees', 'agents', 'caches'];
 const armed = new Map();   // `clean:<target>` -> timer: every cleanup asks for a second click
 const shown = () => state.settingsOpen && state.settingsSection === 'storage';
 const rerender = () => { if (shown()) renderSettingsBody(); };
-const jobLine = (job) => ((job && job.progress) || '').replace(/^swarmbox-disk: /, '');
 const busyOn = (target) => Boolean(state.storageBusy && state.storageBusy.target === target);
 
 export async function loadStorage() {
   try {
-    const r = await boxFetch('/api/storage', { cache: 'no-store' });
-    const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, t('errors.storage_status_failed')));
+    const data = await readGroup('storage', { fallback: t('errors.storage_status_failed') });
     state.storageError = '';
     applyStorageNotice(data);
   } catch (err) {
@@ -38,13 +34,13 @@ export async function loadStorage() {
 export async function followStorageJob(job) {
   if (state.storageBusy) return;
   state.storageBusy = { target: job.target || '' };
-  state.storageProgress = jobLine(job);
+  state.storageProgress = lineOf(job);
   rerender();
-  const end = await followJob(job, (j) => { state.storageProgress = jobLine(j); rerender(); });
-  const ok = end.state === 'ok';
+  const end = await followJob(job, (j) => { state.storageProgress = lineOf(j); rerender(); });
+  const ok = end.state === 'done';
   const msgText = ok
     ? (end.message || '').split('\n').filter(Boolean).pop() || t('settings.storage_done')
-    : errorText(end, t('settings.storage_failed'));
+    : errorText(problemOf(end), t('settings.storage_failed'));
   state.storageMessage = { tone: ok ? 'ok' : 'warn', text: msgText };
   flashSettingsFeedback(msgText, ok ? 'ok' : 'warn');
   state.storageBusy = null;
@@ -60,7 +56,7 @@ async function clean(target) {
   let job = null;
   let errText = '';
   try {
-    const s = await startJob('/api/storage/clean', { target });
+    const s = await startJob('storage', 'clean', target);
     if (s.job) job = s.job;
     else errText = errorText(s.error, t('settings.storage_failed'));
   } catch (err) {

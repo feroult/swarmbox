@@ -6,7 +6,8 @@
 //   - An answer counts only when it is the box's: X-SwarmBox-Instance is on each one (box-actions.mjs). Anything else (no network, a
 //     proxy's error, a sign-in page) is "the box did not answer", whoever wrote it.
 //   - An action whose answer did not come is sent again with the same id, so the box runs it once and gives the first answer. A box
-//     that restarted meanwhile cannot know, and says so (409 action_unknown): it is not run again by itself.
+//     that restarted meanwhile cannot know, and says so (409 action_unknown): it is not run again by itself. What a block of the box is asked
+//     (/box/v1, /bots/v1) has its name in its body, and the block keeps it on disk: that one is simply sent again.
 //   - A cancelled action gets an answer too, made here ({ error: 'action_cancelled' }), so each caller words it as any refusal.
 //   - Changes to the same address go one after the other, in the order they were made: the last value chosen is the one that stays.
 //
@@ -123,7 +124,7 @@ export function cancelBoxCalls() {
 }
 
 // ---- what waits, for the card and Settings ----
-const SETTING = /^\/api\/(box-settings|language|theme|(box|pins|worktrees|containers|browser)\/(settings|api|[a-z-]*prefs))$/;
+const SETTING = /^\/(box\/v1\/settings\/actions|bots\/v1(\/bots\/[^/]+\/settings)?)$/;
 // the layout is changed from the sidebar and from Settings
 const isSetting = (path) => SETTING.test(path) || (path === '/api/layout' && Boolean(state.settingsOpen));
 function whatOf(method, url) {
@@ -133,7 +134,7 @@ function whatOf(method, url) {
   if (isSetting(path)) return t('chrome.call_setting');
   if (path === '/api/bot/goal') return t('chrome.call_goal');
   if (/^\/api\/sysop\/(answer|approve|veto)$/.test(path)) return t('chrome.call_answer');
-  if (path.startsWith('/api/browser/')) return t('chrome.call_browser');
+  if (path === '/box/v1/browser/actions') return t('chrome.call_browser');
   if (path === '/api/layout') return t('chrome.call_layout');
   return t('chrome.call_action');
 }
@@ -215,7 +216,7 @@ export async function boxFetch(url, init = {}) {
   call.setting = isSetting(url.split('?')[0]);
   pending.add(call);
   tell();
-  const lane = url.split('?')[0] === '/api/tabs' ? '' : `${method} ${url}`;
+  const lane = url.split('?')[0] === '/api/tabs' ? '' : init.lane || `${method} ${url}`;
   const before = lanes.get(lane);
   const mine = (async () => {
     if (lane && before) {
@@ -223,7 +224,7 @@ export async function boxFetch(url, init = {}) {
       await before;
       call.waiting = false;
     }
-    return run(url, init, call, newId());
+    return run(url, init, call, url.startsWith('/api/') ? newId() : '');
   })();
   const settled = mine.then(() => {}, () => {});
   if (lane) lanes.set(lane, settled);

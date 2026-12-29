@@ -5,7 +5,7 @@
 //   - Collapsible left sidebar with live OSC 7501 status dots (filters swarmbox.role=sysop)
 //   - Full 24-bit TrueColor center terminal viewport backed by @xterm/headless
 //   - Collapsible right Sysop panel with real-time state, ALLOW?/VETO cards, and framed goal composer
-//   - Five synchronized themes persisted in ~/.config/swarmbox/herdr-web-theme
+//   - Five synchronized themes kept in the setting `theme` of the box
 //   - Ctrl+A prefix + Alt shortcuts + SGR 1006 mouse support, zero host dependencies
 
 import path from 'node:path';

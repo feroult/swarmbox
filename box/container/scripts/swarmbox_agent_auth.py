@@ -408,6 +408,7 @@ def status_of(agent, env=None):
     return {
         "id": aid,
         "label": agent.get("label") or aid,
+        "addon": agent.get("addon") or aid,
         "installed": bool(agent.get("installed")),
         "shares_brain": _agent_shares_brain(agent),
         "via": via,

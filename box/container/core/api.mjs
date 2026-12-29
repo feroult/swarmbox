@@ -22,10 +22,14 @@ export function createServer(core, options) {
     if (rest !== undefined) throw notFound('address');
     if (method === 'GET') {
       if (!id && Object.hasOwn(read, kind)) return read[kind](query);
+      if (kind === 'jobs' && !what) return id ? core.job(id) : core.jobs();
+      if (core.hasGroup(kind) && !what) return core.group(kind, id, query);
       if (kind === 'sessions' && what === 'images' && more) return core.image(id, more);
       if (kind === 'sessions' && id && !more && Object.hasOwn(readOne, what)) return readOne[what](id, query);
       throw notFound('address');
     }
+    if (method === 'POST' && kind === 'jobs' && what === 'actions' && !more) return core.act({ group: kind, id, body: await body('job-action') });
+    if (method === 'POST' && core.hasGroup(kind) && id === 'actions' && !what) return core.act({ group: kind, id: null, body: await body('group-action') });
     const [schema, name] = (kind === 'sessions' && !more && (id ? change[`${method} ${what}`] : method === 'POST' ? ['session-open', 'open'] : null)) || [];
     if (!schema) throw notFound('address');
     return core.once({ name, session: id || null, body: await body(schema) });

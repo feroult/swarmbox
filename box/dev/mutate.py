@@ -65,7 +65,7 @@ import time
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SYSOP = "container/addons/sysop/lib/swarmbox_sysop/"
 VOICE = "container/addons/voice/lib/swarmbox_voice/"
-CORE = "container/core/"
+CORE, API, BOTS, T3 = "container/core/", "container/api/", "container/bots/", "container/t3/"
 
 # (product file, weight). The number of mutants of a file is count * weight / sum(weights), at most the number of sites it has.
 TARGETS = [
@@ -81,8 +81,11 @@ TARGETS = [
     (VOICE + "front.py", 15), (VOICE + "server.py", 8), (VOICE + "stt.py", 5), (VOICE + "config.py", 2),
     ("dev/release.sh", 5), ("dev/release-check.sh", 4), ("dev/release-version.sh", 2),
     ("install.sh", 4), ("cloudflare-setup.py", 5),
-    (CORE + "sessions.mjs", 12), (CORE + "core.mjs", 14), (CORE + "facts.mjs", 6), (CORE + "journal.mjs", 6), (CORE + "requests.mjs", 5),
-    (CORE + "talk.mjs", 8), (CORE + "listen.mjs", 5), (CORE + "ws.mjs", 5), (CORE + "api.mjs", 4), (CORE + "shape.mjs", 6), (CORE + "schema.mjs", 4),
+    (CORE + "sessions.mjs", 12), (CORE + "core.mjs", 14), (CORE + "facts.mjs", 6), (CORE + "talk.mjs", 8), (CORE + "api.mjs", 4), (CORE + "shape.mjs", 6),
+    (API + "journal.mjs", 6), (API + "requests.mjs", 5), (API + "once.mjs", 3), (API + "listen.mjs", 5), (API + "ws.mjs", 6), (API + "schema.mjs", 4), (API + "server.mjs", 4),
+    (API + "client.mjs", 4),
+    (BOTS + "bots.mjs", 8), (BOTS + "view.mjs", 8), (BOTS + "facts.mjs", 8), (BOTS + "goals/state.mjs", 10), (BOTS + "goals/runs.mjs", 4),
+    (T3 + "bridge.mjs", 14), (T3 + "box.mjs", 8), (T3 + "bots.mjs", 8), (T3 + "acp.mjs", 4), (T3 + "shape.mjs", 6), (T3 + "t3.mjs", 5),
 ]
 
 # How likely each kind of mutation is chosen among the sites of a file.
@@ -483,8 +486,9 @@ def covering_tests(root, product, durations=None, override=None):
     if override:
         names = set(override)
         return [t for t in all_tests if os.path.basename(t) in names]
-    if product.startswith(CORE):     # its tests drive it whole, by its API
-        return [t for t in all_tests if os.path.basename(t).startswith("test_core_")]
+    for block, tests in ((CORE, ("test_core_",)), (BOTS, ("test_bots_",)), (T3, ("test_t3_",)), (API, ("test_core_", "test_t3_rules"))):
+        if product.startswith(block):     # its tests drive it whole, by its API
+            return [t for t in all_tests if os.path.basename(t).startswith(tests)]
     cache = {}
     base = os.path.basename(product)
     stem = os.path.splitext(base)[0]

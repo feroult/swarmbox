@@ -142,7 +142,7 @@ the `sysop` addon acts on when it is installed ([voice.md](voice.md)). The addon
 
 ## Language
 
-The box has two, in Settings › SwarmBox › Language, kept in `$SB_CONFIG_DIR/language.json` as `{"ui": ..., "agent": ..., "detected": ...}`.
+The box has two, in Settings › SwarmBox › Language, the settings `language.people` and `language.agents` of the box.
 **Interface** is the language of the Studio's words: `Auto` lets each browser show its own language (English when it is not a supported
 one), `English` or `Português (Brasil)` makes every device show that one; changing it reloads the page. **Language with Agents** is the
 language of the prompts the Studio's buttons type and of the Sysop; its default, `Same as interface`, is the interface's choice, or with

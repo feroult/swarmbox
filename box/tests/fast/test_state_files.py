@@ -1,5 +1,5 @@
 """The settings files of the box survive damage, races and upgrades (web/herdr/state-file.mjs and its users; swarmbox-pins,
-swarmbox-worktree's pins and prefs, swarmbox-preview's registry; the sysop audit log written by the Web Studio).
+swarmbox-worktree's pins, swarmbox-preview's registry; the sysop audit log written by the Web Studio).
 
 - a damaged file (not JSON, or a newer schema) is never replaced: a write is refused with a sentence that names it, and the file
   stays byte for byte as it was;
@@ -114,26 +114,6 @@ class DamagedFilesAreNeverReplaced(Base):
         self.assertIn("written by a newer version of SwarmBox: %s" % f, said)
         self.assertEqual(self.raw(f), newer)
 
-    def test_language_json(self):
-        f = os.path.join(self.config, "language.json")
-        self.put(f, b'{"ui": "pt-BR",')
-        said = self.node_refusal("import { writeLanguagePrefs } from %s;\nwriteLanguagePrefs({ ui: 'en-US' });" % mod("agent-language.mjs"))
-        self.assert_refused(f, said, self.raw(f))
-
-    def test_session_and_worktree_prefs(self):
-        for name, call in (("session-prefs.json", "writeSessionPrefs({ boot_mode: 'parked' })"),
-                           ("worktree-prefs.json", "writeWorktreePrefs({ mode: 'auto' })")):
-            with self.subTest(name):
-                f = os.path.join(self.config, name)
-                self.put(f, b"[not json")
-                said = self.node_refusal("import { %s } from %s;\n%s;" % (call.split("(")[0], mod("pins-store.mjs"), call))
-                self.assert_refused(f, said, b"[not json")
-        f = os.path.join(self.config, "worktree-prefs.json")
-        r = self.py(WORKTREE_CLI, "prefs", "set", "--mode", "off")
-        self.assertNotEqual(r.returncode, 0)
-        self.assert_refused(f, r.stdout + r.stderr, b"[not json")
-        self.assertEqual(json.loads(self.py(WORKTREE_CLI, "prefs").stdout).get("damaged"), f, "reading names the damaged file")
-
     def test_previews_registry(self):
         f = os.path.join(self.state, "previews.json")
         self.put(f, b'{"ports": {"3000": ')
@@ -151,29 +131,13 @@ class UnknownKeysAreKept(Base):
         gone = os.path.join(self.tmp, "wt-gone")
         self.put(f, dict(self.FUTURE, schema=1, pins=[dict(self.FUTURE, id="p_1", cwd=self.tmp, agent="shell"),
                                                       {"id": "p_wt", "cwd": gone}, "not a pin"]))
-        self.node("import { writeSessionPrefs } from %s;\nwriteSessionPrefs({ boot_mode: 'autostart' });" % mod("pins-store.mjs"))
+        self.node("import { syncAutostart } from %s;\nsyncAutostart();" % mod("pins-store.mjs"))
         self.assertEqual(self.py(PINS_CLI, "update", "p_1", "--title", "kept").returncode, 0)
         load_script(WORKTREE_CLI, "swarmbox_worktree_keys")._purge_pins_for_worktree(gone, env=self.env)
         d = self.doc(f)
         self.assertEqual(d["from_the_future"], [1, 2])
         self.assertEqual([p["id"] if isinstance(p, dict) else p for p in d["pins"]], ["p_1", "not a pin"])
         self.assertEqual((d["pins"][0]["from_the_future"], d["pins"][0]["title"], d["pins"][0]["autostart"]), ([1, 2], "kept", True))
-
-    def test_language_and_prefs(self):
-        for name in ("language.json", "session-prefs.json", "worktree-prefs.json"):
-            self.put(os.path.join(self.config, name), self.FUTURE)
-        self.node("""
-          import { writeLanguagePrefs } from %s;
-          import { writeSessionPrefs, writeWorktreePrefs } from %s;
-          writeLanguagePrefs({ ui: 'pt-BR' });
-          writeSessionPrefs({ boot_mode: 'parked' });
-          writeWorktreePrefs({ mode: 'off' });""" % (mod("agent-language.mjs"), mod("pins-store.mjs")))
-        self.assertEqual(self.py(WORKTREE_CLI, "prefs", "set", "--copy-env", "0").returncode, 0)
-        for name, key, want in (("language.json", "ui", "pt-BR"), ("session-prefs.json", "boot_mode", "parked"),
-                                ("worktree-prefs.json", "mode", "off")):
-            d = self.doc(os.path.join(self.config, name))
-            self.assertEqual((d["from_the_future"], d[key]), ([1, 2], want), name)
-        self.assertIs(self.doc(os.path.join(self.config, "worktree-prefs.json"))["copy_env"], False)
 
     def test_previews_registry(self):
         f = os.path.join(self.state, "previews.json")
@@ -223,11 +187,13 @@ class AtomicWrites(Base):
             os.chmod(d, 0o500)
             self.addCleanup(os.chmod, d, 0o700)
         r = self.node("""
-          import { saveTheme } from %s;
           import { writeActiveTab } from %s;
+          import { writePins } from %s;
           writeActiveTab('w1:t1');
-          console.log(JSON.stringify(saveTheme('nord')));""" % (mod("themes.mjs"), mod("hc-client.mjs")))
-        self.assertEqual(r.stdout.strip(), "false", "the theme was not saved and says so")
+          let said = '';
+          try { writePins([{ id: 'p_1', cwd: '/' }]); } catch (e) { said = e.code; }
+          console.log(said);""" % (mod("hc-client.mjs"), mod("pins-store.mjs")))
+        self.assertEqual(r.stdout.strip(), "EACCES", "what was not saved says so")
         self.assertEqual(os.listdir(self.config), [])
         self.assertEqual(os.listdir(self.env["SB_RUN_DIR"]), [])
 

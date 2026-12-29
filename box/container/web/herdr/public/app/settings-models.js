@@ -1,15 +1,15 @@
 // Settings > Local models (the local-models addon, docs/local-models.md): where the model runs (the GPU and its memory, or the CPU), the
 // service, the models of the catalogue (download one, delete one, choose one), a .gguf of Hugging Face added by its address, and the
 // models.* settings. Downloading or deleting is a job of the box (jobs.js), with the download's progress in the row; models.* settings
-// apply live in the box via POST /api/models/settings (unloading the loaded model and re-preparing OpenCode's config, no host reset).
+// apply live in the box by the core's group `models` (unloading the loaded model and re-preparing OpenCode's config, no host reset).
 // Each model has its Parameters (context, MoE layers whose experts stay in RAM, batch, KV cache type, MTP: auto, or a value kept in the
 // box, used at the next load, no reset) with the plan they give on this box, and Tune: a job that measures configurations on the GPU and
 // keeps the fastest that leaves the headroom free.
 
-import { boxFetch } from './box-call.js';
+import { actGroup, readGroup } from './box-api.js';
 import { state } from './state.js';
 import { t, has, locale, errorText } from './i18n.js';
-import { followJob, startJob } from './jobs.js';
+import { followJob, kindOf, lineOf, problemOf, startJob, stopJob } from './jobs.js';
 import {
   copyTextWithFeedback, el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, renderAddonCard, renderSettingsBody,
 } from './settings.js';
@@ -57,26 +57,14 @@ export function failText(key, d, vars = {}) {
   return t(key, { ...vars, detail });
 }
 
-// A POST or GET of the models' API: the answer, or an Error carrying the answer's body (`data`) for failText
-async function call(url, body = undefined) {
-  let r;
-  try {
-    r = await boxFetch(url, body === undefined ? { cache: 'no-store' }
-      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  } catch {
-    throw Object.assign(new Error(t('settings.models_unreachable')), { data: { message: t('settings.models_unreachable') } });
-  }
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(errorText(data, t('settings.models_no_reason'))), { data: data && typeof data === 'object' ? data : {} });
-  return data;
-}
-const dataOf = (err) => err.data || { message: t('settings.models_unreachable') };
-// the job of the box stops (a tuning, an engine update): through call(), so a failure is worded like the others
-const cancelModelsJob = (id) => call(`/api/jobs/${encodeURIComponent(id)}/cancel`, {});
+const dataOf = (err) => (err.status ? err.data : { message: t('settings.models_unreachable') });
+const noReason = () => ({ fallback: t('settings.models_no_reason') });
+/** The result of an action of the models. */
+const act = async (action, target, args) => (await actGroup('models', action, target, args, noReason())).result;
 
 export async function loadModels() {
   try {
-    state.models = await call('/api/models');
+    state.models = await readGroup('models', noReason());
     state.modelsError = '';
   } catch (err) {
     state.modelsError = failDetail(errorText(dataOf(err))) || t('settings.models_no_reason');
@@ -106,8 +94,9 @@ const rowFailMsg = (action, d) => {
 
 // what a job shows besides its text: when it changes, the body is drawn again
 function progressShape(job) {
-  if (job.action === 'tune') return state.modelsOpen === job.target ? tuneView(job.target).shape : 'closed';
-  if (job.action === 'engine_update') return engineView().shape;
+  const action = kindOf(job)[1];
+  if (action === 'tune') return state.modelsOpen === job.target ? tuneView(job.target).shape : 'closed';
+  if (action === 'engine_update') return engineView().shape;
   return `${state.modelsAction}:${Boolean(state.modelsProgress)}`;
 }
 
@@ -128,7 +117,8 @@ const setBar = (id, pct) => {
 
 // patchProgress(job): the job's new line written into the nodes that show it; false when they are not there (draw the body)
 function patchProgress(job) {
-  if (job.action === 'tune') {
+  const action = kindOf(job)[1];
+  if (action === 'tune') {
     if (state.modelsOpen !== job.target) return true;
     const v = tuneView(job.target);
     if (!setText('models-tune-head', v.head)) return false;
@@ -137,65 +127,64 @@ function patchProgress(job) {
     if (v.warn !== null && !setText('models-tune-warn', v.warn)) return false;
     return v.results.every((text, i) => setText(`models-tune-res-${i}`, text));
   }
-  if (job.action === 'engine_update') {
+  if (action === 'engine_update') {
     const v = engineView();
     return setText('models-engine-head', v.head) && setBar('models-engine-bar', v.pct) && setText('models-engine-now', v.line);
   }
   const line = progressLine();
   if (!line) return true;
-  return setText(job.action === 'add' ? 'models-add-progress' : 'models-row-progress', line);
+  return setText(action === 'add' ? 'models-add-progress' : 'models-row-progress', line);
 }
-const progressLine = () => (state.modelsProgress || '').replace(/^swarmbox-models: /, '');
+const progressLine = () => state.modelsProgress;
 
 export async function followModelJob(job) {
   if (state.modelsBusy) return;
-  state.modelsBusy = job.action === 'add' ? ADD : (job.action === 'engine_update' ? ENGINE : (job.target || '?'));
-  state.modelsAction = job.action;
-  state.modelsProgress = job.progress || '';
-  if (job.action === 'tune') {
+  const action = kindOf(job)[1];
+  state.modelsBusy = action === 'add' ? ADD : (action === 'engine_update' ? ENGINE : (job.target || '?'));
+  state.modelsAction = action;
+  state.modelsProgress = lineOf(job);
+  if (action === 'tune') {
     if (!state.modelsOpen) state.modelsOpen = job.target || '';
     state.modelsJob = job;
     state.modelsTune = { target: job.target, detail: job.detail || null };
   }
-  if (job.action === 'engine_update') {
+  if (action === 'engine_update') {
     state.modelsEngineJob = job;
     engineOp = { backend: job.target || 'llamacpp', op: 'update' };
   }
   if (shown()) renderSettingsBody();
-  let phase = job.phase;
-  // a new line of progress changes only its own text and bar: the body is drawn again only when the job changes phase or ends, or
+  // a new line of progress changes only its own text and bar: the body is drawn again only when the job ends, or
   // its shape changes (the first line of a download, a configuration of a tuning that ends), so the field typed in stays as it is
   const end = await followJob(job, (j) => {
     const before = progressShape(job);
-    state.modelsProgress = j.progress || '';
-    if (job.action === 'tune') { state.modelsJob = j; if (j.detail) state.modelsTune = { target: job.target, detail: j.detail }; }
-    if (job.action === 'engine_update') state.modelsEngineJob = j;
-    const again = j.state !== 'running' || j.phase !== phase || progressShape(job) !== before;
-    phase = j.phase;
+    state.modelsProgress = lineOf(j);
+    if (action === 'tune') { state.modelsJob = j; if (j.detail) state.modelsTune = { target: job.target, detail: j.detail }; }
+    if (action === 'engine_update') state.modelsEngineJob = j;
+    const again = j.state !== 'running' || progressShape(job) !== before;
     if (shown() && (again || !patchProgress(job))) renderSettingsBody();
   });
-  if (job.action === 'tune') {
+  if (action === 'tune') {
     if (end.detail) state.modelsTune = { target: job.target, detail: end.detail };
     state.modelsJob = null;
     state.modelsCancelling = false;
   }
-  if (job.action === 'engine_update') { state.modelsEngineJob = null; engineOp = null; engineCancelling = false; }
-  const ok = end.state === 'ok';
+  if (action === 'engine_update') { state.modelsEngineJob = null; engineOp = null; engineCancelling = false; }
+  const ok = end.state === 'done';
   // a download that ended shows as `downloaded`; a delete and a failure say so
-  if (job.action === 'tune') {
+  if (action === 'tune') {
     state.modelsParamsMsg = ok ? { tone: 'ok', text: (end.message || t('settings.models_tuned')).replace(/^swarmbox-models: /, '') }
-      : { tone: 'warn', text: end.state === 'cancelled' ? t('settings.tune_head_cancelled') : failText('settings.models_tune_failed', end) };
+      : { tone: 'warn', text: end.state === 'stopped' ? t('settings.tune_head_cancelled') : failText('settings.models_tune_failed', problemOf(end)) };
     state.modelsDraft = {};
-  } else if (job.action === 'add') {
-    state.modelsAddMsg = ok ? { tone: 'ok', text: end.message || t('settings.models_added') } : { tone: 'warn', text: failText('settings.models_add_failed', end) };
+  } else if (action === 'add') {
+    state.modelsAddMsg = ok ? { tone: 'ok', text: end.message || t('settings.models_added') } : { tone: 'warn', text: failText('settings.models_add_failed', problemOf(end)) };
     if (ok) { state.modelsAddRef = ''; state.modelsAddName = ''; }
-  } else if (job.action === 'engine_update') {
+  } else if (action === 'engine_update') {
     const engine = ENGINE_NAME[job.target] || ENGINE_NAME.llamacpp;
     state.modelsEngineMsg = ok ? { tone: 'ok', text: (end.message || t('settings.models_engine_updated', { engine })).replace(/^swarmbox-models: /, '') }
-      : { tone: 'warn', text: end.state === 'cancelled' ? t('settings.models_engine_update_cancelled', { engine }) : failText('settings.models_engine_update_failed', end, { engine }) };
+      : { tone: 'warn', text: end.state === 'stopped' ? t('settings.models_engine_update_cancelled', { engine }) : failText('settings.models_engine_update_failed', problemOf(end), { engine }) };
   } else if (!ok) {
-    state.modelsMsg.set(job.target, rowFailMsg(job.action, end));
-  } else if (job.action === 'remove') state.modelsMsg.set(job.target, { tone: 'ok', text: t('settings.models_deleted') });
+    state.modelsMsg.set(job.target, rowFailMsg(action, problemOf(end)));
+  } else if (action === 'remove') state.modelsMsg.set(job.target, { tone: 'ok', text: t('settings.models_deleted') });
   state.modelsAction = '';
   state.modelsBusy = '';
   state.modelsProgress = '';
@@ -214,7 +203,7 @@ async function modelAction(name, action) {
   renderSettingsBody();
   let job = null;
   try {
-    const s = await startJob(`/api/models/${encodeURIComponent(name)}/${action}`);
+    const s = await startJob('models', action, name);
     if (s.job) job = s.job;
     else failed(s.error || {});
   } catch {
@@ -234,7 +223,7 @@ async function addModel() {
   renderSettingsBody();
   let job = null;
   try {
-    const s = await startJob('/api/models/add', { ref, name: state.modelsAddName.trim() });
+    const s = await startJob('models', 'add', ref, { name: state.modelsAddName.trim() });
     if (s.job) job = s.job;
     else state.modelsAddMsg = { tone: 'warn', text: failText('settings.models_add_failed', s.error || {}) };
   } catch {
@@ -255,7 +244,7 @@ async function updateEngine(backend = 'llamacpp') {
   let job = null;
   const engine = ENGINE_NAME[backend];
   try {
-    const s = await startJob('/api/models/engine/update', { backend });
+    const s = await startJob('models', 'engine_update', backend);
     if (s.job) job = s.job;
     else state.modelsEngineMsg = { tone: 'warn', text: failText('settings.models_engine_update_failed', s.error || {}, { engine }) };
   } catch {
@@ -291,7 +280,7 @@ function engineView() {
   } else if (!line) {
     line = t('settings.models_engine_checking', { engine });
   }
-  return { engine, head, pct, line, shape: JSON.stringify([backend, phase, Boolean(ej && ej.cancellable), engineCancelling]) };
+  return { engine, head, pct, line, shape: JSON.stringify([backend, phase, Boolean(ej && ej.stoppable), engineCancelling]) };
 }
 
 // the engine update's Cancel: "Cancelling…" and disabled while it waits; a failure is worded under the progress
@@ -300,7 +289,7 @@ async function cancelEngine(ej) {
   state.modelsEngineMsg = null;
   renderSettingsBody();
   try {
-    await cancelModelsJob(ej.id);
+    await stopJob(ej.id);
   } catch (err) {
     engineCancelling = false;
     state.modelsEngineMsg = { tone: 'warn', text: failText('settings.models_cancel_failed', dataOf(err)) };
@@ -317,7 +306,7 @@ async function resetEngineNow(backend) {
   renderSettingsBody();
   const basalt = backend === 'basalt';
   try {
-    state.models = await call('/api/models/engine/reset', { backend });
+    state.models = await act('engine_reset', backend);
     state.modelsEngineMsg = { tone: 'ok', text: t(basalt ? 'settings.models_basalt_removed' : 'settings.models_engine_reset_done') };
   } catch (err) {
     state.modelsEngineMsg = { tone: 'warn', text: failText(basalt ? 'settings.models_basalt_remove_failed' : 'settings.models_engine_reset_failed', dataOf(err)) };
@@ -334,7 +323,7 @@ async function unloadModelNow() {
   state.modelsUnloadMsg = null;
   renderSettingsBody();
   try {
-    state.models = await call('/api/models/unload', {});
+    state.models = await act('unload');
     state.modelsUnloadMsg = { tone: 'ok', text: t('settings.models_unloaded') };
   } catch (err) {
     state.modelsUnloadMsg = { tone: 'warn', text: failText('settings.models_unload_failed', dataOf(err)) };
@@ -351,7 +340,7 @@ async function searchModels() {
   state.modelsFiles = null;
   renderSettingsBody();
   try {
-    state.modelsSearch = await call(`/api/models/search?q=${encodeURIComponent(q)}`);
+    state.modelsSearch = await readGroup('models', { view: 'search', query: { q }, ...noReason() });
   } catch (err) {
     state.modelsSearch = { error: failText('settings.models_search_failed', dataOf(err)) };
   }
@@ -367,7 +356,7 @@ async function openFiles(repo) {
   renderSettingsBody();
   let got;
   try {
-    got = await call(`/api/models/files?repo=${encodeURIComponent(repo)}`);
+    got = await readGroup('models', { view: 'files', query: { repository: repo }, ...noReason() });
   } catch (err) {
     got = { error: failText('settings.models_files_failed', dataOf(err)) };
   }
@@ -564,11 +553,12 @@ async function saveParamsNow(name, reset) {
   if (state.modelsBusy) return;
   const params = {};
   for (const [k, v] of Object.entries(state.modelsDraft)) params[k] = String(v).trim() === '' ? null : String(v).trim();
+  if (!reset && !Object.keys(params).length) return;
   state.modelsBusy = name;
   state.modelsAction = 'params';
   renderSettingsBody();
   try {
-    await call(`/api/models/${encodeURIComponent(name)}/params`, reset ? { reset: true } : { params });
+    await (reset ? act('parameters_reset', name) : act('parameters', name, params));
     state.modelsDraft = {};
     state.modelsParamsMsg = { tone: 'ok', text: reset ? t('settings.models_params_reset_done') : t('settings.models_params_saved') };
   } catch (err) {
@@ -584,7 +574,7 @@ async function saveHeadroomNow() {
   if (state.modelsBusy) return;
   const v = String(state.modelsHeadroom ?? '').trim();
   try {
-    await call('/api/models/headroom', { headroom_mb: v === '' ? 'auto' : v });
+    await act('headroom', '', { mb: v === '' || v === 'auto' ? null : /^\d+$/.test(v) ? Number(v) : v });
     state.modelsHeadroom = null;
     state.modelsSettingsMsg = null;
     flashSettingsFeedback(t('settings.saved'));
@@ -689,7 +679,7 @@ function tuneView(name) {
   }
   const warn = current !== null && hasFree && d.free_mb < 1024 ? t('settings.tune_gpu_full', { mem: fmtMB(Math.max(0, d.free_mb)) }) : null;
   const shape = JSON.stringify([running, Boolean(d), n, configs.map((c) => c.state), current, warn !== null, d && d.best, d && d.context,
-    d && d.fit, d && d.context_note, Boolean(job && job.cancellable), state.modelsCancelling]);
+    d && d.fit, d && d.context_note, Boolean(job && job.stoppable), state.modelsCancelling]);
   return {
     d, job, running, configs, n, head: [head, eta].filter(Boolean).join(' · '), bar: running || n ? (running ? pct : 100) : null,
     now, warn, shape, results: configs.map((c, i) => tuneConfigResult(c, i, d)),
@@ -708,12 +698,12 @@ function renderTune(m) {
     running ? el('button', {
       id: 'models-tune-cancel',
       type: 'button', class: 'sbtn-ghost sbtn-danger', text: state.modelsCancelling ? t('settings.tune_cancelling') : t('settings.tune_cancel'),
-      title: t('settings.tune_cancel_title'), disabled: state.modelsCancelling || !job.cancellable ? 'disabled' : null,
+      title: t('settings.tune_cancel_title'), disabled: state.modelsCancelling || !job.stoppable ? 'disabled' : null,
       onClick: async () => {
         state.modelsCancelling = true;
         renderSettingsBody();
         try {
-          await cancelModelsJob(job.id);
+          await stopJob(job.id);
         } catch (err) {
           state.modelsCancelling = false;
           state.modelsParamsMsg = { tone: 'warn', text: failText('settings.models_cancel_failed', dataOf(err)) };
@@ -811,7 +801,7 @@ function renderParams(m, st) {
   return el('div', { class: 'model-params-panel' }, rows);
 }
 
-// models.* chosen in the box: POST /api/models/settings applies it now (the model in memory is unloaded, OpenCode's config rendered
+// models.* chosen in the box: the action `use` applies it now (the model in memory is unloaded, OpenCode's config rendered
 // again); null goes back to the host key
 const applySettings = (changes) => keepFocus(() => applySettingsNow(changes));
 async function applySettingsNow(changes) {
@@ -820,7 +810,7 @@ async function applySettingsNow(changes) {
   state.modelsSettingsMsg = null;
   renderSettingsBody();
   try {
-    state.models = await call('/api/models/settings', changes);
+    state.models = await act('use', '', changes);
     state.modelsSettingsMsg = { tone: 'ok', text: t('settings.models_settings_applied') };
     state.modelsSettingsDraft = {};
     flashSettingsFeedback(t('settings.saved'));
@@ -1028,7 +1018,7 @@ export function renderModelsSection() {
         el('span', { class: 's-row-title model-engine-head' }, [
           el('span', { class: 's-spin', 'aria-hidden': 'true' }), el('span', { id: 'models-engine-head', text: v.head }),
         ]),
-        ej && ej.cancellable ? el('button', {
+        ej && ej.stoppable ? el('button', {
           id: 'models-engine-cancel', type: 'button', class: 'sbtn-ghost sbtn-danger',
           text: engineCancelling ? t('settings.tune_cancelling') : t('settings.tune_cancel'),
           disabled: engineCancelling ? 'disabled' : null, onClick: () => cancelEngine(ej),

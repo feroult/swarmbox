@@ -27,6 +27,7 @@ test('T3 leaves in the middle of a turn: the agent goes on, and T3 gets the rest
   const turn = await t.say('slow one');
   await until(() => texts(turn), 'its first words');
   await t.leave();
+  await until(() => turn.over, 'its end');
   assert.equal(turn.over, 'lost');
   const again = await t.say('Continue where you left off. Your last turn was cut short by a restart.');
   await t.over(again);
@@ -88,6 +89,7 @@ test('the bridge dies in the middle of an answer: what is left of it reaches T3,
   const { turn } = t;
   await until(() => texts(turn), 'its first words');
   await W.again();
+  await until(() => turn.over, 'its end');
   assert.equal(turn.over, 'lost');
   await until(() => t.turns.length === 2 && t.turn.over, 'the rest');
   assert.match(t.reply, /^1 2 [^]*40 the end$/);

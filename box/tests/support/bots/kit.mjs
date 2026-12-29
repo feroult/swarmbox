@@ -13,7 +13,7 @@ export const BOTS = blockOf('bots');
 export const valid = validOf(CONTRACT);
 export const say = (text, more = {}) => ask({ text, spoken: false, command: null, ...more });
 
-const SHAPES = [[/^GET \/v1$/, 'hello'], [/^GET \/v1\/events/, 'event-page'], [/^GET \/v1\/bots\/[^/]+$/, 'view'], [/\/memory\//, 'note'], [/\/repositories\/check/, 'repository-check'], [/\/repositories/, 'repository-text']];
+const SHAPES = [[/^GET \/v1$/, 'hello'], [/^GET \/v1\/events/, 'event-page'], [/^GET \/v1\/bots\/[^/]+$/, 'view'], [/^GET .*\/memory\//, 'note'], [/^GET .*\/repositories\/check/, 'repository-check'], [/^GET .*\/repositories/, 'repository-text']];
 export const client = (sock, bot = 'sysop') => {
   const c = clientOf(sock, { valid, shapes: SHAPES });
   const at = `/v1/bots/${bot}`;

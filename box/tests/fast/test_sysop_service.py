@@ -925,7 +925,7 @@ class Automations(Base):
         lp = language.path(self.e.paths.env)
         os.makedirs(os.path.dirname(lp), exist_ok=True)
         with open(lp, "w") as f:
-            json.dump({"ui": "pt-BR", "agent": "pt-BR"}, f)
+            json.dump({"values": {"language.agents": "pt-BR"}, "env": {}}, f)
         line = "[language of this box: Brazilian Portuguese (pt-BR)."
         self.start()
 

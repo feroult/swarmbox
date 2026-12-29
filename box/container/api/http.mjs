@@ -1,8 +1,5 @@
-// The Studio server's own outbound HTTP requests (Chromium's DevTools endpoints, the MCP Registry, a Cloudflare Access team's keys),
-// with node:http and node:https instead of fetch. The box runs this server as `node --lite-mode` (mux/herdr.sh: no JIT, less
-// memory), and lite mode has no WebAssembly; fetch (undici) parses HTTP with llhttp compiled to WebAssembly, so in the box every
-// fetch of the server failed with "WebAssembly is not defined" (the Browser page listed no tab and opened none). The browser side
-// (public/) keeps fetch: that one is the browser's own.
+// What the box asks of an HTTP server elsewhere (Chromium's DevTools, the registry of MCP servers), with node:http: in `node --lite-mode`, which
+// the Studio runs in, fetch does not work.
 
 import http from 'node:http';
 import https from 'node:https';

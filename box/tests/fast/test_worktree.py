@@ -5,7 +5,7 @@ root .env copy with 0600 mode, skipping .env.example and oversized files, .swarm
 uncommitted source detection), status (ahead/behind, in-memory git merge-tree clean & conflict detection),
 merge (fast-forward, squash, --clean, refusing dirty worktree / dirty base / wrong branch / conflict),
 remove (refusing dirty/unmerged without --force, --force cleanup), cleanup (merged/idle worktrees and merged sb/* branches,
-what holds one, dry run by default), and prefs persistence.
+what holds one, dry run by default).
 
 Run: python3 tests/fast/test_worktree.py
 """
@@ -25,6 +25,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from settings_file import choose  # noqa: E402
 from helpers import ROOT, REPO  # noqa: E402
 
 WT_SCRIPT = os.path.join(ROOT, "container", "scripts", "swarmbox-worktree.py")
@@ -62,7 +63,7 @@ def git(cwd, *args):
 
 def run_wt(args, env, input="", check=False):
     """The command line of the module (main) in this process, with `env` as the whole environment: a python start spared per call.
-    The real program runs as a process in prefs get, the cancelled guard (exit 130) and repo-status."""
+    The real program runs as a process in the cancelled guard (exit 130) and repo-status."""
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "stdin", io.StringIO(input)), \
             mock.patch.object(sys, "stdout", out), mock.patch.object(sys, "stderr", err):
@@ -314,7 +315,7 @@ class MergeAndRemove(WorktreeCase):
         self.assertTrue(rem["ok"])
         self.assertTrue(rem["branch_deleted"])
 
-    def test_detects_external_worktree_passively_and_prefs_roundtrip(self):
+    def test_detects_external_worktree_passively_and_reads_the_settings_of_worktrees(self):
         ext_path = os.path.join(self.tmp, "manual-wt")
         git(self.repo, "worktree", "add", "-b", "ext-branch", ext_path, "HEAD")
         info = wt.inspect_dir(ext_path, env=self.env)
@@ -323,13 +324,8 @@ class MergeAndRemove(WorktreeCase):
         self.assertEqual(info["branch"], "ext-branch")
 
         self.assertEqual(wt.read_prefs(env=self.env), {"mode": "ask", "copy_env": True})
-        updated = wt.write_prefs(mode="auto", copy_env=False, env=self.env)
-        self.assertEqual(updated, {"mode": "auto", "copy_env": False})
+        choose(self.env, {"worktrees.when": "auto", "worktrees.copy_env": False})
         self.assertEqual(wt.read_prefs(env=self.env), {"mode": "auto", "copy_env": False})
-
-        # CLI smoke check
-        p = subprocess.run([sys.executable, WT_SCRIPT, "prefs", "get"], env=self.env, capture_output=True, text=True, check=True)
-        self.assertEqual(json.loads(p.stdout), {"mode": "auto", "copy_env": False})
 
 
 class ScanAndOrphans(WorktreeCase):
@@ -551,7 +547,7 @@ class ShellGuard(WorktreeCase):
         self.assertEqual(r_self.stdout.strip(), "")
 
         # Mode off -> no prompt, no worktree
-        wt.write_prefs(mode="off", env=genv)
+        choose(genv, {"worktrees.when": "off"})
         r_off = run_wt(
             ["guard", "--shell", "--agent", "agy", self.repo],
             genv, check=True,
@@ -559,7 +555,7 @@ class ShellGuard(WorktreeCase):
         self.assertEqual(r_off.stdout.strip(), "")
 
         # Mode ask + 'c' -> exit 130 (cancel)
-        wt.write_prefs(mode="ask", env=genv)
+        choose(genv, {"worktrees.when": "ask"})
         r_cancel = subprocess.run(
             [sys.executable, WT_SCRIPT, "guard", "--shell", "--agent", "agy", self.repo],
             input="c\n", env=genv, capture_output=True, text=True,
@@ -587,7 +583,7 @@ class ShellGuard(WorktreeCase):
         self.assertTrue(any(ln.startswith("t2 ") and "swarmbox.worktree=" in ln and "swarmbox.agent=agy" in ln for ln in lbl_lines), lbl_lines)
 
         # Mode auto -> creates worktree without prompting
-        wt.write_prefs(mode="auto", env=genv)
+        choose(genv, {"worktrees.when": "auto"})
         r_auto = run_wt(
             ["guard", "--shell", "--agent", "claude", self.repo],
             genv, check=True,
@@ -611,7 +607,7 @@ class ShellGuard(WorktreeCase):
         os.chmod(fake_tabs, 0o755)
         genv = {**self.env, "SWARMBOX_TEST_TABS_BIN": fake_tabs, "SWARMBOX_TEST_GUARD_STDIN": "1", "HC_TERMINAL_ID": "t2"}
 
-        wt.write_prefs(mode="ask", env=genv)
+        choose(genv, {"worktrees.when": "ask"})
         r_same = run_wt(["guard", "--shell", "--agent", "claude", self.repo], genv, input="s\n", check=True)
         self.assertIn("shop-api has 1 active agent in other worktrees", r_same.stderr)
         self.assertEqual(r_same.stdout.strip(), "")
@@ -621,7 +617,7 @@ class ShellGuard(WorktreeCase):
         r_there = run_wt(["guard", "--shell", "--agent", "claude", idle["path"]], genv, check=True)
         self.assertEqual((r_there.stdout.strip(), r_there.stderr), ("", ""))
 
-        wt.write_prefs(mode="auto", env=genv)
+        choose(genv, {"worktrees.when": "auto"})
         r_auto = run_wt(["guard", "--shell", "--agent", "claude", self.repo], genv, check=True)
         made = r_auto.stdout.strip()
         self.assertTrue(os.path.isdir(made), made)
@@ -651,7 +647,7 @@ class ShellGuard(WorktreeCase):
             )
         os.chmod(fake_tabs, 0o755)
 
-        wt.write_prefs(mode="auto", env=self.env)
+        choose(self.env, {"worktrees.when": "auto"})
         env = {
             **self.env,
             "PATH": fake_bin + ":" + os.environ.get("PATH", "/usr/bin:/bin"),

@@ -30,7 +30,7 @@ swarmbox-usage                       # per worktree and agent, all time
 swarmbox-usage --since 7d            # the last 7 days (also 24h, 2w, or a date: 2026-12-01)
 swarmbox-usage --by model            # per model (also: agent, worktree, session)
 swarmbox-usage --json                # the same report as JSON, with the period before (`previous`) when there is a --since
-swarmbox-usage --json --timeline     # with each hour's tokens and cost per group (--timeline-by agent: per agent; GET /api/usage)
+swarmbox-usage --json --timeline     # with each hour's tokens and cost per group (--timeline-by agent: per agent)
 swarmbox-usage --since 2026-11-28T00:00:00-03:00 --compare-days 7   # from a moment, against the same days of the week before
 swarmbox-usage --by session --worktree ~/swarmbox                   # the sessions of one folder (as the report names it)
 swarmbox-usage --ingest              # only copy what is new into the ledger

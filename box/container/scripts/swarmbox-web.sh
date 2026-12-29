@@ -65,9 +65,9 @@ voice_front_bin() {
     [ -f "$prefix/lib/swarmbox_voice/front.py" ] || return 0
     printf '%s' "$real"
 }
-# the settings chosen in the box (box-settings.mjs) over the host's: a restart from Settings takes the new ones (voice.*, the Studio's own)
+# the settings chosen in the box over the host's: a restart from Settings takes the new ones (voice.*, the Studio's own)
 # shellcheck source=/dev/null
-[ -r "$SB_CONFIG_DIR/box-settings.env" ] && . "$SB_CONFIG_DIR/box-settings.env"
+[ -r "$SB_CONFIG_DIR/settings.env" ] && . "$SB_CONFIG_DIR/settings.env"
 
 VOICE_BIN=$(voice_front_bin)
 

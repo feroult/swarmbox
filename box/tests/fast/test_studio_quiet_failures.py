@@ -128,7 +128,7 @@ const ptBR = () => group().children.find((b) => b.textContent !== checked() && /
 globalThis.answer = () => (""" + REFUSED + r""");
 await ptBR().click(); await tick();
 const refused = { text: feedback.textContent, tone: feedback.dataset.tone, kept: checked() };
-globalThis.answer = () => ({ status: 200, body: { ...state.language, agent: 'pt-BR', resolved: 'pt-BR' } });
+globalThis.answer = (m) => ({ status: 200, body: m === 'POST' ? { job: null, result: { jobs: [], failed: [] } } : { group: 'settings', state: { revision: 'r1', items: [] } } });
 await ptBR().click(); await tick();
 const lang = await import('./language.js');
 globalThis.answer = () => null;
@@ -141,7 +141,7 @@ console.log(JSON.stringify({ refused, saved: { text: feedback.textContent, now: 
         self.assertEqual(got["refused"]["kept"], "Same as interface")
         self.assertEqual(got["saved"]["text"], "✓ Saved")
         self.assertNotEqual(got["saved"]["now"], "Same as interface")
-        self.assertIsNone(got["report"])
+        self.assertIsNone(got.get("report"), "a report that fails is nobody's news")
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
@@ -196,7 +196,7 @@ class HiddenTab(unittest.TestCase):
     def test_follow_job_reads_nothing_while_hidden_and_shows_the_end_when_the_tab_comes_back(self):
         got = run_node(self, r"""
 const { followJob } = await import('./jobs.js');
-globalThis.answer = () => ({ status: 200, body: { id: 'j1', state: 'ok', progress: 'done' } });
+globalThis.answer = () => ({ status: 200, body: { id: 'j1', state: 'done', progress: 'done' } });
 globalThis.hidden = true;
 let ended = null;
 followJob({ id: 'j1', state: 'running' }).then((j) => { ended = j; });
@@ -206,8 +206,8 @@ globalThis.hidden = false; document.fire('visibilitychange'); await tick(50);
 console.log(JSON.stringify({ whileHidden, calls, ended: ended && ended.state, left: document.listeners('visibilitychange') }));
 """)
         self.assertEqual(got["whileHidden"], {"calls": 0, "ended": None})
-        self.assertEqual(got["calls"], ["GET /api/jobs/j1"])
-        self.assertEqual(got["ended"], "ok")
+        self.assertEqual(got["calls"], ["GET /box/v1/jobs/j1"])
+        self.assertEqual(got["ended"], "done")
         self.assertEqual(got["left"], 0)
 
     def test_the_context_counter_stops_while_hidden_and_resumes_once(self):

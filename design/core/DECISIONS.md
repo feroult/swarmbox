@@ -56,3 +56,15 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 50 | An answer cut in T3 comes whole again when the bridge is back, after 15 s or with the next message | go on from the last letter; leave it cut | how much T3 has is not known after a crash; whole is never wrong |
 | 51 | The version of T3 is pinned to the nightly of 2026-12-28, by checksum | follow the newest; the last stable | only the nightlies speak ACP v2 with one process for each thread, and its commands still change |
 | 52 | T3's output is in no log | keep it in `t3.log` | it prints a pairing link, which is a password |
+| 53 | The administration is groups with one shape: a state, views, actions, jobs | one address for each thing, as the Studio had | a client that knows one group knows all; an addon can bring its own |
+| 54 | At the network address the box is `/box/v1` and the bots `/bots/v1`, passed on untouched | one API of the Studio over them | each block has one contract, wherever it is reached from |
+| 55 | A job cut by a restart ends as `interrupted`, its program stopped; it is not begun again by itself | start it again; let it go on unseen | nothing works that nobody sees, and a person decides on what may take an hour |
+| 56 | A core that is asked to end stops the programs of its jobs too | leave them running | the same as a fall: one rule |
+| 57 | One file of settings, written only by the core, read by the programs where they start | each program asks the core; a file for each part | a program runs also while the core is down |
+| 58 | Theme, languages, restoring sessions and what worktrees do are settings of the box like the others | files of their own | one place, one event, one check |
+| 59 | A write of settings says the version it had read, and is refused over another one; the Studio reads again and writes the one key | last one wins, silently | two devices do not undo each other |
+| 60 | The core does not know the names of the themes | a list in the core | a theme is a thing of the screen |
+| 61 | A change of auto-approve starts the Chat engine again | only new chats get it | a chat with the old permission would look like it had the new one |
+| 62 | Resetting the parameters of a local model is an action of its own | an empty `parameters` | clearing by accident is not possible |
+| 63 | The default agent is one setting, `AGENT` | a second choice of the Studio, as before | two answers to one question |
+| 64 | The values chosen before in the old files are not brought over | a one-time migration | you asked for no compatibility |

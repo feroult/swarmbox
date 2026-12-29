@@ -18,8 +18,8 @@ import {
   serveFile,
   validateOpenUrl,
 } from './http-utils.mjs';
+import { handleBlocks } from './blocks.mjs';
 import { withActions } from './box-actions.mjs';
-import { handleBoxRoutes } from './routes-box.mjs';
 import { handleBrowserRoutes } from './routes-browser.mjs';
 import { handleMcpRoutes } from './routes-mcp.mjs';
 import { handlePreviewsRoutes } from './previews-gallery.mjs';
@@ -47,6 +47,7 @@ export function internalMessage(err) {
 
 export function createHttpHandler(ctx) {
   return withActions(async (req, res) => {
+    if (handleBlocks(req, res)) return;
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = url.pathname;
 
@@ -61,7 +62,6 @@ export function createHttpHandler(ctx) {
       const vendorFile = VENDOR_ASSETS.get(pathname);
       if (vendorFile) return serveFile(res, vendorFile, true);
 
-      if (await handleBoxRoutes(req, res, url, pathname)) return;
       if (await handleMcpRoutes(req, res, url, pathname)) return;
       if (await handleBrowserRoutes(req, res, url, pathname)) return;
       if (await handlePreviewsRoutes(req, res, pathname, ctx)) return;
@@ -71,7 +71,7 @@ export function createHttpHandler(ctx) {
       if (handleChatRoutes(req, res, url, pathname, ctx)) return;
       if (await handleWorktreeRoutes(req, res, url, pathname, ctx)) return;
 
-      // The usage page (/usage): the agents' tokens over time and per worktree, agent or model, from GET /api/usage
+      // The usage page (/usage): the agents' tokens over time and per worktree, agent or model, from GET /box/v1/usage
       if (pathname === '/usage' && (req.method === 'GET' || req.method === 'HEAD')) {
         return serveFile(res, path.join(PUBLIC_DIR, 'usage.html'), false);
       }

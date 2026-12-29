@@ -10,7 +10,8 @@ import { badRequest } from './refusal.mjs';
 
 export const LIMIT = 5000; // events kept: some days of a busy box, about 6 MB
 
-const machine = () => { try { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(); } catch (_) { return ''; } };
+/** This start of the machine. */
+export const machine = () => { try { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(); } catch (_) { return ''; } };
 
 export class Journal {
   constructor(dir, { limit = LIMIT, boot = machine() } = {}) {

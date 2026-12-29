@@ -77,11 +77,11 @@ console.log(JSON.stringify({ gap, next: bg.inputGap(), idle: bg.idleFor(70000) }
     def test_a_job_is_followed_with_background_reads(self):
         got = run_node(self, FAKE + r"""
 const { followJob } = await import('./jobs.js');
-globalThis.answer = () => ({ status: 200, body: { id: 'j1', state: 'ok' } });
+globalThis.answer = () => ({ status: 200, body: { id: 'j1', state: 'done' } });
 const ended = await followJob({ id: 'j1', state: 'running' });
 console.log(JSON.stringify({ ended: ended.state, sent: taken() }));
 """)
-        self.assertEqual(got, {"ended": "ok", "sent": ["/api/jobs/j1 bg"]})
+        self.assertEqual(got, {"ended": "done", "sent": ["/box/v1/jobs/j1 bg"]})
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
@@ -89,8 +89,8 @@ class BoxUpdate(unittest.TestCase):
     def test_the_hourly_check_skips_a_hidden_tab_and_reads_when_it_shows_again(self):
         got = run_node(self, FAKE + r"""
 const upd = await import('./box-update.js');
-const offer = { newer: true, latest: '9.9.9', current: '0.5.1', prefs: {} };
-globalThis.answer = () => ({ status: 200, body: { newer: false } });
+const offer = { newer: true, latest: '9.9.9', current: '0.5.1', settings: {} };
+globalThis.answer = () => ({ status: 200, body: { group: 'box', state: { newer: false } } });
 upd.initBoxUpdate();
 firsts[0](); await wait();
 const load = taken();
@@ -103,7 +103,7 @@ document.fire('visibilitychange'); await wait();
 const shownAgain = taken();
 await run(3600000);
 const hourly = taken();
-globalThis.answer = () => ({ status: 200, body: offer });
+globalThis.answer = () => ({ status: 200, body: { group: 'box', state: offer } });
 upd.applyBoxUpdate(offer);
 const toastBefore = toast().text;
 globalThis.answer = asleep;
@@ -111,12 +111,12 @@ await run(3600000);
 console.log(JSON.stringify({ load, hidden, shown, shownAgain, hourly, asleep: taken(), kept: state.boxUpdate && state.boxUpdate.latest,
   toastBefore, toastAfter: toast().text }));
 """)
-        self.assertEqual(got["load"], ["/api/box/update fg"])
+        self.assertEqual(got["load"], ["/box/v1/box/updates fg"])
         self.assertEqual(got["hidden"], [])
-        self.assertEqual(got["shown"], ["/api/box/update fg"])
+        self.assertEqual(got["shown"], ["/box/v1/box/updates fg"])
         self.assertEqual(got["shownAgain"], [])
-        self.assertEqual(got["hourly"], ["/api/box/update bg"])
-        self.assertEqual(got["asleep"], ["/api/box/update bg"])
+        self.assertEqual(got["hourly"], ["/box/v1/box/updates bg"])
+        self.assertEqual(got["asleep"], ["/box/v1/box/updates bg"])
         self.assertEqual(got["kept"], "9.9.9")
         self.assertEqual(got["toastAfter"], got["toastBefore"])
 

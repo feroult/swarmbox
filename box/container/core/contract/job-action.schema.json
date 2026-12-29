@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/job-action.schema.json",
+  "title": "Something asked of a job",
+  "description": "POST /v1/jobs/ID/actions. A job that may not be left by half refuses.",
+  "type": "object",
+  "required": ["request", "action"],
+  "properties": { "request": { "$ref": "common.schema.json#/$defs/request" }, "action": { "enum": ["stop"] } },
+  "additionalProperties": false
+}

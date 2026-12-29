@@ -42,6 +42,12 @@ import time
 import urllib.error
 import urllib.request
 
+for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox"):
+    if os.path.isfile(os.path.join(_d, "swarmbox_settings.py")):
+        sys.path.insert(0, _d)
+        break
+from swarmbox_settings import setting  # noqa: E402
+
 DEFAULTS = {"mode": "shared", "idleMinutes": 10, "port": 9222, "profile": "fresh"}
 PROFILES = ("fresh", "kept")
 MODES = ("isolated", "shared")
@@ -97,15 +103,9 @@ def kept_profile():
 
 
 def languages():
-    """Accept-Language for the browser: the language of the browser that opened the Studio last (language.json's `detected`), else
-    the Studio's own; a box in Brazil that asks for English pages looks less like a person"""
-    try:
-        with open(os.path.join(os.path.dirname(config_path()), "language.json")) as f:
-            v = json.load(f)
-    except (OSError, ValueError):
-        v = {}
-    v = v if isinstance(v, dict) else {}
-    for loc in (v.get("detected"), v.get("ui")):
+    """Accept-Language for the browser: the language of the browser that opened the Studio last, else the Studio's own; a box in Brazil
+    that asks for English pages looks less like a person"""
+    for loc in (setting("language.seen"), setting("language.people")):
         if isinstance(loc, str) and len(loc) == 5 and loc[2] == "-" and loc[:2].isalpha() and loc[3:].isalpha():
             lang = loc[:2].lower()
             return ",".join(dict.fromkeys([loc, lang, "en-US", "en"]))

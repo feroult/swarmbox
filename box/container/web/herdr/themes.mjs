@@ -1,18 +1,6 @@
 // Theme registry (synchronized between Web UI and Terminal Cockpit).
 
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { writeFileAtomic } from './state-file.mjs';
-
-const HOME = process.env.HOME || os.homedir() || '/home/agent';
-
-function resolveXdg(xdgVar, fallback, sub) {
-  const base = typeof xdgVar === 'string' && xdgVar.startsWith('/') ? xdgVar.replace(/\/+$/, '') : fallback;
-  return path.join(base, sub);
-}
-
-const SB_CONFIG_DIR = resolveXdg(process.env.XDG_CONFIG_HOME, path.join(HOME, '.config'), 'swarmbox');
+import { settingOf } from './settings-file.mjs';
 
 export const DEFAULT_THEME = 'catppuccin';
 export const THEME_ORDER = [
@@ -229,22 +217,8 @@ export const HERDR_THEMES = {
   },
 };
 
-export const THEME_FILE = path.join(SB_CONFIG_DIR, 'herdr-web-theme');
-
+/** The theme every page and the cockpit show: a setting of the box (docs/core.md, "Settings"). */
 export function readSavedTheme() {
-  try {
-    const t = fs.readFileSync(THEME_FILE, 'utf8').trim();
-    if (HERDR_THEMES[t]) return t;
-  } catch (_) {}
-  return DEFAULT_THEME;
-}
-
-export function saveTheme(themeName) {
-  if (!HERDR_THEMES[themeName]) return false;
-  try {
-    writeFileAtomic(THEME_FILE, themeName + '\n', { mode: 0o644, dirMode: 0o755 });
-  } catch (_) {
-    return false;
-  }
-  return true;
+  const t = settingOf('theme', DEFAULT_THEME);
+  return HERDR_THEMES[t] ? t : DEFAULT_THEME;
 }

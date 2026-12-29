@@ -1,12 +1,11 @@
-// The long actions of Settings as jobs of the Web Studio (server: jobs.mjs). The POST that starts one answers at once with the job
-// (202), or with the one of the same kind that runs already (409 job_busy); followJob reads GET /api/jobs/<id> until it ends, and
-// hands each read to onUpdate (its `progress` is the last line the command wrote). It pauses while the tab is hidden and reads again
-// as soon as it shows. A read that fails (the network, a tunnel that blinks) is tried again: the job runs on in the box whatever the
-// page does.
+// The long works of the box (contracts/box-v1, "Jobs"), as a page follows them: installing an addon, building a stack. A job runs on in the box whatever
+// the page does. followJob reads it until it ends and hands each read to onUpdate; it pauses while the tab is hidden and reads again as soon as it
+// shows, and a read that fails (the network, a tunnel that blinks) is tried again.
 
-import { boxFetch } from './box-call.js';
+import { api } from './box-api.js';
 import { t } from './i18n.js';
-import { backgroundFetch } from './background.js';
+
+export { startJob } from './box-api.js';
 
 const POLL_MS = 1500;
 const MAX_MISSES = 80;   // about two minutes without an answer
@@ -23,15 +22,18 @@ const whenVisible = () => new Promise((resolve) => {
   document.addEventListener('visibilitychange', onChange);
 });
 
-// startJob(url, body): { job } when it runs (started now, or busy: one ran already), else { error: the answer's JSON, status }
-export async function startJob(url, body = {}) {
-  const r = await boxFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await r.json().catch(() => ({}));
-  if ((r.status === 202 || r.status === 409) && data.job) return { job: data.job, busy: r.status === 409 };
-  return { error: data, status: r.status };
-}
+/** What a job does: 'addons.install' is ['addons', 'install']. */
+export const kindOf = (job) => String((job && job.kind) || '').split('.');
+/** Why it failed, as errorText takes it. */
+export const problemOf = (job) => ({ error: (job.problem && job.problem.code) || '', message: (job.problem && job.problem.message) || job.message || '' });
+/** The last line it said, without the name of the program that said it. */
+export const lineOf = (job) => String((job && job.progress) || '').replace(/^swarmbox-[a-z]+: /, '');
 
-// followJob(job, onUpdate): the job as it ended ({ state: 'ok' | 'failed', ... })
+export const readJob = (id, options) => api('GET', `/box/v1/jobs/${encodeURIComponent(id)}`, undefined, options);
+
+const lost = (job, code, message) => ({ ...job, state: 'failed', problem: { code, message } });
+
+/** The job as it ended: done, failed or stopped. */
 export async function followJob(job, onUpdate = () => {}) {
   let last = job;
   let misses = 0;
@@ -39,40 +41,24 @@ export async function followJob(job, onUpdate = () => {}) {
     await sleep(POLL_MS);
     await whenVisible();
     try {
-      // a timer's read: a background request (background.js); a failure (a host's 503 too) is a miss, tried again
-      const r = await backgroundFetch(`/api/jobs/${encodeURIComponent(job.id)}`, { cache: 'no-store' });
-      const data = await r.json().catch(() => ({}));
-      if (r.status === 404) return { ...last, state: 'failed', error: 'job_lost', message: data.message || '' };
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const now = await readJob(job.id, { background: true }); // a timer's read (background.js): a host's 503 is a miss too
       misses = 0;
-      // a change is a new state, phase or progress (a tune's progress is its `detail`): not merely a detail that exists
-      const changed = data.state !== last.state || data.phase !== last.phase || data.progress !== last.progress
-        || JSON.stringify(data.detail ?? null) !== JSON.stringify(last.detail ?? null);
-      last = data;
+      const changed = now.state !== last.state || now.progress !== last.progress || JSON.stringify(now.detail) !== JSON.stringify(last.detail);
+      last = now;
       if (changed) onUpdate(last);
-    } catch (_) {
+    } catch (err) {
+      if (err.status === 404) return lost(last, 'job_lost', err.message);
       misses += 1;
-      if (misses >= MAX_MISSES) return { ...last, state: 'failed', error: '', message: t('settings.network_error') };
+      if (misses >= MAX_MISSES) return lost(last, 'network', t('settings.network_error'));
     }
   }
   return last;
 }
 
-// cancelJob(id): asks the box to stop a job that can be (a tuning); the job as it is then, or throws with a sentence
-export async function cancelJob(id) {
-  const r = await boxFetch(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.message || `HTTP ${r.status}`);
-  return data;
-}
+/** Asks the box to stop a job that can be (a tuning). */
+export const stopJob = (id) => api('POST', `/box/v1/jobs/${encodeURIComponent(id)}/actions`, { action: 'stop' }, { lane: `job ${id}` });
 
-// runningJobs(): the jobs that still run in the box (Settings opened again, or the page reloaded during an install)
+/** What still runs in the box: Settings opened again, or the page loaded again during an install. */
 export async function runningJobs() {
-  try {
-    const r = await boxFetch('/api/jobs', { cache: 'no-store' });
-    const data = await r.json();
-    return Array.isArray(data.jobs) ? data.jobs.filter((j) => j.state === 'running') : [];
-  } catch (_) {
-    return [];
-  }
+  try { return (await api('GET', '/box/v1/jobs')).jobs.filter((j) => j.state === 'running'); } catch (_) { return []; }
 }

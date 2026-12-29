@@ -1,5 +1,5 @@
 """The box's language for agents: container/web/herdr/agent-language.mjs (the setting, the prompts of the Studio's buttons in en-US and
-pt-BR, PATCH /api/language) and swarmbox_sysop/language.py (the same setting, read by the sysop at each goal).
+pt-BR, GET /api/language) and swarmbox_sysop/language.py (the same settings, read by the sysop at each goal).
 
 Real programs: the modules under node with a mktemp HOME and XDG_CONFIG_HOME, the real HTTP handler on 127.0.0.1 at a random port, and
 the sysop's Python. Run with: python3 -W error tests/fast/test_agent_language.py
@@ -17,6 +17,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
+from settings_file import choose  # noqa: E402
 import sysop_support  # noqa: E402,F401  (puts the sysop package on sys.path)
 
 from swarmbox_sysop import language, paths, service  # noqa: E402
@@ -83,49 +84,24 @@ class Prompts(unittest.TestCase):
         for key, text in out.items():
             self.assertTrue(text.endswith("Respond in the conversation's current language."), key)
 
-    def test_the_setting_chooses_the_default_language_of_the_prompts(self):
-        out = self.node(
-            "const before = L.buildCommitPrompt('main');\n"
-            "L.writeLanguagePrefs({ detected: ['es-ES', 'pt-PT', 'en'] });\n"
-            "const detected = L.buildCommitPrompt('main');\n"
-            "const snap1 = L.languageSnapshot();\n"
-            "L.writeLanguagePrefs({ agent: 'en-US' });\n"
-            "const chosen = L.buildCommitPrompt('main');\n"
-            "let refused = '';\n"
-            "try { L.writeLanguagePrefs({ agent: 'fr-FR' }); } catch (e) { refused = e.message; }\n"
-            "console.log(JSON.stringify({ before, detected, snap1, chosen, refused, after: L.readLanguagePrefs() }));\n")
-        self.assertIn("conversation's current language", out["before"])
-        self.assertIn("português", out["detected"])
-        self.assertEqual(out["snap1"], {"ui": "auto", "agent": "auto", "detected": "pt-BR", "resolved": "pt-BR", "supported": ["en-US", "pt-BR"]})
-        self.assertIn("otherwise, reply in English.", out["chosen"])
-        self.assertTrue(out["refused"])
-        self.assertEqual(out["after"], {"ui": "auto", "agent": "en-US", "detected": "pt-BR"})
-        path = os.path.join(self.home, "config", "swarmbox", "language.json")
-        self.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o600")
-
-    def test_agents_follow_the_interface_until_they_have_their_own_choice(self):
-        out = self.node(
-            "L.writeLanguagePrefs({ detected: ['en-US'] });\n"
-            "const r = () => L.resolveAgentLocale();\n"
-            "const browser = r();\n"
-            "L.writeLanguagePrefs({ ui: 'pt-BR' });\n"
-            "const ui = r();\n"
-            "L.writeLanguagePrefs({ agent: 'en-US' });\n"
-            "const own = r();\n"
-            "let refused = '';\n"
-            "try { L.writeLanguagePrefs({ ui: 'fr-FR' }); } catch (e) { refused = e.message; }\n"
-            "console.log(JSON.stringify({ browser, ui, own, refused, after: L.readLanguagePrefs() }));\n")
-        self.assertEqual((out["browser"], out["ui"], out["own"]), ("en-US", "pt-BR", "en-US"))
-        self.assertIn("ui must be one of", out["refused"])
-        self.assertEqual(out["after"], {"ui": "pt-BR", "agent": "en-US", "detected": "en-US"})
+    def test_the_settings_choose_the_language_the_browser_s_then_the_interface_s_then_the_agents_own(self):
+        ask = "const p = L.readLanguagePrefs(); console.log(JSON.stringify([L.resolveAgentLocale(), L.buildCommitPrompt('main'), p.ui]));"
+        self.assertEqual(self.node(ask)[0::2], [None, "auto"])
+        for chosen, want, words in (({"language.seen": "pt-BR"}, "pt-BR", "português"), ({"language.people": "en-US"}, "en-US", "otherwise, reply in English."),
+                                    ({"language.agents": "pt-BR"}, "pt-BR", "português")):
+            choose(self.env, chosen)
+            got = self.node(ask)
+            self.assertEqual(got[0], want, chosen)
+            self.assertIn(words, got[1])
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class LanguageRoute(unittest.TestCase):
-    def test_the_page_reports_its_browser_and_the_user_chooses(self):
+    def test_the_page_hears_what_was_chosen_and_the_box_s_choice_wins_over_the_button_s_browser(self):
         home = tempfile.mkdtemp(prefix="swarmbox-test-lang.")
         self.addCleanup(shutil.rmtree, home, True)
         env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=os.path.join(home, "config"))
+        choose(env, {"language.agents": "en-US", "language.seen": "pt-BR"})
         js = r"""
 import http from 'node:http';
 import { handleSystemRoutes } from %s;
@@ -138,13 +114,8 @@ const server = http.createServer(async (req, res) => {
 });
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const base = `http://127.0.0.1:${server.address().port}/api/language`;
-const patch = async (b) => { const r = await fetch(base, { method: 'PATCH', body: JSON.stringify(b), headers: { 'Content-Type': 'application/json' } }); return [r.status, await r.json()]; };
 const out = {};
 out.first = await (await fetch(base)).json();
-out.reported = await patch({ detected: ['pt-BR', 'en-US'] });
-out.ui = await patch({ ui: 'en-US' });
-out.chosen = await patch({ agent: 'en-US' });
-out.bad = (await patch({ agent: 'xx' }))[0];
 out.command = messageOf({ goal: 'g', source: 'ui', label: 'Merge', lang: 'pt-BR' }, resolveAgentLocale()).command;
 server.close();
 console.log(JSON.stringify(out));
@@ -152,12 +123,7 @@ console.log(JSON.stringify(out));
         r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         out = json.loads(r.stdout)
-        self.assertEqual((out["first"]["agent"], out["first"]["resolved"]), ("auto", None))
-        self.assertEqual(out["reported"][0], 200)
-        self.assertEqual(out["reported"][1]["resolved"], "pt-BR")
-        self.assertEqual((out["ui"][1]["ui"], out["ui"][1]["agent"], out["ui"][1]["resolved"]), ("en-US", "auto", "en-US"))
-        self.assertEqual((out["chosen"][1]["agent"], out["chosen"][1]["resolved"]), ("en-US", "en-US"))
-        self.assertEqual(out["bad"], 400)
+        self.assertEqual({k: out["first"][k] for k in ("ui", "agent", "detected", "resolved")}, {"ui": "auto", "agent": "en-US", "detected": "pt-BR", "resolved": "en-US"})
         self.assertEqual(out["command"], {"label": "Merge", "language": "en-US"}, "the box's choice wins over the browser of the button")
 
 
@@ -168,28 +134,20 @@ class SysopLanguage(unittest.TestCase):
         self.env = {"HOME": self.home, "XDG_CONFIG_HOME": os.path.join(self.home, "config"),
                     "SB_STATE_DIR": os.path.join(self.home, "state"), "SB_RUN_DIR": os.path.join(self.home, "run")}
 
-    def put(self, text):
-        p = language.path(self.env)
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(p, "w", encoding="utf-8") as f:
-            f.write(text)
-
-    def test_the_choice_wins_over_the_detected_language(self):
+    def test_the_agents_choice_wins_then_the_interface_s_then_the_language_seen(self):
         self.assertIsNone(language.resolve(self.env))
-        self.put(json.dumps({"agent": "auto", "detected": "pt-BR"}))
-        self.assertEqual(language.resolve(self.env), "pt-BR")
-        self.put(json.dumps({"agent": "en-US", "detected": "pt-BR"}))
-        self.assertEqual(language.resolve(self.env), "en-US")
-        self.put(json.dumps({"ui": "en-US", "agent": "auto", "detected": "pt-BR"}))
-        self.assertEqual(language.resolve(self.env), "en-US", "auto agents speak the interface's chosen language")
-        for bad in ("{", "[]", json.dumps({"agent": "fr-FR", "detected": "pt-BR"})):
-            self.put(bad)
+        for chosen, want in (({"language.seen": "pt-BR"}, "pt-BR"), ({"language.people": "en-US"}, "en-US"), ({"language.agents": "pt-BR"}, "pt-BR")):
+            choose(self.env, chosen)
+            self.assertEqual(language.resolve(self.env), want)
+        for bad in ("{", "[]", '{"values": 3}'):
+            with open(language.path(self.env), "w") as f:
+                f.write(bad)
             self.assertIsNone(language.resolve(self.env), bad)
 
     def test_each_goal_starts_with_the_box_s_language(self):
         host = types.SimpleNamespace(paths=paths.Paths(self.env).make())
         self.assertNotIn("[language of this box", service.Service.memory_block(host))
-        self.put(json.dumps({"agent": "pt-BR", "detected": None}))
+        choose(self.env, {"language.agents": "pt-BR"})
         self.assertIn("[language of this box: Brazilian Portuguese (pt-BR).", service.Service.memory_block(host))
 
 

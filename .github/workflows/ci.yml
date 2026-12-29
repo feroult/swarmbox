@@ -39,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # the Node of the image (Dockerfile ARG NODE_VERSION), not the runner's: the Studio runs as `node --lite-mode`, and on Node 22
-      # `import 'node:http'` in lite mode already fails ("WebAssembly is not defined", undici's llhttp), so test_mcp_web failed here only
+      # `import 'node:http'` in lite mode already fails ("WebAssembly is not defined", undici's llhttp), so its HTTP client failed here only
       - uses: actions/setup-node@v4
         with:
           node-version: "24"

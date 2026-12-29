@@ -60,7 +60,7 @@ container's own filesystem, which a `reset` discards.
 ```
 host:~/swarmbox/                       # the workspace = /home/agent in the box (`swarmbox config set WORKSPACE DIR`)
 ├── .ssh/, .claude/, my-project/ ...   # the box's SSH key, Claude Code's login, your projects
-├── .config/swarmbox/                  # you edit: user-level addon manifests, mcp/<name>/config.json, herdr-web-theme, pins.json
+├── .config/swarmbox/                  # you edit: user-level addon manifests, mcp/<name>/config.json, settings.json, pins.json
 ├── .local/share/swarmbox/             # installed: addons/<name>/..., shims/, index, worktrees/
 ├── .local/state/swarmbox/             # logs (serve.log, bus.log, podman-service.log, web-terminal.log, chat.log, core.log, bots.log, t3.log), health, core/ (core.md), bots/ (bots.md), t3/ (t3.md), podman.sock
 └── .local/share/containers/           # empty here: the nested Podman storage is a volume
@@ -151,8 +151,8 @@ synthetic backends; `tests/fast/test_herdr_backend.py` covers `herdr.sh`, `Herdr
 - `swarmbox <command>` with a terminal runs the command through `bash -ic` in a new terminal under a wrapper that writes its status to
   `box:/tmp/swarmbox/herdr-exit.<id>`, attaches, returns that status (128+signal for a signal, 1 when lost) and removes the terminal.
   Arguments are quoted with `printf %q`. Without a terminal, or with `--plain`, it runs through `bash -c`, so standard error stays clean.
-- `~/.config/herdr-core/config.toml` is written once; a line in it is never changed, and a file SwarmBox seeded only gets a default it lacks (`history_mb`). The theme of the Studio and the cockpit is in
-  `~/.config/swarmbox/herdr-web-theme`.
+- `~/.config/herdr-core/config.toml` is written once; a line in it is never changed, and a file SwarmBox seeded only gets a default it lacks (`history_mb`). The theme of the Studio and the cockpit is the
+  setting `theme` of the box.
 
 ## 6. Startup of the box
 
@@ -354,24 +354,22 @@ read-only at `/run/swarmbox-addon-cache` when it exists and is yours, and `SWARM
 
 ### Settings chosen in the box
 
-The keys whose effect stays inside the box are also set from the Web Studio's Settings, with no host command: `AGENT`, `YOLO`, `TZ`, `WITH`,
-`BROWSER_URL`, `sysop.*` and `voice.*` (and `models.*`, which Settings › Local models keeps in the models' own `params.json`). A value set there wins
-over the host's, which stays the default of a new box; **Use the host's** forgets it. `voice.stt.vocabulary` is the exception: one
-setting, the field Settings shows and changes, with no "set in the box" mark and no way back to the host's (an emptied field stays empty; the
-host's value only starts a new box with it). Each change is checked as `config set` would check it and applied at once, restarting only
-what reads it (a change of what the programs read, the box's value over the host's):
+The settings whose effect stays inside the box are changed in it, with no host command: in the Settings of the Web Studio, or through the `settings` group
+of [box-v1](../../contracts/box-v1/README.md). A value chosen there wins over the host's, which stays the start of a new box; **Use the host's** forgets it
+(`voice.stt.vocabulary` has no way back: an emptied field stays empty). The core checks a value as `config set` would, and starts again only what reads it:
 
-| Keys | Where the box keeps them | Applied by |
-|---|---|---|
-| `sysop.autonomy`, `brain`, `model`, `countdown`, `autoname`, `autocontext` | `<state>/sysop/config.json` (chosen in Settings › Sysop) | the sysop itself, from its next goal |
-| `sysop.max_steps`, `max_seconds`, `topic`, `group` | `$XDG_CONFIG_HOME/swarmbox/box-settings.json` | the sysop starting again (its watcher ends, `prepare.sh` starts both) |
-| `voice.*` | the same | `swarmbox-web restart` (the Studio and the voice front; the page reconnects); a Whisper model the box lacks is downloaded first |
-| `AGENT`, `YOLO`, `TZ`, `BROWSER_URL` | the same | the Studio's own environment at once, the shells and agents opened after it |
-| `WITH` | the same | the missing addons installed now; every start installs them |
+| Settings | When a change counts |
+|---|---|
+| `AGENT`, `TZ`, `BROWSER_URL`, `worktrees.*`, `language.agents` | the shells and agents opened after it |
+| `theme`, `language.people`, `sessions.at_start`, `chat.enabled` | at once |
+| `YOLO`, `chat.keep_days` | the Chat engine starts again, and its agents go on from where they were |
+| `voice.*` | the Web Studio and the voice front start again; a Whisper model the box lacks is downloaded first |
+| `WITH` | the missing addons are installed now; every start installs them |
 
-`box-settings.json` is written with `box-settings.env` beside it (`export NAME='value'` lines), which the entrypoint, `swarmbox-web run` and the
-shell fragment source, so every process started after a change gets the box's values (container/web/herdr/box-settings.mjs). The host's own
-values are read from the environment the box was created with (PID 1's). `swarmbox config list` on the host does not know the box's values.
+They are in one file, `$XDG_CONFIG_HOME/swarmbox/settings.json`, that only the core writes (`container/core/settings.mjs`). Beside it, `settings.env` has the
+same for a shell (`export NAME='value'` lines), which the entrypoint, the launchers of the services and the shell fragment source. The host's own values are
+read from the environment the box was created with (PID 1's). `swarmbox config list` on the host does not know the box's values. What the Sysop does by
+itself is a setting of that bot ([bots.md](bots.md)).
 
 The creation settings (`WEB`, `WEB_PORT`, `HOSTNAME`, `HOST_ACCESS` and the others) stay the host's alone: only the host creates the container,
 and the box never writes the host's config ([warden-design.md](warden-design.md), non-goals). Settings shows their value, marked "Set on the host",

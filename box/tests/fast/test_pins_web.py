@@ -49,6 +49,9 @@ import { EventEmitter } from 'node:events';
 import { execFileSync } from 'node:child_process';
 import { createGateway } from SERVER_PATH;
 import { syncPinsFromTerminals, readPins } from CLIENT_PATH;
+// what the core would have written: the settings chosen in the box
+const settingsFile = `${process.env.XDG_CONFIG_HOME}/swarmbox/settings.json`;
+const chosen = (values) => { fs.mkdirSync(settingsFile.replace(/\/[^/]+$/, ''), { recursive: true }); fs.writeFileSync(`${settingsFile}.new`, JSON.stringify({ values, env: {} })); fs.renameSync(`${settingsFile}.new`, settingsFile); };
 
 class FakeHc extends EventEmitter {
   constructor() {
@@ -170,17 +173,12 @@ try {
   assert.equal(r1.data.pin.title, 'shop-api');
   assert.equal(r1.data.pin.autostart, true);
 
-  // 1b. Global session prefs: toggle boot_mode -> parked syncs existing pins, then back to autostart
-  const spGet = await api('GET', '/api/pins/prefs');
-  assert.equal(spGet.status, 200);
-  assert.equal(spGet.data.prefs.boot_mode, 'autostart');
-  const spParked = await api('PATCH', '/api/pins/prefs', { boot_mode: 'parked' });
-  assert.equal(spParked.status, 200);
-  assert.equal(spParked.data.prefs.boot_mode, 'parked');
-  assert.equal(readPins()[0].autostart, false);
-  const spAuto = await api('PATCH', '/api/pins/prefs', { boot_mode: 'autostart' });
-  assert.equal(spAuto.status, 200);
-  assert.equal(readPins()[0].autostart, true);
+  // 1b. The setting of the box (sessions.at_start) is followed by what is kept already, then back
+  for (const [start, want] of [['parked', false], ['autostart', true]]) {
+    chosen({ 'sessions.at_start': start });
+    for (let i = 0; i < 400 && readPins()[0].autostart !== want; i += 1) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(readPins()[0].autostart, want);
+  }
 
   // 1c. Closing an auto-persisted agent tab deletes its auto pin cleanly (no zombie parked card)
   const delAuto = await api('DELETE', `/api/tabs/${t1}`);
@@ -304,11 +302,9 @@ try {
   assert.equal(woken.status, 201);
   assert.ok(woken.data.terminal.argv.join(' ').includes('claude --continue'));
 
-  // 6. Prefs update (auto/off/ask)
-  const pr = await api('PATCH', '/api/worktrees/prefs', { mode: 'off', copy_env: false });
-  assert.equal(pr.status, 200);
-  assert.equal(pr.data.prefs.mode, 'off');
-  assert.equal(pr.data.prefs.copy_env, false);
+  // 6. The settings of worktrees go with what the dialog asks
+  chosen({ 'worktrees.when': 'off', 'worktrees.copy_env': false });
+  assert.deepEqual((await api('GET', `/api/worktrees/check?cwd=${encodeURIComponent(repo)}`)).data.prefs, { mode: 'off', copy_env: false });
 
   // 6b. Installed agents + session_prefs surfaced in /api/tabs
   const tabsSnap = await api('GET', '/api/tabs');
@@ -448,7 +444,7 @@ try {
 
 
 # The scenario is cut in three parts that need nothing of each other, each run by its own node process from a fresh gateway and
-# repository (its own class, so that the runner runs them side by side): the first agent tab and the session prefs; the manual pin
+# repository (its own class, so that the runner runs them side by side): the first agent tab and the setting it follows; the manual pin
 # with the worktree collision, merge and wake, the prefs and the system events; the auto pin of a shell, the folder picker and the default agent.
 _PRELUDE, _BODY = NODE_HARNESS.split("\ntry {\n", 1)
 _BODY, _END = _BODY.split("  console.log('ALL_PINS_WEB_OK');\n", 1)
@@ -533,7 +529,7 @@ class PinsWebCase(unittest.TestCase):
 
 
 class FirstAgentTab(PinsWebCase):
-    def test_an_agent_tab_is_auto_pinned_follows_the_session_prefs_and_its_pin_goes_with_it(self):
+    def test_an_agent_tab_is_auto_pinned_follows_the_setting_and_its_pin_goes_with_it(self):
         self.run_part("first_tab")
 
 

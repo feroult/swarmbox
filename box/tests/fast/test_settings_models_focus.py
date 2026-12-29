@@ -33,7 +33,6 @@ const MODELS = {
 state.settingsOpen = true; state.settingsSection = 'models'; state.models = MODELS;
 const M = await import('./settings-models.js');
 const i18n = await import('./i18n.js');
-const posts = () => calls.filter((c) => c.method === 'POST').map((c) => c.url);
 """
 
 
@@ -46,11 +45,8 @@ class ModelsJobs(unittest.TestCase):
     def test_typing_in_the_search_during_a_download_keeps_the_field(self):
         got = run(self, r"""
 let reads = 0;
-globalThis.answer = (m, url) => {
-  if (url === '/api/models/m2/fetch') return { status: 202, body: { job: { id: 'd1', state: 'running', action: 'fetch', target: 'm2', progress: '' } } };
-  if (url.startsWith('/api/jobs/')) { reads += 1; return { status: 200, body: { id: 'd1', state: reads > 6 ? 'ok' : 'running', action: 'fetch', target: 'm2', progress: `swarmbox-models: ${reads}0%` } }; }
-  return { status: 200, body: MODELS };
-};
+core({ shows: { models: MODELS }, does: { 'models.fetch': { job: jobOf('models.fetch', { target: 'm2' }) } },
+  job: () => { reads += 1; return jobOf('models.fetch', { target: 'm2', state: reads > 6 ? 'done' : 'running', progress: `swarmbox-models: ${reads}0%` }); } });
 settings.renderSettingsBody();
 const job = byId('models-download-m2').click();
 await tick(5);
@@ -83,16 +79,11 @@ const detail = (k, second = false) => ({ configs: [{ state: second ? 'ok' : 'run
   { state: second ? 'running' : 'waiting', ubatch: 1024 }], current: second ? 1 : 0, phase: PH[k % 4], phase_s: k, rate: k, tokens: k,
   elapsed_s: k, eta_s: 120, free_mb: 8000 });
 let reads = 0;
-globalThis.answer = (m, url) => {
-  if (url.startsWith('/api/jobs/')) {
-    reads += 1;
-    return { status: 200, body: { id: 't1', state: reads > 8 ? 'ok' : 'running', action: 'tune', target: 'm1', cancellable: true, detail: detail(reads, reads > 6) } };
-  }
-  return { status: 200, body: MODELS };
-};
+const tune = (more) => jobOf('models.tune', { target: 'm1', stoppable: true, ...more });
+core({ shows: { models: MODELS }, job: () => { reads += 1; return tune({ state: reads > 8 ? 'done' : 'running', detail: detail(reads, reads > 6) }); } });
 state.modelsOpen = 'm1';
 settings.renderSettingsBody();
-const job = M.followModelJob({ id: 't1', state: 'running', action: 'tune', target: 'm1', cancellable: true, detail: detail(0) });
+const job = M.followModelJob(tune({ detail: detail(0) }));
 await tick(2);
 const cancel = byId('models-tune-cancel');
 cancel.focus();
@@ -114,12 +105,10 @@ console.log(JSON.stringify({ ticks, heads, shape }));
 
     def test_failures_are_worded_never_the_browsers_or_a_status(self):
         got = run(self, r"""
-globalThis.answer = (m, url) => {
-  if (url.startsWith('/api/models/search')) return null;                       // the network: fetch throws "Failed to fetch"
-  if (url === '/api/models/m1/params') return { status: 500, body: {} };       // a status with no words
-  return { status: 200, body: MODELS };
-};
-state.modelsSearchQ = 'qwen'; state.modelsOpen = 'm1';
+core({ shows: { models: MODELS }, does: { 'models.parameters': no(500, '') } });     // a status with no words
+const said = globalThis.answer;
+globalThis.answer = (m, url, body) => (url.startsWith('/box/v1/models/search') ? null : said(m, url, body));   // the network: fetch throws "Failed to fetch"
+state.modelsSearchQ = 'qwen'; state.modelsOpen = 'm1'; state.modelsDraft = { context: '4096' };
 settings.renderSettingsBody();
 await byId('models-search').fire('keydown', { key: 'Enter' }); await tick(5);
 const search = document.querySelector('[role="status"]').textContent;
@@ -132,31 +121,29 @@ console.log(JSON.stringify({ search, params }));
 
     def test_unload_and_basalt_remove_ask_before_they_run(self):
         got = run(self, r"""
-globalThis.answer = () => ({ status: 200, body: MODELS });
+core({ shows: { models: MODELS }, does: { 'models.unload': MODELS } });
 settings.renderSettingsBody();
 byId('models-unload').focus();
 await byId('models-unload').click();
-const armed = { text: byId('models-unload').textContent, focused: document.activeElement === byId('models-unload'), posts: posts() };
+const armed = { text: byId('models-unload').textContent, focused: document.activeElement === byId('models-unload'), posts: asked() };
 await document.activeElement.click(); await tick(10);
-const unloaded = posts();
+const unloaded = asked();
 await byId('models-engine-basalt-reset').click();
-const remove = { text: byId('models-engine-basalt-reset').textContent, posts: posts().length };
+const remove = { text: byId('models-engine-basalt-reset').textContent, posts: asked().length };
 console.log(JSON.stringify({ armed, unloaded, remove }));
 """)
         self.assertEqual(got["armed"], {"text": "Confirm: stops what uses the model", "focused": True, "posts": []})
-        self.assertEqual(got["unloaded"], ["/api/models/unload"])
+        self.assertEqual(got["unloaded"], [["models.unload", None, {}]])
         self.assertEqual(got["remove"], {"text": "Confirm", "posts": 1})
 
     def test_the_engine_update_reads_in_the_page_language_and_its_cancel_says_it_waits(self):
         got = run(self, r"""
 i18n.setLocale('pt-BR');
-const EJ = { id: 'e1', state: 'running', action: 'engine_update', target: 'llamacpp', cancellable: true,
-  detail: { phase: 'downloading', asset: 'llama.tar.gz', got_mb: 1536.4, total_mb: 2048, mbps: 12.34, pct: 40, tag: 'b2' } };
-globalThis.answer = (m, url) => {
-  if (url === '/api/jobs/e1/cancel') return null;
-  if (url.startsWith('/api/jobs/')) return { status: 200, body: EJ };
-  return { status: 200, body: MODELS };
-};
+const EJ = jobOf('models.engine_update', { target: 'llamacpp', stoppable: true,
+  detail: { phase: 'downloading', asset: 'llama.tar.gz', got_mb: 1536.4, total_mb: 2048, mbps: 12.34, pct: 40, tag: 'b2' } });
+core({ shows: { models: MODELS }, job: EJ });
+const said = globalThis.answer;
+globalThis.answer = (m, url, body) => (url.endsWith('/actions') ? null : said(m, url, body));
 settings.renderSettingsBody();
 const job = M.followModelJob(EJ);
 await tick(2);
@@ -178,8 +165,7 @@ class VoicePage(unittest.TestCase):
     def test_the_on_the_box_way_names_the_real_recognizer_and_says_fast_or_slower(self):
         got = sj.run_node(self, r"""
 state.settingsOpen = true; state.settingsSection = 'voice';
-state.boxConfig = { addons: [{ name: 'voice', installed: true, updatePolicy: 'image' }], voice: { settings: {} } };
-globalThis.answer = () => ({ status: 200, body: {} });
+state.boxConfig = { addons: [{ name: 'voice', installed: true, update: 'image' }], settings: {}, bot: NOBODY };
 state.voiceAddonAvailable = true;
 const read = (runsOn, recognizer) => {
   state.voiceBox = { runsOn, recognizer, language: '', vocabulary: '' };
@@ -200,37 +186,35 @@ console.log(JSON.stringify({ parakeet: read('cpu', 'parakeet'), gpu: read('gpu',
         got = sj.run_node(self, r"""
 state.settingsOpen = true; state.settingsSection = 'voice';
 const field = (value) => ({ value, default: 'parakeet-v3', custom: value !== 'parakeet-v3', box: value !== 'parakeet-v3' });
-state.boxConfig = { addons: [{ name: 'voice', installed: true, updatePolicy: 'image' }],
-  voice: { settings: { 'voice.stt.model': field('parakeet-v3') } } };
-globalThis.answer = () => ({ status: 200, body: {} });
+state.boxConfig = { addons: [{ name: 'voice', installed: true, update: 'image' }],
+  settings: { 'voice.stt.model': field('parakeet-v3') }, bot: NOBODY };
 const seen = () => ({ chosen: document.querySelectorAll('[role="radio"][aria-checked="true"]').map((b) => b.textContent),
   whisperModel: Boolean(document.getElementById('host-voice-voice-stt-model')) });
 settings.renderSettingsBody();
 const before = seen();
 await document.querySelectorAll('[role="radio"]').find((b) => b.textContent === 'Whisper').click();
 await tick(5);
-const posted = calls.filter((c) => c.method === 'POST').map((c) => [c.url, c.body]);
+const posted = asked();
 state.pendingBoxSettings.clear();
-state.boxConfig.voice.settings['voice.stt.model'] = field('auto');   // the box keeps the choice
+state.boxConfig.addons = [{ name: 'voice', installed: true, update: 'image' }];
+state.boxConfig.settings['voice.stt.model'] = field('auto');   // the box keeps the choice
 settings.renderSettingsBody();
 console.log(JSON.stringify({ before, posted, after: seen() }));
 """)
         self.assertIn("Parakeet", got["before"]["chosen"], "the default, on a box with a GPU as without")
         self.assertFalse(got["before"]["whisperModel"])
-        self.assertEqual(got["posted"], [["/api/box-settings", {"settings": {"voice.stt.model": "auto"}}]], "Whisper chosen: auto, its GPU or CPU model")
+        self.assertEqual(got["posted"], [["settings.set", None, {"revision": "r1", "values": {"voice.stt.model": "auto"}}]], "Whisper chosen: auto, its GPU or CPU model")
         self.assertIn("Whisper", got["after"]["chosen"])
         self.assertTrue(got["after"]["whisperModel"])
 
     def test_an_addon_install_does_not_take_the_field_typed_in(self):
         got = sj.run_node(self, r"""
 state.settingsOpen = true; state.settingsSection = 'voice';
-state.boxConfig = { addons: [{ name: 'voice', installed: true, updatePolicy: 'image' }], voice: { settings: {} } };
+state.boxConfig = { addons: [{ name: 'voice', installed: true, update: 'image' }], settings: {}, bot: NOBODY };
 let reads = 0;
-globalThis.answer = (m, url) => {
-  if (url === '/api/addons/voice/update') return { status: 202, body: { job: { id: 'a1', state: 'running', action: 'update', progress: '' } } };
-  if (url.startsWith('/api/jobs/')) { reads += 1; return { status: 200, body: { id: 'a1', state: reads > 5 ? 'failed' : 'running', action: 'update', progress: `step ${reads}`, error: 'x', message: 'pip could not reach the index of the Python packages, check the network' } }; }
-  return { status: 200, body: {} };
-};
+core({ shows: { addons: { addons: state.boxConfig.addons } }, does: { 'addons.update': { job: jobOf('addons.update', { target: 'voice' }) } },
+  job: () => { reads += 1; const over = reads > 5; return jobOf('addons.update', { target: 'voice', state: over ? 'failed' : 'running', progress: `step ${reads}`,
+    problem: over ? { code: 'x', message: 'pip could not reach the index of the Python packages, check the network' } : null }); } });
 settings.renderSettingsBody();
 const job = settings.addonActionLive('voice', 'update');
 await tick(5);
@@ -254,10 +238,9 @@ console.log(JSON.stringify({ mid, focused: document.activeElement && document.ac
     def test_the_vocabulary_is_one_field_with_no_box_mark_or_host_value_and_emptying_it_saves_empty(self):
         got = sj.run_node(self, r"""
 state.settingsOpen = true; state.settingsSection = 'voice';
-state.boxConfig = { addons: [{ name: 'voice', installed: true, updatePolicy: 'image' }], voice: { settings: {
-  'voice.stt.vocabulary': { value: 'herdr, Sysop', default: '', custom: true, box: true },
-  'voice.language': { value: 'pt', default: 'auto', custom: true, box: true } } } };
-globalThis.answer = () => ({ status: 200, body: {} });
+state.boxConfig = { addons: [{ name: 'voice', installed: true, update: 'image' }], bot: NOBODY, settings: {
+  'voice.stt.vocabulary': { value: 'herdr, Sysop', default: '', custom: true, box: true, takes: { type: 'text', empty: true } },
+  'voice.language': { value: 'pt', default: 'auto', custom: true, box: true } } };
 settings.renderSettingsBody();
 const row = (id) => { const f = document.getElementById(id); let r = f; while (r && !(r.className || '').split(' ').includes('s-row')) r = r.parent; return r; };
 const look = (id) => { const r = row(id); return { badge: Boolean(r.querySelector('.s-badge')), useHost: Boolean(r.querySelector('.s-use-host')) }; };
@@ -266,28 +249,28 @@ const field = document.getElementById('host-voice-voice-stt-vocabulary');
 field.value = '';
 await field.fire('change');
 await tick(5);
-out.posted = calls.filter((c) => c.method === 'POST').map((c) => c.body);
+out.posted = asked();
 console.log(JSON.stringify(out));
 """)
         self.assertEqual(got["vocabulary"], {"badge": False, "useHost": False}, "one setting: no 'set in the box', no 'Use the host's'")
         self.assertEqual(got["language"], {"badge": True, "useHost": True}, "the other voice settings keep both layers")
-        self.assertEqual(got["posted"], [{"settings": {"voice.stt.vocabulary": ""}}])
+        self.assertEqual(got["posted"], [["settings.set", None, {"revision": "r1", "values": {"voice.stt.vocabulary": ""}}]])
 
     def test_a_voice_setting_applied_in_the_box_is_announced_and_others_are_not(self):
         got = sj.run_node(self, r"""
 state.settingsOpen = true; state.settingsSection = 'voice';
-state.boxConfig = { addons: [{ name: 'voice', installed: true, updatePolicy: 'image' }], voice: { settings: {} } };
+state.boxConfig = { addons: [{ name: 'voice', installed: true, update: 'image' }], settings: {}, bot: NOBODY };
 const events = [];
 globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
 window.dispatchEvent = (e) => { events.push(e.type); return true; };
-globalThis.answer = (m, url) => (url === '/api/box-settings' ? { status: 200, body: { restart_web: true, applied: [], jobs: [] } } : { status: 200, body: {} });
+core({ does: { 'settings.set': { revision: 'r2', items: [], jobs: [], failed: [] } } });
 await settings.applyBoxSettings({ 'voice.stt.model': 'auto' });
 const voice = events.slice();
-await settings.applyBoxSettings({ 'sysop.max_steps': '9' });
+await settings.applyBoxSettings({ TZ: 'UTC' });
 console.log(JSON.stringify({ voice, after: events }));
 """)
         self.assertEqual(got["voice"], ["swarmbox:voice-applied"])
-        self.assertEqual(got["after"], ["swarmbox:voice-applied"], "a sysop setting does not make the page ask the voice front again")
+        self.assertEqual(got["after"], ["swarmbox:voice-applied"], "another setting does not make the page ask the voice front again")
 
     def test_after_a_voice_setting_the_page_asks_the_box_again_and_names_the_new_recognizer(self):
         got = vw.run_client(self, r"""

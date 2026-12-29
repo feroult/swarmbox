@@ -1,15 +1,15 @@
 // Settings > System > Box (docs/warden-design.md): the version the box runs and where it came from, whether a newer release is out
 // (and what it brings), what is pending, and update, restart, recreate (reset), rebuild from a checkout in the box and back to the
-// release, through the host's warden (`swarmbox-box`, as a job of the gateway: routes-box.mjs). One primary button fits the moment;
+// release, through the host's warden (the core's group `box`). One primary button fits the moment;
 // the others are in the ⋯ menu, each with a line that says what it does. An action that takes the box down ends the Web Studio too:
-// the connection card says it restarts, the page asks /api/box with a backoff, and reloads when a new gateway answers (its `instance` changed). Without
+// the connection card says it restarts, the page asks for the box with a backoff, and reloads when it is another run of it (`run`). Without
 // the warden, the card says what to run on the host.
 
-import { boxFetch } from './box-call.js';
+import { actGroup, readGroup } from './box-api.js';
 import { state, dom, registerActions } from './state.js';
 import { setBoxRestarting } from './connection.js';
 import { t, errorText, relativeTime } from './i18n.js';
-import { startJob } from './jobs.js';
+import { kindOf, lineOf, problemOf, readJob, runningJobs, startJob } from './jobs.js';
 import {
   copyTextWithFeedback, el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSettingRow, makeSkeleton, makeSwitch, renderSettingsBody,
 } from './settings.js';
@@ -19,13 +19,12 @@ import { scrollWithin } from './ui-chrome.js';
 const ARM_MS = 4000;
 const BACK_MAX_MS = 8000;
 const COME_BACK_MS = 20 * 60000;   // a rebuild hands 2 GB to the host before the switch: wait long
-const SAME_GATEWAY_MS = 120000;     // the job ended but the same Web Studio still answers this long: the switch did not happen
+const SAME_RUN_MS = 120000;        // the job ended but the box did not restart for this long: the switch did not happen
 const shown = () => state.settingsOpen && state.settingsSection === 'system';
 const rerender = () => { if (shown()) renderSettingsBody(); };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let armed = null;   // { key, timer }: the first press arms an action that ends the sessions, the second runs it
 const PROGRESS_ID = 'box-progress';
-const boxLine = (job) => ((job && job.progress) || '').replace(/^swarmbox-box: /, '');
 // what a person reads of a progress line: the warden's words without its phase ("load: downloading…" says "downloading…")
 const progressText = () => (state.boxProgress || '').replace(/^(?:accepted|load|switch|done)(?: \d+%)?: /, '') || t('settings.working');
 // a new progress line changes only its own text (and the bar): the form around it, and the field being typed in, stay as they are
@@ -35,16 +34,18 @@ function showProgress() {
   else rerender();   // the update's steps follow the line too
 }
 
+// Asked at once or not at all in the loops that wait for the box to come back
+const readBox = (fresh, options = { direct: true }) => readGroup('box', { query: { fresh: fresh ? '1' : '' }, ...options });
+
 export async function loadBox(fresh = false) {
   try {
-    const r = await boxFetch(`/api/box${fresh ? '?fresh=1' : ''}`, { cache: 'no-store' });
-    const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, t('errors.box_status_failed')));
+    const data = await readBox(fresh, { fallback: t('errors.box_status_failed') });
+    const job = state.boxBusy ? null : (await runningJobs()).find((j) => kindOf(j)[0] === 'box');
     state.box = data;
     state.boxError = '';
-    if (data.update || data.updatePrefs) applyBoxUpdate({ ...(data.update || {}), prefs: data.updatePrefs || {} });
-    if (data.job && !state.boxBusy) followBoxJob(data.job);
-    else if (!data.job && !state.boxBusy && wardenRunning(data)) followWarden(data.status.job);
+    applyBoxUpdate({ ...(data.update || {}), settings: data.updates });
+    if (job && !state.boxBusy) followBoxJob(job);
+    else if (!state.boxBusy && wardenRunning(data)) followWarden(data.status.job);
   } catch (err) {
     state.boxError = err.message || String(err);
   }
@@ -66,9 +67,9 @@ async function followWarden(job) {
     if (shown() && state.boxBusy && state.boxBusy.warden) rerender();
     await sleep(1500);
     try {
-      const r = await fetch('/api/box?fresh=1', { cache: 'no-store' });
-      const data = await r.json();
-      if (r.ok) { state.box = data; cur = (data.status || {}).job; }
+      const data = await readBox(true);
+      state.box = data;
+      cur = (data.status || {}).job;
     } catch (_) { /* the box may be going down again (a rollback): keep asking */ }
   }
   state.boxBusy = null;
@@ -81,7 +82,7 @@ async function followWarden(job) {
 const BUSY_VERBS = ['restart', 'reset', 'release', 'rebuild', 'load', 'prune'];
 const busyText = (verb) => t(BUSY_VERBS.includes(verb) ? `settings.box_busy_${verb}` : 'settings.box_busy_other');
 
-// waitForBox(instance): the box is going down; reload when a gateway other than `instance` answers
+// waitForBox(run): the box is going down; reload when another run of it answers
 // The box is back with a new Web Studio: the page loads again, on Settings › System when it was open, so the card tells what became
 // of the switch (updated, rolled back) without a search for it
 function comeBack() {
@@ -92,17 +93,16 @@ function comeBack() {
   loc.replace(`${loc.pathname}?${qs.toString()}${loc.hash}`);
 }
 
-async function waitForBox(instance) {
+async function waitForBox(run) {
   setBoxRestarting(true);
   const start = Date.now();
   let wait = 1000;
   while (Date.now() - start < COME_BACK_MS) {
     await sleep(wait);
     try {
-      const r = await fetch('/api/box', { cache: 'no-store' });
-      const data = await r.json().catch(() => ({}));
-      if (data.instance && data.instance !== instance) { comeBack(); return; }
-      if (data.instance === instance && Date.now() - start > SAME_GATEWAY_MS) break;
+      const data = await readBox(false);
+      if (data.run !== run) { comeBack(); return; }
+      if (Date.now() - start > SAME_RUN_MS) break;
       wait = 1000;
     } catch (_) {
       wait = Math.min(wait * 2, BACK_MAX_MS);
@@ -114,11 +114,12 @@ async function waitForBox(instance) {
   loadBox(true);
 }
 
-// followBoxJob(job): follow the job of swarmbox-box; a read that fails means the box (and this Web Studio) went down for the switch
+// followBoxJob(job): follow the job of the box; a read that fails means that the box went down for the switch
 export async function followBoxJob(job) {
-  const instance = (state.box && state.box.instance) || '';
-  state.boxBusy = { verb: job.action };
-  state.boxProgress = boxLine(job);
+  const run = (state.box && state.box.run) || '';
+  const action = kindOf(job)[1];
+  state.boxBusy = { verb: action };
+  state.boxProgress = lineOf(job);
   state.boxMessage = null;
   rerender();
   let last = job;
@@ -126,34 +127,31 @@ export async function followBoxJob(job) {
   while (last.state === 'running') {
     await sleep(1200);
     try {
-      const r = await fetch(`/api/jobs/${encodeURIComponent(job.id)}`, { cache: 'no-store' });
-      if (r.status === 404) { waitForBox(instance); return; }   // another Web Studio: the box restarted under us
-      const data = await r.json();
+      last = await readJob(job.id, { direct: true });
       misses = 0;
-      const phaseChanged = data.state !== last.state || data.phase !== last.phase;
-      const line = boxLine(data);
-      last = data;
-      if (phaseChanged) { state.boxProgress = line; rerender(); } else if (line !== state.boxProgress) { state.boxProgress = line; showProgress(); }
+      const line = lineOf(last);
+      if (last.state !== 'running') { state.boxProgress = line; rerender(); } else if (line !== state.boxProgress) { state.boxProgress = line; showProgress(); }
     } catch (_) {
       misses += 1;
-      if (misses >= 2) { waitForBox(instance); return; }
+      if (misses >= 2) { waitForBox(run); return; }
     }
   }
-  // the warden ended and this Web Studio still runs: nothing was switched (already on that image), so nothing comes back
-  if (last.state === 'ok' && last.result && last.result.unchanged) {
+  // the warden ended and the box still runs: nothing was switched (already on that image), so nothing comes back
+  if (last.state === 'done' && last.result && last.result.unchanged) {
     state.boxBusy = null;
     state.boxProgress = '';
     const said = String(last.message || '').split('\n').reverse().find((l) => /^swarmbox-box: unchanged: /.test(l)) || '';
-    state.boxMessage = { tone: 'ok', text: unchangedText(job.action, said.replace(/^swarmbox-box: unchanged: /, '')) };
+    state.boxMessage = { tone: 'ok', text: unchangedText(action, said.replace(/^swarmbox-box: unchanged: /, '')) };
     loadBox(true);
     return;
   }
-  if (last.state === 'ok') { waitForBox(instance); return; }
+  if (last.state === 'done') { waitForBox(run); return; }
   state.boxBusy = null;
   state.boxProgress = '';
   // a job the warden ran and lost is told by the card's own note (from status.json, which outlives this page): no second copy here
-  const told = /^swarmbox-box: (?:failed|rolled-back):/m.test(String(last.message || ''));
-  state.boxMessage = told ? null : { tone: 'warn', text: refusalText(last) || errorText(last, t('settings.box_failed')) };
+  const problem = problemOf(last);
+  const told = /^(?:swarmbox-box: )?(?:failed|rolled-back):/m.test(problem.message);
+  state.boxMessage = told ? null : { tone: 'warn', text: refusalText(problem) || errorText(problem, t('settings.box_failed')) };
   loadBox(true);
 }
 
@@ -178,7 +176,7 @@ async function boxAction(verb, body = {}) {
   state.boxMenuOpen = false;
   state.boxMessage = null;
   rerender();
-  const r = await startJob(`/api/box/${verb}`, body);
+  const r = await startJob('box', verb, '', body).catch((err) => ({ error: { message: err.message } }));
   if (r.job) { followBoxJob(r.job); return; }
   state.boxBusy = null;
   state.boxMessage = { tone: 'warn', text: errorText(r.error, t('settings.box_failed')) };
@@ -269,11 +267,9 @@ async function checkNow() {
   state.boxChecking = true;
   rerender();
   try {
-    const r = await boxFetch('/api/box/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(errorText(data, t('settings.box_failed')));
+    const { result: data } = await actGroup('box', 'check', '', {}, { fallback: t('settings.box_failed') });
     applyBoxUpdate(data);
-    if (state.box) state.box = { ...state.box, update: data, updatePrefs: data.prefs };
+    if (state.box) state.box = { ...state.box, update: data, updates: data.settings };
     if (data.error) {
       flashSettingsFeedback(t('settings.box_check_failed', { error: data.error }), 'warn');
     } else if (data.newer && data.latest) {
@@ -294,11 +290,9 @@ async function checkNow() {
 
 async function setUpdatePrefs(change, notify = false) {
   try {
-    const r = await boxFetch('/api/box/update-prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(errorText(data, t('settings.save_failed')));
+    const { result: data } = await actGroup('box', 'updates', '', change, { fallback: t('settings.save_failed') });
     applyBoxUpdate(data);
-    if (state.box) state.box = { ...state.box, update: data, updatePrefs: data.prefs };
+    if (state.box) state.box = { ...state.box, update: data, updates: data.settings };
     if (notify) flashSettingsFeedback(t('settings.saved'));
   } catch (err) {
     const msg = t('settings.save_failed_why', { why: err.message || String(err) });
@@ -566,9 +560,9 @@ export function renderBoxGroup() {
   const on = wardenOn(data);
   const busy = state.boxBusy;
   const up = data.update || {};
-  const prefs = data.updatePrefs || {};
+  const prefs = data.updates || {};
   const built = Boolean(origin) || img.origin === 'box-build';
-  const offer = updateShown({ ...up, prefs }) && !built;
+  const offer = updateShown({ ...up, settings: prefs }) && !built;
 
   const rows = [renderHead(data, up, prefs, origin)];
   const updated = renderUpdated(data);

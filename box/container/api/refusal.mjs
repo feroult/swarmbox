@@ -1,6 +1,6 @@
 // A refusal in the words of box-v1, whoever refused.
 export class Refusal extends Error {
-  constructor(code, message, status = 409, retryable = false) { super(message); Object.assign(this, { code, status, retryable }); }
+  constructor(code, message, status = 409, retryable = false, fields = null) { super(message); Object.assign(this, { code, status, retryable, fields }); }
 }
 export const badRequest = (message) => new Refusal('bad_request', message, 400);
 export const notFound = (what) => new Refusal('not_found', `no such ${what}`, 404);

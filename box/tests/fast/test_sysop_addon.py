@@ -67,10 +67,10 @@ class Manifest(unittest.TestCase):
                     # swarmbox_agents: the box's own agent registry (container/scripts), itself stdlib only (checked below)
                     if m.group(1) not in std and m.group(1) not in ("swarmbox_sysop", "swarmbox_agents"):
                         bad.append((name, m.group(1)))
-        reg = ast.parse(rd(os.path.join(ROOT, "container", "scripts", "swarmbox_agents.py")))
-        for node in ast.walk(reg):
-            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
-            bad += [("swarmbox_agents.py", n) for n in names if n.split(".")[0] not in std]
+        for name in ("swarmbox_agents.py", "swarmbox_settings.py"):
+            for node in ast.walk(ast.parse(rd(os.path.join(ROOT, "container", "scripts", name)))):
+                names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+                bad += [(name, n) for n in names if n.split(".")[0] not in std | {"swarmbox_settings"}]
         self.assertEqual(bad, [])
 
 

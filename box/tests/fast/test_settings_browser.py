@@ -16,18 +16,11 @@ import test_settings_jobs as sj  # noqa: E402  (only its stub page and runner: i
 
 PAGE = r"""
 state.settingsOpen = true; state.settingsSection = 'browser';
-const RUNNING = { mode: 'shared', running: true, idleMinutes: 10, connections: 1, rssKB: 400000, remote: '', supervised: true,
-  profile: 'fresh', runningProfile: 'fresh', port: 9222, tabs: [{ id: 'A', title: 'a', url: 'about:blank' }, { id: 'B', title: 'b', url: 'https://x/' }] };
+const RUNNING = { mode: 'shared', running: true, idle_minutes: 10, connections: 1, memory_kb: 400000, remote: null, supervised: true,
+  profile: 'fresh', running_profile: 'fresh', port: 9222, tabs: [{ id: 'A', title: 'a', url: 'about:blank' }, { id: 'B', title: 'b', url: 'https://x/' }] };
 let live = { ...RUNNING };
-globalThis.answer = (m, url) => {
-  if (url === '/api/browser' && m === 'GET') return { status: 200, body: live };
-  if (url === '/api/browser/settings') return { status: 200, body: live };
-  if (url === '/api/browser/stop') { live = { ...live, running: false, tabs: [], connections: 0, rssKB: 0 }; return { status: 200, body: { ok: true } }; }
-  if (url === '/api/browser/mode') return { status: 200, body: { mode: 'shared' } };
-  return { status: 200, body: {} };
-};
+core({ shows: { browser: () => live }, does: { 'browser.settings': () => live, 'browser.mode': () => live, 'browser.stop': () => (live = { ...live, running: false, tabs: [], connections: 0, memory_kb: 0 }) } });
 const browser = await import('./settings-browser.js');
-const posts = () => calls.filter((c) => c.method === 'POST').map((c) => [c.url, c.body]);
 const show = async () => { settings.renderSettingsBody(); await tick(10); };
 """
 
@@ -47,21 +40,21 @@ const before = { state: byId('browser-state').textContent, toggle: byId('browser
 const idle = byId('browser-idle'); idle.value = '30'; await idle.fire('change'); await tick(10);
 await byId('browser-keep').click(); await tick(10);
 await byId('browser-toggle').click(); await tick(10);
-console.log(JSON.stringify({ before, posts: posts(), after: byId('browser-toggle').textContent, state: byId('browser-state').textContent }));
+console.log(JSON.stringify({ before, posts: asked(), after: byId('browser-toggle').textContent, state: byId('browser-state').textContent }));
 """)
         self.assertEqual(got["before"]["state"], "391 MB · 2 tabs · 1 connection")
         self.assertEqual(got["before"]["toggle"], "Stop")
         self.assertEqual(got["before"]["idle"], ["after 5 minutes", "after 10 minutes", "after 30 minutes", "after 60 minutes", "never"])
         self.assertEqual(got["before"]["keep"], "false")
         self.assertFalse(got["before"]["note"])
-        self.assertEqual(got["posts"], [["/api/browser/settings", {"idleMinutes": 30}], ["/api/browser/settings", {"profile": "kept"}],
-                                        ["/api/browser/stop", {}]])
+        self.assertEqual(got["posts"], [["browser.settings", None, {"idle_minutes": 30}], ["browser.settings", None, {"profile": "kept"}],
+                                        ["browser.stop", None, {}]])
         self.assertEqual(got["after"], "Start")
         self.assertEqual(got["state"], "It starts when an agent or the Browser page needs it, and stops when nobody is connected.")
 
     def test_a_running_browser_on_the_other_profile_says_a_stop_applies_it(self):
         got = run(self, r"""
-live = { ...RUNNING, profile: 'kept', runningProfile: 'fresh', idleMinutes: 15 };
+live = { ...RUNNING, profile: 'kept', running_profile: 'fresh', idle_minutes: 15 };
 await show();
 console.log(JSON.stringify({ note: byId('browser-restart-note').textContent, idle: byId('browser-idle').children.find((o) => o.selected).attrs.value,
   options: byId('browser-idle').children.map((o) => o.attrs.value) }));
@@ -80,18 +73,18 @@ await show();
 const before = { toggle: Boolean(byId('browser-toggle')), note: document.querySelectorAll('[role="note"]').map((n) => n.textContent) };
 const shared = document.querySelectorAll('[role="radio"]').find((b) => b.textContent === 'Shared');
 await shared.click(); await tick(10);
-console.log(JSON.stringify({ before, posts: posts() }));
+console.log(JSON.stringify({ before, posts: asked() }));
 """)
         self.assertFalse(got["before"]["toggle"])
         self.assertEqual(got["before"]["note"], ["A remote browser is set (http://host.containers.internal:9222): the agents use it whatever the mode."])
-        self.assertEqual(got["posts"], [["/api/browser/mode", {"mode": "shared"}]])
+        self.assertEqual(got["posts"], [["browser.mode", "shared", {}]])
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class RemoteSetting(unittest.TestCase):
     def test_browser_url_is_in_browser_and_no_longer_in_swarmbox(self):
         got = run(self, r"""
-state.boxConfig = { box: { BROWSER_URL: { value: '', default: '', custom: false } }, health: [], addons: [], mcp: [] };
+state.boxConfig = { settings: { BROWSER_URL: { value: '', default: '', custom: false } }, bot: { id: '', main: '', bots: [], settings: {} }, health: [], addons: [], mcp: [] };
 await show();
 const inBrowser = Boolean(byId('host-box-BROWSER_URL'));
 state.settingsSection = 'box';

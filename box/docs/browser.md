@@ -122,24 +122,18 @@ Over the live page:
 `swarmbox-browser mcp` relays the MCP server line by line, untouched, and writes each `tools/call` and its answer to
 `/tmp/swarmbox/browser/activity.jsonl` (0600, in a 0700 folder; rotated to `.1` past 2 MB): the tool, its arguments (strings cut at
 300 characters), whether it succeeded, how long it took and the first line of its answer, with the agent's terminal id
-(`HC_TERMINAL_ID`) and folder. The page reads it through `GET /api/browser/activity?since=<ms>`.
+(`HC_TERMINAL_ID`) and folder. The page reads it through the `activity` view of the `browser` group.
 
 ### The routes
 
 | Route | What it does |
 |---|---|
 | `GET /browser` | the page |
-| `GET /api/browser` | status (mode, running, memory, connections) and the open tabs |
-| `POST /api/browser/start`, `/stop` | start or stop Chromium |
-| `POST /api/browser/mode` | `{"mode": "shared" \| "isolated"}` |
-| `POST /api/browser/settings` | `{"idleMinutes": 0..1440, "profile": "fresh" \| "kept"}` (either or both), through `swarmbox-browser set`; answers the status |
-| `POST /api/browser/tabs`, `DELETE /api/browser/tabs/<id>` | open a tab (http(s) or about:blank only), close one |
-| `GET /api/browser/activity?since=` | the agents' steps after `since` |
 | `WS /ws/browser/<id>` | the page's DevTools socket, Origin and cookies removed |
 
-The routes reach Chromium's DevTools endpoints with `node:http` (`http-client.mjs`), never `fetch`: the box runs the Studio as
-`node --lite-mode`, which has no WebAssembly, and `fetch` (undici) needs it to parse HTTP. `tests/fast/test_browser_web.py` runs with the
-flag, and `tests/fast/test_http_client.py` keeps `fetch` out of the server's modules.
+Everything else is the `browser` group of the core ([box-v1](../../contracts/box-v1/README.md)): its state and open tabs, start and stop, the mode, the settings,
+opening and closing a tab, the agents' steps. It reaches Chromium's DevTools endpoints with `node:http` (`container/api/http.mjs`), never `fetch`: the services
+of the box run as `node --lite-mode`, which has no WebAssembly, and `fetch` (undici) needs it to parse HTTP. `tests/fast/test_http_client.py` keeps `fetch` out.
 
 ## Settings
 
@@ -169,14 +163,14 @@ The Studio's Settings has a Browser section (`public/app/settings-browser.js`):
 - **Remote browser**: `BROWSER_URL`, set in the box at once (over the host's value; the agents started after it use it), under
   Advanced.
 
-The section reads `GET /api/browser` again every 5 s while it is on screen: the browser starts and stops on its own.
+The section reads the browser's state again every 5 s while it is on screen: the browser starts and stops on its own.
 
 ## Looking like a person's browser
 
 Sites that fight bots read more than the user agent. Besides its own user agent and client hints, the shared Chromium reports a
 1920x1080 screen, has WebGL by software (`--enable-unsafe-swiftshader`; a browser with
 none is rare; it costs no memory until a page draws with WebGL: 278 MB PSS at about:blank with it or with `--disable-gpu`)
-and asks for the languages of the person's browser (`detected` in `language.json`, else the Studio's language, then English); the first one is also its own locale (`Intl`), through
+and asks for the languages of the person's browser (the setting `language.seen`, else the Studio's language, then English); the first one is also its own locale (`Intl`), through
 `LANGUAGE` and the image's `chromium-l10n`. What it cannot hide: its address is the box's, it has no history, and the WebGL renderer says SwiftShader. A kept profile
 (`"profile": "kept"`) with a site's login in it is what makes challenges rare: sign in once on the Browser page.
 

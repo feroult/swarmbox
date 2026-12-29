@@ -87,6 +87,6 @@ iptables `firewall_driver` works).
 
 Tests: `tests/slow/smoke_image.py` (steps `host-connection`, `two-hop-publish`, `nested-podman`, `nested-network`,
 `reset-keeps-nested`), `tests/slow/test_host_socket_real.py`, `tests/slow/test_nested_fuse_real.py`, and over a fake podman
-`tests/fast/test_containers.py` and `tests/fast/test_containers_web.py`.
+`tests/fast/test_containers.py` and `tests/fast/test_core_groups.mjs`.
 
 [← Back to the README](../../README.md)

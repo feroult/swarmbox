@@ -678,7 +678,7 @@ class SysopV2SessionAndStreaming(unittest.TestCase):
         env = dict(e.env, XDG_CONFIG_HOME=os.path.join(e.dir, "config"))
         os.makedirs(os.path.join(env["XDG_CONFIG_HOME"], "swarmbox"))
         with open(language.path(env), "w") as f:
-            json.dump({"ui": "pt-BR", "agent": "pt-BR"}, f)
+            json.dump({"values": {"language.agents": "pt-BR"}, "env": {}}, f)
         texts = [brain.system_prompt(src, 10, 60) for src in list(brain.SOURCE_NOTES) + ["?"]]
         pth = paths.Paths(env).make()
         gdir = pth.goal_dir("g1")

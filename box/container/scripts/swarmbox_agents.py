@@ -31,6 +31,11 @@ import shlex
 import sys
 import time
 
+_HERE = os.path.dirname(os.path.realpath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+from swarmbox_settings import setting  # noqa: E402
+
 SCHEMA = 1
 PSEUDO = ("shell", "yolo")
 # The names of a plain shell process (the foreground of a tab that runs no program): one list for every reader.
@@ -431,24 +436,10 @@ def ids(env=None, installed_only=False):
     return [a["id"] for a in agents(env, installed_only)]
 
 
-def session_prefs_file(env=None):
-    """$XDG_CONFIG_HOME/swarmbox/session-prefs.json, where the box keeps its own choice of default agent."""
-    env = os.environ if env is None else env
-    xdg = env.get("XDG_CONFIG_HOME") or ""
-    base = xdg.rstrip("/") if xdg.startswith("/") else os.path.join(env.get("HOME") or os.path.expanduser("~"), ".config")
-    return os.path.join(base, "swarmbox", "session-prefs.json")
-
-
 def box_default_agent(env=None):
-    """The box's own choice of default agent (Settings > This box ): `default_agent` in session-prefs.json,
-    honoured while it names an installed agent; '' otherwise (then the host's AGENT decides). The twin of agents.mjs boxDefaultAgent."""
-    env = os.environ if env is None else env
-    try:
-        with open(session_prefs_file(env), encoding="utf-8") as f:
-            doc = json.load(f)
-    except (OSError, ValueError):
-        return ""
-    name = doc.get("default_agent") if isinstance(doc, dict) else None
+    """The box's own choice of default agent (Settings > This box), honoured while it names an installed agent; '' otherwise (then the
+    host's AGENT decides). The twin of agents.mjs boxDefaultAgent."""
+    name = setting("AGENT", "", env)
     a = resolve(name, env) if isinstance(name, str) else ""
     return a if a and a in ids(env, installed_only=True) else ""
 

@@ -1,19 +1,19 @@
 // The Browser page (/browser, browser.html; docs/browser.md): the box's shared Chromium, watched and driven, beside the steps the
 // agents asked of it. Alone in a browser tab, or in the Studio's side panel (?embed=1, page-panel.js).
 //
-// - The browser starts when the page opens (POST /api/browser/start) and the state and tabs are polled while the page is visible
-//   (GET /api/browser). Hidden, the page closes its websocket, so the supervisor can stop Chromium when nobody else uses it.
+// - The browser starts when the page opens (the core's group `browser`) and the state and tabs are polled while the page is visible. Hidden, the page closes its websocket, so the supervisor can stop Chromium when nobody else uses it.
 // - The page shows one tab through /ws/browser/<target> (routes-browser.mjs): CDP's Page.startScreencast, at the size of this screen
 //   and its pixel density (Emulation.setDeviceMetricsOverride), JPEG while it moves, a lossless screenshot once it is still; the
 //   screencast sends frames only on a repaint, so a screenshot is taken at once too. Pointer, wheel, touch and keys go back as
 //   Input.dispatch* events; on a phone the Keyboard button focuses a hidden text area whose input is sent as Input.insertText.
 //   A paste (Cmd+V, Ctrl+V) carries this device's clipboard: the page gets a paste event, then the text unless it took the event.
-// - The agents' steps come from GET /api/browser/activity (the journal of `swarmbox-browser mcp`), named by their tab (GET /api/tabs).
+// - The agents' steps come from the group's view `activity` (the journal of `swarmbox-browser mcp`), named by their tab (GET /api/tabs).
 
 import { el } from './app/dom.js';
 import { applyI18n, t } from './app/i18n.js';
 import { backgroundUrl } from './app/background.js';
 import { initPageBox, pageRead } from './app/page-box.js';
+import { actGroup, readGroup } from './app/box-api.js';
 
 const POLL_MS = 2000;
 const ACTIVITY_MS = 1500;
@@ -42,6 +42,10 @@ async function api(path, { background = false, ...opts } = {}) {
   if (!r.ok) throw Object.assign(new Error((d && d.message) || `HTTP ${r.status}`), { data: d });
   return d;
 }
+
+const by = (background) => (url, init) => pageRead(url, init, { background });
+const readBrowser = ({ background = false, ...options } = {}) => readGroup('browser', { ...options, background, by: by(background) });
+const act = async (action, target) => (await actGroup('browser', action, target, {}, { by: by(false) })).result;
 
 // The first look stays a ring until the page is drawn at its final size (or there is nothing to draw, or it failed); BOOT_MAX_MS at
 // most, so a page that never settles still shows (and CSS alone shows it after 6 s if this script never runs).
@@ -108,7 +112,7 @@ async function syncTheme() {
 async function start() {
   if (!S.tab) view('loading', t('browser.starting'));
   try {
-    await api('/api/browser/start', { method: 'POST', body: '{}' });
+    await act('start');
     S.started = true;
     await refresh();
   } catch (_) {
@@ -136,7 +140,7 @@ function stableOrder(tabs) {
 
 async function refresh({ background = false } = {}) {
   let d;
-  try { d = await api('/api/browser', { background }); } catch (_) { S.answers = false; return; }
+  try { d = await readBrowser({ background }); } catch (_) { S.answers = false; return; }
   S.answers = true;
   S.status = d;
   const listed = Array.isArray(d.tabs) ? d.tabs : [];
@@ -181,13 +185,13 @@ async function closeTab(id) {
     else { closeSocket(); view('empty'); }
     paintTabs();
   }
-  try { await api(`/api/browser/tabs/${encodeURIComponent(id)}`, { method: 'DELETE' }); } catch (_) {}
+  try { await act('close_tab', id); } catch (_) {}
   refresh();
 }
 
 async function newTab(url = 'about:blank') {
   try {
-    const tab = await api('/api/browser/tabs', { method: 'POST', body: JSON.stringify({ url }) });
+    const { tab } = await act('open_tab', url);
     if (tab && tab.id) {
       S.tab = tab.id;
       connect(tab.id, { keep: true });
@@ -235,9 +239,9 @@ function paintFoot() {
   // no tab: nothing to be connected to, which is not "disconnected"
   $('b-live').textContent = S.tab ? `● ${live ? t('browser.live') : t('browser.disconnected')}` : '';
   $('b-live').classList.toggle('off', !live);
-  $('b-mem').textContent = d.rssKB ? t('browser.memory', { mb: Math.round(d.rssKB / 1024) }) : '';
+  $('b-mem').textContent = d.memory_kb ? t('browser.memory', { mb: Math.round(d.memory_kb / 1024) }) : '';
   $('b-conn').textContent = d.running ? t('browser.connections', { n: d.connections || 0 }) : '';
-  $('b-idle').textContent = d.idleMinutes ? t('browser.idle_stop', { n: d.idleMinutes }) : (d.running ? t('browser.idle_never') : '');
+  $('b-idle').textContent = d.idle_minutes ? t('browser.idle_stop', { n: d.idle_minutes }) : (d.running ? t('browser.idle_never') : '');
 }
 
 function paintMode() {
@@ -750,8 +754,8 @@ export function argsText(a) {
 
 async function loadActivity({ background = false } = {}) {
   let d;
-  try { d = await api(`/api/browser/activity?since=${S.since}`, { background }); } catch (_) { return; }
-  for (const e of d.entries || []) {
+  try { d = await readBrowser({ view: 'activity', query: { since: S.since }, background }); } catch (_) { return; }
+  for (const e of d.steps) {
     S.since = Math.max(S.since, Number(e.at) || 0);
     const k = `${e.pid}:${JSON.stringify(e.id)}`;
     const step = S.steps.get(k) || {};

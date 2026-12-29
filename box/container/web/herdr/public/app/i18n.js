@@ -107,21 +107,23 @@ export function t(key, vars = {}) {
 export function errorText(d, fallback = '') {
   const code = d && typeof d.error === 'string' ? d.error : '';
   // The codes the server and the page send (tests/fast/test_ui_i18n.py checks each is a key):
-  // i18n-keys: action_cancelled action_cancelled_sent action_unknown agent_auth_bad_output agent_auth_unavailable answer_failed approval_expired approve_failed automation_failed bad_action
-  // bad_agent bad_api_mode bad_arg bad_base bad_box_path bad_box_settings bad_code bad_engine_backend bad_engine_version bad_env bad_json bad_key
-  // bad_language bad_mode bad_model_name bad_model_params bad_model_ref bad_model_search bad_origin bad_packages bad_prefs bad_prune
-  // bad_remove bad_search bad_storage_target bad_target bad_title bad_update_prefs bad_url bad_usage_query base_missing base_not_checked_out box_status_failed branch_exists
-  // browser_mode_failed browser_not_running browser_setting_failed browser_start_failed browser_unavailable connect_failed connect_not_waiting
-  // containers_api_failed containers_status_failed detached_head dirty_base dirty_worktree empty_answer empty_goal empty_image
-  // engine_reset_failed engine_update_failed folder_exists folder_failed forbidden git_init_failed internal invalid_path invalid_url
-  // job_busy job_cancelled job_lost job_not_cancellable mcp_registry_unavailable merge_conflict missing_cwd missing_path model_add_failed model_in_use
-  // answered bad_image busy chat_off empty in_terminal in_use in_use_tab login moving no_chat no_folder no_start no_such_chat not_carried not_ready not_told sent terminal_asks too_big
-  // model_search_failed model_unload_failed models_not_installed models_status_failed no_answer_keys no_commits no_context no_failed_push
-  // no_git no_main_agent no_push_job no_remote no_repo no_such_pin no_such_tab no_verify_cmd not_a_dir not_a_directory not_a_file
-  // not_a_git_repo not_a_worktree not_an_orphan not_found note_failed nothing_to_merge orphan_project outside_root packages_list_failed
-  // packages_search_failed push_running restricted_path stack_status_failed state_damaged stop_failed storage_clean_failed storage_status_failed sync_conflict bot_goal_failed
-  // bot_settings_damaged bot_not_installed bot_unavailable tab_close_failed too_large undo_unavailable unknown_action unknown_addon unknown_box_action unknown_model
-  // unknown_project unknown_theme unmerged_commits unsupported_image upload_failed usage_failed veto_failed voice_model_failed worktree_collision
+  // i18n-keys: action_cancelled action_cancelled_sent action_unknown agent_auth_unavailable answer_failed answered approval_expired approve_failed
+  // automation_failed bad_action bad_agent bad_api_mode bad_arg bad_base bad_box_path bad_code bad_engine_backend bad_engine_version bad_env bad_image
+  // bad_json bad_key bad_mode bad_model_name bad_model_params bad_model_ref bad_model_search bad_origin bad_packages bad_prune bad_remove bad_search
+  // bad_storage_target bad_target bad_title bad_update_prefs bad_url bad_usage_query base_missing base_not_checked_out bot_goal_failed
+  // bot_not_installed bot_unavailable box_status_failed branch_exists browser_mode_failed browser_not_running browser_setting_failed
+  // browser_start_failed browser_stop_failed browser_unavailable busy changed_meanwhile chat_off connect_failed connect_not_waiting
+  // containers_api_failed containers_prune_failed containers_remove_failed containers_status_failed damaged_file detached_head dirty_base
+  // dirty_worktree empty empty_answer empty_goal empty_image engine_reset_failed engine_update_failed folder_exists folder_failed forbidden
+  // git_init_failed in_terminal in_use in_use_tab internal interrupted invalid_path invalid_url job_busy job_lost login mcp_registry_unavailable
+  // merge_conflict missing_cwd missing_path model_add_failed model_in_use model_search_failed model_unload_failed models_not_installed
+  // models_status_failed moving no_answer_keys no_chat no_commits no_context no_failed_push no_folder no_git no_main_agent no_push_job no_remote
+  // no_repo no_start no_such_chat no_such_pin no_such_tab no_verify_cmd not_a_dir not_a_directory not_a_file not_a_git_repo not_a_worktree
+  // not_an_orphan not_carried not_found not_ready not_told note_failed nothing_to_merge orphan_project outside_root packages_list_failed
+  // packages_search_failed push_running restricted_path sent set_on_the_host stack_status_failed state_damaged stop_failed storage_clean_failed
+  // storage_status_failed sync_conflict tab_close_failed tab_open_failed terminal_asks too_big too_large unavailable undo_unavailable unknown_action
+  // unknown_addon unknown_model unknown_project unmerged_commits unsupported_image upload_failed usage_failed veto_failed voice_model_failed
+  // worktree_collision
   if (code && has(`errors.${code}`)) {
     const msg = d && typeof d.message === 'string' ? d.message : '';
     const cut = msg.lastIndexOf(': ');

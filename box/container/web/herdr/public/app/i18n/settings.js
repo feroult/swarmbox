@@ -155,7 +155,7 @@ export default {
     badge_custom: 'custom',
     option_default: 'default',
 
-    // the settings applied by the box at once (box-settings.mjs), and the creation settings only the host sets
+    // the settings applied by the box at once, and the creation settings only the host sets
     badge_applying: 'applying…',
     badge_box: 'set in the box',
     box_use_host: "Use the host's",
@@ -599,8 +599,6 @@ export default {
     device_cpu: 'CPU only',
     field_voice_language_title: 'Spoken Language',
     field_voice_language_desc: 'ISO-639-1 code (e.g. en, pt, es) or "auto" for automatic detection.',
-    field_voice_topic_title: 'Publish Topic',
-    field_voice_topic_desc: 'Event bus topic where transcribed voice goals are sent.',
     field_voice_vocabulary_title: 'Custom Vocabulary Hint',
     field_voice_vocabulary_desc: 'Optional domain terms (repo names, commands, acronyms) for Whisper and the browser’s recognition; Parakeet does not use them. One setting, for the box and every browser.',
     voice_browser_group: 'This browser',
@@ -1680,8 +1678,6 @@ export default {
     device_cpu: 'só CPU',
     field_voice_language_title: 'Idioma falado',
     field_voice_language_desc: 'Código ISO-639-1 (ex.: en, pt, es) ou "auto" para detecção automática.',
-    field_voice_topic_title: 'Tópico de publicação',
-    field_voice_topic_desc: 'Tópico do bus de eventos para onde vão os objetivos transcritos.',
     field_voice_vocabulary_title: 'Dica de vocabulário',
     field_voice_vocabulary_desc: 'Termos opcionais do domínio (nomes de repo, comandos, siglas) para o Whisper e o reconhecimento do navegador; o Parakeet não os usa. Uma configuração só, para a box e todos os navegadores.',
     voice_browser_group: 'Neste navegador',

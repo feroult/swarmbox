@@ -11,10 +11,10 @@ import {
   buildAgentArgv,
   readSavedTheme,
   resolveDefaultAgent,
-  saveTheme,
   uniqueTabName,
   writeActiveTab,
 } from './hc-client.mjs';
+import { choose } from './blocks.mjs';
 import { ESC, RESET } from './cockpit-ansi.mjs';
 import { setBotName, t } from './cockpit-i18n.mjs';
 
@@ -166,7 +166,8 @@ export async function startCockpit(ctx) {
     if (hcIsDown(ctx.hc)) connectionLost(ctx);
     const diskTheme = readSavedTheme();
     let dirty = false;
-    if (diskTheme !== ctx.themeName) {
+    if (diskTheme === ctx.themeAsked) ctx.themeAsked = '';
+    if (diskTheme !== ctx.themeName && !ctx.themeAsked) {
       ctx.themeName = diskTheme;
       ctx.prevRows = [];
       dirty = true;
@@ -413,7 +414,8 @@ export function cycleTheme(ctx) {
   const i = THEME_ORDER.indexOf(ctx.themeName);
   const next = THEME_ORDER[(i + 1) % THEME_ORDER.length];
   ctx.themeName = next;
-  saveTheme(next);
+  choose({ theme: next }, { client: 'cockpit' }).catch(() => {}); // it stays here at least
+  ctx.themeAsked = next;
   ctx.prevRows = [];
   ctx.setToast(t('toast.theme', { name: HERDR_THEMES[next].label }));
 }

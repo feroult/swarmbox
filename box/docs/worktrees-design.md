@@ -24,9 +24,9 @@ Key principles:
 
 ## 3. Collision Detection & Interaction (`Ask` / `Auto` / `Off`)
 
-Settings persisted in `$SB_CONFIG_DIR/worktree-prefs.json` (live-editable in Web Studio Settings, no host reset required):
-- `mode`: `"ask"` (default) | `"auto"` | `"off"`
-- `copy_env`: `true` (default) | `false`
+Two settings of the box (Settings, no host reset required):
+- `worktrees.when`: `"ask"` (default) | `"auto"` | `"off"`
+- `worktrees.copy_env`: `true` (default) | `false`
 
 When opening a new agent tab in a Git repo, waking a `PARKED` pin whose saved `cwd` points to a Git repo, or launching an agent (any agent of the registry: `agy`, `claude`, `opencode`, ...) manually inside an interactive shell:
 1. Check whether **another live terminal** is already running on the same Git working tree. (`PARKED` pins do **not** count as collisions.)
@@ -100,7 +100,7 @@ share one line in `--text`.
 ## 8. The command
 
 `swarmbox-worktree` (JSON on stdout; exit 1 on a failure, 2 on a usage error) is what the Web Studio, the shell guard and the sysop call.
-Besides `create`, `status`, `merge`, `remove`, `cleanup`, `repo-status`, `fetch`, `pull`, `verify`, `recap`, `prefs` and `guard` above:
+Besides `create`, `status`, `merge`, `remove`, `cleanup`, `repo-status`, `fetch`, `pull`, `verify`, `recap` and `guard` above:
 
 | Subcommand | What it does |
 | :--- | :--- |

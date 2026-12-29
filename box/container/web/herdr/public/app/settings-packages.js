@@ -2,19 +2,19 @@
 // project (`swarmbox-stack global`). A search of the package index of nixpkgs-unstable (by the program a package runs, its name, its
 // description), the packages installed with the version the index has now, and the jobs that change them: install, update (one or
 // all), remove (a second click), and downloading a newer index (Check for updates). Those run as THE job of the stacks, since they share
-// the Nix store with the projects' environments; the job's target is PACKAGES_TARGET.
+// the Nix store with the projects' environments.
 
-import { boxFetch } from './box-call.js';
+import { readGroup } from './box-api.js';
 import { state } from './state.js';
 import { t, errorText, relativeTime } from './i18n.js';
-import { followJob, startJob } from './jobs.js';
+import { followJob, kindOf, lineOf, problemOf, startJob } from './jobs.js';
 import { el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, renderSettingsBody } from './settings.js';
 
-export const PACKAGES_TARGET = '@packages';
 const armed = new Map();   // package -> timer: Remove asks for a second click
 const shown = () => state.settingsOpen && state.settingsSection === 'packages';
 const rerender = () => { if (shown()) renderSettingsBody(); };
-const stackLine = (job) => ((job && job.progress) || '').replace(/^swarmbox-stack: /, '');
+// the job's target names the packages
+const namesOf = (job) => job.target.split(' ').filter(Boolean);
 // a new progress line changes only the rows that show it (their text and bar): the search field and the buttons stay as they are.
 // The first line of a job turns a row's description into its progress, so that one redraws.
 function showProgress() {
@@ -25,10 +25,7 @@ function showProgress() {
 
 export async function loadPackages() {
   try {
-    const r = await boxFetch('/api/packages', { cache: 'no-store' });
-    const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, t('errors.packages_list_failed')));
-    state.packages = data;
+    state.packages = await readGroup('packages', { fallback: t('errors.packages_list_failed') });
     state.packagesError = '';
   } catch (err) {
     state.packagesError = err.message || String(err);
@@ -44,10 +41,7 @@ async function search() {
   state.packagesSearchMsg = '';
   rerender();
   try {
-    const r = await boxFetch(`/api/packages/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
-    const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, t('errors.packages_search_failed')));
-    state.packagesResults = data;
+    state.packagesResults = await readGroup('packages', { view: 'search', query: { q }, fallback: t('errors.packages_search_failed') });
   } catch (err) {
     state.packagesSearchMsg = err.message || String(err);
   }
@@ -72,22 +66,22 @@ function clearSearch() {
 // followPackagesJob(job): the page follows a job of the packages, started here or found running when Settings opened
 export async function followPackagesJob(job) {
   if (state.packagesBusy) return;
-  state.packagesBusy = { action: job.action, names: job.names || [] };
-  state.packagesProgress = stackLine(job);
+  const action = kindOf(job)[1];
+  state.packagesBusy = { action, names: namesOf(job) };
+  state.packagesProgress = lineOf(job);
   rerender();
-  let phase = job.phase;
   const end = await followJob(job, (j) => {
-    const line = stackLine(j);
+    const line = lineOf(j);
     const hadLine = Boolean(state.packagesProgress);
     state.packagesProgress = line;
-    if (j.phase !== phase || !hadLine || !line) { phase = j.phase; rerender(); } else showProgress();
+    if (!hadLine || !line) rerender(); else showProgress();
   });
-  const ok = end.state === 'ok';
+  const ok = end.state === 'done';
   const msgText = ok
-    ? t(`settings.packages_done_${job.action}`)
-    : errorText(end, t('settings.packages_failed'));
+    ? t(`settings.packages_done_${action}`)
+    : errorText(problemOf(end), t('settings.packages_failed'));
   flashSettingsFeedback(msgText, ok ? 'ok' : 'warn');
-  if (job.action === 'add') {
+  if (action === 'add') {
     state.packagesSearchMsg = ok ? '' : msgText;
   } else {
     state.packagesMessage = { tone: ok ? 'ok' : 'warn', text: msgText };
@@ -112,12 +106,11 @@ async function packagesAction(action, names = []) {
   let job = null;
   let errText = '';
   try {
-    const s = await startJob(`/api/packages/${action}`, { packages: names });
-    if (s.job && s.busy && s.job.target !== PACKAGES_TARGET) {
+    const s = await startJob('packages', action, '', { packages: names });
+    if (s.job && s.busy && kindOf(s.job)[0] !== 'packages') {
       errText = t('settings.packages_stack_busy');
     } else if (s.job) {
-      // one of the packages ran already: the page follows that one (its action and names), not what was just pressed
-      job = s.busy ? { ...s.job, names: s.job.names || [] } : { ...s.job, names: s.job.names || names };
+      job = s.job; // one that ran already is followed as it is: its action and names, not what was just pressed
     } else {
       errText = errorText(s.error, t('settings.packages_failed'));
     }

@@ -5,7 +5,7 @@ import os from 'node:os';
 import { createServer } from '../../../container/core/api.mjs';
 import { createCore } from '../../../container/core/core.mjs';
 import { checker } from '../../../container/api/schema.mjs';
-import { ask, assert, blockOf, clientOf, contractOf, fs, path, validOf } from '../api/kit.mjs';
+import { ask, assert, blockOf, clientOf, contractOf, fs, path, until, validOf } from '../api/kit.mjs';
 
 export { AUTHOR, ask, sleep, tempDir, until, sameSchemas } from '../api/kit.mjs';
 export const CONTRACT = contractOf('box-v1');
@@ -17,7 +17,8 @@ export const say = (text, more = {}) => ask({ content: { text, images: [] }, whe
 export const answering = (askId, option, more = {}) => ask({ ask_id: askId, option, answers: null, note: null, ...more });
 export const doing = (action, more = {}) => ask({ action, ...more });
 
-const SHAPES = [[/^GET \/v1$/, 'hello'], [/^GET \/v1\/sessions(\?|$)/, 'session-list'], [/^GET \/v1\/sessions\/[^/?]+$/, 'session'], [/\/conversation(\?|$)/, 'conversation'], [/^GET \/v1\/events/, 'event-page']];
+const SHAPES = [[/^POST \/v1\/sessions/, 'done'], [/^GET \/v1$/, 'hello'], [/^GET \/v1\/sessions(\?|$)/, 'session-list'], [/^GET \/v1\/sessions\/[^/?]+$/, 'session'], [/\/conversation(\?|$)/, 'conversation'], [/^GET \/v1\/events/, 'event-page'],
+  [/^GET \/v1\/jobs$/, 'job-list'], [/^GET \/v1\/jobs\/[^/]+$/, 'job'], [/^GET \/v1\/[a-z]+(\/[a-z]+)?(\?|$)/, 'group-state'], [/^POST \/v1\/[a-z]+(\/[^/]+)?\/actions$/, 'group-done']];
 
 export function client(socketPath) {
   const c = clientOf(socketPath, { valid, shapes: SHAPES });
@@ -26,6 +27,17 @@ export function client(socketPath) {
     ...c,
     session: (id) => good('GET', `/v1/sessions/${id}`),
     act: (id, what, body) => good('POST', `/v1/sessions/${id}/${what}`, body),
+    group: async (where) => (await good('GET', `/v1/${where}`)).state,
+    wrong: (where) => c.bad('GET', `/v1/${where}`),
+    does: (group, action, target = null, args = {}) => good('POST', `/v1/${group}/actions`, ask({ action, target, args })),
+    refuses: (group, action, target = null, args = {}) => c.bad('POST', `/v1/${group}/actions`, ask({ action, target, args })),
+    /** The job of an action, as it ended. */
+    async work(group, action, target, args) {
+      const { job } = await this.does(group, action, target, args);
+      assert.ok(job, `${group} ${action} began no job`);
+      return this.ended(job.id);
+    },
+    ended: (id) => until(async () => { const j = await good('GET', `/v1/jobs/${id}`); return j.state !== 'running' && j; }, `the end of ${id}`),
   };
 }
 
@@ -93,12 +105,29 @@ export function fakeTabs() {
   return t;
 }
 
+/**
+ * The programs of the box, without the box: each is a script that writes down its arguments (`calls(name)`), then does what `body` says in
+ * shell. They come first on the PATH that `env` gives.
+ */
+export function programs(dir, bodies) {
+  const bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  for (const [name, body] of Object.entries(bodies)) {
+    fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$*" >> "$0.calls"\n${body}\n`, { mode: 0o755 });
+  }
+  return {
+    env: { PATH: `${bin}:${process.env.PATH}` },
+    file: (name) => path.join(bin, name),
+    calls: (name) => { try { return fs.readFileSync(path.join(bin, `${name}.calls`), 'utf8').split('\n').filter(Boolean); } catch (_) { return []; } },
+  };
+}
+
 /** A core on a socket: { core, api, stop, kill }. `dir` is its world: its state survives it. */
 export async function serve(t, dir, { env = {}, listening, ...options } = {}) {
   const home = path.join(dir, 'home');
   const run = path.join(dir, 'run');
   for (const d of [home, run]) fs.mkdirSync(d, { recursive: true });
-  const all = { PATH: process.env.PATH, HOME: home, SB_RUN_DIR: run, XDG_STATE_HOME: path.join(dir, 'state'), ...env, SWARMBOX_NAME: 'swarmbox-test-core' };
+  const all = { PATH: process.env.PATH, HOME: home, SB_RUN_DIR: run, XDG_STATE_HOME: path.join(dir, 'state'), SWARMBOX_IMAGE_ADDONS_DIR: path.join(dir, 'image'), SWARMBOX_TEST_IMAGE_STATE: path.join(dir, 'baked'), ...env, SWARMBOX_NAME: 'swarmbox-test-core' };
   const lines = [];
   const core = createCore({ env: all, log: (l) => lines.push(l), ...options });
   const server = createServer(core, { check: checker(path.join(CORE, 'contract')), listening, log: (l) => lines.push(l) });
@@ -113,9 +142,11 @@ export async function serve(t, dir, { env = {}, listening, ...options } = {}) {
     server.close();
     core.sessions.stop = () => {};
     core.journal.close = () => {};
+    core.works.close = () => { core.works.closed = true; };
     core.stop();
   };
-  t.after(kill);
-  return { core, api: client(sock), sock, lines, home, kill, stop: () => { if (!up) return; up = false; server.closeAllConnections(); server.close(); core.stop(); } };
+  const stop = () => { if (!up) return; up = false; server.closeAllConnections(); server.close(); core.stop(); };
+  t.after(() => { if (up) core.works.close(); kill(); }); // its folder may be gone already
+  return { core, api: client(sock), sock, lines, home, kill, stop };
 }
 export { assert, fs, os, path };

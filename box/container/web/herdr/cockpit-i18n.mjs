@@ -1,6 +1,6 @@
 // The Terminal Cockpit's words, in the box's two languages.
 //
-// The language is the Studio's: `ui` in language.json (agent-language.mjs). `auto` there means "each device its own", and a terminal's
+// The language is the Studio's: the setting `language.people` (agent-language.mjs). `auto` there means "each device its own", and a terminal's
 // own language is its locale: LC_ALL, else LC_MESSAGES, else LANG; pt* gives pt-BR, anything else en-US. Read once, at start.
 // pt-BR follows the Studio's glossary (public/app/i18n/index.js): "a box", aba, Configurações; shell, prompt and worktree stay in English.
 //

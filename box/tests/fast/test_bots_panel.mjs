@@ -1,5 +1,4 @@
-// The bot of the panel, from the bots service to a page and the cockpit: the link that follows it (bots-link.mjs), what a page asks (/api/bot/*) and its
-// settings. The service is the real one, over the engine written by hand of the kit.
+// The bot of the panel, from the bots service to a page and the cockpit: the link that follows it (bots-link.mjs), what a page asks (/api/bot/*). The service is the real one, over the engine written by hand of the kit.
 import { after, test as nodeTest } from 'node:test';
 import http from 'node:http';
 import os from 'node:os';
@@ -173,25 +172,6 @@ test('an approval and a question are answered once, and a refusal has a code the
   stop();
   await until(() => !link.panel().up);
   assert.deepEqual(await refused('goal', { goal: 'x' }), [503, 'bot_unavailable']);
-});
-
-test('the settings of the bot are read and changed at the bot, each value as it takes it', async (t) => {
-  const { E, hc, hub, link } = await studio(t, {});
-  const { applyBoxSettings } = await import(`${WEB}/admin-ops.mjs`);
-  const { readBoxConfigSnapshot } = await import(`${WEB}/box-config.mjs`);
-  const of = (cfg, k) => { const { value, custom, box } = cfg.bot.settings[`bot.${k}`]; return [value, custom, box]; };
-  assert.deepEqual(of(readBoxConfigSnapshot(link, {}), 'autoname'), ['1', false, false]);
-  const set = (settings) => applyBoxSettings({ settings }, { hc, hub });
-  const { config } = await set({ 'bot.countdown': '9', 'bot.autoname': '0', 'bot.model': 'opus' });
-  assert.deepEqual([of(config, 'countdown'), of(config, 'autoname'), of(config, 'model')], [['9', true, true], ['0', true, true], ['opus', true, true]]);
-  const file = () => JSON.parse(fs.readFileSync(path.join(E.state, 'config.json'), 'utf8'));
-  assert.deepEqual([file().countdown, file().autoname], [9, false]);
-  assert.deepEqual(of((await set({ 'bot.countdown': null })).config, 'countdown'), ['4', false, false]);
-  await Promise.all([set({ 'bot.countdown': '5' }), set({ 'bot.max_steps': '7' }), set({ 'bot.autocontext': '0' })]);
-  assert.deepEqual([file().countdown, file().max_steps, file().autocontext], [5, 7, false]);
-  for (const [k, v] of [['bot.countdown', 'soon'], ['bot.countdown', '99'], ['bot.autoname', 'yes'], ['bot.nothing', '1'], ['bots.main', 'nobody']]) await assert.rejects(set({ [k]: v }), { status: 400, code: 'bad_box_settings' });
-  fs.writeFileSync(path.join(E.state, 'config.json'), '{broken');
-  await assert.rejects(set({ 'bot.countdown': '6' }), { status: 409, code: 'bot_settings_damaged' });
 });
 
 test('a button of the page names what it asks, on one line; the box\'s language wins over the browser\'s', async () => {

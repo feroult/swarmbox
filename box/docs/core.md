@@ -1,14 +1,18 @@
 # The core of the box
 
 A design record: the one service every client can talk to, what it is made of and the rules that keep it correct. What a client asks and gets is the
-contract [box-v1](../../contracts/box-v1/README.md), still a draft. Today the core serves events, sessions and conversations. The Web Studio does not
-use it yet.
+contract [box-v1](../../contracts/box-v1/README.md), still a draft. It serves events, sessions, conversations and what the box is made of: addons, logins,
+stacks, packages, containers, storage, local models, MCP servers, the browser, the settings, the usage, and the restart and update of the box itself.
+The Settings of the Web Studio go through it; its terminals and chats do not yet.
 
 It runs with the box (`swarmbox-core`, step 10c of `serve`), with the Web Studio off too. Try it from a terminal of the box:
 
 ```
 curl -s --unix-socket /tmp/swarmbox/core/box.sock http://box/v1/sessions | jq
 ```
+
+A page finds the same calls at the address of the Web Studio, behind its login: `/box/v1/...` is `/v1/...` of the core and `/bots/v1/...` that of the
+[bots](bots.md). The Studio's server passes them on and changes nothing.
 
 `swarmbox-core restart` starts it again. No agent notices, and a client goes on from where it was. Its log is `core.log`.
 
@@ -18,6 +22,7 @@ curl -s --unix-socket /tmp/swarmbox/core/box.sock http://box/v1/sessions | jq
 clients --- box-v1 ---> core ---> Chat engine (its socket)      the conversations and their agents
                              ---> swarmbox-tabs                 the terminals
                              ---> swarmbox-worktree, swarmbox-agents
+                             ---> swarmbox-addon, -stack, -mcp, ...   one program for each group of the administration
 ```
 
 A block reaches another one by its API only: it does not import its files, open what it keeps on disk or, but for the terminals' block, speak to the
@@ -32,6 +37,10 @@ the box runs as one user, and an agent can open any socket.
 | `talk.mjs` | a conversation, folded once for all who follow it |
 | `chats.mjs`, `tabs.mjs` | the two neighbours |
 | `shape.mjs` | the words of box-v1 |
+| `groups/` | the administration: one file for each group, with how it is read, its views and its actions |
+| `jobs.mjs` | the long works, one at a time in each lane |
+| `settings.mjs` | the settings of the box: what each one is, and their one file |
+| `repos.mjs` | the folders where the projects of the box are looked for |
 
 What every block with an API needs is one library, `container/api/`: the door (HTTP and one WebSocket on `<run>/core/box.sock`, mode 0600), the numbered
 events, the requests done once by name, the names, the check against the schemas. The [bots service](bots.md) is made of it too.
@@ -51,10 +60,17 @@ Node, with no dependency.
    `outcome_unknown`, and who asked looks at the terminal before sending it again.
 5. **Who changed something reads it back changed.** An answer waits until the session shows it, and a conversation is read up to where the engine is.
 6. **A slow client holds nobody.** The core keeps only its place, and gives it what came since, or the whole again.
-7. **A session is the same one in a terminal and in a chat.** The label `swarmbox.session` carries its name across.
+7. **A job never works unseen.** Jobs are on disk with the process that does each one. One that ran when the core ended is stopped and told as `interrupted`;
+   one that restarts the box is told as done when the box is back.
+8. **A setting has one owner and one place.** Only the core writes the settings of the box, after checking the version the writer had read; the programs read
+   the file where they start, and a change starts again only the part that needs it. The settings of a bot are the bot's.
+9. **A session is the same one in a terminal and in a chat.** The label `swarmbox.session` carries its name across.
 
 ## Files
 
 In `<state>/core/`: `journal.json` and `events.jsonl` (the last 5000 events), `requests.jsonl` (the last 5000 requests), `sessions.json`, `box.json` (the name of
-this box in the world). Without this folder the core begins again: new names for the sessions and a new journal, and clients are told to take a new
+this box in the world), `jobs.json` (the last 50 jobs), `updates.json` (whether the box looks for releases by itself, and the one that was skipped). Without this folder the core begins again: new names for the sessions and a new journal, and clients are told to take a new
 snapshot. The same happens to the journal when the machine stopped without warning, for its last lines may be lost.
+
+In `<config>/swarmbox/`: `settings.json` (what was chosen in the box) and `settings.env`, the same for a shell. See [design.md](design.md), "Settings chosen in
+the box".

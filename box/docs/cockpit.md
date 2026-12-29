@@ -20,7 +20,7 @@ same herdr-core daemon and see the same terminals.
 The panel of the bot is shared too: `bots-link.mjs` follows the main bot on the socket of the bots service ([bots.md](bots.md)) and `bots-view.mjs`
 turns what it says into what both of them draw, with the terminals that wait for an answer (OSC 7501 `blocked`). Its name comes from the service.
 
-The eight themes (five dark, three light; [theme.md](theme.md)) are kept in `~/.config/swarmbox/herdr-web-theme`, so the Studio and the
+The eight themes (five dark, three light; [theme.md](theme.md)) are the setting `theme` of the box, so the Studio and the
 cockpit show the same one.
 
 ## Layout
@@ -61,8 +61,8 @@ key through `cockpit-input.mjs`. Any other key goes to the active terminal.
 
 ## Languages
 
-Every word of the cockpit comes from `cockpit-i18n.mjs`, in en-US and pt-BR. The language is the box's `ui` choice in `language.json`
-(the Studio's setting, [web-terminal.md](web-terminal.md)); with `auto`, `LC_ALL`, else `LC_MESSAGES`, else `LANG` decides (`pt*` gives
+Every word of the cockpit comes from `cockpit-i18n.mjs`, in en-US and pt-BR. The language is the box's setting `language.people`
+(the Studio's too, [web-terminal.md](web-terminal.md)); with `auto`, `LC_ALL`, else `LC_MESSAGES`, else `LANG` decides (`pt*` gives
 pt-BR). It is read once, at start.
 
 ## Failures

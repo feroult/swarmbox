@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settingOf } from './settings-file.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -280,22 +281,11 @@ export function isAgent(name, env = process.env) {
   return Boolean(resolveAgent(name, env));
 }
 
-// The box's own choice of default agent (Settings > This box ): `default_agent` in
-// $XDG_CONFIG_HOME/swarmbox/session-prefs.json, honoured while it names an installed agent; '' otherwise (then the host's AGENT decides).
-export function sessionPrefsFile(env = process.env) {
-  const xdg = env.XDG_CONFIG_HOME;
-  const base = typeof xdg === 'string' && xdg.startsWith('/') ? xdg.replace(/\/+$/, '') : path.join(env.HOME || os.homedir(), '.config');
-  return path.join(base, 'swarmbox', 'session-prefs.json');
-}
-
+// The box's own choice of default agent (Settings > This box), honoured while it names an installed agent; '' otherwise (then the host's
+// AGENT decides).
 export function boxDefaultAgent(env = process.env) {
-  let doc = null;
-  try {
-    doc = JSON.parse(fs.readFileSync(sessionPrefsFile(env), 'utf8'));
-  } catch (_) {
-    return '';
-  }
-  const id = doc && typeof doc.default_agent === 'string' ? resolveAgent(doc.default_agent, env) : '';
+  const chosen = settingOf('AGENT', '', env);
+  const id = typeof chosen === 'string' ? resolveAgent(chosen, env) : '';
   return id && listAgents(env, { installedOnly: true }).some((a) => a.id === id) ? id : '';
 }
 

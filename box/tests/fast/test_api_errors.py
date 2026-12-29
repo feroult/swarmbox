@@ -66,11 +66,6 @@ ROWS = [
     ("POST", "/api/tabs/zzz/focus", None, 404, "no_such_tab"),
     ("GET", "/api/tabs/zzz/worktree", None, 404, "no_such_tab"),
     ("POST", "/api/worktrees/merge", '{"path": "/w"}', 409, "merge_conflict"),
-    ("GET", "/api/containers", None, 502, "containers_status_failed"),
-    ("POST", "/api/containers/prune", '{"what": "everything"}', 400, "bad_prune"),
-    ("POST", "/api/containers/remove", '{"kind": "image", "names": ["--force"]}', 400, "bad_remove"),
-    ("GET", "/api/storage", None, 502, "storage_status_failed"),
-    ("POST", "/api/storage/clean", '{"target": "volumes"}', 400, "bad_storage_target"),
     ("GET", "/api/tabs", None, 500, "internal"),
 ]
 

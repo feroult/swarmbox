@@ -42,21 +42,18 @@ import {
   tuiTimings,
 } from './pty-bridge.mjs';
 import { createSizeLog } from './size-log.mjs';
-import { USAGE_BIN, USAGE_SWEEP_MS } from './routes-system.mjs';
-import { runCommand } from './commands.mjs';
 import { createWorktreeHub } from './worktree-ops.mjs';
 import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
 import { createPowerPresence } from './power-presence.mjs';
 import { createPowerWakes } from './power-wakes.mjs';
-import { startUpdateChecks } from './routes-box.mjs';
 import { createPreviewsGallery } from './previews-gallery.mjs';
 import { handleBrowserUpgrade, setBrowserSizeLog } from './routes-browser.mjs';
 import { STUDIO_FRAME, WS_MAX_PAYLOAD } from './http-utils.mjs';
-import { applyToEnv } from './box-settings.mjs';
+import { followSettings } from './settings-file.mjs';
 
-// the settings chosen in the box over the host's (swarmbox-web run sources them already; a server started otherwise gets them here)
-try { applyToEnv(process.env); } catch (_) {}
+// what was chosen in the box over what its host said (swarmbox-web run sources it already; a server started otherwise gets it here)
+followSettings();
 
 export {
   HerdrClient,
@@ -283,17 +280,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   };
   process.on('SIGTERM', onSignal);
   process.on('SIGINT', onSignal);
-
-  // The usage ledger (docs/usage.md): copy the agents' new requests into it every hour, so what an agent deletes after a while
-  // (Claude Code's transcripts older than 30 days) stays counted even when nobody opens the Usage panel; the first a minute after start
-  const sweepUsage = () => { runCommand(USAGE_BIN, ['--ingest'], null, 10 * 60000).catch(() => {}); };
-  const usageFirst = setTimeout(sweepUsage, 60000);
-  const usageTimer = setInterval(sweepUsage, USAGE_SWEEP_MS);
-  usageFirst.unref();
-  usageTimer.unref();
-
-  // Is a newer SwarmBox out (routes-box.mjs): asked a minute after start and every hour, at most every 6 h on the network
-  startUpdateChecks();
 
   // The wakes of swarmbox-power (power-wakes.mjs, docs/power.md): typed into their tabs at their time. Here, in the real gateway
   // only: a gateway a test makes must never type into the tabs of the box it runs in.

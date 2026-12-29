@@ -62,7 +62,7 @@ export function createServer({ answer, journal, check, channels = {}, listening 
       if (r.status >= 500 && r.code === 'internal') log(err.stack || String(err));
       if (res.headersSent) { res.destroy(); return; }
       res.writeHead(r.status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(req.complete ? {} : { Connection: 'close' }) });
-      res.end(JSON.stringify({ error: { code: r.code, message: r.message || r.code, retryable: r.retryable, request_id: given.request } }));
+      res.end(JSON.stringify({ error: { code: r.code, message: r.message || r.code, retryable: r.retryable, request_id: given.request, ...(r.fields ? { fields: r.fields } : {}) } }));
     }
   });
   server.requestTimeout = 120000;

@@ -23,12 +23,14 @@ import { t, has, locale, errorText } from './i18n.js';
 import { copyText, el } from './dom.js';
 import { SHORTCUTS, SHORTCUT_GROUPS, formatShortcut } from './shortcuts.js';
 import { TIDE_CHOICES, TIDE_DEFAULT } from './sidebar-order.js';
-import { followJob, runningJobs, startJob } from './jobs.js';
+import { followJob, kindOf, lineOf, problemOf, runningJobs, startJob } from './jobs.js';
+import { actGroup, readGroup } from './box-api.js';
+import { applySettings, readBoxConfig } from './box-config.js';
 import { followModelJob, loadModels, renderModelsSection } from './settings-models.js';
-import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
+import { followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
 import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
-import { CONTAINERS_JOB, followContainersJob, loadContainers, renderContainersSection } from './settings-containers.js';
-import { STORAGE_JOB, followStorageJob, loadStorage, renderStorageSection } from './settings-storage.js';
+import { followContainersJob, loadContainers, renderContainersSection } from './settings-containers.js';
+import { followStorageJob, loadStorage, renderStorageSection } from './settings-storage.js';
 import { loadMcp, mcpBusy, renderMcpSection } from './settings-mcp.js';
 import { browserBusy, loadBrowser, renderBrowserSection } from './settings-browser.js';
 import { startTour } from './tour.js';
@@ -86,8 +88,7 @@ export { el };
 
 export function currentHostField(group, key) {
   if (!state.boxConfig) return { value: '', default: '', custom: false };
-  const sub = { bot: 'bot', voice: 'voice', models: 'models' }[group];
-  const src = group === 'box' ? state.boxConfig.box : (sub && state.boxConfig[sub] && state.boxConfig[sub].settings);
+  const src = group === 'bot' ? state.boxConfig.bot.settings : state.boxConfig.settings;
   return (src && src[key]) || { value: '', default: '', custom: false };
 }
 
@@ -96,39 +97,28 @@ export function effectiveHostValue(group, key) {
   return currentHostField(group, key).value;
 }
 
-// A setting changed on this page is applied at once (POST /api/box-settings, box-settings.mjs): the box keeps it over the host's value
-// and starts again only what reads it (the Web Studio, which then reconnects). Until the answer the row shows the new
-// value; a refused one goes back and says why. `null` gives a key back to the host's value. The creation settings (hostOnly) are the
-// host's alone and never sent.
+// A setting changed on this page is applied at once by its owner (box-config.js): the box keeps it over the host's value and starts again
+// only what reads it. Until the answer the row shows the new value; a refused one goes back and says why. `null` gives a key back to the
+// host's value. The creation settings (hostOnly) are the host's alone and never sent.
 export async function applyBoxSettings(changes) {
   for (const [k, v] of Object.entries(changes)) state.pendingBoxSettings.set(k, v === null ? '' : String(v));
   syncHostBar();
   let out = null;
   try {
-    const r = await boxFetch('/api/box-settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ settings: changes }),
-    });
-    out = await r.json().catch(() => null);
-    if (!r.ok) {
-      flashSettingsFeedback(errorText(out) || (out && out.message) || t('settings.save_failed'), 'warn');
-      out = null;
-    }
-  } catch (_) {
-    flashSettingsFeedback(t('settings.save_failed'), 'warn');
+    out = await applySettings(changes, state.boxConfig);
+    state.boxConfig = await readBoxConfig();
+  } catch (err) {
+    flashSettingsFeedback(err.data && err.data.rule && err.data.setting ? t('settings.save_failed_why', { why: err.data.rule }) : err.message || t('settings.save_failed'), 'warn');
   }
   for (const k of Object.keys(changes)) state.pendingBoxSettings.delete(k);
   if (out) {
-    if (out.config) state.boxConfig = out.config;
-    const failed = (out.applied || []).find((a) => !a.ok);
-    if (failed) flashSettingsFeedback(t('settings.applied_partly', { what: failed.message || failed.what }), 'warn');
-    else if (out.restart_web) flashSettingsFeedback(t('settings.applied_web'));
-    else if ((out.jobs || []).length) flashSettingsFeedback(t('settings.applied_jobs'));
-    else flashSettingsFeedback(t('settings.applied'));
-    for (const job of out.jobs || []) followAppliedJob(job);
-    // the voice front and service start again with a voice.* value: voice.js asks the box's recognizer again (which one, where) as they come back
-    if (out.restart_web && Object.keys(changes).some((k) => k.startsWith('voice.'))) announceVoiceApplied();
+    const voice = Object.keys(changes).some((k) => k.startsWith('voice.'));
+    if (out.failed.length) flashSettingsFeedback(t('settings.applied_partly', { what: out.failed[0].message || out.failed[0].what }), 'warn');
+    else if (out.jobs.length) flashSettingsFeedback(t('settings.applied_jobs'));
+    else flashSettingsFeedback(t(voice ? 'settings.applied_web' : 'settings.applied'));
+    for (const job of out.jobs) followAppliedJob(job);
+    // the voice starts again with a voice.* value: voice.js asks the box's recognizer again (which one, where) as it comes back
+    if (voice && !out.jobs.length) announceVoiceApplied();
   }
   syncHostBar();
   if (state.settingsOpen) renderSettingsBody();
@@ -137,12 +127,10 @@ export async function applyBoxSettings(changes) {
 
 // A job a setting started (an addon WITH names, the Whisper model the voice now uses): followed like the page's own, and said when done.
 async function followAppliedJob(job) {
-  if (!job || !job.id) return;
-  const addon = /^addon:(.+)$/.exec(job.key || '');
-  if (addon) { followAddonJob(addon[1], job); return; }
+  if (kindOf(job)[0] === 'addons') { followAddonJob(job.target, job); return; }
   const end = await followJob(job);
-  if (end.state === 'ok') { flashSettingsFeedback(t('settings.applied_web')); announceVoiceApplied(); }   // a voice model job ends with the restart
-  else flashSettingsFeedback(errorText(end, t('settings.save_failed')), 'warn');
+  if (end.state === 'done') { flashSettingsFeedback(t('settings.applied_web')); announceVoiceApplied(); }   // a voice model job ends with the restart
+  else flashSettingsFeedback(errorText(problemOf(end), t('settings.save_failed')), 'warn');
   loadBoxConfig(true);
 }
 
@@ -261,7 +249,7 @@ function sectionBusy(sec) {
   if (sec === 'browser') return browserBusy();
   if (sec === 'agents') {
     const addons = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
-    return addons.some((a) => a.isAgent && state.installingAddons.has(a.name));
+    return addons.some((a) => a.agent && state.installingAddons.has(a.name));
   }
   return false;
 }
@@ -399,13 +387,8 @@ export async function loadBoxConfig(force = false) {
   state.boxConfigLoading = true;
   state.boxConfigError = '';
   try {
-    const r = await boxFetch('/api/config', { cache: 'no-store' });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    state.boxConfig = await r.json();
+    state.boxConfig = await readBoxConfig();
     await refreshAgentRegistry();   // the Default Agent choices and the placeholders come from it
-    if (state.boxConfig && state.boxConfig.session_prefs) state.sessionPrefs = state.boxConfig.session_prefs;
-    if (state.boxConfig && state.boxConfig.language) state.language = state.boxConfig.language;
-    if (state.boxConfig && Array.isArray(state.boxConfig.installed_agents)) state.installedAgents = state.boxConfig.installed_agents;
     if (dom.settingsVersionEl && state.boxConfig.version) {
       dom.settingsVersionEl.textContent = aboutVersionLine(state.boxConfig);
     }
@@ -613,7 +596,7 @@ export function makeHostToggleRow(group, key, { title, desc }) {
 }
 
 // A text setting is applied when it is left or Enter is pressed (the change event), not at each key.
-// single: the field IS the setting (box-settings.mjs BOX_KEYS single): no "set in the box" mark and no way back to the host's value
+// single: the field IS the setting: no "set in the box" mark and no way back to the host's value
 export function makeHostInputRow(group, key, { title, desc, placeholder = '', type = 'text', wide = false, single = false }) {
   if (currentHostField(group, key).hostOnly) return makeHostOnlyRow(group, key, { title, desc });
   const cur = effectiveHostValue(group, key);
@@ -899,29 +882,11 @@ export function renderBoxSection() {
   }
 
   // 1. Live preferences first: Sessions, Language, Git Worktrees
-  const sessPrefs = (state.boxConfig && state.boxConfig.session_prefs) || state.sessionPrefs;
-  const saveSessPrefs = async (patch) => {
-    const r = await boxFetch('/api/pins/prefs', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    }).catch(() => null);
-    if (r && r.ok) {
-      const d = await r.json().catch(() => ({}));
-      if (d.prefs) {
-        state.sessionPrefs = d.prefs;
-        if (state.boxConfig) state.boxConfig.session_prefs = d.prefs;
-        renderSettingsBody();
-        flashSettingsFeedback(t('settings.saved'));
-      }
-    } else {
-      flashSettingsFeedback(errorText(r ? await r.json().catch(() => null) : null, t('settings.save_failed')), 'warn');
-    }
-  };
+  const choose = (id, value) => applyBoxSettings({ [id]: value });
   const bootModeSeg = segRadios('s-seg-boot-mode', [
     { id: 'autostart', label: t('settings.boot_autostart') },
     { id: 'parked', label: t('settings.boot_parked') },
-  ], sessPrefs.boot_mode || 'autostart', (id) => saveSessPrefs({ boot_mode: id }));
+  ], effectiveHostValue('box', 'sessions.at_start'), (id) => choose('sessions.at_start', id));
   const sessCard = el('div', { class: 's-card' }, [
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
@@ -965,29 +930,10 @@ export function renderBoxSection() {
   ]);
   frag.appendChild(makeGroup(t('settings.language_group'), makeScopeBadge('live'), langCard));
 
-  const wtPrefs = (state.boxConfig && state.boxConfig.worktree_prefs) || state.worktreePrefs;
-  const saveWtPrefs = async (patch) => {
-    const r = await boxFetch('/api/worktrees/prefs', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    }).catch(() => null);
-    if (r && r.ok) {
-      const d = await r.json().catch(() => ({}));
-      if (d.prefs) {
-        state.worktreePrefs = d.prefs;
-        if (state.boxConfig) state.boxConfig.worktree_prefs = d.prefs;
-        renderSettingsBody();
-        flashSettingsFeedback(t('settings.saved'));
-      }
-    } else {
-      flashSettingsFeedback(errorText(r ? await r.json().catch(() => null) : null, t('settings.save_failed')), 'warn');
-    }
-  };
   const wtModeLabels = { ask: t('settings.worktree_mode_ask'), auto: t('settings.worktree_mode_auto'), off: t('settings.worktree_mode_off') };
   const wtModeSeg = segRadios('s-seg-worktree-mode', ['ask', 'auto', 'off'].map((m) => ({ id: m, label: wtModeLabels[m] })),
-    wtPrefs.mode || 'ask', (id) => saveWtPrefs({ mode: id }));
-  const wtEnvSw = makeSwitch(wtPrefs.copy_env !== false, t('settings.worktree_env_title'), (next) => saveWtPrefs({ copy_env: next }));
+    effectiveHostValue('box', 'worktrees.when'), (id) => choose('worktrees.when', id));
+  const wtEnvSw = makeSwitch(effectiveHostValue('box', 'worktrees.copy_env') === '1', t('settings.worktree_env_title'), (next) => choose('worktrees.copy_env', next ? '1' : '0'));
   const wtCard = el('div', { class: 's-card' }, [
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
@@ -1006,7 +952,7 @@ export function renderBoxSection() {
   ]);
   frag.appendChild(makeGroup(t('settings.git_worktrees'), makeScopeBadge('live'), wtCard));
 
-  // 2. What the box applies by itself (box-settings.mjs): the default agent, auto-approve, the time zone, the addons of every start
+  // 2. What the box applies by itself: the default agent, auto-approve, the time zone, the addons of every start
   const coreCard = el('div', { class: 's-card' }, [
     makeHostSelectRow('box', 'AGENT', {
       title: t('settings.field_box_agent_title'),
@@ -1115,7 +1061,8 @@ async function disconnectSysop() {
 export function renderSysopSection() {
   if (!state.boxConfig) return renderLoadingOrError();
   const frag = document.createDocumentFragment();
-  const { id: botId, up, state: st, settings } = state.boxConfig.bot;
+  const { id: botId, settings } = state.boxConfig.bot;
+  const { up, state: st } = state.lastRawSysop || {}; // as the panel has it now
   const has = (id) => Boolean(settings[`bot.${id}`]);
 
   // The addon card at the top, with live/offline service status merged directly into it (1 block, not 2)
@@ -1468,7 +1415,7 @@ export function renderVoiceSection() {
   // Merged Whisper on the box group: compact addon header row (status dot, version, policy, Update/Remove) + 3 primary fields
   const rows = [];
   if (voiceAddon) {
-    const dot = working ? 'working' : !voiceAddon.installed ? 'off' : voiceAddon.updateAvailable ? 'blocked' : (state.voiceAddonAvailable ? 'done' : 'off');
+    const dot = working ? 'working' : !voiceAddon.installed ? 'off' : voiceAddon.update_available ? 'blocked' : (state.voiceAddonAvailable ? 'done' : 'off');
     const parts = addonParts(voiceAddon, { onPage: true });
     rows.push(el('div', { class: `addon-row${working ? ' is-working' : ''}` }, [
       el('div', { class: 's-row-info' }, [
@@ -1535,21 +1482,16 @@ export function renderVoiceSection() {
       title: t('settings.voice_web_title_clean'),
       desc: t('settings.voice_web_desc_clean'),
     }),
-    makeHostInputRow('voice', 'voice.topic', {
-      title: t('settings.field_voice_topic_title'),
-      desc: t('settings.field_voice_topic_desc'),
-      placeholder: 'goal',
-    }),
   ]);
   frag.appendChild(makeAdvanced(t('settings.advanced_title'), advCard, {
-    open: hasCustomOrEdited('voice', ['voice.stt.device', 'voice.web', 'voice.topic']),
+    open: hasCustomOrEdited('voice', ['voice.stt.device', 'voice.web']),
   }));
   return frag;
 }
 
 // The install of an addon, on the page of what it does: a coding agent in Agents (a list), local-models, sysop and voice on their own
 // page (a card at the top, renderAddonCard), any other addon under System (a list). Install, update and remove (the install only:
-// logins and settings stay). How an addon gets a new version (updatePolicy): `self`, its own updater; `latest`, Update installs the
+// logins and settings stay). How an addon gets a new version (`update`): `self`, its own updater; `latest`, Update installs the
 // newest release again; `image`, pinned, the version comes with the box's image and the box start brings it (swarmbox-addon sync,
 // its downloaded data kept), so Update shows only when that has not happened yet.
 const ADDON_ACTION_TEXT = {
@@ -1571,7 +1513,7 @@ export async function addonActionLive(name, action) {
   renderSettingsBody();
   let job = null;
   try {
-    const s = await startJob(`/api/addons/${encodeURIComponent(name)}/${action}`);
+    const s = await startJob('addons', action, name);
     if (s.job) job = s.job;
     else state.addonMessages.set(name, { tone: 'warn', text: errorText(s.error, text.failed), title: s.error.message || '' });
   } catch (err) {
@@ -1586,25 +1528,25 @@ const renderIfShown = (section) => { if (state.settingsOpen && state.settingsSec
 
 async function followAddonJob(name, job) {
   if (state.installingAddons.has(name)) return;
-  const text = ADDON_ACTION_TEXT[job.action] || ADDON_ACTION_TEXT.install;
+  const action = kindOf(job)[1];
+  const text = ADDON_ACTION_TEXT[action] || ADDON_ACTION_TEXT.install;
   state.installingAddons.add(name);
-  state.addonMessages.set(name, { tone: '', text: text.busy, progress: job.progress, action: job.action });
+  state.addonMessages.set(name, { tone: '', text: text.busy, progress: lineOf(job), action });
   renderSettingsBody();
   const end = await followJob(job, (j) => {
     const before = state.addonMessages.get(name);
-    state.addonMessages.set(name, { tone: '', text: text.busy, progress: j.progress, action: j.action });
+    state.addonMessages.set(name, { tone: '', text: text.busy, progress: lineOf(j), action });
     if (!(state.settingsOpen && ADDON_PAGES.has(state.settingsSection))) return;
     // a new line changes only its own text: the page is drawn again when the job's first line shows, or it ends
-    const nodes = before && before.progress && j.progress ? document.querySelectorAll(`[data-addon-progress="${name}"]`) : [];
-    if (nodes.length && j.state === 'running') for (const n of nodes) { n.textContent = j.progress; n.title = j.progress; }
+    const nodes = before && before.progress && lineOf(j) ? document.querySelectorAll(`[data-addon-progress="${name}"]`) : [];
+    if (nodes.length && j.state === 'running') for (const n of nodes) { n.textContent = lineOf(j); n.title = lineOf(j); }
     else renderSettingsBody();
   });
-  if (end.state === 'ok') {
-    if (end.result && end.result.config) state.boxConfig = end.result.config;
-    await refreshAgentRegistry();
+  if (end.state === 'done') {
+    await loadBoxConfig(true);
     state.addonMessages.set(name, { tone: 'ok', text: text.done });
   } else {
-    state.addonMessages.set(name, { tone: 'warn', text: errorText(end, text.failed), title: end.message || '', failed: text.failed });
+    state.addonMessages.set(name, { tone: 'warn', text: errorText(problemOf(end), text.failed), title: problemOf(end).message, failed: text.failed });
   }
   state.installingAddons.delete(name);
   renderSettingsBody();
@@ -1617,13 +1559,14 @@ async function followAddonJob(name, job) {
 // resumeJobs(): follow what still runs in the box (Settings opened again, the page reloaded during an install)
 async function resumeJobs() {
   for (const job of await runningJobs()) {
-    if (job.key.startsWith('addon:')) followAddonJob(job.key.slice('addon:'.length), job);
-    else if (job.key === 'stacks' && job.target === PACKAGES_TARGET) followPackagesJob(job);
-    else if (job.key === 'stacks' && !state.stacksBusy && !state.stacksProjectBusy) followStackJob(job);
-    else if (job.key === 'models') followModelJob(job);
-    else if (job.key === CONTAINERS_JOB) followContainersJob(job);
-    else if (job.key === STORAGE_JOB) followStorageJob(job);
-    else if (job.key === 'box' && !state.boxBusy) followBoxJob(job);
+    const [group] = kindOf(job);
+    if (group === 'addons') followAddonJob(job.target, job);
+    else if (group === 'packages') followPackagesJob(job);
+    else if (group === 'stacks' && !state.stacksBusy && !state.stacksProjectBusy) followStackJob(job);
+    else if (group === 'models') followModelJob(job);
+    else if (group === 'containers') followContainersJob(job);
+    else if (group === 'storage') followStorageJob(job);
+    else if (group === 'box' && !state.boxBusy) followBoxJob(job);
   }
 }
 
@@ -1685,7 +1628,7 @@ function addonParts(a, { onPage = false, after = null } = {}) {
     return { meta, actions: actionsOut };
   }
   let hasPrimary = false;
-  if (a.isAgent && state.agentAuth && Array.isArray(state.agentAuth.agents)) {
+  if (a.agent && state.agentAuth && Array.isArray(state.agentAuth.agents)) {
     const regAg = (state.agentReg && Array.isArray(state.agentReg.list))
       ? state.agentReg.list.find((x) => x.addon === a.name || x.id === a.name) : null;
     const aid = (regAg && regAg.id) || a.name;
@@ -1717,37 +1660,37 @@ function addonParts(a, { onPage = false, after = null } = {}) {
       type: 'button', class: 'sbtn-ghost', text: t('settings.addon_settings'), onClick: () => openSettings(ADDON_SECTION[a.name]),
     }));
   }
-  if (a.updatePolicy === 'self') {
+  if (a.update === 'self') {
     meta.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_title') }));
-  } else if (a.updatePolicy === 'latest' && a.autoUpdate) {
+  } else if (a.update === 'latest' && a.updates_itself) {
     meta.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_box_title') }));
-  } else if (a.updatePolicy === 'image' && !a.updateAvailable) {
+  } else if (a.update === 'image' && !a.update_available) {
     meta.push(el('span', { class: 's-badge muted', text: t('settings.addon_follows_box'), title: t('settings.addon_follows_box_title') }));
   }
-  if (a.updateAvailable) {
+  if (a.update_available) {
     meta.push(el('span', {
       class: 's-badge warn',
-      text: t('settings.addon_update_pending', { from: a.installedVersion, to: a.manifestVersion }),
+      text: t('settings.addon_update_pending', { from: a.version, to: a.image_version }),
       title: t('settings.addon_update_pending_title'),
     }));
   } else {
     meta.push(el('span', {
       class: 's-badge ok',
-      text: a.installedVersion ? t('settings.addon_installed_version', { version: a.installedVersion }) : t('settings.addon_installed'),
-      title: a.channel === 'latest' ? t('settings.addon_installed_latest') : (a.location === 'image' ? t('settings.addon_in_image') : null),
+      text: a.version ? t('settings.addon_installed_version', { version: a.version }) : t('settings.addon_installed'),
+      title: a.follows_newest ? t('settings.addon_installed_latest') : (a.location === 'image' ? t('settings.addon_in_image') : null),
     }));
   }
-  if (a.canUpdate) {
-    const updatePrimary = Boolean(a.updateAvailable && !hasPrimary);
+  if (a.can_update) {
+    const updatePrimary = Boolean(a.update_available && !hasPrimary);
     actionsOut.push(el('button', {
       type: 'button',
       class: updatePrimary ? 'sbtn-primary' : 'sbtn-ghost',
-      text: a.updateAvailable ? t('settings.addon_update_now') : t('settings.addon_update'),
-      title: a.updateAvailable ? t('settings.addon_update_to', { version: a.manifestVersion }) : t('settings.addon_update_again'),
+      text: a.update_available ? t('settings.addon_update_now') : t('settings.addon_update'),
+      title: a.update_available ? t('settings.addon_update_to', { version: a.image_version }) : t('settings.addon_update_again'),
       onClick: () => run('update'),
     }));
   }
-  if (a.canRemove) {
+  if (a.can_remove) {
     const armed = addonRemoveArmed.has(a.name);
     actionsOut.push(el('button', {
       type: 'button',
@@ -1799,7 +1742,7 @@ export function renderAddonCard(name, { after = null, statusText = null, statusD
   const a = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons.find((x) => x.name === name) : null;
   if (!a) return null;
   const working = state.installingAddons.has(name);
-  const dot = working ? 'working' : !a.installed ? 'off' : a.updateAvailable ? 'blocked' : (statusDot || 'done');
+  const dot = working ? 'working' : !a.installed ? 'off' : a.update_available ? 'blocked' : (statusDot || 'done');
   const msg = state.addonMessages.get(name);
   const failed = msg && msg.tone === 'warn' && msg.title && !working;
   const parts = addonParts(a, { onPage: true, after });
@@ -1828,7 +1771,7 @@ export function renderAgentsSection() {
   }
   const frag = document.createDocumentFragment();
   const addons = Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
-  const agents = addons.filter((a) => a.isAgent);
+  const agents = addons.filter((a) => a.agent);
   frag.appendChild(makeGroup(
     t('settings.agents_group'),
     el('span', { class: 's-badge muted', text: t('settings.addons_active', { active: agents.filter((a) => a.installed).length, total: agents.length }) }),
@@ -1846,7 +1789,7 @@ export function renderSystemSection() {
 
   // 1. Addons that have no page of their own (not an agent, not local-models, sysop or voice): one of the user's own (a program for the whole box is a package)
   const addons = Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
-  const other = addons.filter((a) => !a.isAgent && !ADDON_SECTION[a.name]);
+  const other = addons.filter((a) => !a.agent && !ADDON_SECTION[a.name]);
   if (other.length) {
     frag.appendChild(makeGroup(
       t('settings.addons_other'),
@@ -1856,7 +1799,7 @@ export function renderSystemSection() {
   }
 
   // 2. Git SSH public key
-  const pubkey = state.boxConfig.pubkey || '';
+  const pubkey = state.boxConfig.public_key || '';
   const copyKeyBtn = pubkey
     ? el('button', {
         type: 'button',
@@ -1901,10 +1844,7 @@ let stacksGcArmed = null;   // a timer: Free space asks for a second click befor
 
 export async function loadStacks() {
   try {
-    const r = await boxFetch('/api/stacks', { cache: 'no-store' });
-    const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
-    state.stacks = data;
+    state.stacks = await readGroup('stacks');
     state.stacksError = '';
   } catch (err) {
     state.stacksError = err.message || String(err);
@@ -1912,11 +1852,11 @@ export async function loadStacks() {
   if (state.settingsOpen && state.settingsSection === 'stacks') renderSettingsBody();
 }
 
-// A stack action runs as THE job of the stacks (one at a time, of the box or of a project: jobs.mjs). A click while one runs follows
+// A stack action runs as THE job of the stacks (one at a time, of the box or of a project). A click while one runs follows
 // that one.
-async function startStackJob(body, onRefused) {
+async function startStackJob(action, project, onRefused) {
   try {
-    const s = await startJob(body.path ? '/api/stacks/project' : `/api/stacks/${body.action}`, body);
+    const s = await startJob('stacks', action, project);
     if (s.job) return s.job;
     onRefused({ tone: 'warn', text: errorText(s.error, `HTTP ${s.status}`) });
   } catch (err) {
@@ -1926,20 +1866,21 @@ async function startStackJob(body, onRefused) {
 }
 
 async function followStackJob(job) {
-  const project = job.target || '';
+  const project = job.target;
+  const action = kindOf(job)[1];
   if (project) state.stacksProjectBusy = project;
-  else state.stacksBusy = job.action;
-  state.stacksProgress = job.progress || '';
+  else state.stacksBusy = action;
+  state.stacksProgress = lineOf(job);
   renderIfShown('stacks');
-  const end = await followJob(job, (j) => { state.stacksProgress = j.progress || ''; renderIfShown('stacks'); });
-  const ok = end.state === 'ok';
+  const end = await followJob(job, (j) => { state.stacksProgress = lineOf(j); renderIfShown('stacks'); });
+  const ok = end.state === 'done';
   if (project) {
-    const done = { trust: t('settings.stack_done_trust'), build: t('settings.stack_done_build'), untrust: t('settings.stack_done_untrust'), upgrade: t('settings.stack_done_upgrade') }[job.action];
-    state.stacksProjectMsg.set(project, ok ? { tone: 'ok', text: done } : { tone: 'warn', text: errorText(end, t('settings.stacks_failed')) });
+    const done = { trust: t('settings.stack_done_trust'), build: t('settings.stack_done_build'), untrust: t('settings.stack_done_untrust'), upgrade: t('settings.stack_done_upgrade') }[action];
+    state.stacksProjectMsg.set(project, ok ? { tone: 'ok', text: done } : { tone: 'warn', text: errorText(problemOf(end), t('settings.stacks_failed')) });
     state.stacksProjectBusy = '';
     state.stacksReview = null;
   } else {
-    state.stacksMessage = ok ? { tone: 'ok', text: end.message || t('settings.stacks_done') } : { tone: 'warn', text: errorText(end, t('settings.stacks_failed')) };
+    state.stacksMessage = ok ? { tone: 'ok', text: end.message || t('settings.stacks_done') } : { tone: 'warn', text: errorText(problemOf(end), t('settings.stacks_failed')) };
     state.stacksBusy = '';
   }
   state.stacksProgress = '';
@@ -1951,7 +1892,7 @@ async function stacksAction(action) {
   state.stacksBusy = action;
   state.stacksMessage = null;
   renderSettingsBody();
-  const job = await startStackJob({ action }, (msg) => { state.stacksMessage = msg; });
+  const job = await startStackJob(action, '', (msg) => { state.stacksMessage = msg; });
   state.stacksBusy = '';
   if (job) await followStackJob(job);
   else await loadStacks();
@@ -1997,9 +1938,7 @@ async function removeOrphanFolder(p) {
   state.stacksProjectMsg.delete(p.path);
   renderSettingsBody();
   try {
-    const r = await boxFetch('/api/stacks/orphan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p.orphan }) });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.message || `HTTP ${r.status}`);
+    await actGroup('stacks', 'remove_orphan', p.orphan);
     state.stacksMessage = { tone: 'ok', text: t('settings.stack_orphan_removed') };
   } catch (err) {
     state.stacksProjectMsg.set(p.path, { tone: 'warn', text: err.message || String(err) });
@@ -2014,7 +1953,7 @@ async function stackProjectAction(p, action) {
   state.stacksProjectBusy = p.path;
   state.stacksProjectMsg.delete(p.path);
   renderSettingsBody();
-  const job = await startStackJob({ path: p.path, action }, (msg) => { state.stacksProjectMsg.set(p.path, msg); });
+  const job = await startStackJob(action, p.path, (msg) => { state.stacksProjectMsg.set(p.path, msg); });
   state.stacksProjectBusy = '';
   if (job) await followStackJob(job);
   else { state.stacksReview = null; await loadStacks(); }
@@ -2022,10 +1961,7 @@ async function stackProjectAction(p, action) {
 
 async function openStackReview(projectPath) {
   try {
-    const r = await boxFetch(`/api/stacks/review?path=${encodeURIComponent(projectPath)}`, { cache: 'no-store' });
-    const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
-    state.stacksReview = data;
+    state.stacksReview = await readGroup('stacks', { view: 'review', query: { project: projectPath } });
   } catch (err) {
     state.stacksProjectMsg.set(projectPath, { tone: 'warn', text: err.message || String(err) });
   }

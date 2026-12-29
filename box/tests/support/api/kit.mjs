@@ -38,7 +38,7 @@ export function tempDir(t, name = 'sbk-') {
 export const AUTHOR = { client: 'cli', device: null, actor: null };
 export const ask = (more = {}) => ({ request: { id: newId('req'), author: AUTHOR }, ...more });
 
-/** A client of a socket: { status, body } of each call, checked. `shapes`: [what is asked, the schema of its answer] for each GET. */
+/** A client of a socket: { status, body } of each call, checked. `shapes`: [what is asked, the schema of its answer] for each GET; what changes something answers `done` when none says else. */
 export function clientOf(socketPath, { valid, shapes }) {
   const call = (method, where, body, { raw = false } = {}) => new Promise((resolve, reject) => {
     const data = body === undefined ? null : typeof body === 'string' ? body : JSON.stringify(body);
@@ -51,7 +51,7 @@ export function clientOf(socketPath, { valid, shapes }) {
         if (raw && res.statusCode === 200) { resolve({ status: 200, type: res.headers['content-type'], body: all }); return; }
         const o = JSON.parse(all);
         try {
-          valid(res.statusCode >= 300 ? 'error' : method === 'GET' ? shapes.find(([rx]) => rx.test(`${method} ${where}`))[1] : 'done', o);
+          valid(res.statusCode >= 300 ? 'error' : shapes.find(([rx]) => rx.test(`${method} ${where}`))?.[1] || (assert.notEqual(method, 'GET', `no schema for ${where}`), 'done'), o);
           resolve({ status: res.statusCode, body: o });
         } catch (err) { reject(err); }
       });
