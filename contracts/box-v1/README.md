@@ -62,13 +62,21 @@ either is done at once (`result`, the state after it) or begins a job (`job`). `
 | `packages` | `search?q=` | `add`, `remove`, `update`, `refresh` (`packages`) |
 | `containers` | | `prune` (`stopped`, `dangling`, `unused`, `volumes`, `all`); `remove` (`image`, `container`, `volume`; `names`); `service` (`on-demand`, `always`) |
 | `storage` | | `clean` (`containers`, `nix`, `worktrees`, `caches`, `agents`, `safe`) |
-| `models` | `search?q=`, `files?repository=` | `add` (the file; `name`), `fetch`, `remove`, `tune`, `parameters` (the model); `use` (`model`, `device`, `context`, `idle`, `vision`); `unload`; `headroom` (`mb`); `engine_update` (`version`), `engine_reset` (the engine) |
+| `models` | `search?q=`, `files?repository=` | `add` (the file; `name`), `fetch`, `remove`, `tune`, `parameters`, `parameters_reset` (the model); `use` (`model`, `device`, `context`, `idle`, `vision`); `unload`; `headroom` (`mb`); `engine_update` (`version`), `engine_reset` (the engine) |
 | `mcp` | `registry?q=`, `probe?url=` | `add`, `edit` (the server; `config`, `secrets`); `enable`, `disable`, `remove`, `test`, `logout`; `secret` (`key`, `value`); `login` (`return_to`), `login_finish` (`state`, `code` or `error`) |
 | `browser` | `activity?since=` | `start`, `stop`; `mode` (`shared`, `isolated`); `settings` (`idle_minutes`, `profile`); `open_tab` (the address), `close_tab` (the tab) |
-| `box` | `updates` | `restart`, `reset`, `release`, `update`, `rebuild` (`from`, `no_cache`); `check`; `updates` (`auto`, `skip`) |
+| `box` | `updates`, `about` | `restart`, `reset`, `release`, `update`, `rebuild` (`from`, `no_cache`); `check`; `updates` (`auto`, `skip`) |
+| `settings` | | `set` (`revision`, `values`) |
+| `usage` | itself: `since`, `by`, `days`, `folder` | |
 
 A job goes on whoever looks, and is known for some time after it ended. When the box restarts under it, it ends as `failed`, `interrupted`, except
 those that restart the box, which end as done when it is back. `group.changed` says that a group is to be read again.
+
+**Settings.** `settings` shows each setting of the box with its `type` (`toggle`, `choice`, `number`, `text`), its `value`, its `default`, where the value came
+`from` (`box`, `host`, `default`), what it takes (`choices`, `min`, `max`, `rule`, `empty`) and its `effect`: when a change counts (`now`, `next`: what starts
+after it, `chat`, `addons`, `voice`: that part starts again, `host`: only the host changes it). A write is all or nothing and carries the `revision` it read:
+one made over an older one is refused (`changed_meanwhile`), to be read again. `null` gives a setting back to the host. The answer has the `jobs` a change
+began and what did not start again (`failed`). The settings of a bot are the bot's (`bots-v1`).
 
 A secret (a key, a code, the value of an MCP secret) can be written and never read.
 
@@ -93,8 +101,7 @@ Those of [../README.md](../README.md), and:
 
 ## Not here yet
 
-- Groups that come with the code that serves them: terminals (binary, a socket of their own), files, worktrees, previews, usage, power,
-  settings. A settings write will carry the version it read.
+- Groups that come with the code that serves them: terminals (binary, a socket of their own), files, worktrees, previews, power.
 - How a service opens a session for itself (`owner`) and says what the agent may do in it, from a closed profile to that of any agent of the
   box: `agent-v1`, inside the box only.
 - How a client learns that the Sysop is still preparing the context of a repository, and the bots themselves: `bots-v1`.

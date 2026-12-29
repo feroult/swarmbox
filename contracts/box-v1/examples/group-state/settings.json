@@ -1,0 +1,48 @@
+{
+  "group": "settings",
+  "view": null,
+  "state": {
+    "revision": "3f1c9a2b7d10",
+    "items": [
+      {
+        "id": "theme",
+        "type": "text",
+        "value": "nord",
+        "default": "",
+        "from": "box",
+        "choices": null,
+        "min": null,
+        "max": null,
+        "rule": "the name of a theme",
+        "empty": false,
+        "effect": "now"
+      },
+      {
+        "id": "YOLO",
+        "type": "toggle",
+        "value": true,
+        "default": true,
+        "from": "default",
+        "choices": null,
+        "min": null,
+        "max": null,
+        "rule": null,
+        "empty": false,
+        "effect": "chat"
+      },
+      {
+        "id": "WEB_PORT",
+        "type": "number",
+        "value": 7681,
+        "default": 7681,
+        "from": "default",
+        "choices": null,
+        "min": 1,
+        "max": 65535,
+        "rule": null,
+        "empty": false,
+        "effect": "host"
+      }
+    ]
+  }
+}
