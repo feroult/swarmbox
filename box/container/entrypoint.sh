@@ -13,7 +13,7 @@
 #   state     forwards to swarmbox-state (the read-only world model: tabs, parked sessions, worktrees)
 #   doctor    forwards to swarmbox-doctor (the pass / warn / fail report)
 #   usage     forwards to swarmbox-usage (the tokens the agents spent, and their cost at API prices)
-#   power     forwards to swarmbox-power (may the box sleep now: what a host that suspends its VM asks)
+#   power     forwards to swarmbox power (may the box sleep now: what a host that suspends its VM asks)
 #   mcp       forwards to swarmbox-mcp (the MCP servers every agent gets: list, add, login, test; docs/mcp.md)
 #   disk      forwards to swarmbox-disk (disk usage summary and safe storage cleanups; docs/storage.md)
 #   host-helper
@@ -802,7 +802,7 @@ case "${1:-}" in
             doctor) forward swarmbox-doctor "$@" ;;
             usage) forward swarmbox-usage "$@" ;;
             mcp) forward swarmbox-mcp "$@" ;;
-            power) forward swarmbox-power "$@" ;;
+            power) forward swarmbox power "$@" ;;
             disk) forward swarmbox-disk "$@" ;;
         esac
         ;;

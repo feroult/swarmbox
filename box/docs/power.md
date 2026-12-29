@@ -5,8 +5,12 @@ saves it while the VM is suspended (its memory kept) or hibernated (its memory w
 when that is safe: when no agent works and nobody uses the box, and when the box must run again for something it scheduled.
 
 The host gets the minimum it needs to decide, and nothing else: a yes or no, when to ask again, and the next wake. The reasons stay
-in the box. The contract is [contracts/power-v1](../../contracts/power-v1/README.md); the command is `swarmbox-power`
-(`container/scripts/swarmbox-power.py`).
+in the box. What the host gets is a contract of its own, [contracts/power-v1](../../contracts/power-v1/README.md).
+
+The [core](core.md) decides, and works with the Web Studio off. Everybody else is a client of its group `power`
+([box-v1](../../contracts/box-v1/README.md), "Sleep"): the command `swarmbox power` in the box ([commands.md](commands.md)), the Studio,
+the bots, an agent's hooks. The rules are in `container/core/power.mjs` and `waits.mjs`, what the machine itself says (its processes,
+terminals and clocks) in `machine.mjs`. What was asked is kept in the state folder of the core, so it holds over a restart of the box.
 
 ## The handshake
 
@@ -32,16 +36,16 @@ marked, so the front door need not wake the VM for them.
 
 | Kind | When |
 |---|---|
-| `agent` | A tab's agent says `working`, as the box reads it (a `working` that says it waits on background tasks is idle, and a `wait`). The tab must not be possibly stuck ([stuck-detector.md](stuck-detector.md)): a stuck agent that still computes counts as a `job`. A box whose tabs cannot be read counts as busy. |
-| `human` | Input on any terminal of the box less than 10 minutes ago (the read time of `/dev/pts/N`, the idle time `w` shows; the read a terminal gets as it starts does not count). This covers the Web Studio's terminals, `swarmbox` attach and the cockpit. Also: a Web Studio or app client in the foreground whose presence changed less than 30 minutes ago, or a preview visited less than 10 minutes ago. |
-| `job` | The box's processes used more than 0.25 cores on average since the previous answer: a build, tests, a model, a server under load. An idle dev server does not count. It sums the processes of the box's own PID namespace, including the ended children they collected, and not the cgroup's `cpu.stat`: a box whose cgroup is not its own (cgroupfs without delegation, or a box inside a box) would read its host's. |
+| `agent` | A session's agent works, in a chat or in a terminal, as the box reads it (a `working` that says it waits on background tasks is idle, and a `wait`). It must not be possibly stuck ([stuck-detector.md](stuck-detector.md)): a stuck agent that still computes counts as a `job`. A box that cannot see its terminals or chats counts as busy. |
+| `human` | Input on any terminal of the box less than 10 minutes ago (the read time of `/dev/pts/N`, the idle time `w` shows; the read a terminal gets as it starts does not count). This covers the Web Studio's terminals, `swarmbox` attach and the cockpit. Also: a client of the core that says it is in the foreground (the Studio does for its pages) and changed less than 30 minutes ago, or a preview visited less than 10 minutes ago. |
+| `job` | A [job](core.md) of the core runs (a merge, an install, a push). Also: the box's processes used more than 0.25 cores on average since the previous answer (over one second when that was just now): a build, tests, a model, a server under load. An idle dev server does not count. It sums the processes of the box's own PID namespace, including the ended children they collected, and not the cgroup's `cpu.stat`: a box whose cgroup is not its own (cgroupfs without delegation, or a box inside a box) would read its host's. |
 | `wait` | Something an agent waits on that a frozen VM would freeze, for as long as the mode says ([Waits](#waits-what-an-agent-waits-on)). |
-| `hold` | `swarmbox power hold 2h [reason]` keeps the box awake for that long, at most 7 days. `holds` lists the holds and `release ID` ends one. |
+| `hold` | `swarmbox power hold 2h [reason]` keeps the box awake for that long, at most 7 days; `release ID` ends it. A program holds the box the same way and says it again before the time is over, so one that died keeps nothing awake: the bots do, for 2 minutes at a time, while one of them works. |
 
 With no blocker the box is quiet. After 2 minutes of quiet it is `suspendable`. Any blocker ends the quiet.
 
-The gateway writes the foreground and preview signals (`container/web/herdr/power-presence.mjs`) to `<SB_RUN_DIR>/power/`. Each
-file holds two times and nothing about who or what.
+A client says that somebody is there on the socket it listens on (`here`), and is forgotten with that socket. The Studio's server says
+it for all its pages and previews (`container/web/herdr/presence.mjs`), with nothing about who or what.
 
 ## Background requests: what an open page sends by itself
 
@@ -80,8 +84,7 @@ it close depends on the front door (an idle timeout, a proxy that drops what it 
   the front door wakes the VM for them.
 
 A reconnected events socket of a visible page also tells the gateway it is in the foreground. A reconnect the timer sent says so
-(`quiet`), and the gateway keeps the page in the foreground without moving `active_at`
-([power-presence.mjs](../container/web/herdr/power-presence.mjs)): a page left open does not renew the `human` blocker each time
+(`quiet`), and it stays in the foreground without counting as somebody who did something: a page left open does not renew the `human` blocker each time
 the VM wakes for a schedule.
 
 **The Previews badge slows down.** It is read when the page loads and when it shows again, then every 30 s while the person used
@@ -112,14 +115,21 @@ suspended. Linux's `nanosleep` says so. A timer set for 20 minutes, with the VM 
 awake. Waking the VM at the time does not fire it: the box wakes, stays idle and sleeps again.
 
 So the agent asks the box instead: `swarmbox power wake --in 20m "check the CI of the PR"` (or `--at 09:30`, or an ISO 8601 time).
-The box binds the wake to the caller's tab (`HC_TERMINAL_ID`, or `--tab`). It counts the time in `next_wake_at`, so the host wakes
-the VM for it. At the time, by the wall clock, the Web Studio's gateway types the text into that tab (`power-wakes.mjs`), as the
-person would. A busy agent is tried again every 10 s, for an hour at most. A tab that is gone drops the wake. From 2 minutes
-before its time until it is delivered, a wake keeps the box awake.
+The message is for the caller's own session (`HC_TERMINAL_ID`, or `--session`), in a terminal or in a chat. Its time counts in
+`next_wake_at`, so the host wakes the VM for it. At the time, by the wall clock, the core says it to the agent, as the person would.
 
-The text and the tab stay in the box (`<SB_RUN_DIR>/power/wakes/`). The host learns only the minute, the same way it learns an
-automation's. `swarmbox power wakes` lists them and `release ID` cancels one. The agents learn the command from the box's notes
-(`container/config/agent-notes.md`).
+- **Once.** When the box fell just as it was typing the text, nobody knows whether the agent got it: it is not said again.
+- A busy agent, or one with a question open, is tried again every 5 s, for an hour at most.
+- It follows the session: over a restart of the box, a move to a worktree, a change of view. A session that is over drops it. One that
+  is parked is not brought back for it.
+- It is never typed into the shell an agent left behind.
+- From 2 minutes before its time until it is said, it keeps the box awake.
+
+A wake **without a text** only has the box awake at a time (from 2 minutes before to 3 after). That is how the bots ask for the next of
+their routines: the core knows no routine.
+
+The text stays in the box. The host learns only the minute. `swarmbox power` lists what was asked, and `release ID` cancels one. The
+agents learn the command from the box's notes (`container/config/agent-notes.md`).
 
 ## Waits: what an agent waits on
 
@@ -129,13 +139,13 @@ these ([what was measured](#what-was-measured), and why). A wait comes from one 
 first:
 
 - **declared**: `swarmbox power wait --every 1m --max 2h --pid PID "the CI of PR 12"`. The agent says it waits, how often the
-  process polls, and for how long: 2 h by default, at most 7 days, or until process PID ends. `waits` lists them and `release ID`
-  ends one. The agents learn it from the box's notes.
+  process polls, and for how long: 2 h by default, at most 7 days, or until process PID ends. `release ID`
+  ends it. The agents learn it from the box's notes.
 - **from the agent's hooks**: Claude Code tells the box about its `Monitor` tasks and its scheduled prompts (`CronCreate`,
   `ScheduleWakeup` and `/loop`) through hooks the box passes it (`agent/power-hooks.json`, read by `agent/power.py`). Those keep
-  ids, kinds, cron expressions and times, nothing else, in `<SB_RUN_DIR>/power/agents/`. A scheduled prompt is a wait at its exact
-  time, with the delay Claude Code adds to a recurring cron. Its state goes with the session, the tab or the agent's process.
-- **inferred**: a tab whose agent says it awaits background tasks it started (Claude Code's `1 shell still running`, as
+  ids, kinds, cron expressions and times, nothing else. A scheduled prompt is a wait at its exact
+  time, with the delay Claude Code adds to a recurring cron. It goes with the session or the agent's process.
+- **guessed**: a session whose agent says it awaits background tasks it started (Claude Code's `1 shell still running`, as
   `background` reads it). Claude Code itself tells a server it recognizes from a wait, by its command. A server it does not
   recognize is a wait too, and the box cannot tell: this is the one source it guesses.
 
@@ -144,7 +154,7 @@ A wait with a span keeps the box awake for as long as the mode says: until it en
 minutes (`SWARMBOX_POWER_WAIT_WAKE_S`, or the host's `--min-sleep`, or the wait's own `--every` when it is longer). A box woken
 for it stays up 2 minutes (`SWARMBOX_POWER_WAIT_WINDOW_S`), or the wait's `--every` plus 30 s, so the poll can run. The poll's
 own timer resumes where it was. If the CI ended, the process ends, the agent is notified and works, and that keeps the box
-awake. An inferred wait or a monitor lasts 6 hours at most (`SWARMBOX_POWER_WAIT_MAX_S`). An inferred wait ends when the agent
+awake. A guessed wait or a monitor lasts 6 hours at most (`SWARMBOX_POWER_WAIT_MAX_S`). A guessed wait ends when the agent
 no longer says it (the task ended, or the user wrote to it).
 
 A wait at a time (an agent's scheduled prompt) wakes the VM at that minute, and keeps it awake from 2 minutes before to 3 minutes
@@ -156,14 +166,14 @@ The rules behind this, and why:
 - **The policy is the box's, and the facts stay in it.** The host gives its mode and `--min-sleep`; the box decides `suspendable`.
   A host that decided from a reported wait would have to follow a signal that changes between versions of Claude Code, and would
   learn every minute what the agents do.
-- **`risk` only with `SWARMBOX_POWER_EXPLAIN=1`**, like `blockers`. It is `wait` only for an inferred wait: a declared wait or one
+- **`risk` only with `SWARMBOX_POWER_EXPLAIN=1`**, like `blockers`. It is `wait` only for a guessed wait: a declared wait or one
   from the hooks has its wakes in `next_wake_at`.
 - **First awake, then wakes.** Most CI runs and deploys end within the first 30 minutes (balanced). After that a wake every 15
   minutes bounds both costs: a wrong guess (a server Claude Code did not recognize) costs at most 24 wakes in 6 hours, a right one
   learns its result 15 minutes late at most.
 - **The agent's own words before the box's guesses.** Claude Code's message is its own call on server against wait. The process
   tree (the foreground and the background look the same) and the transcript (a private format that holds content) are not read.
-- **The adapter is the addon's.** Reading Claude Code's hooks is in `agent/power.py` of the Claude addon; `swarmbox-power hook
+- **The adapter is the addon's.** Reading Claude Code's hooks is in `agent/power.py` of the Claude addon; `swarmbox power hook
   AGENT` is generic, so another agent with hooks needs only its own adapter.
 - **Codex keeps `STATUS=none`** in its `agent.conf`. It reports OSC 7501 anyway and `swarmbox-tabs` passes that on, so a Codex turn
   keeps the box awake. Changing `STATUS` would change the sysop's sentinel and transcript reader.
@@ -176,8 +186,8 @@ status as `hc get` gives it.
 | What Claude Code's turn left | Status after the turn | The box reads |
 |---|---|---|
 | nothing, or `python3 -m http.server` in the background | `done`, no `msg` | idle |
-| a background `sleep 90; echo CI-FINISHED` | `working`, `1 shell still running` | idle, an inferred wait |
-| an inline server, a socket that only listens, a process that prints `Serving HTTP on …` | `working`, `1 shell still running` | idle, an inferred wait |
+| a background `sleep 90; echo CI-FINISHED` | `working`, `1 shell still running` | idle, a guessed wait |
+| an inline server, a socket that only listens, a process that prints `Serving HTTP on …` | `working`, `1 shell still running` | idle, a guessed wait |
 | a `Monitor` | `working`, `1 monitor still running` | idle; a wait from the hooks |
 | a background shell and a `Monitor` | `working`, `1 shell, 1 monitor still running` | idle; waits |
 | `CronCreate`, or `/loop` with `ScheduleWakeup` | `done` | idle; a wait at its time, from the hooks |
@@ -224,24 +234,24 @@ OpenCode 2.4.3 answers the box's probe with `states=idle,working,done,blocked,er
 - Events instead of polls: a CI that calls a webhook on the host's front door would wake the VM without periodic wakes (the host's
   side; it needs authentication).
 - The Web Studio shows a wait as an idle agent with `⟳n` background tasks; it does not show declared waits or scheduled prompts.
-  `swarmbox power` and `swarmbox power waits` show them all.
+  `swarmbox power` shows them.
 
 ## The next wake
 
-`next_wake_at` is the earliest `next` of an active scheduled sysop automation (`cron`, `every` or `at`; see
-[sysop-design.md](sysop-design.md)), of a wake or of a wait, rounded down to the minute. The host wakes the VM before it, allowing
-its own resume time. `wake_tolerance_s` is how late the box may still run it. What came due while the box slept runs by the
-automations' own rules: an `every` is not caught up, and an `at` overdue by less than an hour runs.
+`next_wake_at` is the earliest time asked for or scheduled: a message, the next routine of a bot, a wait. It is rounded down to the
+minute. The host wakes the VM before it, allowing its own resume time. `wake_tolerance_s` is how late the box may still run it. What
+came due while the box slept runs by the rules of who asked: of the Sysop's automations, an `every` is not caught up, and an `at` overdue
+by less than an hour runs ([sysop-design.md](sysop-design.md)).
 
 ## What the host learns
 
 - Without `SWARMBOX_POWER_EXPLAIN=1`: `suspendable`, `recheck_after_s`, `next_wake_at`, `wake_tolerance_s`, the box's clock and the
   contract version.
-- With it: also `blockers`, the kinds above in a fixed order, and `risk`. `risk` is `wait` while an inferred wait lasts (a
+- With it: also `blockers`, the kinds above in a fixed order, and `risk`. `risk` is `wait` while a guessed wait lasts (a
   suspend now may freeze something the box guessed an agent waits on), else `none`. No tab, agent, path, count or reason is
   included.
 
-A wait adds nothing else: its wakes are minutes in `next_wake_at`, like an automation's.
+A wait adds nothing else: its wakes are minutes in `next_wake_at`, like a routine's.
 
 `swarmbox power` with no argument shows a person in the box the full reasons (which agent, how long ago someone typed, the holds'
 reasons) and what the host learns. `swarmbox power log` shows the last 200 answers exactly as they were sent.
@@ -265,13 +275,20 @@ Environment variables of the box (`swarmbox env add NAME` passes one in):
 
 ## The box notices its own sleep
 
-Every call first compares the kernel's two clocks. `CLOCK_BOOTTIME` counts the time the machine was suspended and
-`CLOCK_MONOTONIC` does not. When the first has gained more than 5 s on the second since the last call, the box slept, and it does
-what `resumed` does: the about-to-sleep mark, the quiet and the CPU mark are forgotten.
+Every 5 seconds, and before every answer, the core compares the kernel's two clocks. `CLOCK_BOOTTIME` counts the time the machine was
+suspended and `CLOCK_MONOTONIC` does not. When the first has gained more than 5 s on the second, the box slept. A clock of the wall that
+is more than a minute ahead of what a look takes says the same, for a freeze that the guest's clocks do not show.
 
-Without this, a host that misses `resumed` (its control plane restarted, a lost call) would read the quiet the box had before it
-slept. It would then suspend at once a box that had just woken for a schedule, before the sysop ran it. `resumed` stays as the
-host's own signal, and for a hypervisor freeze that the guest's clocks do not see.
+Then the quiet and the CPU mark of before are forgotten, as with `resumed`, and the core tells every client once: `box.resumed`, with
+the last moment before the sleep. The terminals are still coming back at that moment, so a message that came due meanwhile is said at
+the next look.
+
+Without this, a host that misses `resumed` (its control plane restarted, a lost call) would read the quiet the box had before it slept
+and suspend at once a box that had just woken for a schedule. `resumed` stays as the host's own signal.
+
+Two more rules follow from a clock that stands still. A deadline is compared with the wall's clock. And a time that a person has to
+answer in begins again after a sleep: the countdown before the Sysop acts, an approval, a question. The time budget of a goal does not
+run while the box sleeps.
 
 ## A policy for the host (suggested)
 

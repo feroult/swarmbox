@@ -31,7 +31,7 @@ BLOCKS = (
     ("container/scripts/swarmbox_chats.py", "terminals"),
     ("container/scripts/mux/", "terminals"),
     ("container/scripts/swarmbox-bus", "bus"),
-    ("container/scripts/swarmbox-power.py", "power"),
+    ("container/cli/", "command"),
     ("container/scripts/swarmbox-worktree.py", "worktrees"),
     ("container/scripts/swarmbox-state.py", "state"),
 )
@@ -46,7 +46,6 @@ KEPT = {b: re.compile(r"""(?i)(?:state|run)_?(?:dir|root)?\w*\b[^\n;]{0,40}['"`/
 KNOWN = {
     ("container/addons/sysop/lib/swarmbox_sysop/agent.py", "speaks to the multiplexer"),
     ("container/addons/sysop/lib/swarmbox_sysop/sentinel.py", "speaks to the multiplexer"),
-    ("container/scripts/swarmbox-power.py", "opens the files of bots"),
     ("container/scripts/swarmbox-state.py", "opens the files of bots"),
     ("container/web/herdr/chat/engine.mjs", "imports studio"),
     ("container/web/herdr/cockpit.mjs", "speaks to the multiplexer"),

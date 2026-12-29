@@ -12,6 +12,7 @@ import logins from './logins.mjs';
 import mcp from './mcp.mjs';
 import models from './models.mjs';
 import packages from './packages.mjs';
+import power from './power.mjs';
 import repositories from './repositories.mjs';
 import settings from './settings.mjs';
 import stacks from './stacks.mjs';
@@ -19,7 +20,7 @@ import storage from './storage.mjs';
 import usage from './usage.mjs';
 import worktrees from './worktrees.mjs';
 
-const ALL = { addons, box, browser, containers, folders, logins, mcp, models, packages, repositories, settings, stacks, storage, usage, worktrees };
+const ALL = { addons, box, browser, containers, folders, logins, mcp, models, packages, power, repositories, settings, stacks, storage, usage, worktrees };
 export function groupsOf(tools) {
   const made = {};
   tools.read = (name) => made[name].read();
@@ -42,6 +43,7 @@ export function groupsOf(tools) {
     },
     /** An event of the box: some groups act on what happens in the sessions. */
     heard(e) { for (const g of Object.values(made)) if (g.heard) g.heard(e); },
+    here: (client, m) => made.power.here(client, m),
     note: (dir) => made.folders.note(dir),
     start() { for (const g of Object.values(made)) if (g.start) { const stop = g.start(); if (typeof stop === 'function') stops.push(stop); } },
     stop() { for (const f of stops.splice(0)) f(); },

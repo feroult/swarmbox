@@ -2,28 +2,55 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/box-v1/listen.schema.json",
   "title": "What a client says on the WebSocket",
-  "description": "GET /v1/listen, upgraded. One socket carries everything a client listens to, except terminals. It only listens: what changes something is an HTTP request.",
+  "description": "GET /v1/listen, upgraded. One socket carries everything a client listens to, except terminals. It only listens, and says where its person is: what changes something is an HTTP request.",
   "oneOf": [
     {
       "type": "object",
-      "required": ["op", "id", "channel", "after", "types"],
+      "required": [
+        "op",
+        "id",
+        "channel",
+        "after",
+        "types"
+      ],
       "properties": {
-        "op": { "const": "listen" },
+        "op": {
+          "const": "listen"
+        },
         "id": {
           "description": "Made by the client, one for each thing it listens to on this socket.",
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{1,64}$"
         },
-        "channel": { "const": "events" },
+        "channel": {
+          "const": "events"
+        },
         "after": {
           "description": "The last event the client has dealt with; null: from now on.",
-          "anyOf": [{ "$ref": "common.schema.json#/$defs/cursor" }, { "type": "null" }]
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "types": {
           "description": "Only these; null: all.",
           "anyOf": [
-            { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true },
-            { "type": "null" }
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       },
@@ -31,32 +58,95 @@
     },
     {
       "type": "object",
-      "required": ["op", "id", "channel", "session_id", "after"],
+      "required": [
+        "op",
+        "id",
+        "channel",
+        "session_id",
+        "after"
+      ],
       "properties": {
-        "op": { "const": "listen" },
+        "op": {
+          "const": "listen"
+        },
         "id": {
           "description": "Made by the client, one for each thing it listens to on this socket.",
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{1,64}$"
         },
-        "channel": { "const": "conversation" },
-        "session_id": { "$ref": "common.schema.json#/$defs/session_id" },
+        "channel": {
+          "const": "conversation"
+        },
+        "session_id": {
+          "$ref": "common.schema.json#/$defs/session_id"
+        },
         "after": {
           "description": "null: begin with the conversation as it is.",
-          "anyOf": [{ "$ref": "common.schema.json#/$defs/cursor" }, { "type": "null" }]
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false
     },
     {
       "type": "object",
-      "required": ["op", "id"],
+      "required": [
+        "op",
+        "id"
+      ],
       "properties": {
-        "op": { "const": "unlisten" },
+        "op": {
+          "const": "unlisten"
+        },
         "id": {
           "description": "Made by the client, one for each thing it listens to on this socket.",
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Whether a person has this client before them (`foreground`), so that the box does not go to sleep under them. It holds until the client says otherwise or its socket closes. No answer comes, but for a refusal.",
+      "type": "object",
+      "required": [
+        "op",
+        "id",
+        "state",
+        "what",
+        "quiet"
+      ],
+      "properties": {
+        "op": {
+          "const": "here"
+        },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "state": {
+          "enum": [
+            "foreground",
+            "background"
+          ]
+        },
+        "what": {
+          "description": "The client itself, or a page of the person's own work that they visit through it.",
+          "enum": [
+            "client",
+            "preview"
+          ]
+        },
+        "quiet": {
+          "description": "Said again by the client itself (its socket came back), not by something the person did: it does not count as use.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false

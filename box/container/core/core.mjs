@@ -28,7 +28,7 @@ const AGENTS_MS = 5000;
 
 export const stateDirOf = (env) => path.join(env.XDG_STATE_HOME && env.XDG_STATE_HOME.startsWith('/') ? env.XDG_STATE_HOME : path.join(env.HOME || '/', '.local', 'state'), 'swarmbox', 'core');
 
-export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env), runDir = env.SB_RUN_DIR || '/tmp/swarmbox', now = Date.now, log = () => {}, journal: limits, lingerMs, chats, tabs, crash = () => {}, boxRun = hashOf([machine(), bornAt(1)]), firstShell = true } = {}) {
+export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env), runDir = env.SB_RUN_DIR || '/tmp/swarmbox', now = Date.now, log = () => {}, journal: limits, lingerMs, chats, tabs, crash = () => {}, boxRun = hashOf([machine(), bornAt(1)]), power, firstShell = true } = {}) {
   const home = env.HOME || '/';
   const settings = new Settings({ env });
   fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
@@ -59,11 +59,13 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   /** The agents of the open sessions, for a group that asks one of them for something. */
   const people = {
     list: () => [...sessions.byId.values()].filter((r) => r.session.agent).map((r) => ({
-      session: r.session.id, tab: isChat(r) ? r.address : tabOf(r) || null, title: r.session.title, agent: r.session.agent, state: r.session.state, changed_at: r.session.changed_at, path: pathOf(r.session.folder, { home }),
+      session: r.session.id, tab: isChat(r) ? r.address : tabOf(r) || null, title: r.session.title, agent: r.session.agent, state: r.session.state, stuck: Boolean(r.session.stuck_since), tasks: (isChat(r) ? r.told && r.told.tasks : r.row && (r.row.status || {}).background) || 0, changed_at: r.session.changed_at, path: pathOf(r.session.folder, { home }),
     })),
     /** Once for a request, whatever falls: its name comes from that request's. */
     say: (session, text, request, about) => once({ name: 'message', session, body: { request: { ...request, id: idOf('req', `${request.id} ${session} ${about}`) }, content: { text, images: [] }, when: 'now' } }),
     close: (session, request) => once({ name: 'action', session, body: { request: { ...request, id: idOf('req', `${request.id} ${session} close`) }, action: 'close', message_id: null } }),
+    /** Whether the agents can be seen now: the terminals, and the engine while it has a chat. */
+    seen: () => tabs.here !== false && (chats.here !== false || ![...sessions.byId.values()].some(isChat)),
     /** Once the sessions are those of now. */
     known: async () => { const o = await tabs.now().catch(() => null); await sessions.then(() => o && sessions.sawTabs(o)); },
   };
@@ -79,7 +81,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     const o = asked.work ? asked : await groups.act(name, asked, { request, begin: beginFor(request) });
     return o && o.work ? { job: begun(name, asked, o, request), result: null } : { job: null, result: o || null };
   };
-  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, told, changed, beginFor, now, log, crash, jobs: () => jobs.list() }));
+  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
   journal.watchers.add((e) => {
     groups.heard(e);
     const [group] = e.type === 'job.ended' ? e.data.kind.split('.') : [];
@@ -206,7 +208,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       const busy = r.session.state === 'working' || r.session.state === 'waiting';
       if (when === 'idle' && busy) throw unsupported('a terminal cannot keep a message for the end of the turn: send it after session.turn_ended');
       r.sent = { message: asked.about, request: request.id, at: now() };
-      const { verified } = await tabs.run(['send', tab, '--run', '-', '--slash', ...(when === 'now' ? ['--queue'] : [])], content.text)
+      const { verified } = await tabs.run(['send', tab, '--run', '-', '--slash', ...(r.session.agent ? ['--agent'] : []), ...(when === 'now' ? ['--queue'] : [])], content.text)
         .catch((err) => { if (err.code === 'timeout' || err.code === 'not_submitted') return { verified: false }; throw err; });
       if (verified === false) throw new Refusal('outcome_unknown', 'it was typed, but the agent did not begin: look at the terminal before sending it again');
       return { message: asked.about };
@@ -384,6 +386,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     jobs: () => ({ jobs: jobs.list(), cursor: journal.cursor() }),
     job: (id) => jobs.get(id),
     act,
+    here: (client, m) => groups.here(client, m),
 
     start() { jobs.start(); groups.start(); sessions.start(); },
     stop() {

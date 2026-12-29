@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import { assert, fs, path, tempDir, until } from '../support/core/kit.mjs';
 import { jobOf, shownCheckJob, shownPushJob } from '../../container/web/herdr/public/app/repo-job.js';
+import { createPresence } from '../../container/web/herdr/presence.mjs';
 import { createWorktreesView } from '../../container/web/herdr/worktrees-view.mjs';
 
 const wt = (p, more = {}) => ({ path: p, repo_root: '/r/a', branch: `sb/${path.basename(p)}`, ...more });
@@ -90,16 +91,19 @@ test('the core is followed: from now on, on from where it was after a fall, and 
   const listeners = [];
   globalThis.testSockets = listeners;
   fs.writeFileSync(path.join(web, 'node_modules', 'ws', 'index.js'), `import { EventEmitter } from 'node:events';
-export class WebSocket extends EventEmitter { constructor(url) { super(); this.url = url; this.sent = []; globalThis.testSockets.push(this); } send(d) { this.sent.push(JSON.parse(d)); } terminate() { this.emit('close'); } }\n`);
+export class WebSocket extends EventEmitter { constructor(url) { super(); this.url = url; this.sent = []; globalThis.testSockets.push(this); } get readyState() { return 1; } send(d) { this.sent.push(JSON.parse(d)); } terminate() { this.emit('close'); } }\n`);
   for (const f of fs.readdirSync(new URL('../../container/web/herdr/', import.meta.url))) if (f.endsWith('.mjs')) fs.copyFileSync(new URL(`../../container/web/herdr/${f}`, import.meta.url), path.join(web, f));
   const { CoreLink } = await import(path.join(web, 'core-link.mjs'));
   const heard = [];
   let lost = 0;
-  const link = new CoreLink({ types: ['job.ended'], told: (e) => heard.push(e.id), lost: () => { lost += 1; }, socketPath: '/x.sock', retryMs: 5 });
+  let opened = 0;
+  const link = new CoreLink({ opened: () => { opened += 1; }, types: ['job.ended'], told: (e) => heard.push(e.id), lost: () => { lost += 1; }, socketPath: '/x.sock', retryMs: 5 });
   t.after(() => link.close());
   link.start();
   const next = (n) => until(() => listeners[n - 1], `connection ${n}`);
   const say = (s, m) => s.emit('message', JSON.stringify(m));
+  const who = { what: 'client', state: 'foreground', quiet: true };
+  assert.equal(link.here(who), false, 'there is no socket yet');
   const a = await next(1);
   a.emit('open');
   assert.deepEqual([a.url, a.sent[0], lost], ['ws+unix:///x.sock:/v1/listen', { op: 'listen', id: 'events', channel: 'events', after: null, types: ['job.ended'] }, 1]);
@@ -108,11 +112,30 @@ export class WebSocket extends EventEmitter { constructor(url) { super(); this.u
   a.emit('close');
   const b = await next(2);
   b.emit('open');
-  assert.deepEqual([b.sent[0].after, heard, lost], ['c2', [1, 2], 1]);
+  assert.deepEqual([b.sent[0].after, heard, lost, opened], ['c2', [1, 2], 1, 2]);
+  link.here(who);
+  assert.deepEqual(b.sent[1], { op: 'here', id: 'client', ...who });
   say(b, { op: 'reset', id: 'events', cursor: 'c9' });
   assert.equal(lost, 2);
   link.close();
   assert.equal(listeners.length, 2);
+});
+
+test('the core is told that somebody is at a page, what they do and not what comes back by itself, and again when it was away', () => {
+  const said = [];
+  let at = 0;
+  const p = createPresence({ say: (m) => said.push([m.what, m.state, m.quiet]), now: () => at });
+  const next = (f) => { said.length = 0; f(); return [...said]; };
+  const here = ['client', 'foreground', false];
+  assert.deepEqual(next(() => p.set('a', { state: 'background' })), []);
+  assert.deepEqual(next(() => p.set('a', { state: 'foreground' })), [here]);
+  assert.deepEqual(next(() => p.set('b', { state: 'foreground' })), [here], 'a second page is somebody again');
+  assert.deepEqual(next(() => p.remove('a')), []);
+  assert.deepEqual(next(() => p.again()), [['client', 'foreground', true]]);
+  assert.deepEqual(next(() => p.set('b', { state: 'background' })), [['client', 'background', true]]);
+  assert.deepEqual(next(() => p.set('b', { state: 'foreground', quiet: true })), [['client', 'foreground', true]]);
+  assert.deepEqual(next(() => p.remove('b')), [['client', 'background', true]]);
+  assert.deepEqual(next(() => { p.traffic(); p.traffic(); at = 10000; p.traffic(); }), [['preview', 'foreground', false], ['preview', 'foreground', false]]);
 });
 
 const job = (kind, state, more = {}) => ({ job: { id: 'job_1', kind: `repositories.${kind}`, state, ran_ms: 5000, detail: { head: 'abc1234', output: 'said' }, problem: null, result: null, ...more } });

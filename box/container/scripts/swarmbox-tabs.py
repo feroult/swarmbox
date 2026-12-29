@@ -16,7 +16,7 @@ command line and, at the same time, the library the addons can import by path. N
                                                          line with the higher one is the newer
   swarmbox-tabs screen TAB [--lines N]                   the text on the tab now (JSON object, see below)
   swarmbox-tabs requests TAB                             the user's last messages in a chat, oldest first, the secrets removed
-  swarmbox-tabs send TAB (--run TEXT | --input TEXT) [--queue] [--slash]
+  swarmbox-tabs send TAB (--run TEXT | --input TEXT) [--queue] [--slash] [--agent]
                                                          type into the tab. --run types TEXT and presses Enter; --input types TEXT as it is
                                                          ({Esc} {C-c} {Enter} {Up} ... are keys, see KEYS). TEXT "-" reads stdin (long or
                                                          multi-line text: one trailing newline is dropped). --queue types although the agent in
@@ -40,7 +40,7 @@ command line and, at the same time, the library the addons can import by path. N
 Output: JSON on stdout, always. Success: the object or list above; send answers {"ok":true,"tab":"t3","pane":"t3","submitted":BOOL}, plus "verified":BOOL after a text submitted to an agent. A
 failure is {"err":CODE,"msg":TEXT} (also on stdout, so a program has one place to read) and a non-zero exit.
 Exit codes: 0 ok; 1 the call was understood and refused or failed: no_such_tab ambiguous_tab dialog_open busy_tab slash_refused
-not_submitted backend_error lock_error unsupported; 2 usage or a text that cannot be typed (usage, bad_body); 4 herdr-core is not there:
+not_submitted no_agent_here backend_error lock_error unsupported; 2 usage or a text that cannot be typed (usage, bad_body); 4 herdr-core is not there:
 no_backend (no `hc` program, or an unknown SB_TABS_BACKEND), or no_session (the herdr-core server does not answer); 5 timeout (an `hc`
 call, or an earlier send to the same tab still running).
 
@@ -111,6 +111,7 @@ from swarmbox_tabs_base import ScreenCapture, Tab, TabsBackend, TabsError  # noq
 
 HIDDEN_HERDR_ROLES = ("sysop",)                   # herdr-core labels["swarmbox.role"] values hidden from normal tab lists
 PAUSE = 0.15
+SHELLS = ("bash", "sh", "dash", "zsh", "fish", "ash")
 MAX_STEPS = 100          # steps (texts and keys) of one send: each key costs PAUSE plus an hc process (about 0.15 s)
 LOCK_TIMEOUT = 30.0      # seconds a send waits for an earlier send to the same tab
 LOCK_KEEP = 64           # lock files of tabs that are gone are deleted past this many (see Tabs._sweep_locks)
@@ -813,6 +814,11 @@ class HerdrBackend(TabsBackend):
     def prepare_send(self, tab):
         pass
 
+    def left_to_shell(self, tab):
+        """The keys of the terminal go to a shell now, not to the agent it was opened for."""
+        meta = self._get_meta(tab.id, fresh=True)
+        return (self.tab_foreground(tab) or "") in SHELLS and not swarmbox_agents.detect(meta, live=True)
+
     def _framed_write(self, tab_id, payload_bytes):
         """Deliver raw UTF-8 bytes into `tab_id` via `hc connect` framed `terminal.attach` DATA without pressing Enter."""
         meta = self._get_meta(tab_id)
@@ -1495,12 +1501,12 @@ class Tabs:
 
     def _body(self, body):
         """(steps, submit, queue, slash) of a body, or bad_body."""
-        ok = isinstance(body, dict) and 1 <= len(body) <= 3 and ("run" in body) != ("input" in body)
+        ok = isinstance(body, dict) and 1 <= len(body) <= 4 and ("run" in body) != ("input" in body)
         if ok:
-            ok = all(k in ("run", "input", "queue", "slash") for k in body) and all(isinstance(body[k], bool) for k in ("queue", "slash") if k in body)
+            ok = all(k in ("run", "input", "queue", "slash", "agent") for k in body) and all(isinstance(body[k], bool) for k in ("queue", "slash", "agent") if k in body)
         key = "run" if isinstance(body, dict) and "run" in body else "input"
         if not ok or not isinstance(body.get(key), str) or not body[key]:
-            raise TabsError("bad_body", 'a send is --run TEXT or --input TEXT (a non-empty text), with the optional --queue and --slash')
+            raise TabsError("bad_body", 'a send is --run TEXT or --input TEXT (a non-empty text), with the optional --queue, --slash and --agent')
         text = body[key]
         if "\x00" in text:
             raise TabsError("bad_body", "the text holds a NUL character")
@@ -1516,7 +1522,7 @@ class Tabs:
         has_text = any(k == "text" for k, _ in steps)
         return steps, has_text and any(k == "key" and v == "Enter" for k, v in steps), bool(body.get("queue")), bool(body.get("slash"))
 
-    def send(self, tab, run=None, input=None, queue=False, slash=False):
+    def send(self, tab, run=None, input=None, queue=False, slash=False, agent=False):
         """type into a tab: run=TEXT (TEXT and Enter) or input=TEXT (braces keys); returns {"ok", "tab", "pane", "submitted"}, and "verified"
         after a text submitted to an agent"""
         body = {k: v for k, v in (("run", run), ("input", input)) if v is not None}
@@ -1524,6 +1530,8 @@ class Tabs:
             body["queue"] = True
         if slash:
             body["slash"] = True
+        if agent:
+            body["agent"] = True
         return self.send_body(tab, body)
 
     def _agent_of(self, tab, rows=None):
@@ -1548,8 +1556,8 @@ class Tabs:
         return False, "unknown", "", None
 
     def send_body(self, tab, body):
-        """send() with its arguments as a dict: {"run": text} or {"input": text}, with the optional booleans "queue" and "slash"; bad_body
-        for anything else"""
+        """send() with its arguments as a dict: {"run": text} or {"input": text}, with the optional booleans "queue", "slash" and
+        "agent" (only to an agent that runs: a shell would take the text for a command); bad_body for anything else"""
         steps, submit, queue, slash = self._body(body)
         t = self.resolve(tab)
         done = self.backend.deliver(t, steps, submit=submit, queue=queue, slash=slash, typed="input" in body)
@@ -1558,6 +1566,8 @@ class Tabs:
         self._sweep_locks()
         with self._lock(t.id):
             self.backend.prepare_send(t)
+            if body.get("agent") and self.backend.left_to_shell(t):
+                raise TabsError("no_agent_here", "the agent of the tab does not run now, and its shell would get the text; nothing was typed")
             agent = False
             submitted = self._submitted(steps)
             adapter = None
@@ -1799,13 +1809,13 @@ def run(argv, tabs=None):
             raise usage_error("usage: requests TAB")
         return tabs.requests(rest[0])
     if cmd == "send":
-        opts, rest = parse_args(a, ("--run", "--input"), ("--queue", "--slash"))
+        opts, rest = parse_args(a, ("--run", "--input"), ("--queue", "--slash", "--agent"))
         if len(rest) != 1 or ("--run" in opts) == ("--input" in opts):
-            raise usage_error("usage: send TAB (--run TEXT | --input TEXT) [--queue] [--slash]")
+            raise usage_error("usage: send TAB (--run TEXT | --input TEXT) [--queue] [--slash] [--agent]")
         key = "--run" if "--run" in opts else "--input"
         text = read_stdin() if opts[key] == "-" else opts[key]
         return tabs.send(rest[0], run=text if key == "--run" else None, input=text if key == "--input" else None,
-                         queue="--queue" in opts, slash="--slash" in opts)
+                         queue="--queue" in opts, slash="--slash" in opts, agent="--agent" in opts)
     if cmd == "open":
         # --agent-args, --ask and --label are the chat engine's: the terminal of a conversation (chat/tabs.mjs)
         more, a = _take_labels(a)

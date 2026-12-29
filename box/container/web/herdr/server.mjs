@@ -45,8 +45,7 @@ import { createSessionsView } from './sessions-view.mjs';
 import { createWorktreesView } from './worktrees-view.mjs';
 import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
-import { createPowerPresence } from './power-presence.mjs';
-import { createPowerWakes } from './power-wakes.mjs';
+import { createPresence } from './presence.mjs';
 import { createPreviewsGallery } from './previews-gallery.mjs';
 import { handleBrowserUpgrade, setBrowserSizeLog } from './routes-browser.mjs';
 import { STUDIO_FRAME, WS_MAX_PAYLOAD } from './http-utils.mjs';
@@ -133,11 +132,12 @@ export function createGateway(options = {}) {
   const coreLink = options.hc ? null : new CoreLink({
     types: ['session.opened', 'session.changed', 'session.turn_ended', 'session.closed', 'worktree.merged', 'worktree.merge_failed', 'job.started', 'job.ended', 'group.changed'],
     told: (e) => { if (e.session_id && e.data.session) sessionsView.told(e); worktrees.told(e, hc.listSnapshot()); },
+    opened: () => presence.again(),
     lost: () => { sessionsView.refresh(); worktrees.refresh(); worktrees.refreshRepositories(hc.listSnapshot()); },
   });
+  // A page in the foreground, a preview visited: what the core counts as a person who is here (docs/power.md)
+  const presence = createPresence({ say: (m) => coreLink && coreLink.here(m) });
   if (coreLink) coreLink.start();
-  // What swarmbox-power reads: a client in the foreground, a preview visited (power-presence.mjs, docs/power.md)
-  const power = options.power || createPowerPresence();
 
   hub = createSessionHub({
     hc,
@@ -150,8 +150,8 @@ export function createGateway(options = {}) {
       promptStore,
       layoutStore,
       replyReader,
-      onStudioPresence: (ws, info) => power.set(ws, info),
-      onStudioDisconnect: (ws) => power.remove(ws),
+      onStudioPresence: (ws, info) => presence.set(ws, info),
+      onStudioDisconnect: (ws) => presence.remove(ws),
     },
   });
   if (bots) bots.start();
@@ -165,7 +165,7 @@ export function createGateway(options = {}) {
   const server = http.createServer((req, res) => {
     const m = previews.match(req);
     if (m) {
-      power.traffic();
+      presence.traffic();
       return previews.handleRequest(req, res, m);
     }
     // Every answer of the Studio, whatever route gives it, may be framed by the Studio only (a route may set a stricter policy).
@@ -196,7 +196,7 @@ export function createGateway(options = {}) {
       return;
     }
     if (pm) {
-      power.traffic();
+      presence.traffic();
       previews.handleUpgrade(req, socket, head, pm);
       return;
     }
@@ -230,7 +230,7 @@ export function createGateway(options = {}) {
 
   function shutdown() {
     if (bots) bots.close();
-    power.stop();
+    if (coreLink) coreLink.close();
     hub.stop();
     promptStore.flush();
     layoutStore.flush();
@@ -288,10 +288,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   };
   process.on('SIGTERM', onSignal);
   process.on('SIGINT', onSignal);
-
-  // The wakes of swarmbox-power (power-wakes.mjs, docs/power.md): typed into their tabs at their time. Here, in the real gateway
-  // only: a gateway a test makes must never type into the tabs of the box it runs in.
-  createPowerWakes().start();
 
   // Wait for herdr-core before listening, but not past its hello timeout (or a failed spawn): the Studio then answers, shows its
   // terminals offline, and the client's reconnect backoff brings them in when hc comes up.

@@ -78,6 +78,8 @@ export function createBots({
       journal: { head: journal.cursor(), oldest: journal.cursor(journal.oldest) }, now: new Date(now()).toISOString(),
     }),
     view: (id) => need(id).view.whole(),
+    /** What each has to do, now and at a time (power.mjs). */
+    needs: () => [...bots.values()].map(({ engine: { now: s } }) => ({ turns: s.turns, routines: s.blocks.routines || [] })),
     follow: (id) => need(id).view,
     live: (id) => need(id).engine.live,
     note: (id, name) => has(need(id), 'memory').engine.note(name),

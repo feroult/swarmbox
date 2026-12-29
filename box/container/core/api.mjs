@@ -41,5 +41,5 @@ export function createServer(core, options) {
       tell: (s) => (s.conversation ? { op: 'conversation', conversation: s.conversation } : s.changes.length ? { op: 'changes', changes: s.changes } : null),
     },
   };
-  return serverOf({ answer, journal: core.journal, channels, ...options });
+  return serverOf({ answer, journal: core.journal, channels, ...options, listening: { here: core.here, ...options.listening } });
 }

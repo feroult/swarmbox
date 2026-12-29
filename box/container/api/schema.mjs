@@ -43,6 +43,7 @@ export function checker(dir) {
     minLength: (v, n, _, at) => (typeof v !== 'string' || long(v) >= n ? '' : `${at} is too short`),
     maxLength: (v, n, _, at) => (typeof v !== 'string' || v.length <= n || long(v) <= n ? '' : `${at} is too long`),
     minimum: (v, n, _, at) => (typeof v !== 'number' || v >= n ? '' : `${at} is under ${n}`),
+    maximum: (v, n, _, at) => (typeof v !== 'number' || v <= n ? '' : `${at} is over ${n}`),
     minItems: (v, n, _, at) => (!Array.isArray(v) || v.length >= n ? '' : `${at} has too few`),
     maxItems: (v, n, _, at) => (!Array.isArray(v) || v.length <= n ? '' : `${at} has too many`),
     uniqueItems: (v, on, _, at) => (!on || !Array.isArray(v) || new Set(v.map((x) => JSON.stringify(x))).size === v.length ? '' : `${at} says one twice`),

@@ -38,6 +38,7 @@ import sys
 import threading
 import time
 
+from .clocks import steady
 from . import brain_adapter
 from . import events as eventsmod
 from . import connect, ipc, landlock
@@ -906,7 +907,7 @@ class _Pump(threading.Thread):
                 raw.close()
 
 
-def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline, clock=time.time, sleep=time.sleep, popen=subprocess.Popen,
+def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline, clock=None, sleep=time.sleep, popen=subprocess.Popen,
         on_start=None, opts=None, home=None, events=None, sandbox=True, log=None):
     """Run the brain for one goal and return a Result. stop_check() is true when the stop key was pressed; tick() is called about every 0.1 s;
     deadline is the epoch at which the brain is killed, or None when unlimited.
@@ -915,6 +916,7 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
     events: the goal's EventLog (one is opened on goal_dir/events.jsonl when None)."""
     opts = opts or options(cfg.brain)
     log = log or (lambda m: None)
+    wall, clock = clock or time.time, steady(clock)      # the budget of a goal does not run while the box sleeps
     if home:
         env = environment(env_extra, opts, home)
     else:
@@ -933,7 +935,7 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
     done_path = os.path.join(goal_dir, "done.json")
     own_events = events is None
     if own_events:
-        events = eventsmod.EventLog(os.path.join(goal_dir, "events.jsonl"), clock, log)
+        events = eventsmod.EventLog(os.path.join(goal_dir, "events.jsonl"), wall, log)
     write_dirs = None
     if home and sandbox:
         write_dirs = sandbox_dirs(home, goal_dir) if landlock.abi() else None
@@ -1380,9 +1382,9 @@ class Runtime:
             pass
 
     # ---- one goal
-    def run_goal(self, cfg, goal, goal_dir, stop_check, tick, deadline, events, opts, clock=time.time, log=None, grace=None):
+    def run_goal(self, cfg, goal, goal_dir, stop_check, tick, deadline, events, opts, clock=None, log=None, grace=None):
         """Send one goal and follow its turn to the end; the same Result as run()."""
-        log = log or self.log
+        log, clock = log or self.log, steady(clock)
         grace = GRACE_AFTER_DONE if grace is None else grace
         program = self.program
         done_path = os.path.join(goal_dir, "done.json")

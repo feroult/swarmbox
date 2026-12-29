@@ -71,4 +71,4 @@ power-v1/
 ```
 
 The box's tests check every example against its schema (`box/tests/fast/test_contracts.py`), and every answer
-`swarmbox-power` prints against the same schemas.
+`swarmbox power` prints against the same schemas.

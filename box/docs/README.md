@@ -28,6 +28,7 @@ they are in the git history.
 - [browser.md](browser.md): the shared headless Chromium the agents drive, and the Browser page.
 - [mcp.md](mcp.md): the MCP servers every agent gets, configured once.
 - [stacks.md](stacks.md): each project brings its own programs with a Nix stack (`swarmbox-stack`).
+- [commands.md](commands.md): `swarmbox GROUP ACTION`, the command inside the box.
 - [power.md](power.md): `swarmbox power`, for a host that suspends the VM the box runs in.
 
 ## Guides: addons

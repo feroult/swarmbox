@@ -25,7 +25,7 @@ test('a terminal is opened, told, renamed, written to and closed', async (t) => 
   assert.deepEqual((({ code, retryable }) => [code, retryable])(await api.bad('POST', `/v1/sessions/${id}/messages`, say('too soon'))), ['busy', true]);
   tabs.set('t1', { state: 'idle' });
   const m = await api.act(id, 'messages', say('/clear'));
-  assert.deepEqual(tabs.ran.at(-1), ['send', 't1', '--run', '-', '--slash', '--queue', '/clear']);
+  assert.deepEqual(tabs.ran.at(-1), ['send', 't1', '--run', '-', '--slash', '--agent', '--queue', '/clear']);
   tabs.set('t1', { state: 'working' });
   tabs.set('t1', { state: 'blocked', msg: 'Allow?' });
   tabs.set('t1', { state: 'working' });

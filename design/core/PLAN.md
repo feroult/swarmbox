@@ -24,7 +24,9 @@ A stage is closed only when its fast tests, its slow tests in nested Podman and 
 ## 3. The core owns the box
 - [x] Jobs, administration, settings, usage
 - [x] Worktrees, repositories, folders, merges that wait
-- [ ] Pins, wakes and power, sentinel, previews
+- [x] The sessions over a restart: kept, parked, resumed
+- [x] Power: what keeps the box awake, what wakes it, who is here, a box that slept
+- [ ] Sentinel, previews
 - [ ] One command, `swarmbox`
 
 ## The Sysop's model on the Chat engine

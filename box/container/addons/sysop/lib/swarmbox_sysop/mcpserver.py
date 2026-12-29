@@ -35,6 +35,7 @@ import types
 
 from . import audit as auditmod
 from . import automations as automod
+from .clocks import slept, steady_clock
 from . import brain_adapter, humantime, ipc, notes, observer_adapter, paths, policy, tabsclient
 from .agents import registry
 
@@ -42,6 +43,7 @@ SUPPORTED = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 SERVER_NAME = "sysop"
 QUIET = 0.5            # seconds the screen must not change
 SETTLE_CAP = 6.0
+SLEPT = 2.0            # seconds asleep that a wait of the user's answer minds
 POLL = 0.1
 AGENT_CAP = 1.5         # the settle of an agent's tab: enough to see it take the prompt; its screen never stands still while it works
 # A goal that waits holds the conversation: the user cannot ask for anything else meanwhile. The limit is the host's, not a request to the brain;
@@ -311,6 +313,7 @@ class Server:
         self.ncalls = 0
         self.tabs = tabs or tabsclient.Tabs()
         self.clock, self.sleep = clock, sleep
+        self.wall, self.slept = time.time, slept
         self.settle_args = {"quiet": QUIET, "cap": SETTLE_CAP, "step": POLL}      # tests shorten them
         self.audit = auditmod.Audit(ctx.audit_path, ctx.goal, ctx.source, clock)
         self.policy = policy.Policy(ctx.autonomy, ctx.countdown, ctx.approval_timeout, ctx.max_steps, ctx.deadline, clock)
@@ -508,8 +511,10 @@ class Server:
         mode = route.action          # veto | approve
         deadline = now + route.seconds
         ipc.remove(dec)
-        ipc.write_json(pend, {"id": pid, "goal": self.ctx.goal, "tab": tab["tab"], "label": tab.get("label", tab["tab"]), "kind": kind, "text": text,
-                              "risk": verdict.level, "reasons": verdict.reasons[:8], "mode": mode, "created": now, "deadline": deadline})
+        waits = {"id": pid, "goal": self.ctx.goal, "tab": tab["tab"], "label": tab.get("label", tab["tab"]), "kind": kind, "text": text,
+                 "risk": verdict.level, "reasons": verdict.reasons[:8], "mode": mode, "created": now, "deadline": deadline}
+        ipc.write_json(pend, waits)
+        asleep = self.slept()
         a.append("decision", decision="waiting", mode=mode, id=pid, kind=kind, tab=tab["tab"], text=text, verdict=verdict.as_dict(), seconds=route.seconds)
         self.emit("approval", id=self.call_id, approval_id=pid, state="waiting", mode=mode, risk=verdict.level, reasons=verdict.reasons[:8],
                   text=text[:2000], tab=tab["tab"], label=tab.get("label", tab["tab"]), kind=kind, deadline=deadline)
@@ -532,6 +537,9 @@ class Server:
                         decided_by = str(d.get("by") or "").strip() or None
                         break
                 now = self.clock()
+                if self.slept() - asleep > SLEPT:       # nobody could answer while the box slept: they get the whole time again
+                    asleep, deadline = self.slept(), now + route.seconds
+                    ipc.write_json(pend, dict(waits, deadline=self.wall() + route.seconds))
                 if self.ctx.deadline is not None and now >= self.ctx.deadline:
                     outcome = "goal_deadline"
                 elif now >= deadline:
@@ -1263,7 +1271,9 @@ class Server:
             deadline = min(deadline, self.ctx.deadline)
         pend, ans = os.path.join(self.ctx.goal_dir, "pending_question.json"), os.path.join(self.ctx.goal_dir, "answer.json")
         ipc.remove(ans)
-        ipc.write_json(pend, {"id": qid, "goal": self.ctx.goal, "question": question, "options": options, "created": now, "deadline": deadline})
+        waits = {"id": qid, "goal": self.ctx.goal, "question": question, "options": options, "created": now, "deadline": deadline}
+        ipc.write_json(pend, waits)
+        asleep = self.slept()
         self.audit.append("question", id=qid, question=question, options=options, seconds=seconds)
         self.emit("question", id=self.call_id, state="waiting", text=question, options=options, deadline=deadline)
         answer, why = None, "timeout"
@@ -1276,6 +1286,9 @@ class Server:
                 if isinstance(a, dict) and a.get("id") == qid and isinstance(a.get("answer"), str) and a["answer"].strip():
                     answer, why = a["answer"].strip()[:1000], "answered"
                     break
+                if self.slept() - asleep > SLEPT:
+                    asleep, deadline = self.slept(), self.clock() + seconds
+                    ipc.write_json(pend, dict(waits, deadline=self.wall() + seconds))
                 if self.clock() >= deadline:
                     break
                 self.sleep(0.1)
@@ -1552,14 +1565,6 @@ class Server:
         except Exception as e:
             self.log("handle failed: %r" % e)
             return {"jsonrpc": "2.0", "id": msg.get("id") if isinstance(msg, dict) else None, "error": {"code": -32603, "message": "internal error"}}
-
-
-def steady_clock():
-    """The wall clock of now, advanced by the monotonic clock: a countdown or the time budget of a goal (epochs, compared in this process) must not be
-    stretched by a wall clock that jumps back (NTP, a laptop that wakes up), nor cut short by one that jumps forward. One goal lives for minutes, so
-    the two clocks cannot drift apart enough to matter."""
-    w0, m0 = time.time(), time.monotonic()
-    return lambda: w0 + (time.monotonic() - m0)
 
 
 def emitter(stream):

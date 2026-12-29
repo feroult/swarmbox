@@ -7,8 +7,8 @@ const RETRY_MAX_MS = 5000;
 const LOST_MS = 45000; // the core pings every 20 s
 
 export class CoreLink {
-  constructor({ types = null, told = () => {}, lost = () => {}, socketPath = socketOf('box'), retryMs = RETRY_MS } = {}) {
-    Object.assign(this, { types, told, lost, socketPath, retryMs, wait: retryMs, cursor: null, ws: null, timer: null, closed: false });
+  constructor({ types = null, told = () => {}, lost = () => {}, opened = () => {}, socketPath = socketOf('box'), retryMs = RETRY_MS } = {}) {
+    Object.assign(this, { types, told, lost, opened, socketPath, retryMs, wait: retryMs, cursor: null, ws: null, timer: null, closed: false });
   }
 
   async start() {
@@ -22,6 +22,7 @@ export class CoreLink {
       this.wait = this.retryMs;
       alive();
       ws.send(JSON.stringify({ op: 'listen', id: 'events', channel: 'events', after: this.cursor, ...(this.types ? { types: this.types } : {}) }));
+      this.opened();
       if (!this.cursor) this.lost();
     });
     ws.on('ping', alive);
@@ -41,6 +42,13 @@ export class CoreLink {
       if (this.timer.unref) this.timer.unref();
       this.wait = Math.min(this.wait * 1.5, RETRY_MAX_MS);
     });
+  }
+
+  /** Who is here (presence.mjs), on this socket; false while there is none. */
+  here(m) {
+    if (!this.ws || this.ws.readyState !== 1) return false;
+    this.ws.send(JSON.stringify({ op: 'here', id: m.what, ...m }));
+    return true;
   }
 
   close() { this.closed = true; clearTimeout(this.timer); if (this.ws) this.ws.terminate(); }

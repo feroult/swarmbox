@@ -764,6 +764,17 @@ class Countdown(Rig):
         self.assertEqual(len(self.tabs.sent), 1)
         self.assertEqual([x["decision"] for x in self.events("decision")], ["waiting", "allowed"])
 
+    def test_a_box_that_slept_gives_the_user_the_whole_countdown_again(self):
+        self.build(countdown=5)
+        asleep = [0.0]
+        self.srv.slept, self.srv.wall = lambda: asleep[0], lambda: self.clock() + asleep[0]
+        self.clock.at(4, lambda: asleep.__setitem__(0, 3600.0))
+        t0, last = self.clock(), []
+        self.clock.hooks.append(lambda: last.append(ipc.read_json(os.path.join(self.gdir, "pending_action.json")) or last[-1]))
+        self.ok("run", tab="@1", command="ls")
+        self.assertAlmostEqual(self.clock() - t0, 9, delta=0.7)
+        self.assertAlmostEqual(last[-1]["deadline"] - (t0 + 3600), 9, delta=0.3, msg="and the panel shows the time of the wall")
+
     def test_the_pending_file_says_what_the_panel_needs(self):
         seen = []
         self.panel(lambda p: seen.append(p) or None)

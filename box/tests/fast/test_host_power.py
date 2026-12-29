@@ -1,4 +1,4 @@
-"""`swarmbox power` on the host (docs/power.md): it runs swarmbox-power in a running box, and never starts a box that is not running:
+"""`swarmbox power` on the host (docs/power.md): it runs the same command in a running box, and never starts a box that is not running:
 it answers the power-v1 error not_running instead, so a host asking whether it may suspend gets an answer, not a started box."""
 import json
 import os
@@ -12,7 +12,7 @@ from host_support import UpBase  # noqa: E402
 
 
 class HostPower(UpBase):
-    def test_a_running_box_answers_through_swarmbox_power(self):
+    def test_a_running_box_answers(self):
         self.podman()
         r = self.run_h("power", "state", "--json")
         self.assertEqual(r.returncode, 0, r.stderr)

@@ -89,3 +89,15 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 83 | The cleaner of worktrees is told which folders are held | it asks the core | what the core runs never asks the core: no circle |
 | 84 | The Sysop wakes by the session's id or name, through the core | keep a command for it | programs with an API use the API |
 | 85 | What is typed into an agent that has just opened waits until its screen stood still for 1 s (6 s at most) | report `outcome_unknown`; type it twice | measured: OpenCode opens a menu and Grok loses the text when typed within half a second of saying "idle" |
+| 86 | The core alone decides about power, and keeps what was asked in its own state, over a restart | leave it in a program that reads everybody's files; a service of its own | one owner; the program had to read the Studio's, the Sysop's and the terminals' files |
+| 87 | A message at a time is for a session, not a tab, and is said once: a fall while it is typed drops it | type it again when in doubt | an agent told twice does the work twice; the text stays on its screen for who looks |
+| 88 | A parked session is not brought back by its message: the message is kept for an hour, then dropped | resume it to say it | who parked it by hand did not ask for it to run |
+| 89 | A client is present through its open socket, with no file and no time to renew | a file with an expiry; a request every 20 s | it ends by itself when the client dies |
+| 90 | The bots, not the Sysop, tell the core that they work and when the next routine is | the engine of the Sysop tells it; the core reads its automations | holds for any bot and survives the change of its engine |
+| 91 | A hold that a program makes lasts 2 minutes and is said again each minute | a hold with no end, released at the end | a bot that dies keeps nothing awake |
+| 92 | After a sleep the core waits one look (5 s) before it says what came due | at once | the terminals are still coming back |
+| 93 | A message for an agent is refused when a shell is in front of its terminal | type it anyway, as before | found end to end: the text ran as a command of the shell |
+| 94 | After a sleep, the countdown, an approval and a question start again; the budget of a goal does not run while asleep | go on from where they were; let them end | nobody could answer while the box slept |
+| 95 | `swarmbox power` has one list of what was asked; `holds`, `wakes`, `waits` leave | keep the three | one list, one shape |
+| 96 | `power state\|prepare\|abort\|resumed` answer in the words of power-v1 also in the box, as an exception to the common format | wrap them in the common format | the machine that asks is another product with a contract of its own |
+| 97 | The command of the box is written with Python's own argument reader, one module per group | the hand-written reader of each program; Node | help, errors and exit codes come out the same for every group |

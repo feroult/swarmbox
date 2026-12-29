@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 
 export class Tabs {
   constructor({ env = process.env, bin = env.SWARMBOX_CORE_TABS_CMD || 'swarmbox-tabs', log = () => {}, backoff = [200, 1000, 5000, 15000] }) {
-    Object.assign(this, { env, bin, log, backoff, stopped: false });
+    Object.assign(this, { env, bin, log, backoff, stopped: false, here: false });
   }
 
   run(args, stdin = '') {
@@ -35,6 +35,7 @@ export class Tabs {
       createInterface({ input: p.stdout }).on('line', (line) => {
         let o = null;
         try { o = JSON.parse(line); } catch (_) { return; }
+        this.here = !o.err;
         if (o.err) { this.log(`the terminals are not followed: ${o.msg || o.err}`); return; }
         tries = 0;
         told(o);
@@ -46,6 +47,7 @@ export class Tabs {
     const again = () => {
       if (due || this.stopped) return;
       due = true;
+      this.here = false;
       if (!tries) this.log('the terminals are not followed for a moment');
       this.timer = setTimeout(() => { due = false; open(); }, this.backoff[Math.min(tries, this.backoff.length - 1)]);
       tries += 1;

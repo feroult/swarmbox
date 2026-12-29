@@ -342,6 +342,17 @@ class TestSend(Base):
         self.assertEqual(self.typed("t1"), ["/bin/ls", "<enter>"])
         self.assertEqual(self.typed("t2"), ["/clear", "<enter>"])
 
+    def test_a_text_for_an_agent_is_not_typed_into_the_shell_it_left(self):
+        shell = {"labels": {"swarmbox.agent": "claude"}, "argv": ["/bin/bash", "-lic", "claude; exec /bin/bash -l"], "foreground": {"name": "bash", "argv": ["/bin/bash", "-l"]}}
+        self.add("t3", "left", **shell)
+        self.add("t4", "there", **dict(shell, foreground={"name": "claude", "argv": ["claude"]}))
+        d = self.ft.driver(pause=0)
+        self.assertEqual(self.code(d.send_body, "t3", {"run": "go on", "agent": True})[0], "no_agent_here")
+        self.assertEqual(self.ft.sent(), [])
+        d.send_body("t4", {"run": "go on", "agent": True})
+        d.send_body("t3", {"run": "ls", "queue": True})
+        self.assertEqual([self.typed("t4"), self.typed("t3")], [["go on", "<enter>"], ["ls", "<enter>"]])
+
     def test_input_text_without_enter_is_raw(self):
         d = self.ft.driver(pause=0)
         d.send_body("t2", {"input": "/not-judged"})

@@ -390,7 +390,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, sess
             options.onStudioPresence(ws, {
               state: msg.state,
               agentId: typeof msg.agent_id === 'string' ? msg.agent_id : null,
-              // a page whose socket came back by itself says where it is again: not a change a person made (power-presence.mjs)
+              // a page whose socket came back by itself says where it is again: not a change a person made (presence.mjs)
               quiet: msg.quiet === true,
             });
           } catch (_) {}

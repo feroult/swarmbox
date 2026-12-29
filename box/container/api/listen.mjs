@@ -7,7 +7,7 @@ const TOGETHER_MS = 15;   // the pieces of an answer that come this close go in 
 const PING_MS = 20000;
 const LOST_MS = 60000;    // no word, not even a pong
 
-export function listen(ws, { journal, channels, check, togetherMs = TOGETHER_MS, room = ROOM, pingMs = PING_MS, lostMs = LOST_MS }) {
+export function listen(ws, { journal, channels, check, here = () => {}, togetherMs = TOGETHER_MS, room = ROOM, pingMs = PING_MS, lostMs = LOST_MS }) {
   const on = new Map(); // id -> { give, stop }
   const say = (o) => ws.send(JSON.stringify(o));
   const free = () => ws.open && ws.behind < room;
@@ -73,6 +73,7 @@ export function listen(ws, { journal, channels, check, togetherMs = TOGETHER_MS,
     if (!id) { ws.close(1008, 'every message names itself (id)'); return; }
     const wrong = check('listen', m);
     if (wrong) { refused(id, badRequest(wrong)); return; }
+    if (m.op === 'here') { here(ws, m); return; }
     drop(id);
     if (m.op === 'unlisten') say({ op: 'unlistened', id });
     else if (on.size >= 100) refused(id, unsupported('100 things at once are the most'));
@@ -81,5 +82,5 @@ export function listen(ws, { journal, channels, check, togetherMs = TOGETHER_MS,
   });
   ws.on('drain', () => { for (const l of [...on.values()]) l.give(); });
   const beat = setInterval(() => { if (Date.now() - ws.heard > lostMs) ws.socket.destroy(); else ws.ping(); }, pingMs);
-  ws.on('close', () => { clearInterval(beat); for (const id of [...on.keys()]) drop(id); });
+  ws.on('close', () => { clearInterval(beat); here(ws, null); for (const id of [...on.keys()]) drop(id); });
 }

@@ -1,5 +1,5 @@
 """Claude Code's power adapter (docs/power.md, "What was measured"): one event of its hooks (agent/power-hooks.json, which the box passes with --settings)
-as what swarmbox-power keeps of it. Measured with Claude Code 2.1.341:
+as what the power of the box keeps of it. Measured with Claude Code 2.1.341:
 
 - PostToolUse of Monitor answers {"taskId", "timeoutMs", "persistent"}; of CronCreate {"id", "recurring", "nextFireAt" (ms, with the
   delay Claude Code adds to a recurring cron), "maxAgeMs"}; of CronDelete {"id"}; of ScheduleWakeup {"scheduledFor" (ms)}.

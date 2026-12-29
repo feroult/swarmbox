@@ -157,3 +157,63 @@ ALL PASS
 ```
 
 Fast suite: 265 files, 3569 tests, 0 failed, 29.5 s. Slow suite in its container: 22 files, 171 tests, 0 failed files, 437.4 s (wall 149.5 s, -j 6).
+
+## Stage 3: the sessions over a restart, and power (2026-12-29)
+
+`tests/e2e/restart.sh claude copilot grok opencode agy`, two real restarts of the box, Web Studio off:
+
+```
+== first
+PASS claude: at work in a terminal, and it learns something  2834 ms
+PASS agy: at work in a terminal, and it learns something  6858 ms
+PASS grok: at work in a terminal, and it learns something  7075 ms
+PASS copilot: at work in a terminal, and it learns something  8100 ms
+PASS opencode: at work in a terminal, and it learns something  10233 ms
+PASS a chat, a shell and an agent parked by hand  719 ms
+ALL PASS
+== second
+PASS claude: at work again under the same id, with its name and what it knew  2776 ms
+PASS grok: at work again under the same id, with its name and what it knew  4155 ms
+PASS agy: at work again under the same id, with its name and what it knew  6062 ms
+PASS opencode: at work again under the same id, with its name and what it knew  6366 ms
+PASS copilot: at work again under the same id, with its name and what it knew  7018 ms
+PASS the chat is there, the shell is an empty one in its folder, the one parked by hand waits, and each terminal is one  61 ms
+PASS from now on they wait parked  3 ms
+ALL PASS
+== third
+PASS all of them wait, with no terminal  2113 ms
+PASS claude: resumed, it goes on  2933 ms
+PASS grok: resumed, it goes on  4101 ms
+PASS opencode: resumed, it goes on  5083 ms
+PASS copilot: resumed, it goes on  6001 ms
+PASS agy: resumed, it goes on  8217 ms
+ALL PASS
+```
+
+`tests/e2e/power.sh`, all six agents, Web Studio off. Every process of the box is stopped for 100 s; no machine was really suspended, which this
+box cannot do. That stays to be proved in a VM.
+
+```
+PASS codex: it asks the box to carry on in 15 s, and gets its message once  32922 ms
+PASS claude: it asks the box to carry on in 15 s, and gets its message once  33930 ms
+PASS opencode: it asks the box to carry on in 15 s, and gets its message once  34925 ms
+PASS agy: it asks the box to carry on in 15 s, and gets its message once  35927 ms
+PASS copilot: it asks the box to carry on in 15 s, and gets its message once  36931 ms
+PASS grok: it asks the box to carry on in 15 s, and gets its message once  38608 ms
+PASS claude: a command it left in the background is a wait that the box guesses (Waits waits on 1 task of its own) 5304 ms
+PASS claude: its hooks tell its monitor and the time of its scheduled prompt  6708 ms
+PASS claude: they end with its session  1363 ms
+PASS the machine is refused while something holds the box, and learns only the minute of a wake  1488 ms
+ALL PASS
+== frozen for 100 s
+PASS the box tells once that it was away  7 ms
+PASS codex: the message whose time passed meanwhile comes, once  18207 ms
+PASS claude: the message whose time passed meanwhile comes, once  18420 ms
+PASS grok: the message whose time passed meanwhile comes, once  18643 ms
+PASS opencode: the message whose time passed meanwhile comes, once  18854 ms
+PASS agy: the message whose time passed meanwhile comes, once  19766 ms
+PASS copilot: the message whose time passed meanwhile comes, once  20004 ms
+PASS and nothing more is told  1006 ms
+ALL PASS
+exit 0
+```

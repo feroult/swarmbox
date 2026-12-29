@@ -498,7 +498,7 @@ def effective_status(status, env=None):
     """The OSC 7501 status as the box reads it: a `working` whose `msg` is all of the IDLE_MSG of the agent that reported it (its `app`)
     is `idle`, its msg kept; the numbers in that msg, added up, are how many background tasks the turn left that the agent awaits
     (`background`). Claude Code says `working` with "1 shell still running" or "1 shell, 1 monitor still running" after a turn that left
-    tasks it will be notified about: the agent waits for the user, and swarmbox-power counts the tasks as a wait (docs/power.md, "What was measured").
+    tasks it will be notified about: the agent waits for the user, and the power of the box counts the tasks as a wait (docs/power.md, "What was measured").
     Anything else is returned as it is."""
     if not isinstance(status, dict) or status.get("state") != "working" or not status.get("msg"):
         return status
