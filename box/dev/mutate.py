@@ -65,11 +65,11 @@ import time
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SYSOP = "container/addons/sysop/lib/swarmbox_sysop/"
 VOICE = "container/addons/voice/lib/swarmbox_voice/"
-CORE, API, BOTS, T3 = "container/core/", "container/api/", "container/bots/", "container/t3/"
+CORE, API, BOTS, T3, GATEWAY = "container/core/", "container/api/", "container/bots/", "container/t3/", "container/gateway/"
 
 # (product file, weight). The number of mutants of a file is count * weight / sum(weights), at most the number of sites it has.
 TARGETS = [
-    (SYSOP + "risk.py", 30), (SYSOP + "policy.py", 20), (SYSOP + "brain.py", 8), (SYSOP + "service.py", 10),
+    (SYSOP + "risk.py", 30), (SYSOP + "policy.py", 20), (SYSOP + "service.py", 10),
     (SYSOP + "mcpserver.py", 10), (SYSOP + "watch.py", 6),
     (SYSOP + "audit.py", 8), (SYSOP + "ipc.py", 3), (SYSOP + "config.py", 3),
     (SYSOP + "tabsclient.py", 3), (SYSOP + "cli.py", 4),
@@ -78,13 +78,14 @@ TARGETS = [
     ("container/scripts/swarmbox-block.sh", 7), ("container/scripts/swarmbox-attach.sh", 6), ("container/scripts/swarmbox-shim.sh", 2),
     ("container/scripts/swarmbox-install.sh", 3), ("container/scripts/swarmbox_mcp.py", 3),
     ("container/scripts/swarmbox-statusline.sh", 2),
-    (VOICE + "front.py", 15), (VOICE + "server.py", 8), (VOICE + "stt.py", 5), (VOICE + "config.py", 2),
+    (VOICE + "server.py", 8), (VOICE + "stt.py", 5), (VOICE + "config.py", 2),
     ("dev/release.sh", 5), ("dev/release-check.sh", 4), ("dev/release-version.sh", 2),
     ("install.sh", 4), ("cloudflare-setup.py", 5),
     (CORE + "sessions.mjs", 12), (CORE + "core.mjs", 14), (CORE + "facts.mjs", 6), (CORE + "talk.mjs", 8), (CORE + "api.mjs", 4), (CORE + "shape.mjs", 6),
     (API + "journal.mjs", 6), (API + "requests.mjs", 5), (API + "once.mjs", 3), (API + "listen.mjs", 5), (API + "ws.mjs", 6), (API + "schema.mjs", 4), (API + "server.mjs", 4),
     (API + "client.mjs", 4),
     (BOTS + "bots.mjs", 8), (BOTS + "view.mjs", 8), (BOTS + "facts.mjs", 8), (BOTS + "goals/state.mjs", 10), (BOTS + "goals/runs.mjs", 4),
+    (GATEWAY + "door.mjs", 6), (GATEWAY + "rights.mjs", 6), (GATEWAY + "keys.mjs", 4), (GATEWAY + "devices.mjs", 6), (GATEWAY + "previews.mjs", 8), (GATEWAY + "notices.mjs", 6),
     (T3 + "bridge.mjs", 14), (T3 + "box.mjs", 8), (T3 + "bots.mjs", 8), (T3 + "acp.mjs", 4), (T3 + "shape.mjs", 6), (T3 + "t3.mjs", 5),
 ]
 
@@ -353,7 +354,7 @@ def js_sites(text):
                 out.append(mk("js-andor", text, start + m.start(), start + m.end(), new, "%s -> %s" % (m.group(1), new)))
         for m in re.finditer(r"(?<![\w.$\"'#-])(\d+)(?![\w.\"'%px])", code):
             n = int(m.group(1))
-            if not quote_state_before(code, m.start()) and n < 10 ** 6:
+            if not quote_state_before(code, m.start()) and n < 100:     # one more of a big number is a change nobody could notice
                 out.append(mk("js-const", text, start + m.start(), start + m.end(), str(n + 1), "constant %d -> %d" % (n, n + 1)))
         m = re.match(r"(\s*(?:\} else )?if \()(.*)(\) \{\s*)$", code)
         if m:

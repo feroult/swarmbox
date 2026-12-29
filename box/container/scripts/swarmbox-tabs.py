@@ -98,6 +98,7 @@ import select
 import struct
 import subprocess
 import sys
+import threading
 import time
 
 for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox"):
@@ -871,6 +872,8 @@ class HerdrBackend(TabsBackend):
                         # Enter that follows (`hc keys`) then waits for about 3 s of quiet. The user's own typing still holds it back.
                         input_kind = INPUT_AUTOMATIC if msg["result"].get("automatic_input") is True else INPUT_DATA
 
+            # what the terminal draws meanwhile is read and dropped: an agent that draws a lot as it opens would fill the pipe, and hc would never end
+            threading.Thread(target=_drop, args=(proc.stdout,), daemon=True).start()
             for i in range(0, len(payload_bytes), CHUNK):
                 write_frame(channel, input_kind, payload_bytes[i:i + CHUNK])
             time.sleep(0.02)
@@ -1113,6 +1116,14 @@ class HerdrBackend(TabsBackend):
         if state in ("idle", "done", "error"):
             return True, "idle"
         return None
+
+
+def _drop(stream):
+    try:
+        while stream.read(1 << 16):
+            pass
+    except (OSError, ValueError):
+        pass
 
 
 def _read_status(term):

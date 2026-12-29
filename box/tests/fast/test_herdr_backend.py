@@ -216,6 +216,8 @@ if cmd == "connect":
                 ok = json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {"channel": 7, "terminal": tid}}).encode()
                 sys.stdout.buffer.write(struct.pack("<IBI", 0, 0, len(ok)) + ok)
                 sys.stdout.buffer.flush()
+                for _ in range(st.get("draws", 0)):      # what the terminal draws goes to whoever is attached, read or not
+                    sys.stdout.buffer.write(struct.pack("<IBI", 7, 0, 65536) + b"x" * 65536)
         elif ch == 7 and kind == 0:
             log({"framed_data": {"terminal": attached_tid, "text": payload.decode("utf-8", "replace")}})
         elif ch == 7 and kind == 2:
@@ -404,6 +406,14 @@ class HerdrTabsTest(unittest.TestCase):
         keys = [e["keys"]["keys"][0] for e in entries if "keys" in e]
         self.assertEqual(framed, ["echo !?{} café"])
         self.assertEqual(keys, ["esc", "shift+tab", "ctrl+c", "alt+x", "f5", "pageup", "delete", "enter"])
+
+    def test_a_terminal_that_draws_a_lot_meanwhile_does_not_hold_back_the_enter(self):
+        """Codex, grok and OpenCode draw more than a pipe holds as they open: nobody read it, hc never ended, and the Enter was never pressed."""
+        self.write_state({"terminals": [{"address": "t1", "name": "a", "agent": "bash", "cwd": "/tmp", "state": "live", "cols": 100, "rows": 30, "created_ms": 1, "reported": False}],
+                          "screens": {"t1": "$ "}, "draws": 4})
+        self.assertTrue(tabs_mod.Tabs(backend="herdr", binary=self.hc_bin, run_dir=self.run_dir, pause=0.0, verify_timeout=0.0, timeout=2).send("t1", run="hi")["submitted"])
+        entries = self.read_log()
+        self.assertEqual([e["framed_data"]["text"] for e in entries if "framed_data" in e] + [e["keys"]["keys"][0] for e in entries if "keys" in e], ["hi", "enter"])
 
     def test_native_osc7501_blocked_and_busy_and_idle(self):
         # 1. OSC 7501 blocked -> dialog_open

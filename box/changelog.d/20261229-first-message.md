@@ -1,0 +1,1 @@
+- Fixed: a message sent to Codex, grok or OpenCode right after it opens is sent, not left written in its box.
