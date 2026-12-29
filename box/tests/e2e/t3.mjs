@@ -179,6 +179,7 @@ await step('the Sysop is in T3: what is said to it anywhere is in one thread, an
   await go(th);
   await page.write('And of Kenya? Answer with one word and do nothing in the box.');
   await page.sees(/Nairobi/, LONG);
+  await until(async () => (await sysop.view()).turns.every((t) => t.ended_at), 'the turn over', LONG); // its words are on the page before it ends
   assert.deepEqual((await sysop.view()).turns.map((t) => [t.reply.match(/tokyo|nairobi/i)?.[0].toLowerCase()]), [['tokyo'], ['nairobi']]);
   await page.shot(`${SHOTS}/sysop.png`);
   return th.title;
@@ -230,6 +231,20 @@ await step('T3 is killed in the middle of a turn: the agent goes on, T3 comes ba
   assert.notEqual(pids('t3/t3 serve')[0], was);
   assert.match(r.got, /kiwi/i);
   return `${r.users} messages in T3`;
+});
+await step('a page of T3 left open connects again by itself, and that is nobody at the box', async () => {
+  await page.go(await page.eval('location.href'));
+  const visit = async () => (await api.get('/v1/power')).state.awake.find((a) => a.what === 'somebody visited a preview')?.until || null;
+  const lines = () => fs.readFileSync('/proc/net/tcp', 'utf8').split('\n').filter((l) => / 0100007F:[0-9A-F]{4} 0100007F:0EBD 01 /.test(l)).length; // open ones to port 3773
+  await until(lines, 'the page on its line');
+  await sleep(11000); // the gateway says a visit at most every ten seconds: one that counted would be said now
+  const before = await visit();
+  assert.ok(before, 'opening the page is a visit');
+  process.kill(pids('t3/t3 serve')[0], 'SIGKILL');
+  await until(() => !lines(), 'the line cut', 10000);
+  await until(lines, 'the page on its line again', 90000);
+  await sleep(3000);
+  assert.equal(await visit(), before);
 });
 await step('the bridge is killed in the middle of a turn: the same', async () => {
   const r = await cut('FALL-BRIDGE', () => process.kill(pids('t3/main.mjs')[0], 'SIGKILL'));

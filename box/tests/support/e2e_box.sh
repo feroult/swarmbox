@@ -5,7 +5,7 @@
 #
 # The logins are copied into a folder of mktemp that is deleted with the box. They are never printed. What renews a login is left out where using it
 # would end the login of the box we are in (Codex, Grok). The box is $E2E_BOX, its home $E2E_WS on this side, the repository /repo, read only.
-# E2E_OUT=1 gives its web port a port of this side, $E2E_PORT, on 127.0.0.1; E2E_VOICE=1 takes the voice addon along; E2E_ENV: more variables, NAME=VALUE.
+# E2E_OUT=1 gives its web port a port of this side, $E2E_PORT, on 127.0.0.1; E2E_VOICE=1 takes the voice addon along; E2E_OPENCODE_MODEL=opencode/NAME; E2E_ENV: more variables, NAME=VALUE.
 E2E_ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 E2E_BOX=${E2E_BOX:-swarmbox-test-e2e-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')}
 E2E_ADDONS=$HOME/.local/share/swarmbox/addons
@@ -49,6 +49,9 @@ e2e_box_up() {
         && ln -s "/home/agent/.local/share/claude/versions/$(basename "$c")" "$E2E_WS/.local/bin/claude"
     [ ! -x "$HOME/.local/bin/agy" ] || cp "$HOME/.local/bin/agy" "$E2E_WS/.local/bin/agy"
     e2e_logins
+    if [ -n "${E2E_OPENCODE_MODEL:-}" ]; then # another free model, when the one it takes by itself is used up
+        mkdir -p "$E2E_WS/.config/opencode" && printf '{"model":"%s"}\n' "$E2E_OPENCODE_MODEL" >"$E2E_WS/.config/opencode/opencode.json"
+    fi
     if [ "${E2E_VOICE:-0}" = 1 ]; then
         cp -a --reflink=auto "$E2E_ADDONS/voice" "$E2E_WS/.local/share/swarmbox/addons/"
     fi
