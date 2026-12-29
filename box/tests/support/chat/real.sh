@@ -128,7 +128,7 @@ in_world() {
         XDG_RUNTIME_DIR="$w/rt" SB_BUS_SOCKET="$w/run/bus.sock" SB_STATE_DIR="$w/state/swarmbox" SHELL=/bin/bash CHAT_TERMINAL="${CHAT_TERMINAL:-0}" \
         SWARMBOX_AGENTS_BIN="$w/home/.local/bin/swarmbox-agents" SWARMBOX_IMAGE_ADDONS_DIR="$root/container/addons" SWARMBOX_WORKTREE_GUARD=0 "$@"
 }
-main=$root/container/web/herdr/chat/main.mjs
+main=$root/container/chat/main.mjs
 if [ "${CHAT_TERMINAL:-0}" = 1 ]; then # the agents' own screens, in a herdr-core of this world
     mkdir -m 700 "$w/rt"
     printf '#!/bin/sh\nexec python3 "%s" "$@"\n' "$root/container/scripts/swarmbox-tabs.py" > "$w/home/.local/bin/swarmbox-tabs"

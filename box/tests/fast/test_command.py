@@ -82,7 +82,7 @@ class Box(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d, True)
         bin_dir = os.path.join(d, "bin")
         os.mkdir(bin_dir)
-        for name, does in (("swarmbox-tabs", 'echo \'{"at":1,"tabs":[]}\'; [ "$2" = --once ] || cat > /dev/null'), ("swarmbox-agents", "echo '[]'")):
+        for name, does in (("swarmbox-tabs", 'echo \'{"at":1,"tabs":[]}\'; [ "$2" = --once ] || cat > /dev/null'), ("swarmbox-agents", "echo '{\"agents\":[]}'")):
             with open(os.path.join(bin_dir, name), "w") as f:
                 f.write("#!/bin/sh\n%s\n" % does)
             os.chmod(f.name, 0o755)

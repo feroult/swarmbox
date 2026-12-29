@@ -10,7 +10,7 @@ export const logger = (name) => (line) => {
   console.log(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())} ${name}[${process.pid}]: ${line}`);
 };
 
-/** `make({ log, crash })` -> { server, start, stop, about }. Exit 3: another one is running, and two on one journal would give two events one number. */
+/** `make({ log, crash })` -> (or a promise of) { server, start, stop, about }. Exit 3: another one is running, and two on one journal would give two events one number. */
 export async function serve({ name, sock, make, crashAt = '' }) {
   const log = logger(name);
   process.umask(0o077);
@@ -24,7 +24,7 @@ export async function serve({ name, sock, make, crashAt = '' }) {
 
   // Test only: die like a crash at a named place (begun, done, ended)
   const crash = (where) => { if (crashAt === where) process.kill(process.pid, 'SIGKILL'); };
-  const { server, start, stop, about } = make({ log, crash });
+  const { server, start, stop, about } = await make({ log, crash });
   fs.rmSync(sock, { force: true });
   server.listen(sock, () => {
     fs.chmodSync(sock, 0o600);

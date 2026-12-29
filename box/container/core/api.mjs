@@ -43,6 +43,10 @@ export function createServer(core, options) {
       open: (m) => core.talk(m.session_id),
       tell: (s) => (s.conversation ? { op: 'conversation', conversation: s.conversation } : s.changes.length ? { op: 'changes', changes: s.changes } : null),
     },
+    screens: {
+      open: async () => { await core.screens.whole(); return core.screens; },
+      tell: (s) => (s.none ? null : { op: 'screens', whole: s.whole, screens: s.screens, gone: s.gone, front: s.front }),
+    },
   };
   return serverOf({ answer, journal: core.journal, channels, ...options, listening: { here: core.here, ...options.listening } });
 }

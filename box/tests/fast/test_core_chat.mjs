@@ -220,3 +220,23 @@ test('what cannot be done is refused in the words of the contract', async () => 
   assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/actions`, doing('unqueue', { message_id: 'msg_0000000000' }))).code, 'not_found');
   assert.equal((await api.bad('GET', '/v1/events?after=nonsense')).code, 'bad_request');
 });
+
+test('a chat is a screen as a terminal is: what it asks and answered, and it is allowed from there', async () => {
+  const s = await open({ title: 'Till' });
+  const l = await api.listen();
+  ends.unshift(() => l.close());
+  l.follow('screens', {}, 's');
+  const sees = (test_) => until(() => { const x = l.of('s').flatMap((h) => h.screens).findLast((o) => o.session === s.id); return x && test_(x) && x; }, String(test_));
+  const first = await sees(() => true);
+  assert.deepEqual([first.kind, first.title, first.agent, first.dir, first.status.state, first.asked, first.replied, first.size], ['chat', 'Till', 'demo', '~', 'idle', null, null, null]);
+  const { message_id: message } = await api.act(s.id, 'messages', { ...say('ask'), request: { ...ask().request, author: { client: 'bots', device: null, actor: 'sysop' } } });
+  const asks = await sees((x) => x.status.state === 'blocked');
+  assert.deepEqual([asks.status.kind, asks.asked.text, asks.asked.by, asks.asked.count, asks.replied], ['permission', 'ask', 'program', 1, null]);
+  assert.equal((await api.get(`/v1/sessions/${s.id}/conversation`)).items.find((i) => i.message_id === message).id, asks.asked.item_id);
+  await api.does('screens', 'answer', s.id, { decision: 'allow' });
+  const done = await sees((x) => x.status.state === 'done');
+  assert.ok(done.replied.text);
+  assert.equal((await api.refuses('screens', 'answer', s.id, { decision: 'deny' })).code, 'no_answer_keys');
+  await api.does('screens', 'focus', s.id, { by: 'me' });
+  await until(() => l.of('s').at(-1).front.tab === done.tab);
+});

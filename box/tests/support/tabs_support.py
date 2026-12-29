@@ -142,28 +142,32 @@ if cmd == "ls":
 elif cmd == "get":
     answer(public(find(args[-1]), True))
 elif cmd == "events":
-    # the statuses there are, then one line whenever another call changed the state, and each status of `passing` that a test adds
+    # the terminals there are, then what each other call changed, and each status of `passing` that a test adds
     save()
-    print(json.dumps({"terminals": [{"address": t["address"], "status": t.get("status")} for t in st["terminals"]]}), flush=True)
+    seen = {t["address"]: public(t, True) for t in st["terminals"]}
+    print(json.dumps({"terminals": list(seen.values())}), flush=True)
     done = len(st.get("passing", []))
     fcntl.flock(fd, fcntl.LOCK_UN)
-    def seen():
-        with open(ST) as f:
-            try:
-                o = json.load(f)
-            except ValueError:
-                return None, []
-            return json.dumps(o["terminals"], sort_keys=True), o.get("passing", [])
-    last = seen()[0]
+
+    def event(what, tab, data):
+        print(json.dumps({"method": "event", "params": {"type": what, "terminal": tab, "data": data}}), flush=True)
     while os.getppid() != 1:
         time.sleep(0.02)
-        now, passing = seen()
-        for tab, status in passing[done:]:
-            print(json.dumps({"method": "event", "params": {"type": "status", "terminal": tab, "data": {"status": status}}}), flush=True)
-        done = max(done, len(passing))
-        if now is not None and now != last:
-            last = now
-            print("{}", flush=True)
+        with open(ST) as f:
+            try:
+                now = json.load(f)
+            except ValueError:
+                continue
+        for tab, status in now.get("passing", [])[done:]:
+            event("status", tab, {"status": status})
+            done += 1
+        there = {t["address"]: public(t, True) for t in now["terminals"]}
+        for tab in [a for a in seen if a not in there]:
+            event("removed", tab, {})
+        for tab, t in there.items():
+            if t != seen.get(tab):
+                event("created", tab, t)
+        seen = there
 elif cmd == "read":
     t = find(args[-1])
     rows = render(t).split("\n")

@@ -330,13 +330,14 @@ class FakeTabs:
                 code = {"no_such_tab": "not_found", "busy_tab": "busy", "bad_body": "bad_request"}.get(out["err"], out["err"])
                 return 409, {"error": {"code": code, "message": str(out.get("msg", ""))}}
             return 200, give(out)
+        opened = lambda r: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(r.get("created_ms", 0) / 1000))    # noqa: E731
         state = lambda s: {"group": at.split("/")[0], "view": None, "state": s}    # noqa: E731
         if at == "screens":
-            return did(["list"], give=lambda rows: state({"screens": [dict({"session": "ses_" + r["tab"], "kind": "terminal"}, **r) for r in rows]}))
+            return did(["list"], give=lambda rows: state({"screens": [dict({"session": "ses_" + r["tab"], "kind": "terminal", "opened_at": opened(r)}, **r) for r in rows]}))
         if at == "screens/text":
             return did(["screen", q["session"]] + (["--lines", q["lines"]] if "lines" in q else []), give=lambda o: state(dict(o, session=q["session"])))
         if at == "screens/asked":
-            return did(["requests", q["session"]], give=state)
+            return did(["requests", q["session"]], give=lambda o: state({"requests": [{"text": t} for t in o["requests"]]}))
         if at == "screens/actions":
             if body["action"] == "redact":
                 return did(["redact"], args["text"] + "\n", lambda o: {"job": None, "result": o})

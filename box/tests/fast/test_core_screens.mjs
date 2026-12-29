@@ -15,17 +15,21 @@ async function world(t, bodies = {}) {
 /** What the terminals answer to a command. */
 const answers = (tabs, given) => { const { run } = tabs; tabs.run = async (args, stdin) => (given[args[0]] ? (tabs.ran.push([...args, ...(stdin ? [stdin] : [])]), given[args[0]](args, stdin)) : run(args, stdin)); };
 
-test('the screens: a row for each, the text of one with as many lines as asked, by the name of the session or its address', async (t) => {
+test('the screens: a row for each in the shape of the contract, and the text of one with as many lines as asked', async (t) => {
   const w = await world(t);
-  answers(w.tabs, { screen: () => ({ tab: w.tab, pane: w.tab, text: '$ ok', cursor: [0, 4] }), requests: () => ({ tab: w.tab, requests: ['fix it'] }) });
+  answers(w.tabs, { screen: () => ({ tab: w.tab, pane: w.tab, text: '$ ok', cursor: [0, 4] }) });
   const { screens } = await w.api.group('screens');
-  assert.deepEqual(screens.map((r) => [r.session, r.tab, r.kind]), [[w.id, w.tab, 'terminal']]);
+  assert.deepEqual(screens.map((r) => [r.session, r.tab, r.kind, r.label, r.size]), [[w.id, w.tab, 'terminal', '1:n1', { cols: 80, rows: 24 }]]);
   assert.deepEqual(await w.api.group(`screens/text?session=${w.id}&lines=40`), { session: w.id, text: '$ ok', cursor: [0, 4] });
   assert.equal((await w.api.group(`screens/text?session=${w.tab}`)).text, '$ ok');
-  assert.deepEqual((await w.api.group(`screens/asked?session=${w.id}`)).requests, ['fix it']);
-  assert.deepEqual(w.tabs.ran, [['screen', w.tab, '--lines', '40'], ['screen', w.tab], ['requests', w.tab]]);
+  assert.deepEqual(w.tabs.ran, [['screen', w.tab, '--lines', '40'], ['screen', w.tab]]);
   assert.equal((await w.api.wrong(`screens/text?session=${w.id}&lines=0`)).code, 'bad_request');
   assert.equal((await w.api.wrong('screens/text?session=t99')).code, 'not_found');
+  w.tabs.here = false; // nobody follows them for a moment: they are asked for
+  w.tabs.row({});
+  assert.equal((await w.api.group('screens')).screens.length, 2);
+  w.tabs.now = async () => { throw new Error('gone'); };
+  assert.equal((await w.api.wrong('screens')).code, 'unavailable');
 });
 
 test('keys are typed as they are and once, a session comes to the front, and the secrets leave any text', async (t) => {

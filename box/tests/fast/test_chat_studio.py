@@ -69,7 +69,6 @@ class Studio(unittest.TestCase):
         tmp, env = chat_world(self)
         web = os.path.join(tmp, "web")
         stage_herdr_web(web)
-        shutil.copytree(os.path.join(ROOT, "container", "web", "herdr", "chat"), os.path.join(web, "chat"))
         ws = os.path.join(web, "node_modules", "ws")
         os.makedirs(ws)
         shutil.copyfile(os.path.join(ROOT, "tests", "support", "tiny_ws.mjs"), os.path.join(ws, "index.js"))

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { assert, ask, fakeTabs, fs, path, programs, serve, tempDir, until } from '../support/core/kit.mjs';
+import { agentsBody, assert, ask, fakeTabs, fs, path, programs, serve, tempDir, until } from '../support/core/kit.mjs';
 
 const ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sbt-studio-')));
 Object.assign(process.env, { HOME: path.join(ROOT, 'home'), SB_RUN_DIR: path.join(ROOT, 'run'), SWARMBOX_AGENT: 'claude', XDG_CONFIG_HOME: path.join(ROOT, 'home', '.config'), GIT_CONFIG_GLOBAL: '/dev/null' });
@@ -24,7 +24,7 @@ async function world(t) {
   const repo = path.join(home, 'shop');
   fs.mkdirSync(repo, { recursive: true });
   for (const a of [['init', '-q', '-b', 'main'], ['commit', '-q', '--allow-empty', '-m', 'first']]) execFileSync('git', ['-C', repo, ...a], { env: { ...process.env, ...WHO } });
-  const p = programs(dir, { 'swarmbox-worktree': `exec python3 ${WORKTREE} "$@"`, 'swarmbox-agents': 'echo \'[{"id":"claude","label":"Claude","installed":true}]\'' });
+  const p = programs(dir, { 'swarmbox-worktree': `exec python3 ${WORKTREE} "$@"`, 'swarmbox-agents': agentsBody([{ id: 'claude', label: 'Claude', installed: true }]) });
   const tabs = fakeTabs();
   const env = { ...WHO, ...p.env, SB_DATA_DIR: path.join(dir, 'data'), XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
   const C = await serve(t, dir, { env, tabs });

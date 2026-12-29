@@ -2,7 +2,7 @@
 // refused before any program runs. The programs are stand-ins; the real ones have tests of their own.
 import http from 'node:http';
 import test from 'node:test';
-import { ask, assert, fakeTabs, fs, opening, path, programs, serve, tempDir } from '../support/core/kit.mjs';
+import { agentsBody, ask, assert, fakeTabs, fs, opening, path, programs, serve, tempDir } from '../support/core/kit.mjs';
 
 const say = (o) => `echo '${JSON.stringify(o)}'`;
 async function world(t, bodies, { env = {}, make = () => {} } = {}) {
@@ -113,7 +113,7 @@ test('stacks: every folder that may be a project is asked about; one can be read
 
 test('stacks: a project whose checkout has an agent at work says so', async (t) => {
   const w = await world(t, {
-    'swarmbox-stack': `echo "{\\"projects\\": [{\\"path\\": \\"$HOME/shop/mobile\\", \\"part\\": \\"mobile\\"}, {\\"path\\": \\"$HOME/shopping\\"}]}"`, 'swarmbox-agents': say([{ id: 'demo', name: 'Demo', installed: true }]),
+    'swarmbox-stack': `echo "{\\"projects\\": [{\\"path\\": \\"$HOME/shop/mobile\\", \\"part\\": \\"mobile\\"}, {\\"path\\": \\"$HOME/shopping\\"}]}"`, 'swarmbox-agents': agentsBody(),
   }, { make({ home }) { fs.mkdirSync(path.join(home, 'shop', 'web'), { recursive: true }); } });
   await w.api.post('/v1/sessions', opening({ view: 'terminal', folder: { root: 'home', path: 'shop/web' } }));
   assert.deepEqual((await w.api.group('stacks')).projects.map((p) => p.agent_active), [true, false]);

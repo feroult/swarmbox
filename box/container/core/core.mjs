@@ -2,9 +2,11 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Agents } from '../api/agents.mjs';
+import { Asked } from './asked.mjs';
 import { Chats } from './chats.mjs';
 import { readJson, writeJson } from '../api/files.mjs';
-import { hashOf, idOf, newId, uuidOf } from '../api/ids.mjs';
+import { hashOf, idOf, messageOf, newId, uuidOf } from '../api/ids.mjs';
 import { groupsOf } from './groups/index.mjs';
 import { hands } from './groups/programs.mjs';
 import { Jobs, bornAt } from './jobs.mjs';
@@ -14,6 +16,7 @@ import { Once } from '../api/once.mjs';
 import { Refusal, badRequest, notFound, unavailable, unsupported } from '../api/refusal.mjs';
 import { Requests } from '../api/requests.mjs';
 import { jsonOf, run as runProgram } from '../api/run.mjs';
+import { Screens } from './screens.mjs';
 import { Sessions } from './sessions.mjs';
 import { Settings } from './settings.mjs';
 import { agentOf, askId, itemOf, parkedView } from './shape.mjs';
@@ -31,6 +34,7 @@ export const stateDirOf = (env) => path.join(env.XDG_STATE_HOME && env.XDG_STATE
 export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env), runDir = env.SB_RUN_DIR || '/tmp/swarmbox', now = Date.now, log = () => {}, journal: limits, lingerMs, chats, tabs, crash = () => {}, boxRun = hashOf([machine(), bornAt(1)]), power, firstShell = true } = {}) {
   const home = env.HOME || '/';
   const settings = new Settings({ env });
+  const registry = new Agents({ env, log });
   fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   const journal = new Journal(stateDir, limits);
   const requests = new Requests(stateDir);
@@ -39,6 +43,12 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   const sessions = new Sessions({ dir: stateDir, journal, requests, chats, tabs, home, boxRun, now, log });
   const kept = new Kept({ sessions, tabs, settings, home, firstShell, log });
   sessions.after = (o) => kept.after(o);
+  const messages = new Asked({ dir: stateDir, now, log });
+  const screens = new Screens({
+    sessions, registry, asked: messages, author: (id) => (requests.author(messageOf(id)) || {}).by || null, home, run: runDir, env, now, log,
+    away: () => tabs.here === false, ask: () => tabs.now().catch(() => { throw unavailable('the terminals do not answer'); }),
+  });
+  sessions.shown = (o) => (o ? screens.sawTabs(o) : screens.soon());
   const talks = new Talks({ chats, lingerMs });
   const requested = new Once(requests, { now, crash });
 
@@ -67,6 +77,28 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     /** Once for a request, whatever falls: its name comes from that request's. */
     say: (session, text, request, about) => once({ name: 'message', session, body: { request: { ...request, id: idOf('req', `${request.id} ${session} ${about}`) }, content: { text, images: [] }, when: 'now' } }),
     close: (session, request) => once({ name: 'action', session, body: { request: { ...request, id: idOf('req', `${request.id} ${session} close`) }, action: 'close', message_id: null } }),
+    /** The last messages of a person in a session, oldest first. */
+    async asked(session) {
+      const r = need(session);
+      const list = isChat(r) ? (await chats.get(`chats/${r.address}/prompts`)).prompts.map((p) => ({ ...p, by: ((requests.author(messageOf(p.id)) || {}).by || {}).actor ? 'program' : 'person' })) : messages.list(session);
+      return list.map((m) => ({ text: m.text, at: time(m.at), by: m.by, item_id: m.id || null }));
+    },
+    /** Allows or denies what its agent asks: a chat by its option, a terminal by the keys its agent names. */
+    async decide(session, decision, press) {
+      const r = need(session);
+      const tab = tabOf(r);
+      const no = () => new Refusal('no_answer_keys', 'this agent does not say how it is answered: answer it where it asks', 409);
+      if (tab) {
+        const { answer } = (await registry.named(r.session.agent)) || {};
+        if (!answer || !answer[decision].length) throw no();
+        await press(tab, answer[decision].map((k) => (k.length === 1 ? k : `{${k[0].toUpperCase()}${k.slice(1)}}`)).join(''));
+        return;
+      }
+      const ask = ((r.told || {}).asks || [])[0];
+      const option = ask && ask.kind !== 'question' && ask.options.find((o) => o.role === decision);
+      if (!option) throw no();
+      await chats.post(`chats/${r.address}/answer`, { ask: ask.id, option: option.id });
+    },
     /** Whether the agents can be seen now: the terminals, and the engine while it has a chat. */
     seen: () => tabs.here !== false && (chats.here !== false || ![...sessions.byId.values()].some(isChat)),
     /** Once the sessions are those of now. */
@@ -84,7 +116,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     const o = asked.work ? asked : await groups.act(name, asked, { request, begin: beginFor(request) });
     return o && o.work ? { job: begun(name, asked, o, request), result: null } : { job: null, result: o || null };
   };
-  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, tabs, agentNames: async () => (await agents()).names, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
+  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, tabs, screens, registry, agentNames: async () => (await agents()).names, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
   journal.watchers.add((e) => {
     groups.heard(e);
     const [group] = e.type === 'job.ended' ? e.data.kind.split('.') : [];
@@ -120,13 +152,9 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   let known = null;
   async function agents() {
     if (known && now() - known.at < AGENTS_MS) return known;
-    const bin = env.SWARMBOX_CORE_AGENTS_CMD || 'swarmbox-agents';
-    const [list, chat] = await Promise.all([
-      new Promise((resolve) => { execFile(bin, ['list', '--json'], { env, timeout: 10000, maxBuffer: 1 << 24 }, (err, out) => { try { resolve(JSON.parse(out)); } catch (_) { log(`the list of agents cannot be read: ${err && err.message}`); resolve([]); } }); }),
-      chats.get('agents', { timeout: 15000 }).then((o) => o.agents, () => []),
-    ]);
+    const [list, chat] = await Promise.all([registry.list(), chats.get('agents', { timeout: 15000 }).then((o) => o.agents, () => [])]);
     const of = new Map(chat.map((a) => [a.id, a]));
-    known = { at: now(), names: list.flatMap((a) => [a.id, a.cmd, ...(a.aliases || [])]).filter(Boolean), chat: of, list: list.map((a) => agentOf(a, of.get(a.id))) };
+    known = { at: now(), names: list.flatMap((a) => [a.id, a.cmd, ...a.aliases]), chat: of, list: list.map((a) => agentOf(a, of.get(a.id))) };
     return known;
   }
 
@@ -215,6 +243,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       r.sent = { message: asked.about, request: request.id, at: now() };
       const { verified } = await tabs.run(['send', tab, '--run', '-', '--slash', ...(r.session.agent ? ['--agent'] : []), ...(when === 'now' ? ['--queue'] : [])], content.text)
         .catch((err) => { if (err.code === 'timeout' || err.code === 'not_submitted') return { verified: false }; throw err; });
+      if (r.session.agent) { messages.add(r.session.id, content.text, request.author.actor ? 'program' : 'person'); screens.soon(); }
       if (verified === false) throw new Refusal('outcome_unknown', 'it was typed, but the agent did not begin: look at the terminal before sending it again');
       return { message: asked.about };
     },
@@ -341,7 +370,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   }
 
   return {
-    journal, sessions, works: jobs, requests, once,
+    journal, sessions, screens, works: jobs, requests, once,
 
     async hello() {
       return {
@@ -404,6 +433,8 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       chats.stop();
       const gone = tabs.stop();
       talks.stop();
+      screens.stop();
+      messages.stop();
       sessions.stop();
       journal.close();
       return gone;

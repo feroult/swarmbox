@@ -18,7 +18,7 @@ const SENT_MS = 15000; // a turn of a terminal that begins this soon after a mes
 
 export class Sessions {
   constructor({ dir, journal, requests, chats, tabs, home, boxRun = '', now = Date.now, log = () => {} }) {
-    Object.assign(this, { file: path.join(dir, 'sessions.json'), journal, requests, chats, tabs, home, boxRun, now, log, byId: new Map(), byAddress: new Map(), queue: Promise.resolve(), waiting: new Map(), tabsAt: 0, coming: new Map(), after: () => {} });
+    Object.assign(this, { file: path.join(dir, 'sessions.json'), journal, requests, chats, tabs, home, boxRun, now, log, byId: new Map(), byAddress: new Map(), queue: Promise.resolve(), waiting: new Map(), tabsAt: 0, coming: new Map(), after: () => {}, shown: () => {} });
     this.load();
     journal.beforeTrim = () => this.save();
     requests.open = (id) => this.byId.has(id);
@@ -93,7 +93,7 @@ export class Sessions {
   /** A summary that says nothing new costs nothing: they come with every piece of an answer. */
   async look(chat) {
     const r = this.byAddress.get(chat.id);
-    if (r && r.fact === chat.fact && r.told && shows(r.session, chatView(chat, r.session, this.seen(r)))) { r.told = chat; return; }
+    if (r && r.fact === chat.fact && r.told && shows(r.session, chatView(chat, r.session, this.seen(r)))) { r.told = chat; this.shown(); return; }
     await this.touchChat(chat.id);
   }
 
@@ -121,6 +121,7 @@ export class Sessions {
     const view = chatView(chat, r.session, this.seen(r));
     this.tell(r, view, [...got.facts, ...(chat.place === 'terminal' ? this.factsOfTab(r, view) : [])]);
     r.fact = chat.fact || r.fact;
+    this.shown();
     if (!(chat.labels || {})['swarmbox.session'] && !r.named) { // made past the core: it says its session from now on
       r.named = true;
       this.chats.post(`chats/${address}/labels`, { labels: { 'swarmbox.session': r.session.id } }).catch((err) => { r.named = false; this.log(`${address} has no name of its session: ${err.message}`); });
@@ -158,7 +159,7 @@ export class Sessions {
    * `passed`: the states the agents went through since the last list, in order; only who follows the terminals has them. A list taken by the way
    * (`Tabs.now`) says what there is, and leaves the state of a known one to them: told by both, a turn would begin twice.
    */
-  async sawTabs({ at, tabs, passed = null }) {
+  async sawTabs({ at, tabs, passed = null, front = null }) {
     if (at < this.tabsAt && !passed) return; // taken before one that is already here
     const old = at < this.tabsAt;
     if (!old) this.tabsAt = at;
@@ -228,6 +229,7 @@ export class Sessions {
       }
     }
     if (old) return;
+    this.shown({ tabs, front });
     this.run = this.boxRun;
     for (const [tab, labels] of names) this.tabs.run(['label', tab, ...Object.entries(labels).map(([k, v]) => `${k}=${v}`)]).catch((err) => this.log(`${tab} has no name of its session: ${err.message}`));
     if (first) this.save();
@@ -286,6 +288,7 @@ export class Sessions {
     this.journal.add({ type: 'session.closed', at, session_id: session.id, request_id: r.doing || null, data: { session } }, { address: r.address });
     r.session = session;
     this.forget(r);
+    this.shown();
   }
 
   // ---- after the core did something

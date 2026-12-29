@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/terminal-say.schema.json",
+  "title": "What a client says on the socket of a terminal, beside the keys",
+  "description": "GET /v1/sessions/ID/terminal, upgraded. What is typed goes as binary messages, byte for byte; these are its text messages.",
+  "oneOf": [
+    {
+      "description": "The window of the client has this size. A terminal has one size, that of the client the person uses: from another one it counts only with `claim`.",
+      "type": "object",
+      "required": ["type", "cols", "rows"],
+      "properties": {
+        "type": { "const": "resize" },
+        "cols": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "rows": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "seq": { "description": "Given back with the answer.", "type": "integer" },
+        "claim": { "type": "boolean" },
+        "view": { "description": "What it is shown in, for the log.", "type": "string", "maxLength": 80 }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Whether the person looks at it here.",
+      "type": "object",
+      "required": ["type", "focused"],
+      "properties": {
+        "type": { "const": "focus" },
+        "focused": { "type": "boolean" },
+        "claim": { "type": "boolean" },
+        "cols": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "rows": { "type": "integer", "minimum": 1, "maximum": 10000 }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "A message the person typed to the agent, as the client read it from the keys.",
+      "type": "object",
+      "required": ["type", "text"],
+      "properties": { "type": { "const": "asked" }, "text": { "type": "string", "minLength": 1, "maxLength": 20000 } },
+      "additionalProperties": false
+    },
+    {
+      "description": "Is the socket alive? Answered at once.",
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "const": "ping" } },
+      "additionalProperties": false
+    }
+  ]
+}

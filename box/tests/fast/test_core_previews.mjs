@@ -48,7 +48,7 @@ async function world(t, { env = {}, host, procs = {}, dir = tempDir(t) } = {}) {
   const w = { dir, hostFile: path.join(dir, 'state', 'swarmbox', 'previews-host.json') };
   w.host = (o) => { fs.mkdirSync(path.dirname(w.hostFile), { recursive: true }); fs.writeFileSync(w.hostFile, JSON.stringify(o)); };
   if (host) w.host(host);
-  w.up = () => serve(t, dir, { tabs: fakeTabs(), env: { SWARMBOX_CORE_AGENTS_CMD: '/nowhere', SWARMBOX_TEST_PROC_DIR: procOf(tempDir(t), procs), SWARMBOX_TEST_PREVIEWS_HOST_MS: '20', ...env } });
+  w.up = () => serve(t, dir, { tabs: fakeTabs(), env: { SWARMBOX_AGENTS_CMD: '/nowhere', SWARMBOX_TEST_PROC_DIR: procOf(tempDir(t), procs), SWARMBOX_TEST_PREVIEWS_HOST_MS: '20', ...env } });
   Object.assign(w, await w.up());
   w.share = async (port, args = {}) => (await w.api.does('previews', 'share', String(port), args)).result;
   w.no = async (...what) => (await w.api.refuses('previews', ...what)).code;

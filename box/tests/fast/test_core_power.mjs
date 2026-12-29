@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { Power } from '../../container/core/power.mjs';
 import { nextOf } from '../../container/core/cron.mjs';
 import { machineOf } from '../../container/core/machine.mjs';
-import { AUTHOR, assert, fakeTabs, fs, opening, path, serve, sleep, tempDir, until } from '../support/core/kit.mjs';
+import { AUTHOR, agentsIn, assert, fakeTabs, fs, opening, path, serve, sleep, tempDir, until } from '../support/core/kit.mjs';
 import { contractOf, validOf } from '../support/api/kit.mjs';
 
 const S = 1000;
@@ -336,10 +336,8 @@ test('what the machine says of the box', (t) => {
 test('a client keeps the box awake with its socket, asks for a message later, and the agent gets it as from who asked', async (t) => {
   const tabs = fakeTabs();
   const dir = tempDir(t);
-  const agents = path.join(dir, 'agents');
-  fs.writeFileSync(agents, '#!/bin/sh\necho \'[{"id":"demo","label":"Demo","installed":true}]\'\n', { mode: 0o755 });
   const clock = { ahead: 0 };
-  const { api, core } = await serve(t, dir, { tabs, env: { SWARMBOX_CORE_AGENTS_CMD: agents }, now: () => Date.now() + clock.ahead, power: { wait: () => sleep(5), lookMs: 50 } });
+  const { api, core } = await serve(t, dir, { tabs, env: { SWARMBOX_AGENTS_CMD: agentsIn(dir) }, now: () => Date.now() + clock.ahead, power: { wait: () => sleep(5), lookMs: 50 } });
   await until(() => tabs.here !== false, 'the terminals');
   const s = (await api.post('/v1/sessions', opening({ view: 'terminal', title: 'The till' }))).session;
   tabs.set('t1', { state: 'idle' });

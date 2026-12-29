@@ -18,7 +18,7 @@ import swarmbox_core  # noqa: E402
 from api_support import AUTHOR, launcher  # noqa: E402
 from core_support import CoreWorld  # noqa: E402
 from helpers import ROOT  # noqa: E402
-from tabs_support import TABS_PATH, FakeHc  # noqa: E402
+from tabs_support import TABS_PATH, FakeHc, load_module  # noqa: E402
 from waiting import wait_until  # noqa: E402
 
 class Watch(unittest.TestCase):
@@ -51,6 +51,39 @@ class Watch(unittest.TestCase):
         self.assertEqual([[x["tab"], x["status"]["state"]] for x in json.loads(p.stdout.readline())["passed"]], [["t1", "working"], ["t1", "idle"]])
         p.stdin.close()
         self.assertEqual(p.wait(10), 0)
+
+    def test_every_change_of_a_terminal_is_kept_without_asking_again(self):
+        b = load_module().HerdrBackend(run_dir=self.ft.dir)
+        term = {"address": "t1", "name": "one", "created_ms": 5, "cwd": "/work", "cols": 80, "rows": 24, "labels": {}, "argv": ["bash"], "foreground": {"name": "bash", "argv": ["bash"], "cwd": "/work"}, "status": None}
+        ev = lambda what, tab, **data: b.heard(json.dumps({"method": "event", "params": {"type": what, "terminal": tab, "data": data}}))
+        self.assertEqual([ev("labels", "t1", labels={"a": "b"}), b.following()], [[], False])      # nothing before the list
+        b.heard(json.dumps({"terminals": [term]}))
+        self.assertEqual(ev("status", "t1", status={"state": "working", "app": "claude"}), [("t1", {"state": "working", "app": "claude"})])
+        for what, data in (("labels", {"labels": {"swarmbox.title": "The till"}}), ("foreground", {"name": "vim", "argv": ["vim"], "cwd": "/work/api"}), ("title", {"title": "main.py"}), ("size", {"cols": 120, "rows": 40})):
+            self.assertEqual(ev(what, "t1", **data), [])
+        tab, = b.list_tabs_raw()
+        self.assertEqual([tab.cwd, tab.command], ["/work/api", "vim"])
+        more = b.tab_more(tab)
+        self.assertEqual([more["size"], more["screen_title"], b.tab_status(tab)["state"]], [[120, 40], "main.py", "working"])
+        self.assertEqual(ev("status", "t1", status=None), [("t1", None)])
+        ev("created", "t2", **dict(term, address="t2", name="two"))
+        ev("removed", "t1")
+        ev("title", "t9", title="of nobody")
+        self.assertEqual([t.id for t in b.list_tabs_raw()], ["t2"])
+        self.assertIsNone(ev("missed", ""), "some were lost: the list begins again")
+        self.assertEqual([b.heard("not json"), b.heard("[]")], [[], []])
+
+    def test_it_says_which_tab_came_to_the_front(self):
+        self.assertEqual(self.ft.cli("open", "--name", "two")[0], 0)
+        p = subprocess.Popen([sys.executable, "-S", TABS_PATH, "watch"], env=self.ft.env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(p.stdout.close)
+        self.addCleanup(p.stdin.close)
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        front = lambda: [t["name"] for t in json.loads(p.stdout.readline())["tabs"] if t["active"]]
+        self.assertEqual(front(), ["one"])
+        self.assertEqual(self.ft.cli("focus", "two")[0], 0)
+        self.assertEqual(front(), ["two"])
 
     def test_without_herdr_core_it_says_so_and_ends(self):
         self.ft.state["down"] = True

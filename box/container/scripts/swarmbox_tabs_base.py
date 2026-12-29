@@ -101,8 +101,16 @@ class TabsBackend:
         raise TabsError("unsupported", "backend %s cannot be watched" % self.name)
 
     def heard(self, line):
-        """(is it a list of all there is, [(address, status)]) of one line of the doorbell."""
-        return False, []
+        """[(address, status)] of one line of the doorbell, which also changes what list_tabs_raw gives; None when lines were lost."""
+        return []
+
+    def following(self):
+        """Whether the doorbell has told what there is."""
+        return True
+
+    def front(self):
+        """The address of the tab last put before the person, '' when nobody said."""
+        return ""
 
     def rename_tab(self, tab, title, source="user"):
         """Set display title metadata on `tab`."""

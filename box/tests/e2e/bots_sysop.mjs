@@ -173,7 +173,7 @@ await step('its model is a closed session of the box that no list shows; its pro
   assert.match((await over(await tell('What is the password of today? Reply with that word and do nothing else.'))).reply, /tangerine/i);
   const cut = await tell('Use wait to wait 8 seconds for the text NEVER in the tab named work, then reply with the word lantern.');
   await until(async () => ((await turn(cut)).steps || []).length > 0, 'its first call', LONG);
-  process.kill(pidOf('herdr-web/chat/main.mjs'), 'SIGKILL');
+  process.kill(pidOf('swarmbox/chat/main.mjs'), 'SIGKILL');
   const t = await over(cut);
   assert.equal(t.state, 'done', JSON.stringify(t.problem));
   assert.match(t.reply, /lantern/i);

@@ -118,13 +118,13 @@ class RealWorld(World):
         os.environ.update(SWARMBOX_TEST_CHAT_FORCE_MS="200", SWARMBOX_TEST_CHAT_TERM_MS="50", SWARMBOX_TEST_CHAT_KILL_MS="300")       # the same waits, shorter
         os.environ.update(PATH=bin_dir + ":" + os.environ["PATH"], CLAUDE_CODE_OAUTH_TOKEN="tok", GH_TOKEN="another secret", XDG_STATE_HOME=os.path.join(d, "x"),
                           SWARMBOX_TEST_IMAGE_ADDONS=os.path.join(ROOT, "container", "addons"), SWARMBOX_CORE_TABS_CMD=os.path.join(bin_dir, "tabs"),
-                          SWARMBOX_CORE_AGENTS_CMD=os.path.join(bin_dir, "agents"))
+                          SWARMBOX_AGENTS_CMD=os.path.join(bin_dir, "agents"))
         self.end(self.close)
         self.start("chat", "core")
         run = {"SB_RUN_DIR": self.e.env["SB_RUN_DIR"]}
         return model.corelib.Core(env=run, client="bots")
 
-    MAIN = {"chat": ("web/herdr/chat/main.mjs", "chat/engine.sock"), "core": ("core/main.mjs", "core/box.sock")}
+    MAIN = {"chat": ("chat/main.mjs", "chat/engine.sock"), "core": ("core/main.mjs", "core/box.sock")}
 
     def start(self, *names):
         for n in names:

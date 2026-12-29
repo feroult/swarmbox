@@ -1,5 +1,5 @@
 #!/bin/bash
-# The launcher of the blocks with an API of their own, installed under the name of each: swarmbox-core (docs/core.md), swarmbox-bots
+# The launcher of the blocks with an API of their own, installed under the name of each: swarmbox-core (docs/core.md), swarmbox-chat (docs/chat-mode.md), swarmbox-bots
 # (docs/bots.md), swarmbox-gateway (docs/gateway.md), swarmbox-t3 (docs/t3.md) and swarmbox-speech (docs/voice.md).
 #
 #   swarmbox-NAME run       what the NAME supervisor of `serve` runs: container/NAME/main.mjs. Exit 3: another one is running

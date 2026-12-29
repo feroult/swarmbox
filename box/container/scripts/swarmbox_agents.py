@@ -1150,6 +1150,7 @@ USAGE = """usage: swarmbox-agents COMMAND
   get ID                        one agent as JSON
   resolve NAME                  the agent id of a name (exit 1 when it is not an agent)
   default [--cmd]               the default agent of the box, or its command (exit 1 when there is none)
+  registry                      all of it as one JSON, for the programs of the box: each agent with the folder of its declaration (dir)
   generate [--output FILE]      write the registry as JSON (default: $SB_RUN_DIR/agents.json, /tmp/swarmbox/agents.json)
   sh                            the shell functions of the agents (bashrc.sh evaluates it in every shell)
   check DIR                     check the agent/ folder of the addon in DIR (exit 1 with the problems)
@@ -1205,6 +1206,9 @@ def _main(argv=None):
         if a:
             print(get(a)["cmd"] if rest else a)
         return 0 if a else 1
+    if cmd == "registry" and not rest:
+        print(json.dumps(dict(registry_json(), agents=agents())))
+        return 0
     if cmd == "generate":
         out = os.path.join(os.environ.get("SB_RUN_DIR") or "/tmp/swarmbox", "agents.json")
         if rest[:1] == ["--output"] and len(rest) == 2:
@@ -1235,7 +1239,7 @@ def _main(argv=None):
         for e in errs:
             print(e)
         return 1 if errs else 0
-    known = ("list", "get", "resolve", "default", "generate", "sh", "seed", "check")
+    known = ("list", "get", "resolve", "default", "registry", "generate", "sh", "seed", "check")
     return _usage_error(("wrong arguments for %s" if cmd in known else "unknown command %s") % cmd)
 
 

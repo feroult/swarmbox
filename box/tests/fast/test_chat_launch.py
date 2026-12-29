@@ -15,7 +15,7 @@ from helpers import ROOT  # noqa: E402
 sys.path.insert(0, os.path.join(ROOT, "container", "scripts"))
 import swarmbox_agents  # noqa: E402
 
-LAUNCH = os.path.join(ROOT, "container", "web", "herdr", "chat", "launch.mjs")
+LAUNCH = os.path.join(ROOT, "container", "chat", "launch.mjs")
 AGENTS_CLI = os.path.join(ROOT, "container", "scripts", "swarmbox-agents.py")
 FAKE = '#!/bin/sh\nfor a in "$@"; do printf "%s\\0" "$a"; done > "$HOME/argv"\nenv -0 > "$HOME/env"\n'
 

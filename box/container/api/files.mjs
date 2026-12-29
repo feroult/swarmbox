@@ -4,11 +4,14 @@ import path from 'node:path';
 
 export function readJson(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } }
 
-/** Whole or not at all, whenever the process dies. */
+/** Whole or not at all, whenever the process dies. Its folder is made; nothing half written is left on a full disk. */
 export function writeWhole(file, text) {
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, text, { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  try {
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch (err) { fs.rmSync(tmp, { force: true }); throw err; }
 }
 export const writeJson = (file, value) => writeWhole(file, `${JSON.stringify(value)}\n`);
 

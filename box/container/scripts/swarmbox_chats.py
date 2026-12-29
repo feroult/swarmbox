@@ -11,7 +11,7 @@ from swarmbox_tabs_base import ScreenCapture, Tab, TabsBackend, TabsError
 
 
 class _ChatConnection(http.client.HTTPConnection):
-    """HTTP on the unix socket of the chat engine (container/web/herdr/chat/api.mjs)."""
+    """HTTP on the unix socket of the chat engine (container/chat/api.mjs)."""
 
     def __init__(self, path, timeout):
         http.client.HTTPConnection.__init__(self, "chat", timeout=timeout)

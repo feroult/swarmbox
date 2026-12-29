@@ -1,12 +1,11 @@
 // swarmbox-core and the terminals: sessions that swarmbox-tabs holds, without herdr-core and without the Chat engine.
 import { test } from 'node:test';
-import { ask, assert, doing, fakeTabs, fs, opening, path, say, serve, tempDir, until } from '../support/core/kit.mjs';
+import { agentsIn, ask, assert, doing, fakeTabs, fs, opening, path, say, serve, tempDir, until } from '../support/core/kit.mjs';
 
-const agents = (dir) => { const f = path.join(dir, 'agents'); fs.writeFileSync(f, '#!/bin/sh\necho \'[{"id":"demo","label":"Demo","installed":true}]\'\n', { mode: 0o755 }); return f; };
 async function world(t, more = {}) {
   const dir = more.dir || tempDir(t);
   const tabs = more.tabs || fakeTabs();
-  const C = await serve(t, dir, { tabs, ...more, env: { SWARMBOX_CORE_AGENTS_CMD: agents(dir), ...more.env } });
+  const C = await serve(t, dir, { tabs, ...more, env: { SWARMBOX_AGENTS_CMD: agentsIn(dir), ...more.env } });
   return { dir, tabs, ...C };
 }
 const terminal = (more) => opening({ view: 'terminal', ...more });

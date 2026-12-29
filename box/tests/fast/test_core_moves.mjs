@@ -1,7 +1,7 @@
 // swarmbox-core where a chat and its terminal meet: how a session opens in a terminal, goes from one to the other, and what is told of it
 // meanwhile. The Chat engine is in memory here: its answers come exactly when a test wants them.
 import { test } from 'node:test';
-import { ask, assert, doing, fakeTabs, fs, opening, path, serve, tempDir } from '../support/core/kit.mjs';
+import { agentsIn, ask, assert, doing, fakeTabs, fs, opening, path, serve, tempDir } from '../support/core/kit.mjs';
 
 const MODES = [{ id: 'careful', role: 'ask' }, { id: 'quick', role: 'edits' }, { id: 'yolo', role: 'bypass' }];
 function fakeChats() {
@@ -22,10 +22,8 @@ function fakeChats() {
 }
 async function world(t) {
   const dir = tempDir(t);
-  const bin = path.join(dir, 'agents');
-  fs.writeFileSync(bin, '#!/bin/sh\necho \'[{"id":"demo","label":"Demo","installed":true}]\'\n', { mode: 0o755 });
   const [tabs, chats] = [fakeTabs(), fakeChats()];
-  const C = await serve(t, dir, { tabs, chats, env: { SWARMBOX_CORE_AGENTS_CMD: bin } });
+  const C = await serve(t, dir, { tabs, chats, env: { SWARMBOX_AGENTS_CMD: agentsIn(dir) } });
   const quiet = () => C.core.sessions.then(() => {});
   const { api } = C;
   return {

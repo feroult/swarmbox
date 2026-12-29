@@ -14,7 +14,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-CHAT = os.path.join(ROOT, "container", "web", "herdr", "chat")
+CHAT = os.path.join(ROOT, "container", "chat")
 PRELUDE = """
 import fs from 'node:fs';
 import { acp } from '%(chat)s/acp.mjs';

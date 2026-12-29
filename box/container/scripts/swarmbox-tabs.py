@@ -119,6 +119,8 @@ MAX_STDIN = 1 << 20      # bytes of a text read from stdin
 CHUNK = 1024             # bytes of one DATA frame of `hc connect` when text is typed
 INPUT_DATA, INPUT_AUTOMATIC = 0, 6      # the frame kinds of `hc connect` that carry input
 WATCH_EVERY = 60.0       # seconds after which `watch` looks again although nothing rang
+GATHER = 0.05            # seconds in which changes that come together are one
+FRONT_EVERY = 0.5        # seconds between two looks at which tab is in front
 TIMEOUT = 5.0            # seconds of one hc call
 MAX_LINE = 1000          # characters of one line of a screen, cut after the secrets filter (see _render)
 VERIFY_TIMEOUT = 5.0     # seconds to see the text leave the input box after an Enter
@@ -670,6 +672,7 @@ class HerdrBackend(TabsBackend):
         self.timeout = timeout
         self.run_dir = run_dir or os.environ.get("SB_RUN_DIR") or "/tmp/swarmbox"
         self._meta = {}
+        self._live = None       # address -> its terminal as the events keep it (watch); None: hc is asked
 
     def _raise_hc_error(self, kind, msg):
         low = (msg or "").lower()
@@ -738,12 +741,15 @@ class HerdrBackend(TabsBackend):
         return hidden
 
     def list_tabs_raw(self):
-        res = self.hc("ls", "--json")
-        if not isinstance(res, dict):
-            raise TabsError("backend_error", "unexpected answer from hc ls --json")
-        hidden = self._hidden_addresses()
+        if self._live is None:
+            res = self.hc("ls", "--json")
+            if not isinstance(res, dict):
+                raise TabsError("backend_error", "unexpected answer from hc ls --json")
+            said, hidden = res.get("terminals") or [], self._hidden_addresses()
+        else:
+            said, hidden = [dict(t) for t in self._live.values()], set()
         entries = [
-            e for e in (res.get("terminals") or [])
+            e for e in said
             if isinstance(e, dict)
             and e.get("state", "live") == "live"
             and str(e.get("address") or "") not in hidden
@@ -759,25 +765,25 @@ class HerdrBackend(TabsBackend):
                 continue
             self._meta[addr] = _read_status(e)
             name = str(e.get("name") or addr)
-            cwd = str(e.get("cwd") or "")
+            fg = e.get("foreground")
+            cwd = str((fg.get("cwd") if isinstance(fg, dict) else "") or e.get("cwd") or "")
             if home != "/" and (cwd == home or cwd.startswith(home + "/")):
                 cwd = "~" + cwd[len(home):]
             cmd = self._cmd_of(e)
             tabs.append(Tab(addr, idx, name, cwd, cmd, addr, [addr], False, "%d:%s" % (idx, name)))
         return tabs
 
-    def active_tab_id(self, tab_ids):
-        if not tab_ids:
-            return None
-        marker = os.path.join(self.run_dir, "herdr-active-tab")
+    def front(self):
+        """The address last put before the person, '' when nobody said."""
         try:
-            with open(marker, encoding="utf-8") as f:
-                cur = f.read().strip()
-            if cur in tab_ids:
-                return cur
+            with open(os.path.join(self.run_dir, "herdr-active-tab"), encoding="utf-8") as f:
+                return f.read().strip()
         except OSError:
-            pass
-        return tab_ids[0]
+            return ""
+
+    def active_tab_id(self, tab_ids):
+        cur = self.front()
+        return cur if cur in tab_ids else tab_ids[0] if tab_ids else None
 
     def _get_meta(self, tab_id, fresh=False):
         if not fresh:
@@ -935,6 +941,8 @@ class HerdrBackend(TabsBackend):
             out["msg"] = str(st["msg"])[:160]
         if st.get("app"):
             out["app"] = str(st["app"])[:32]
+        if st.get("kind"):
+            out["kind"] = str(st["kind"])[:32]
         if isinstance(st.get("background"), int) and st["background"] > 0:
             out["background"] = st["background"]
         return out
@@ -966,7 +974,11 @@ class HerdrBackend(TabsBackend):
         lbls = meta.get("labels") or {}
         fg = meta.get("foreground")
         argv = fg.get("argv") if isinstance(fg, dict) else None
-        out = {"created_ms": int(meta.get("created_ms") or 0), "argv": [str(a) for a in argv] if isinstance(argv, list) else []}
+        out = {"created_ms": int(meta.get("created_ms") or 0), "argv": [str(a) for a in argv] if isinstance(argv, list) else [],
+               "size": [int(meta.get("cols") or 0), int(meta.get("rows") or 0)], "screen_title": " ".join(str(meta.get("title") or "").split())[:200]}
+        since = self.tab_status_ms(tab)
+        if since:
+            out["since_ms"] = int(since)
         if lbls.get("swarmbox.chat"):
             out["chat"] = str(lbls["swarmbox.chat"])
         out.update({k: False for k in ("keep", "context") if lbls.get("swarmbox." + k) == "off"})
@@ -989,21 +1001,48 @@ class HerdrBackend(TabsBackend):
         except OSError as e:
             raise TabsError("no_backend", "cannot run hc: %s" % (e.strerror or e))
 
+    def following(self):
+        return self._live is not None
+
     def heard(self, line):
-        """(is it the list every connection begins with, [(address, status)]) of one line of the doorbell."""
+        """One line of the doorbell: keeps the terminals as they are now, and gives [(address, status)] of the states an agent went through. None: some lines
+        were lost, and the list has to begin again."""
         try:
             o = json.loads(line)
         except ValueError:
-            return False, []
+            return []
         if not isinstance(o, dict):
-            return False, []
-        if isinstance(o.get("terminals"), list):
-            return True, [(t["address"], swarmbox_agents.effective_status(t["status"])) for t in o["terminals"] if t.get("status") and t.get("address")]
+            return []
+        if isinstance(o.get("terminals"), list):          # what every connection begins with
+            self._live = {str(t["address"]): t for t in o["terminals"] if isinstance(t, dict) and t.get("address")}
+            return []
         p = o.get("params") if isinstance(o.get("params"), dict) else {}
-        if p.get("type") != "status" or not p.get("terminal"):
-            return False, []
-        st = (p.get("data") or {}).get("status")
-        return False, [(p["terminal"], swarmbox_agents.effective_status(st) if isinstance(st, dict) else None)]     # None: its agent is gone
+        what, addr, data = p.get("type"), str(p.get("terminal") or ""), p.get("data") if isinstance(p.get("data"), dict) else {}
+        if what == "missed":
+            return None
+        if self._live is None or not addr:
+            return []
+        if what == "removed":
+            self._live.pop(addr, None)
+        elif what == "created":
+            self._live[addr] = data
+        elif addr in self._live:
+            t = self._live[addr]
+            if what == "status":
+                st = data.get("status") if isinstance(data.get("status"), dict) else None
+                if (st or {}).get("state") != (t.get("status") or {}).get("state"):
+                    t["status_ms"] = int(time.time() * 1000)
+                t["status"], t["reported"] = st, bool(st)
+                return [(addr, swarmbox_agents.effective_status(st) if st else None)]     # None: its agent is gone
+            if what == "foreground":
+                t["foreground"] = data
+            elif what == "restarted":
+                t.update(data, state="live")
+            elif what == "finished":
+                t.update(data, state="finished", status=None)
+            elif what in ("labels", "title", "size", "turn", "keep"):
+                t.update(data)
+        return []
 
     def rename_tab(self, tab, title, source="user"):
         self.set_labels(tab, {"swarmbox.title": title, "swarmbox.title_source": source})
@@ -1236,63 +1275,62 @@ class Tabs:
         return self._asked[tab.id][1]
 
     def watch(self, say, once=False, stdin=None):
-        """Give `say` the tabs now and whenever they change, until `stdin` ends. herdr-core's events are the doorbell: they come in bursts, so the
-        tabs are read again at most every few of its own durations, and once a minute for what only the clock changes (a stuck agent). They
-        also say every state an agent went through, in order: `passed` holds those since the line before, so a turn shorter than the time
-        between two looks is not lost."""
+        """Give `say` the tabs now and whenever they change, until `stdin` ends. herdr-core tells every change of a terminal, so nothing is asked again: what
+        comes together is said once, and once a minute what only the clock changes (a stuck agent). `passed` holds every state an agent went through
+        since the line before, in order, so a turn shorter than the time between two lines is not lost."""
         if once:
-            say({"at": int(time.monotonic() * 1000), "tabs": self.list_tabs(more=True)})
+            say({"at": int(time.monotonic() * 1000), "tabs": self.list_tabs(more=True), "front": self.backend.front() or None})
             return
-        bell = self.backend.doorbell()
-        rest, status, passed = b"", {}, []
+        bell, rest, passed = self.backend.doorbell(), b"", []
 
         def hear():
-            nonlocal rest
+            nonlocal bell, rest
             got = os.read(bell.stdout.fileno(), 1 << 20)
             if not got:
                 raise TabsError("no_session", "herdr-core stopped telling its events")
             *lines, rest = (rest + got).split(b"\n")
             for ln in lines:
-                first, states = self.backend.heard(ln)
-                status.update(states)
-                if not first:
-                    passed.extend({"tab": t, "status": st} for t, st in states)
+                states = self.backend.heard(ln)
+                if states is None:
+                    self._hang_up(bell)
+                    bell, rest = self.backend.doorbell(), b""
+                    return
+                passed.extend({"tab": t, "status": st} for t, st in states)
         try:
-            last, soon = None, time.monotonic() + 1.0       # the doorbell may not be connected yet at the first look
+            began, last = time.monotonic(), None
+            while not self.backend.following():
+                if not select.select([bell.stdout], [], [], max(0, began + self.timeout - time.monotonic()))[0]:
+                    raise TabsError("timeout", "herdr-core did not tell its terminals in %g s" % self.timeout)
+                hear()
             while True:
                 while select.select([bell.stdout], [], [], 0)[0]:
                     hear()
-                began = time.monotonic()
+                began, front = time.monotonic(), self.backend.front()
                 rows = self.list_tabs(more=True)
-                for row in rows:                            # one source for the state: its order is that of the events
-                    if status.get(row["tab"]) and row.get("status"):
-                        row["status"] = status[row["tab"]]
-                if rows != last or passed:
-                    say({"at": int(began * 1000), "tabs": rows, "passed": passed[:]})
-                    last = rows
+                if (rows, front) != last or passed:
+                    say({"at": int(began * 1000), "tabs": rows, "front": front or None, "passed": passed[:]})
+                    last = (rows, front)
                     passed.clear()
-                there = {row["tab"] for row in rows}
-                for t in [t for t in status if t not in there]:
-                    del status[t]
-                took = time.monotonic() - began
-                rung, quiet_until = False, time.monotonic() + max(0.05, 5 * took)
-                while True:
+                rung, quiet_until = False, time.monotonic() + max(GATHER, 5 * (time.monotonic() - began))
+                while self.backend.front() == front:        # a file that no event tells of
                     now = time.monotonic()
-                    end = quiet_until if rung else min(began + WATCH_EVERY, soon if soon else began + WATCH_EVERY)
+                    end = quiet_until if rung else began + WATCH_EVERY
                     if now >= end:
                         break
-                    ready = select.select([stdin, bell.stdout], [], [], end - now)[0]
+                    ready = select.select([stdin, bell.stdout], [], [], min(FRONT_EVERY, end - now))[0]
                     if stdin in ready and not os.read(stdin.fileno(), 65536):
                         return
                     if bell.stdout in ready:
                         hear()
                         rung = True
-                if soon and time.monotonic() >= soon:
-                    soon = None
         finally:
-            bell.kill()
-            bell.wait()
-            bell.stdout.close()
+            self._hang_up(bell)
+
+    @staticmethod
+    def _hang_up(bell):
+        bell.kill()
+        bell.wait()
+        bell.stdout.close()
 
     @staticmethod
     def _sibling_bin(name, script_name):

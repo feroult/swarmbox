@@ -1,4 +1,4 @@
-// The Chat engine, as the core uses it: HTTP on its unix socket (container/web/herdr/chat/api.mjs). It may be away: then calls fail with
+// The Chat engine, as the core uses it: HTTP on its unix socket (container/chat/api.mjs). It may be away: then calls fail with
 // `away`, and what it told before still stands.
 import http from 'node:http';
 import path from 'node:path';

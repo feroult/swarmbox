@@ -1,5 +1,6 @@
 """The core of the box (docs/core.md) for a program in Python: box-v1 over its socket. Standard library only. Who imports it is a client: a program the
 core itself runs never asks the core."""
+import datetime
 import http.client
 import json
 import os
@@ -74,6 +75,11 @@ class Core:
 
     def act(self, session, action):
         return self.call("POST", "/sessions/%s/actions" % session, {"action": action})["session"]
+
+
+def seconds_of(timestamp):
+    """The seconds since 1970 of a time of the contract."""
+    return datetime.datetime.fromisoformat(timestamp.replace("Z", "+00:00")).timestamp()
 
 
 def place_path(place, home):

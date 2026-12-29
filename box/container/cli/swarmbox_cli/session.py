@@ -201,7 +201,7 @@ def screen(args):
 
 def asked(args):
     o = read(args, "screens/asked", session=mine(args)["id"])["requests"]
-    show(args, o, "\n\n".join(o))
+    show(args, o, "\n\n".join(r["text"] for r in o))
 
 
 def history(args):

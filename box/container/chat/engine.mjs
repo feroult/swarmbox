@@ -11,12 +11,13 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { getAgent, listAgents, resolveAgent } from '../agents.mjs';
-import { writeJsonAtomic } from '../state-file.mjs';
+import { Agents } from '../api/agents.mjs';
+import { writeJson } from '../api/files.mjs';
+import { outside } from '../api/run.mjs';
 import { acp } from './acp.mjs';
 import { closedLaunch, homeOf } from './closed.mjs';
 import { hunks } from './diff.mjs';
-import { launchOf, outside } from './launch.mjs';
+import { launchOf } from './launch.mjs';
 import { lineReader, parseJson } from './lines.mjs';
 import { MAX_OUTPUT, Session } from './session.mjs';
 import { createTabs } from './tabs.mjs';
@@ -58,6 +59,7 @@ export function createEngine(options = {}) {
   const launch = options.launch || launchOf;
   const tabs = options.tabs || createTabs({ env });
   const log = options.log || (() => {});
+  const registry = options.registry || new Agents({ env, log });
   const boot = randomUUID().slice(0, 8);
   const chats = new Map();
   const adapters = new Map();
@@ -68,7 +70,7 @@ export function createEngine(options = {}) {
   // ---- the agents
 
   async function adapterOf(id) {
-    const agent = getAgent(id, env);
+    const agent = await registry.named(id);
     if (!agent || !agent.hooks.chat) throw new ChatError('no_chat', `${id || 'this agent'} has no chat`, 400);
     if (!adapters.has(agent.id)) {
       const { default: make } = await import(pathToFileURL(path.join(agent.dir, 'chat.mjs')).href);
@@ -79,7 +81,7 @@ export function createEngine(options = {}) {
 
   async function agents() {
     const out = [];
-    for (const a of listAgents(env, { installedOnly: true })) {
+    for (const a of await registry.list({ installed: true })) {
       if (!a.hooks.chat) continue;
       try {
         const { adapter } = await adapterOf(a.id);
@@ -94,7 +96,7 @@ export function createEngine(options = {}) {
   const fileOf = (S, name) => path.join(stateDir, S.id, name);
   const logOf = (S) => fileOf(S, 'log.jsonl');
   const sockOf = (S) => path.join(runDir, `${S.id}.sock`);
-  const saveMeta = (S) => writeJsonAtomic(fileOf(S, 'meta.json'), S.meta);
+  const saveMeta = (S) => writeJson(fileOf(S, 'meta.json'), S.meta);
 
   // Addresses are never used twice: a tab list, a prompt history or a layout may still name an old one.
   function nextId() {
@@ -102,7 +104,7 @@ export function createEngine(options = {}) {
     let n = 1;
     try { n = JSON.parse(fs.readFileSync(file, 'utf8')).next || 1; } catch (_) {}
     for (const f of fs.readdirSync(stateDir)) if (/^c\d+$/.test(f)) n = Math.max(n, Number(f.slice(1)) + 1);
-    writeJsonAtomic(file, { next: n + 1 });
+    writeJson(file, { next: n + 1 });
     return `c${n}`;
   }
 
@@ -376,7 +378,7 @@ export function createEngine(options = {}) {
     S.bound = key;
     try {
       fs.mkdirSync(path.dirname(bindingOf(S)), { recursive: true, mode: 0o700 });
-      writeJsonAtomic(bindingOf(S), { tab: S.id, session_id: nativeId, transcript_path: file, cwd, agent, updated_at: Math.floor(Date.now() / 1000) });
+      writeJson(bindingOf(S), { tab: S.id, session_id: nativeId, transcript_path: file, cwd, agent, updated_at: Math.floor(Date.now() / 1000) });
     } catch (err) { log(`${S.id}: its session was not written down: ${err.message}`); }
   }
 
@@ -454,7 +456,7 @@ export function createEngine(options = {}) {
   }
 
   async function create({ owner = null, listed = true, profile = null, agent, cwd, mode, model, effort, resume, title, title_source: source, labels, context, text, images, message_id: messageId }) {
-    const { agent: a, adapter } = await adapterOf(resolveAgent(agent, env) || agent);
+    const { agent: a, adapter } = await adapterOf(agent);
     if (profile && (!adapter.closed || mode || resume)) throw new ChatError('unsupported', `${a.id} cannot be closed${adapter.closed ? ' in a mode or in a conversation of before' : ''}`, 400);
     const dir = path.resolve(String(cwd || home).replace(/^~(?=\/|$)/, home));
     let real = '';
@@ -629,7 +631,7 @@ export function createEngine(options = {}) {
       const onlyCopy = Boolean(S.items.length && !(S.info.nativeId && S.adapter.kept(S)));
       if (!S.meta.profile && (keepDays > 0 || onlyCopy)) { // what a closed one leaves is its service's to keep
         fs.mkdirSync(closedDir, { recursive: true, mode: 0o700 });
-        writeJsonAtomic(path.join(dir, 'closed.json'), { at: Date.now(), native_id: S.info.nativeId, ...(onlyCopy ? { only_copy: true } : {}) });
+        writeJson(path.join(dir, 'closed.json'), { at: Date.now(), native_id: S.info.nativeId, ...(onlyCopy ? { only_copy: true } : {}) });
         fs.renameSync(dir, path.join(closedDir, S.id));
       } else fs.rmSync(dir, { recursive: true, force: true });
       for (const f of watchers) f({ op: 'gone', id: S.id, listed: S.meta.listed !== false });

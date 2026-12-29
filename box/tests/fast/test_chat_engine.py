@@ -1,4 +1,4 @@
-"""The engine of the Chat (container/web/herdr/chat/) with a small agent that speaks ACP (tests/support/chat/fake_agent.mjs): real processes,
+"""The engine of the Chat (container/chat/) with a small agent that speaks ACP (tests/support/chat/fake_agent.mjs): real processes,
 a real holder and the real API on its unix socket, in a temporary world with no model and no network.
 
 What a person must never lose or see twice: a message, an answer, a conversation; and one process per conversation.

@@ -34,7 +34,6 @@ WARNINGS=0
 SUP=""
 BUSSUP=""
 JANITOR=""
-CHATSUP=""
 BLOCKSUPS=""
 SVC=""
 INST=""
@@ -147,12 +146,12 @@ start_block() {
     BLOCKSUPS="$! $BLOCKSUPS"
 }
 
-# stop_children: the web, chat, bus and blocks' supervisors (which stop what they supervise), the installer job, the nested Podman service.
+# stop_children: the web, bus and blocks' supervisors (which stop what they supervise), the installer job, the nested Podman service.
 # The multiplexer backend is left to end with the container.
 stop_children() {
     local p
     # shellcheck disable=SC2086 # numbers with spaces between them; the last one started goes first
-    for p in "$SUP" $BLOCKSUPS "$CHATSUP" "$BUSSUP" "$INST" "$JANITOR"; do
+    for p in "$SUP" $BLOCKSUPS "$BUSSUP" "$INST" "$JANITOR"; do
         if [ -n "$p" ]; then
             stop_pid "$p"
         fi
@@ -160,7 +159,7 @@ stop_children() {
     if [ -n "$SVC" ]; then
         stop_pid "$SVC"
     fi
-    SUP=""; CHATSUP=""; BLOCKSUPS=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
+    SUP=""; BLOCKSUPS=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
     [ -z "${SB_RUN_DIR:-}" ] || rm -f "$SB_RUN_DIR"/*-supervisor.pid 2>/dev/null
     return 0
 }
@@ -639,15 +638,9 @@ GPUEOF
         start_block gateway "the gateway of the box keeps crashing; see gateway.log"
     fi
 
-    # step 10b [W]: the engine of the Chat (docs/chat-mode.md), also when the Web Studio does not show its Chat: the core needs it.
+    # step 10b [W]: the engine of the Chat (docs/chat-mode.md), whether or not the Web Studio shows its Chat: the core needs it.
     # Its agents belong to processes of their own and outlive its restarts.
-    if command -v swarmbox-chat > /dev/null 2>&1; then
-        log "step 10b: starting the chat supervisor"
-        SUP_PIDFILE="$SB_RUN_DIR/chat-supervisor.pid" supervise_one chat "the chat engine keeps crashing; see chat.log" "$SB_STATE_DIR/chat.log" \
-            "$SB_PROGRAMS/swarmbox-chat restart" "" swarmbox-chat run &
-        CHATSUP=$!
-    fi
-
+    start_block chat "the chat engine keeps crashing; see chat.log"
     # step 10c [W]: the core of the box (docs/core.md), which every client talks to. It needs neither the web server nor the Chat to be on.
     start_block core "the core of the box keeps crashing; see core.log"
     # step 10d [W]: the bots of the box (docs/bots.md), for every client. What a bot needs to work (its addon) may come later.

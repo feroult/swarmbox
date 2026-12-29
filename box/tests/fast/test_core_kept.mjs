@@ -1,14 +1,12 @@
 // The sessions over a stop of the box (container/core/kept.mjs): the terminals are in memory, and "the box starts again" is another core with another
 // run of the box, over the same state and the same terminals as herdr-core gives them back: each an empty shell with its labels.
 import { test } from 'node:test';
-import { ask, assert, doing, fakeTabs, fs, opening, path, say, serve, tempDir, until } from '../support/core/kit.mjs';
+import { agentsIn, ask, assert, doing, fakeTabs, fs, opening, path, say, serve, tempDir, until } from '../support/core/kit.mjs';
 
 async function world(t, more = {}) {
   const dir = fs.realpathSync(tempDir(t));
-  const agents = path.join(dir, 'agents');
-  fs.writeFileSync(agents, '#!/bin/sh\necho \'[{"id":"demo","label":"Demo","installed":true}]\'\n', { mode: 0o755 });
   const w = { dir, tabs: fakeTabs(), run: 1 };
-  w.start = async (options = {}) => Object.assign(w, await serve(t, dir, { tabs: w.tabs, boxRun: `run ${w.run}`, env: { SWARMBOX_CORE_AGENTS_CMD: agents }, ...more, ...options }));
+  w.start = async (options = {}) => Object.assign(w, await serve(t, dir, { tabs: w.tabs, boxRun: `run ${w.run}`, env: { SWARMBOX_AGENTS_CMD: agentsIn(dir) }, ...more, ...options }));
   /** The box stops, whoever was at work, and starts. */
   w.reboot = async (options) => { w.fall(); for (const r of w.tabs.rows) Object.assign(r, { empty: true, bare: Boolean(r.agent), status: undefined }); w.run += 1; await w.start(options); };
   w.fall = () => { w.kill(); w.tabs.follow(() => {}); };

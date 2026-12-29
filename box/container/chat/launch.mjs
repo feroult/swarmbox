@@ -5,16 +5,11 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { outside } from '../api/run.mjs';
 
 const SCRIPT = 'eval "$(swarmbox-agents sh)" && "$1"';
 const SHELL_SCRIPT = 'eval "$(swarmbox-agents sh)" && source "$2" && "$1"';
 const TIMEOUT_MS = 60000; // the first context of a repository may take the sysop some seconds
-
-// the environment of an agent: the box's own programs are not on its PATH
-export function outside(env) {
-  const own = env.SWARMBOX_BIN_DIR || '/usr/local/lib/swarmbox/bin';
-  return { ...env, PATH: (env.PATH || '/usr/bin:/bin').split(':').filter((d) => d !== own).join(':') };
-}
 
 export function wordsOf(out) {
   const w = out.split('\0').slice(0, -1);

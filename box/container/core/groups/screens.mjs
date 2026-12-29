@@ -1,8 +1,9 @@
 // What the sessions show, for who reads and does not look, and the keyboard for what a message cannot say. The program that knows the multiplexer finds
 // the secrets and takes them out: no text of a screen leaves the core without it.
 import { badRequest, notFound } from '../../api/refusal.mjs';
-import { refuse } from './programs.mjs';
+import { line, refuse } from './programs.mjs';
 
+const BETWEEN = '\n\u2063\n'; // no message has it: the program that removes the secrets is asked once for all of them
 const CODES = { no_such_tab: [404, 'not_found'], bad_body: [400, 'bad_request'], usage: [400, 'bad_request'], busy_tab: [409, 'busy'], dialog_open: [409, 'busy'], timeout: [504, 'timeout'] };
 
 export default (box) => {
@@ -12,12 +13,10 @@ export default (box) => {
     const [status, code] = CODES[err.code] || [409, err.code || 'terminal_failed'];
     refuse(status, code, err.message);
   });
+  const redact = async (text) => (await ask(['redact'], `${text}\n`)).text;
   const find = (target) => box.people.screen(target) || (() => { throw notFound('session'); })();
   return {
-    async read() {
-      const { tabs: rows } = await tabs.now().catch(() => refuse(503, 'unavailable', 'the terminals do not answer'));
-      return { screens: rows.map((r) => ({ kind: 'terminal', ...r, session: (box.people.screen(r.tab) || {}).session || r.session || null })) };
-    },
+    read: () => box.screens.whole(),
     views: {
       async text(q) {
         const { session, tab: at } = find(q.get('session') || '');
@@ -27,8 +26,14 @@ export default (box) => {
         return { session, ...o };
       },
       async asked(q) {
+        const { session } = find(q.get('session') || '');
+        const list = await box.people.asked(session);
+        const said = list.length ? (await redact(list.map((m) => m.text).join(BETWEEN))).split(BETWEEN) : [];
+        return { session, requests: list.map((m, i) => ({ ...m, text: said[i] ?? '' })) };
+      },
+      links(q) {
         const { session, tab } = find(q.get('session') || '');
-        return { session, requests: (await ask(['requests', tab])).requests };
+        return { session, links: box.screens.links(tab) };
       },
     },
     actions: {
@@ -40,10 +45,21 @@ export default (box) => {
         await ask(['send', tab, '--input', '-'], `${text}\n`);
         return {};
       },
-      async focus(target) { await ask(['focus', find(target).tab]); return {}; },
+      async answer(target, { decision }) {
+        if (decision !== 'allow' && decision !== 'deny') throw badRequest('answer takes decision: allow or deny');
+        await box.people.decide(find(target).session, decision, (tab, keys) => ask(['send', tab, '--input', keys]));
+        return {};
+      },
+      async focus(target, { by = null }) {
+        if (by !== null && !line(by, 64)) throw badRequest('by is a word of the client');
+        const { tab } = find(target);
+        box.screens.putFront(tab, by);
+        await ask(['focus', tab]);
+        return {};
+      },
       async redact(_, { text }) {
         if (typeof text !== 'string') throw badRequest('redact takes a text');
-        return { text: (await ask(['redact'], `${text}\n`)).text };
+        return { text: await redact(text) };
       },
     },
   };

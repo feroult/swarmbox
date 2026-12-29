@@ -212,13 +212,13 @@ COPY container/config/bashrc.sh /etc/swarmbox/bashrc.sh
 COPY container/config/ssh-swarmbox.conf /etc/ssh/ssh_config.d/swarmbox.conf
 COPY container/config/nix.conf /etc/nix/nix.conf
 COPY container/core/ /usr/local/share/swarmbox/core/
+COPY container/chat/ /usr/local/share/swarmbox/chat/
 COPY container/api/ /usr/local/share/swarmbox/api/
 COPY container/bots/ /usr/local/share/swarmbox/bots/
 COPY container/t3/ /usr/local/share/swarmbox/t3/
 COPY container/gateway/ /usr/local/share/swarmbox/gateway/
 COPY container/speech/ /usr/local/share/swarmbox/speech/
 COPY container/web/herdr/*.mjs /usr/local/share/swarmbox/herdr-web/
-COPY container/web/herdr/chat/ /usr/local/share/swarmbox/herdr-web/chat/
 COPY container/web/herdr/public/ /usr/local/share/swarmbox/herdr-web/public/
 # One HTTP request per page script: esbuild (a devDependency) bundles /app.js and /viewer.js into public/dist/, which the
 # server prefers over the modular source. Installed, run and pruned in this one layer, so esbuild is not in the image.
@@ -274,10 +274,10 @@ COPY container/scripts/swarmbox-browser.py /usr/local/lib/swarmbox/bin/swarmbox-
 COPY container/scripts/swarmbox-tabs.py /usr/local/lib/swarmbox/bin/swarmbox-tabs
 COPY container/scripts/swarmbox_tabs_base.py container/scripts/swarmbox_chats.py /usr/local/lib/swarmbox/
 # The engine of the Chat: the conversations whose agents run in program mode (docs/chat-mode.md).
-COPY container/scripts/swarmbox-chat.sh /usr/local/lib/swarmbox/bin/swarmbox-chat
 # The blocks of the box: its core (box-v1, docs/core.md), its bots (bots-v1, docs/bots.md), the gateway, which has the port (gateway-v1, docs/gateway.md), the
 # bridge of T3 Code (docs/t3.md) and speech to text (voice-v1, docs/voice.md): one launcher under the name of each.
 COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-core
+COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-chat
 COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-bots
 COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-t3
 COPY container/scripts/swarmbox-block.sh /usr/local/lib/swarmbox/bin/swarmbox-gateway

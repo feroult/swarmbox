@@ -74,14 +74,18 @@ class Tabs:
         return out
 
     def list_tabs(self):
-        return self.read("screens")["screens"]
+        """What there is, without the words of the person and of the agent: those are read by `requests`, which takes the secrets out."""
+        rows = [{k: v for k, v in r.items() if v not in (None, "", []) and k not in ("asked", "replied", "loading", "size", "repository")} for r in self.read("screens")["screens"]]
+        for r in rows:
+            r["created_ms"] = int(core.seconds_of(r["opened_at"]) * 1000)
+        return rows
 
     def screen(self, tab, lines=None):
         return dict(self.read("screens/text", session=tab, lines=int(lines) if lines else None), tab=tab)
 
     def requests(self, tab):
-        """The user's last messages in a chat, oldest first."""
-        return [str(r) for r in self.read("screens/asked", session=tab)["requests"]]
+        """The last messages to the agent of a tab, oldest first."""
+        return [r["text"] for r in self.read("screens/asked", session=tab)["requests"]]
 
     def redact(self, text):
         """The text with the secrets removed, by the one filter of the box, the one every screen passes."""

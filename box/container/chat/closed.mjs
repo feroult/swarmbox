@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ENCLOSE = [path.join(HERE, '..', '..', '..', 'scripts'), '/usr/local/lib/swarmbox'].map((d) => path.join(d, 'swarmbox_enclose.py')).find((f) => fs.existsSync(f));
+const ENCLOSE = [path.join(HERE, '..', 'scripts'), '/usr/local/lib/swarmbox'].map((d) => path.join(d, 'swarmbox_enclose.py')).find((f) => fs.existsSync(f));
 // what a program needs to run; none of the box's other secrets
 const BASE = ['PATH', 'LANG', 'LANGUAGE', 'LC_ALL', 'LC_CTYPE', 'LC_MESSAGES', 'TZ', 'http_proxy', 'https_proxy', 'no_proxy', 'all_proxy',
   'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS', 'REQUESTS_CA_BUNDLE'];

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/box-v1/listen.schema.json",
   "title": "What a client says on the WebSocket",
-  "description": "GET /v1/listen, upgraded. One socket carries everything a client listens to, except terminals. It only listens, and says where its person is: what changes something is an HTTP request.",
+  "description": "GET /v1/listen, upgraded. One socket carries everything a client listens to, except terminals, which have a socket each. It only listens, and says where its person is: what changes something is an HTTP request.",
   "oneOf": [
     {
       "type": "object",
@@ -90,6 +90,29 @@
               "type": "null"
             }
           ]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The screens as they change, and which one is in front. The whole list comes first.",
+      "type": "object",
+      "required": [
+        "op",
+        "id",
+        "channel"
+      ],
+      "properties": {
+        "op": {
+          "const": "listen"
+        },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "channel": {
+          "const": "screens"
         }
       },
       "additionalProperties": false

@@ -15,7 +15,7 @@ agent process <-> holder <-> engine <-> unix socket: Web Studio, swarmbox-tabs
                 log.jsonl   adapter of the agent -> one conversation format
 ```
 
-Code: `container/web/herdr/chat/`, in Node, with no dependency.
+Code: `container/chat/`, in Node, with no dependency.
 
 | Part | File | What it does |
 |---|---|---|

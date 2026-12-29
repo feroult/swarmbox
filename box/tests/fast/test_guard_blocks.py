@@ -17,7 +17,7 @@ import repo_scan  # noqa: E402
 # The first prefix that fits names the block. What no prefix names (the host's CLI, the installers) is not a block yet.
 BLOCKS = (
     ("container/core/", "core"),
-    ("container/web/herdr/chat/", "chat"),
+    ("container/chat/", "chat"),
     ("container/web/", "studio"),
     # what answers for the bots, and the engine of the first one: container/bots/goals is the only code that knows that engine
     ("container/bots/", "bots"),
@@ -45,7 +45,6 @@ KEPT = {b: re.compile(r"""(?i)(?:state|run)_?(?:dir|root)?\w*\b[^\n;]{0,40}['"`/
 
 KNOWN = {
     ("container/addons/sysop/lib/swarmbox_sysop/agent.py", "speaks to the multiplexer"),
-    ("container/web/herdr/chat/engine.mjs", "imports studio"),
     ("container/web/herdr/cockpit.mjs", "speaks to the multiplexer"),
     ("container/web/herdr/hc-client.mjs", "speaks to the multiplexer"),
     ("container/web/herdr/server.mjs", "speaks to the multiplexer"),
@@ -100,7 +99,7 @@ class Blocks(unittest.TestCase):
     def test_what_it_sees(self):
         there = {"container/scripts/swarmbox_tabs_base.py": ""}
         for rel, text, want in (
-            ("container/core/a.mjs", "import { x } from '../web/herdr/chat/engine.mjs';", ["imports chat"]),
+            ("container/core/a.mjs", "import { x } from '../chat/engine.mjs';", ["imports chat"]),
             ("container/core/a.mjs", "import { x } from './files.mjs';\n// from '../web/herdr/server.mjs'", []),
             ("container/web/herdr/a.mjs", "const m = await import('../../core/ids.mjs');", ["imports core"]),
             ("container/addons/sysop/lib/a.py", "import swarmbox_tabs_base", ["imports terminals"]),

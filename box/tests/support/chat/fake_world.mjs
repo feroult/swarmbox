@@ -2,8 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createApi } from '../../../container/web/herdr/chat/api.mjs';
-import { createEngine } from '../../../container/web/herdr/chat/engine.mjs';
+import { createApi } from '../../../container/chat/api.mjs';
+import { createEngine } from '../../../container/chat/engine.mjs';
 import { Window, api, need, sleep, textOf, toolOf } from './client.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -40,7 +40,8 @@ export default ({ acp, env }) => acp({
 
 export function world(extra = {}) {
   const env = { ...process.env, HOME: `${T}/home`, SB_RUN_DIR: `${T}/run`, XDG_STATE_HOME: `${T}/state`, XDG_DATA_HOME: `${T}/data`, XDG_CONFIG_HOME: `${T}/config`,
-    SWARMBOX_TEST_IMAGE_ADDONS: `${T}/addons`, SWARMBOX_TEST_USER_ADDONS: `${T}/none`, SWARMBOX_TEST_IMAGE_STATE: `${T}/opt`, FAKE_AGENT_DIR: `${T}/agent`, ...extra };
+    SWARMBOX_TEST_IMAGE_ADDONS: `${T}/addons`, SWARMBOX_TEST_USER_ADDONS: `${T}/none`, SWARMBOX_TEST_IMAGE_STATE: `${T}/opt`, FAKE_AGENT_DIR: `${T}/agent`,
+    SWARMBOX_AGENTS_CMD: path.join(HERE, '..', '..', '..', 'container', 'scripts', 'swarmbox-agents.py'), ...extra };
   const addon = `${T}/addons/demo`;
   if (!fs.existsSync(addon)) {
     for (const d of [`${addon}/agent`, `${T}/home`, `${T}/run`, `${T}/agent`, `${T}/work`, `${T}/opt/demo/current`]) fs.mkdirSync(d, { recursive: true });

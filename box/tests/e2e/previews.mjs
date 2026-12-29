@@ -51,6 +51,7 @@ await step('what the host says counts with nothing run in the box', async () => 
 await step('the core and the Studio fall: what is shared is there when they are back', async () => {
   for (const what of ['core/main.mjs', 'herdr-web/server.mjs']) { try { execFileSync('pkill', ['-KILL', '-f', what]); } catch (_) {} } // of this test's own box
   await until(async () => /fresh fruit/.test((await visit('shop19.localhost:7681')).text), 'the preview', 30000);
+  await until(async () => (await api.get('/v1')).box, 'the core', 30000); // the door did not fall, and needs nobody for what is shared already
   assert.equal(swarmbox('url', '4100'), 'https://shop19-mybox.example.net/');
 });
 

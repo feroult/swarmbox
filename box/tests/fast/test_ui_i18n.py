@@ -280,7 +280,7 @@ class ServerErrors(unittest.TestCase):
             if name.endswith(".mjs"):
                 with open(os.path.join(SERVER_DIR, name), encoding="utf-8") as f:
                     sent.update(re.findall(r"\berror:\s*'([a-z_]+)'", f.read()))
-        chat = os.path.join(SERVER_DIR, "chat")
+        chat = os.path.join(ROOT, "container", "chat")
         for name in os.listdir(chat):
             with open(os.path.join(chat, name), encoding="utf-8") as f:
                 sent.update(re.findall(r"new ChatError\((?:[^,']*\? )?'([a-z_]+)'", f.read()))

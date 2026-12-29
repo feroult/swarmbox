@@ -68,17 +68,30 @@ export function fold(list) {
   return c;
 }
 
+/** What the program swarmbox-agents does in a box that has these agents. */
+export function agentsBody(list = [{ id: 'demo', label: 'Demo', installed: true }]) {
+  const whole = { default: list[0].id, shell_names: ['bash', 'sh'], agents: list.map((a) => ({ cmd: a.id, aliases: [], ...a })) };
+  return `cat <<'END'\n${JSON.stringify(whole)}\nEND\n`;
+}
+/** That program, as a file. */
+export function agentsIn(dir, list) {
+  const file = path.join(dir, 'agents');
+  fs.writeFileSync(file, `#!/bin/sh\n${agentsBody(list)}`, { mode: 0o755 });
+  return file;
+}
+
 /** Terminals without herdr-core: what swarmbox-tabs would say and do, in memory. */
 export function fakeTabs() {
   let at = 0;
   let told = () => {};
   const t = {
     rows: [], ran: [], made: 0,
-    async now() { return structuredClone({ at: (at += 1), tabs: t.rows }); },
+    front: null,
+    async now() { return structuredClone({ at: (at += 1), tabs: t.rows, front: t.front }); },
     follow(f) { told = f; t.change(); },
-    change(passed = []) { told(structuredClone({ at: (at += 1), tabs: t.rows, passed })); },
+    change(passed = []) { told(structuredClone({ at: (at += 1), tabs: t.rows, front: t.front, passed })); },
     set(tab, status, ...before) { Object.assign(t.rows.find((r) => r.tab === tab), { status }); t.change([...before, status].map((s) => ({ tab, status: s }))); },
-    row(more) { t.made += 1; const row = { tab: `t${t.made}`, label: `${t.made}:n${t.made}`, active: t.made === 1, name: `n${t.made}`, dir: '~', cmd: 'bash', created_ms: Date.now(), argv: [], ...more }; t.rows.push(row); return row; },
+    row(more) { t.made += 1; const row = { tab: `t${t.made}`, label: `${t.made}:n${t.made}`, active: t.made === 1, name: `n${t.made}`, dir: '~', cmd: 'bash', created_ms: Date.now(), argv: [], size: [80, 24], screen_title: '', ...more }; t.rows.push(row); return row; },
     async run(args, stdin) {
       t.ran.push([...args, ...(stdin ? [stdin] : [])]);
       if (t.fails) throw t.fails;
@@ -94,6 +107,7 @@ export function fakeTabs() {
         });
         return { ok: true, tab: row.tab };
       }
+      if (cmd === 'focus') { t.front = tab; t.change(); return { ok: true }; } // a chat too
       const row = t.rows.find((r) => r.tab === tab);
       if (!row) throw Object.assign(new Error(`no tab ${tab}`), { code: 'no_such_tab' });
       if (cmd === 'close') t.rows = t.rows.filter((r) => r !== row);

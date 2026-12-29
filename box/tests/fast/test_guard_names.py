@@ -159,7 +159,7 @@ LEGIT_FILES = [
     ("box/container/web/herdr/public/app/chat*.js", "the page of the Chat: an agent's tool calls are cards of its conversation"),
     ("box/container/web/herdr/public/chat-catalog.js", "the catalogue of those cards"),
     ("box/tests/slow/test_chat_browser.py", "the test of that page"),
-    ("box/container/web/herdr/chat/**", "the Chat: an agent's tool calls are items of its conversation"),
+    ("box/container/chat/**", "the Chat: an agent's tool calls are items of its conversation"),
     ("box/container/addons/*/agent/chat.mjs", "an agent addon's chat adapter: the tool calls of its LLM"),
     ("box/container/core/**", "the core serves box-v1: an agent's tool calls are items of a conversation"),
     ("box/tests/fast/test_core_*.mjs", "tests of the core: the tool calls of an agent"),
