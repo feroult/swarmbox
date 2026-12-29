@@ -56,6 +56,9 @@ A list of sessions is a snapshot and then events: each event of a session carrie
 **When the box stops.** A session that is `kept` is there again after it, with the same id: a chat goes on, a shell stands where it was, and an agent in a
 terminal goes on with its last conversation there, or stays `parked` when the setting `sessions.at_start` says so. One that was parked by hand stays parked. A message to a parked session is refused (`parked`).
 
+**When an agent ends in its terminal**, a shell stands there, and the session is that of a shell (`agent` is null). What was written for the agent is not
+run by it: a message is refused (`no_agent_here`) until an agent runs there again.
+
 **The session of a service.** A service opens a session for something of its own as anybody does, and says so: `owner`, and `listed` when people are not to see it among
 the agents. With a `profile` it also says what the agent may do in it. `closed` is the only kind today: the agent has its instructions, the MCP servers named there and nothing else, and what it
 asks besides is refused without asking anybody. Without a profile it may do what any agent of the box may. The profile of a session can change between two turns; its values are
