@@ -174,3 +174,17 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 168 | `swarmbox device deny` cannot take `see` from Settings; the command can | the same in both | a device that sees nothing is one to revoke, and the page says that instead |
 | 169 | While the Studio starts, the gateway shows a page that opens by itself | an error 502 | it is what a person meets after each update |
 | 170 | A request must come whole within 5 minutes | Node's default; no limit | a big upload on a phone fits, a connection held open for ever does not |
+| 171 | The phone app is made with Expo (React Native, TypeScript) | Flutter, as the old one; Swift and Kotlin | one code for both telephones with the controls of each system; the types come from the contracts, its heart runs in Node against the real box, and its screens in a browser for the tests |
+| 172 | The key of the telephone is made in software and kept in its keychain | a native module over the Secure Enclave | no native code of ours to keep; the key is in no backup and the box can let a telephone out at any time. The Enclave can come later without a change of the contract |
+| 173 | The types of the app are made from the schemas by a small script | write them by hand; a generator from npm | a change of the contract that the app does not follow fails its build |
+| 174 | The app asks for the face or the code only when the box answers that it must | a list in the app of what is risky | one place has the rule |
+| 175 | Three tabs: Agents, Bots, Box; the agents in the order in which they need you | a tab for each kind of page; the order of the Studio's tabs | on a telephone the first question is who waits for me |
+| 176 | What an agent did between two sayings is one line that opens | every step in the conversation | the conversation is read on a small screen; the steps are one touch away |
+| 177 | What is spoken goes to the field, and is sent by a second touch | send at once | the recognizer errs, and what goes to an agent has effect |
+| 178 | A terminal in the app is its text read again, a line to type and a row of keys | a whole terminal emulator | it is enough to answer a prompt or run a command; the raw channel can be used when the core has it |
+| 179 | The app opens one box at a time and remembers several | only one box; all of them in one list | simple to use, and nobody pairs again to change |
+| 180 | The app keeps the last list and the drafts, and no conversation | keep everything for reading offline | less of the box on a telephone that is lost |
+| 181 | Deny is one touch; "Say no, and what to do instead" is beside it | always ask why | most refusals need no words |
+| 182 | Asking an agent to commit or to resolve a conflict needs only the permission to talk; a merge or a removal still asks for the person | everything about a worktree is `manage` | it is a word to an agent, as any message is |
+| 183 | The web build of the app exists only for the tests | offer it as a page | the Studio is the page; a browser has no keychain |
+| 184 | Notices need the owner's own Expo project | ship a project id in the repository | the push credentials belong to who signs the build |

@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "SwarmBox",
+    "slug": "swarmbox",
+    "version": "1.0.0",
+    "scheme": ["swarmbox", "dev.swarmbox.app"],
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "dev.swarmbox.app",
+      "supportsTablet": true,
+      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": { "CFBundleLocalizations": ["en", "pt-BR"], "CFBundleAllowMixedLocalizations": true }
+    },
+    "android": {
+      "package": "dev.swarmbox.app",
+      "adaptiveIcon": { "foregroundImage": "./assets/adaptive.png", "backgroundColor": "#11111b" },
+      "predictiveBackGestureEnabled": true,
+      "allowBackup": false
+    },
+    "web": { "bundler": "metro", "output": "single" },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-localization",
+      "expo-notifications",
+      "expo-web-browser",
+      ["expo-local-authentication", { "faceIDPermission": "To confirm that it is you before something changes your box." }],
+      ["expo-audio", { "microphonePermission": "To turn what you say into a message." }],
+      ["expo-image-picker", { "photosPermission": "To send pictures to an agent.", "cameraPermission": "To send a photo to an agent.", "microphonePermission": false }]
+    ]
+  }
+}

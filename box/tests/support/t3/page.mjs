@@ -5,13 +5,13 @@ import { assert, fs, path, sleep, until } from '../api/kit.mjs';
 const RUN = `(words) => [...document.querySelectorAll('button, [role=button], [role=radio], [role=option], label')].find((b) => b.offsetParent && ((b.getAttribute('aria-label') || '') === words || b.innerText.trim().split('\\n')[0] === words))`;
 
 export class Page {
-  static async open(url, { width = 1280, height = 860, mobile = false, dir } = {}) {
+  static async open(url, { width = 1280, height = 860, mobile = false, dir, flags = [] } = {}) {
     const p = new Page();
     p.n = 0;
     p.waits = new Map();
     p.errors = [];
     fs.mkdirSync(dir, { recursive: true });
-    p.proc = spawn('chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', `--user-data-dir=${dir}`, `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore' });
+    p.proc = spawn('chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', `--user-data-dir=${dir}`, `--window-size=${width},${height}`, ...flags, 'about:blank'], { stdio: 'ignore' });
     const file = path.join(dir, 'DevToolsActivePort');
     const port = await until(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8').split('\n')[0], 'the browser');
     const { webSocketDebuggerUrl: at } = await until(async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'), 'its page');

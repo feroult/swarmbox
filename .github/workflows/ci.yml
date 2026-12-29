@@ -77,6 +77,24 @@ jobs:
       - name: Slow tests that need no gate (tests/run.sh slow, the browser and Podman parts skip here and the browser job runs them)
         run: sh tests/run.sh slow --github
 
+  # The phone app: its types against the contracts, its tests (in Node, against the real gateway, core and Chat engine), and its bundles.
+  app:
+    name: phone app (types, tests, bundles)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+
   # The image smoke test in full mode: the runner is level 1, the throwaway box level 2 and the
   # nested Podman inside it level 3, which is why the development box cannot run this. Image, containers and volumes are
   # named swarmbox-test-*; cleanup removes the image by its exact name. Nothing is pushed and no port is published.

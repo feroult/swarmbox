@@ -37,7 +37,7 @@ A stage is closed only when its fast tests, its slow tests in nested Podman and 
 - [x] Gateway: port, identity, pairing, notices, previews; voice returns text; Cloudflare setup
 
 ## New app
-- [ ] On the API
+- [x] On the API: agents, bots and the box from the phone (`mobile/`)
 
 ## 5. Clean-up
 - [ ] Terminals and cockpit through the core; one agent registry; folders; the bus leaves; the list of violations is empty

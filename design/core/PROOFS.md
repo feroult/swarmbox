@@ -341,3 +341,30 @@ The image smoke test found that its own setting named a network interface where 
 Not proven here: a real Cloudflare account (the setup is tested against a fake API), and a notice on a real telephone (a fake service took it).
 
 Fast suite 277 files, 3503 tests, 0 failed. Slow suite 21 files, 170 tests, 0 failed. Image smoke test: 20 steps, 6 skipped.
+
+## 6. The phone app
+
+`mobile/tests/e2e/app.sh`: the app's web build in a browser of the size of a telephone, a whole box in nested Podman behind its gateway, Claude Code and the Sysop with
+their real models, a recording as the microphone. Everything is done by pressing and typing on the screen.
+
+```
+PASS it pairs with the address alone, and says so when it is none
+PASS an agent is opened with a sentence, asks before it writes, is allowed, and answers
+PASS the line falls while it is written to: it says so, sends again, and the message is there once
+PASS an agent in a branch of its own: what it did is read, committed and merged
+PASS a terminal: a line is typed and its answer is read
+PASS a bot answers, asks before it acts, and is allowed
+PASS what is said comes to the field before it goes anywhere
+PASS the box: a server is shared with a confirmation, the box is kept awake, a setting is changed
+PASS every other page of the box opens
+PASS unpaired in the box, it says so and is let in again
+```
+
+The screenshots found what the test had not: "Let it sleep" had been pressed and the box was still held, because the test took a text for a button and never confirmed.
+The test now looks at the box too, and that step was run again and passes. Asking an agent to commit asked for the person's face; it does not any more.
+
+`npm run check`: types against the contracts, 20 tests (seven of them against the real gateway, core and Chat engine in Node, the login against a server that keeps to its
+RFCs), and the bundles of iOS, Android and the web.
+
+Not proven here: the app on a real telephone (an iPhone build needs a Mac), its keychain, Face ID, microphone and notices, which have stand-ins in the browser; and the
+sign-in of a real Cloudflare account.
