@@ -45,7 +45,7 @@ execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(HOME, 'orig
 git(repo, 'remote', 'add', 'origin', path.join(HOME, 'origin.git'));
 git(repo, 'push', '-qu', 'origin', 'main');
 
-const write = (file, text) => `Write the file ${file} in this folder with exactly this one line: ${text}. Do not commit. Do nothing else.`;
+const write = (file, text) => `Write the file ${file} in this folder with one line that says ${text} and nothing more, not even a full stop. Do not commit. Do nothing else.`;
 let left;
 await step('two agents write in worktrees of their own; "commit and merge" merges both, and each worktree goes', async () => {
   const c = await cursor();

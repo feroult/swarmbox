@@ -126,6 +126,7 @@ REDACTED = "[REDACTED]"
 
 # exit code of the command for each error code (the others are 1); see the docstring
 EXIT = {"usage": 2, "bad_body": 2, "no_session": 4, "no_backend": 4, "timeout": 5}
+YOUNG_S, SETTLE_S, SETTLE_MAX_S = 20.0, 1.0, 6.0     # a terminal this young is typed into once its screen stood still this long (_settle)
 PAST_TITLES = "swarmbox.past_titles"     # the label with the older titles of a tab, a JSON list, newest first
 MAX_PAST_TITLES = 4
 
@@ -969,6 +970,9 @@ class HerdrBackend(TabsBackend):
             out["bare"] = True
         return out
 
+    def opened_at(self, tab):
+        return int((self._meta.get(tab.id) or {}).get("created_ms") or 0) / 1000.0
+
     def tab_agent(self, tab):
         return swarmbox_agents.detect(self._meta.get(tab.id), live=True)
 
@@ -1572,6 +1576,8 @@ class Tabs:
                     if not slash and reserved and any(steps[i][1].startswith(reserved) for i in submitted):
                         raise TabsError("slash_refused", 'text that starts with %s is a command for the agent, not a prompt; nothing was typed (--slash allows it)'
                                         % " or ".join('"%s"' % p for p in reserved))
+                if agent and state != "busy":
+                    self._settle(t)
             last_enter = max(i for i, (k, v) in enumerate(steps) if k == "key" and v == "Enter") if submit else -1
             verified = None
             for i, (kind, val) in enumerate(steps):
@@ -1587,6 +1593,18 @@ class Tabs:
         if verified is not None:
             out["verified"] = verified
         return out
+
+    def _settle(self, tab):
+        """An agent says that it waits before it reads its keys: typed into one that has just opened, a prompt is lost or opens a menu. So in a
+        new terminal the keys wait until the screen has stood still, and no longer than SETTLE_MAX_S."""
+        if time.time() - self.backend.opened_at(tab) > YOUNG_S:
+            return
+        end, still, rows = time.monotonic() + SETTLE_MAX_S, time.monotonic(), None
+        while time.monotonic() < min(end, still + SETTLE_S):
+            now = self._plain_rows(tab)
+            if now != rows:
+                rows, still = now, time.monotonic()
+            time.sleep(0.1)
 
     def answer(self, tab, text):
         """Answer the open request of a chat."""

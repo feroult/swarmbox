@@ -80,7 +80,7 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 74 | What a push prints is not in what every page hears, only in the job | send it to all | 16 kB a second to every device that looks at the list |
 | 75 | There are no pins: a session of the core is kept over a restart, and may be parked | keep the pins as a second list beside the sessions | two lists of one thing drift; the pin was the session's memory |
 | 76 | Who was at work when the box stopped comes back; who was parked by hand stays parked | the setting decides for all | parking is a decision of the person, a restart is not |
-| 77 | A shell is not opened again after a restart; an agent is | open an empty shell in the same folder | nothing of the shell is left, and an empty one is noise |
+| 77 | A shell comes back empty, in the same folder and under the same id; an agent is opened again | close the shells; run the last command again | the multiplexer brings the terminal back by itself, and running a command nobody asked for is a risk |
 | 78 | A shell where an agent was typed is that agent's session from then on | only what was opened as an agent | the person typed it to work with it, and loses it otherwise |
 | 79 | A chat cannot be parked (`unsupported`) | park closes its agent and keeps the text | the engine already ends an idle agent by itself and keeps the chat |
 | 80 | A message to a parked session is refused | wake it and deliver | waking opens an agent where another may be at work; the client asks |
@@ -88,3 +88,4 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 82 | A session whose worktree is gone is over at the next start; one whose common folder is gone stays parked and says why | the same for both | a worktree is removed on purpose, a folder may only be moved for a while |
 | 83 | The cleaner of worktrees is told which folders are held | it asks the core | what the core runs never asks the core: no circle |
 | 84 | The Sysop wakes by the session's id or name, through the core | keep a command for it | programs with an API use the API |
+| 85 | What is typed into an agent that has just opened waits until its screen stood still for 1 s (6 s at most) | report `outcome_unknown`; type it twice | measured: OpenCode opens a menu and Grok loses the text when typed within half a second of saying "idle" |

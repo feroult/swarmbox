@@ -80,6 +80,10 @@ class TabsBackend:
         """Optional: the name of the program in the foreground of `tab` right now, when the backend already knows it, or None."""
         return None
 
+    def opened_at(self, tab):
+        """Optional: when the terminal of `tab` was opened (seconds since 1970), 0 when it is not known."""
+        return 0
+
     def tab_agent(self, tab):
         """Optional: the agent that runs in `tab` right now, by what the program says or is, or ''."""
         return ""

@@ -20,7 +20,7 @@ A session has `kept` (true unless its opener said `keep: false`) and, among its 
 | `close` | closed; its worktree goes too when it is empty |
 | `park` | parked; its worktree stays, and is held |
 | its person ends the terminal (exit) | closed |
-| the box stops | an agent: at work again or parked, as `sessions.at_start` says; a shell: over; one with `keep: false`: over |
+| the box stops | an agent: at work again or parked, as `sessions.at_start` says; a shell: its terminal comes back empty, in its folder; one with `keep: false`: over |
 | `resume` | at work again, in another terminal |
 | the folder is gone | stays parked, and `resume` says `folder_gone`; when the folder was a worktree the session is over at the next start |
 

@@ -131,6 +131,7 @@ test('every state of a chat, of a terminal, and of a chat in a terminal', () => 
   const state = (v) => [v.view, v.state, v.asks, v.problem && v.problem.message];
   assert.deepEqual(state(chat({ proc: false })), ['chat', 'starting', 0, null]);
   assert.deepEqual(state(chat({ proc: false, native_id: 'x' })), ['chat', 'idle', 0, null]);
+  assert.deepEqual(state(chat({ proc: false, run: 1 })), ['chat', 'idle', 0, null]); // it was there, and the box stopped before the first message
   assert.deepEqual(state(chat({ status: 'needs', asks: [{}, {}] })), ['chat', 'waiting', 2, null]);
   assert.deepEqual(state(chat({ status: 'login' })), ['chat', 'login_needed', 0, null]);
   assert.deepEqual(state(chat({ status: 'error', error: 'no' })), ['chat', 'failed', 0, 'no']);

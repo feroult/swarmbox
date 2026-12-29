@@ -297,7 +297,7 @@ export class Session {
     return {
       id: this.id, agent: i.agent, cwd: i.cwd, title: this.title(), labels: this.meta.labels || {}, status: this.status(),
       activity: i.activity, since: i.since, last_ms: this.last, last: this.lastText().slice(0, 2000), prompt: this.lastPrompt(),
-      asks: [...this.asks.values()].map(publicAsk), tasks: i.tasks.length, proc: i.proc, place: i.place, tab: i.tab,
+      asks: [...this.asks.values()].map(publicAsk), tasks: i.tasks.length, proc: i.proc, run: i.run, place: i.place, tab: i.tab,
       native_id: i.nativeId, mode: i.mode, error: i.error, created: this.meta.created || 0,
       fact: this.facts.length ? this.facts.at(-1).id : '',
     };

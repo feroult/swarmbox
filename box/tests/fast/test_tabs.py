@@ -81,6 +81,23 @@ class TestTabs(Base):
         ft.state["terminals"][1]["state"] = "finished"
         self.assertEqual([t["tab"] for t in ft.save().driver().list_tabs()], ["t1", "t3"])
 
+    def test_a_prompt_waits_for_the_screen_of_a_new_terminal_to_stand_still(self):
+        ft = self.three()
+        ft.state["terminals"][0]["created_ms"] = int(time.time() * 1000)
+        ft.save()
+        d = ft.driver()
+        looks = iter(["logo", "a menu", "the box"])
+        seen = []
+        d._plain_rows = lambda tab: seen.append(next(looks, "the box")) or [seen[-1]]
+        with mock.patch.dict(type(d)._settle.__globals__, SETTLE_S=0.3):
+            began = time.monotonic()
+            d._settle(d.resolve("t1"))
+            self.assertGreater(time.monotonic() - began, 0.4)
+            self.assertGreater(seen.count("the box"), 2)
+            seen.clear()
+            d._settle(d.resolve("t2"))
+        self.assertEqual(seen, [], "one that has been open for long is typed into at once")
+
     def test_open_tab_runs_a_kept_terminal_in_the_background_and_only_focus_makes_it_active(self):
         ft = self.three().save().active("t2")
         d = ft.driver()

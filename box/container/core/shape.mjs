@@ -28,7 +28,7 @@ export function chatView(chat, was, { home, row, stuck }) {
   const inTerminal = chat.place === 'terminal';
   let state;
   if (inTerminal) state = row ? stateOfTab(row) : was && was.view === 'terminal' ? was.state : 'starting';
-  else state = { needs: 'waiting', working: 'working', login: 'login_needed', error: 'failed' }[chat.status] || (!chat.proc && !chat.native_id && !chat.fact ? 'starting' : 'idle');
+  else state = { needs: 'waiting', working: 'working', login: 'login_needed', error: 'failed' }[chat.status] || (!chat.proc && !chat.run && !chat.native_id && !chat.fact ? 'starting' : 'idle');
   const busy = inTerminal || state === 'working' || state === 'waiting';
   return {
     agent: chat.agent, view: inTerminal ? 'terminal' : 'chat', state,
