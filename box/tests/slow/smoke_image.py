@@ -126,7 +126,7 @@ class Ctx:
             self.dirs.append(ws)
         self.workspaces[name] = ws
         args = ["run", "-d", "--name", name, "--userns=keep-id:uid=1000,gid=1000", "-v", ws + ":/home/agent",
-                "--tmpfs", "/tmp/swarmbox", "-e", "SWARMBOX_TEST_WEB_PORT=%d" % self.port, "-e", "SWARMBOX_TEST_WEB_IFACE=lo"]
+                "--tmpfs", "/tmp/swarmbox", "-e", "SWARMBOX_TEST_WEB_PORT=%d" % self.port, "-e", "SWARMBOX_TEST_WEB_IFACE=127.0.0.1"]
         if self.full:
             vol = exact_name(name + "-containers")
             self.volumes.append(vol)

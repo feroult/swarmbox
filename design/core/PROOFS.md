@@ -314,3 +314,30 @@ conversation goes on; the Chat engine is killed in the middle of a goal and the 
 
 Fast suite 273 files, 3551 tests, 0 failed. Slow suite 21 files, 169 tests: one file failed (the fake model had no script), fixed and run
 again alone, 4 tests, 0 failed. Image smoke test: 20 steps, 6 skipped.
+
+## 5. The edge: the gateway, the paired telephone, the voice
+
+`tests/e2e/gateway.sh`: the box in nested Podman, and outside it a telephone that has nothing but the port. Claude Code and the Sysop with their real models, Whisper with
+a real recording.
+
+```
+PASS who did not pair sees that a box is here and nothing of it
+PASS a paired telephone works with Claude Code: it opens, asks, hears it end, reads the answer
+PASS what a telephone may do is said in the box, and counts at once
+PASS what changes the box asks the person first
+PASS a shell from the telephone
+PASS speech in, text out (And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.)
+PASS the Sysop asks before it acts, and the telephone lets it
+PASS the gateway falls: the telephone is let in again with nothing to do, and hears of it
+PASS the Web Studio falls: its page says so and comes back, and the telephone does not notice
+PASS a question while nobody is at the box is told once, without its words, and the telephone answers it
+PASS the whole box restarts: the telephone is still paired and goes on with its conversation
+PASS revoked, it is out at once, with what it had open
+```
+
+The first run had three failures, all of the harness: the session was opened in the mode that asks nothing, and `podman restart` found its own port still taken.
+The image smoke test found that its own setting named a network interface where the gateway takes an address.
+
+Not proven here: a real Cloudflare account (the setup is tested against a fake API), and a notice on a real telephone (a fake service took it).
+
+Fast suite 277 files, 3503 tests, 0 failed. Slow suite 21 files, 170 tests, 0 failed. Image smoke test: 20 steps, 6 skipped.

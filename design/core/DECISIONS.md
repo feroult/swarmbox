@@ -164,7 +164,7 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 158 | Only a navigation or a change counts as a visit to a preview | every request | an open page that polls by itself kept the box awake |
 | 159 | Notices: something needs you, long work (2 min) ended, a bot has something to say; nothing else | each event chosen by the person | few and right; switches can come when somebody misses them |
 | 160 | A notice waits 15 seconds, joins what came meanwhile, and is not sent while somebody has the box before them | at once, always | who is looking has seen it |
-| 161 | A notice never carries what is asked, only the session's name | the text of the question | it passes through the servers of Expo, Apple and Google |
+| 161 | A notice never carries what is asked, only that something is there, with the id of the session | the text of the question | it passes through the servers of Expo, Apple and Google |
 | 162 | A power claim of "a person is here" is good for the notices for 5 minutes | the 30 minutes of the sleep rule | a page forgotten open must not silence the phone for half an hour |
 | 163 | That a notice was delivered is not checked (Expo's receipts) | ask for the receipts 15 minutes later | the only useful answer, "uninstalled", already comes at the next notice |
 | 164 | Speech is a block (`swarmbox-speech`) and only gives back text; `voice.web`, `voice.topic` and `say` are gone | keep them as options | you had said voice only returns text; the page decides where it goes |

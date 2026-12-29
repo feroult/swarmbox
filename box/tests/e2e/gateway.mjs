@@ -166,7 +166,9 @@ http.createServer((q, s) => { let t = ''; q.on('data', (d) => { t += d; }); q.on
   await until(() => told().length === 1, 'the notice that was tried', 10000);
   // the terminals typed in at the start say that somebody is here for five minutes
   await until(async () => !(await good('GET', '/box/v1/power')).state.here, 'nobody at the box', 330000);
-  const id = await open({ agent: 'claude', message: { text: 'Create the file secret-plan.txt with the word ok in it.', images: [] } });
+  const { agents } = await good('GET', '/box/v1');
+  const mode = agents.find((a) => a.id === 'claude').modes.find((m) => m.role === 'ask').id;
+  const id = await open({ agent: 'claude', mode, message: { text: 'Create the file secret-plan.txt with the word ok in it.', images: [] } });
   const q = await until(async () => (await good('GET', `/box/v1/sessions/${id}/conversation`)).asks[0], 'its question');
   await until(() => told().length === 2, 'the notice', 20000);
   await sleep(4000); // nothing to wait for: that it is not told twice
@@ -181,7 +183,7 @@ http.createServer((q, s) => { let t = ''; q.on('data', (d) => { t += d; }); q.on
 });
 
 await step('the whole box restarts: the telephone is still paired and goes on with its conversation', async () => {
-  execFileSync('podman', ['restart', '-t', '10', BOX], { stdio: 'ignore' });
+  for (const a of [['stop', '-t', '10'], ['start']]) execFileSync('podman', [...a, BOX], { stdio: 'ignore' }); // `restart` finds its own port still taken
   await until(async () => (await call('GET', '/box/v1/sessions')).status === 200, 'the box', 60000);
   await until(async () => (await session(chat)).state === 'idle', 'its session', 60000);
   await good('POST', `/box/v1/sessions/${chat}/messages`, say('Which fruit did I ask for first? One word.'));
