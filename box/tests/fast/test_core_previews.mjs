@@ -133,7 +133,7 @@ test('the servers of agents, of the box and of its tests are left out; what an a
   fs.mkdirSync(path.join(lib, 'box_voice'), { recursive: true });
   const cases = {
     20: [true, { argv: ['demo', '--serve'] }], 21: [true, { argv: ['node', '/opt/x/bin/demo.js'] }], 22: [true, { argv: ['x'], exe: '/opt/demo' }],
-    23: [true, { argv: ['python3', '-m', 'box_voice'] }], 24: [true, { argv: ['node', '/usr/local/share/swarmbox/herdr-web/server.mjs'] }],
+    23: [true, { argv: ['python3', '-m', 'box_voice'] }], 24: [true, { argv: ['node', '/usr/local/share/swarmbox/gateway/main.mjs'] }],
     25: [true, { argv: ['node', 'x.js'], env: { SWARMBOX_TEST_SUITE: '1' } }], 26: [true, { argv: ['typescript-language-server'], parent: 27 }],
     27: [false, { argv: ['bash'], parent: 20 }], 28: [false, { argv: ['npm', 'run', 'dev'], parent: 20 }], 29: [false, { argv: ['my-mcp-site'] }],
     30: [false, { argv: ['python3', '-m', 'http.server'] }], 31: [false, { argv: ['node', '-m'] }],

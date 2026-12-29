@@ -2,22 +2,24 @@
 
 A box from the image (skipped unless SWARMBOX_IMAGE_BUILD=1; SWARMBOX_IMAGE_TAG reuses an image), with a user-level addon `robo` that is
 only an addon folder with agent/agent.conf: a small program that reports its state with OSC 7501 (app=robo-cli), draws on the alternate
-screen and logs its arguments. Through the Web Studio's own API (inside the box: curl to 127.0.0.1:7681) and the box's commands:
+screen and logs its arguments. Through the API of the box at its web port (inside the box: curl to 127.0.0.1:7681) and the box's commands:
 the registry sees it, the shell function adds its words, New agent starts it, the box detects it (gateway, swarmbox-tabs,
 swarmbox-state), a second agent in the same repository is isolated in a worktree, a prompt is verified by the state it reports, its
-reserved prefix is refused, the Allow / Cancel card refuses to guess its keys, a restart resumes it (and a resume that fails at once starts
+reserved prefix is refused, an answer to a question it did not ask is refused, a restart resumes it (and a resume that fails at once starts
 fresh), and closing a tab cleans its worktree.
 
 Run with: SWARMBOX_IMAGE_BUILD=1 SWARMBOX_IMAGE_TAG=swarmbox-test-... python3 tests/slow/test_agents_e2e.py
 """
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import uuid
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import image_support  # noqa: E402
@@ -97,12 +99,29 @@ class DeclaredAgentInABox(unittest.TestCase):
         return r.stdout.decode("utf-8", "replace").strip()
 
     def api(self, method, path, body=None):
-        data = "" if body is None else " -H 'Content-Type: application/json' -d %s" % json.dumps(json.dumps(body))
-        out = self.sh("curl -s -X %s -H 'Origin: http://127.0.0.1:7681'%s http://127.0.0.1:7681%s" % (method, data, path))
+        data = ""
+        if body is not None:
+            text = json.dumps(dict(body, request={"id": "req_" + uuid.uuid4().hex.upper()[:16], "author": {"client": "studio", "device": None, "actor": None}}))
+            data = " -H 'Content-Type: application/json' --data-binary %s" % shlex.quote(text)
+        out = self.sh("curl -s -X %s -H 'Origin: http://127.0.0.1:7681'%s http://127.0.0.1:7681/box/v1%s" % (method, data, path))
         try:
             return json.loads(out)
         except ValueError:
             return {"raw": out}
+
+    def begin(self, folder, apart=False):
+        """New agent, as a page asks it: { session, tab }."""
+        o = self.api("POST", "/sessions", {
+            "agent": "robo", "view": "terminal", "folder": {"root": "home", "path": folder}, "worktree": {"base": None} if apart else None, "mode": None,
+            "model": None, "title": None, "resume": None, "context": False, "keep": True, "message": None})
+        self.assertIn("session", o, o)
+        sid = o["session"]["id"]
+        at = wait_for(lambda: next((s for s in self.api("GET", "/screens")["state"]["screens"] if s["session"] == sid), None), 30)
+        self.assertTrue(at, "the session has no terminal")
+        return {"session": o["session"], "tab": at["tab"]}
+
+    def do(self, session, action):
+        return self.api("POST", "/sessions/%s/actions" % session, {"action": action})
 
     def tabs(self):
         try:
@@ -125,25 +144,28 @@ class DeclaredAgentInABox(unittest.TestCase):
         log = self.argv_log()
         self.assertTrue(any(l.endswith("args=login me") for l in log), log)
         self.assertTrue(any(l.endswith("args=--yes hello") for l in log), log)
-        reg = self.api("GET", "/api/agents")
-        robo = [a for a in reg["agents"] if a["id"] == "robo"][0]
-        self.assertEqual((robo["label"], robo["color"], robo["installed"], robo["icon_svg"]), ("Robo Agent", "#ff8800", True, ""))
+        said = lambda: next((a for a in self.api("GET", "/agents")["state"]["agents"] if a["id"] == "robo" and a["installed"]), None)  # noqa: E731
+        robo = wait_for(said, 15)
+        self.assertTrue(robo, "the box does not say it is installed")
+        self.assertEqual((robo["name"], robo["color"], robo["installed"], robo["views"]), ("Robo Agent", "#ff8800", True, ["terminal"]))
 
         # New agent: started, detected everywhere
-        t = self.api("POST", "/api/tabs", {"preset": "agent", "agent": "robo-cli", "cwd": "/home/agent/proj"})
-        addr = t["address"]
-        self.assertEqual(t["labels"]["swarmbox.agent"], "robo")
+        first = self.begin("proj")
+        addr = first["tab"]
+        self.assertEqual(first["session"]["agent"], "robo")
         row = wait_for(lambda: (self.tabs().get(addr) or {}).get("status") and self.tabs().get(addr), 30)
         self.assertEqual(row["status"]["app"], "robo-cli")
         self.assertEqual(self.sh("swarmbox-agents resolve %s" % row["cmd"]), "robo")
-        state = json.loads(self.sh("swarmbox-state --section workspace"))
+        state = json.loads(self.sh("""printf '{"tabs": %s, "sessions": [], "worktrees": []}' "$(swarmbox-tabs list)" | swarmbox-state --section workspace"""))
         self.assertIn(("proj", "robo"), [(r["name"], a.get("agent")) for r in state["folders"] for a in r.get("agents", [])])
 
         # a second agent in the same repository: the collision is seen, and the new one gets a worktree
-        chk = self.api("GET", "/box/v1/repositories/check?path=/home/agent/proj")["state"]
+        chk = self.api("GET", "/repositories/check?path=/home/agent/proj")["state"]
         self.assertEqual([x["agent"] for x in chk["here"]], ["robo"])
-        t2 = self.api("POST", "/api/tabs", {"preset": "agent", "agent": "robo", "cwd": "/home/agent/proj", "worktree_choice": "new"})
-        self.assertIn("/worktrees/proj/", t2["worktree"]["path"])
+        second = self.begin("proj", apart=True)
+        trees = lambda: [w["path"] for w in self.api("GET", "/worktrees")["state"]["worktrees"]]  # noqa: E731
+        self.assertEqual(len(trees()), 1)
+        self.assertIn("/worktrees/proj/", trees()[0])
 
         # a prompt is verified by the state the agent reports; its reserved prefix is refused; the card does not guess keys
         out = json.loads(self.sh("swarmbox-tabs send %s --run 'fix the login bug'" % addr))
@@ -151,13 +173,12 @@ class DeclaredAgentInABox(unittest.TestCase):
         wait_for(lambda: (self.tabs().get(addr) or {}).get("status", {}).get("state") == "idle", 20)
         out = json.loads(self.sh("swarmbox-tabs send %s --run '/clear'" % addr))
         self.assertEqual(out.get("err"), "slash_refused", out)
-        r = self.sh("curl -s -o /dev/null -w '%%{http_code}' -X POST -H 'Origin: http://127.0.0.1:7681' -H 'Content-Type: application/json' "
-                    "-d '{\"decision\":\"deny\"}' http://127.0.0.1:7681/api/tabs/%s/answer" % addr)
-        self.assertEqual(r, "409")
+        r = self.api("POST", "/sessions/%s/answers" % first["session"]["id"], {"ask_id": "it_0123456789ABCDEF", "option": "deny", "answers": None, "note": None})
+        self.assertIn("error", r, "nothing is asked: no key is guessed")
 
-        # closing the second tab removes its empty worktree
-        closed = self.api("DELETE", "/api/tabs/%s" % t2["address"])
-        self.assertTrue(closed.get("auto_cleaned_worktree"), closed)
+        # closing the second one removes its empty worktree
+        self.do(second["session"]["id"], "close")
+        self.assertTrue(wait_for(lambda: trees() == [], 30), trees())
 
         # a restart brings the agent back in its folder
         podman("stop", "-t", "10", self.name, timeout=60)
@@ -166,13 +187,13 @@ class DeclaredAgentInABox(unittest.TestCase):
         self.assertTrue(wait_for(lambda: any(l.endswith("cwd=/home/agent/proj args=--yes --continue") for l in self.argv_log()), 60),
                         self.argv_log())
 
-        # parked and resumed in a folder without a session: the resume fails at once and a fresh one starts
+        # parked and resumed in a folder whose session is gone: the resume fails at once and a fresh one starts
         os.makedirs(os.path.join(self.ws, "fresh"), exist_ok=True)
-        t = self.api("POST", "/api/tabs", {"preset": "agent", "agent": "robo", "cwd": "/home/agent/fresh"})
+        fresh = self.begin("fresh")["session"]["id"]
         self.assertTrue(wait_for(lambda: any("cwd=/home/agent/fresh" in l for l in self.argv_log()), 30))
-        sid = wait_for(lambda: (self.tabs().get(t["address"]) or {}).get("session"), 20)
-        self.assertTrue(self.api("DELETE", "/api/tabs/%s?park=1" % t["address"])["parked"])
-        self.api("POST", "/api/sessions/%s/resume" % sid, {})
+        self.assertNotIn("error", self.do(fresh, "park"))
+        os.unlink(os.path.join(self.ws, ".robo-sessions", "_home_agent_fresh"))
+        self.assertNotIn("error", self.do(fresh, "resume"))
         self.assertTrue(wait_for(lambda: [l for l in self.argv_log() if "cwd=/home/agent/fresh" in l][-2:] and
                                  [l.split("args=")[1] for l in self.argv_log() if "cwd=/home/agent/fresh" in l][-2:] == ["--yes --continue", "--yes"],
                                  30), self.argv_log())

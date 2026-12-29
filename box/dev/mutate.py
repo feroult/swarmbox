@@ -75,7 +75,7 @@ TARGETS = [
     (SYSOP + "busclient.py", 3), (SYSOP + "tabsclient.py", 3), (SYSOP + "cli.py", 4),
     ("container/scripts/swarmbox-bus.py", 25), ("container/scripts/swarmbox-tabs.py", 35),
     ("container/host/swarmbox-host", 28), ("container/scripts/swarmbox-addon.sh", 25), ("container/entrypoint.sh", 22),
-    ("container/scripts/swarmbox-web.sh", 7), ("container/scripts/swarmbox-attach.sh", 6), ("container/scripts/swarmbox-shim.sh", 2),
+    ("container/scripts/swarmbox-block.sh", 7), ("container/scripts/swarmbox-attach.sh", 6), ("container/scripts/swarmbox-shim.sh", 2),
     ("container/scripts/swarmbox-install.sh", 3), ("container/scripts/swarmbox_mcp.py", 3),
     ("container/scripts/swarmbox-statusline.sh", 2),
     (VOICE + "front.py", 15), (VOICE + "server.py", 8), (VOICE + "stt.py", 5), (VOICE + "config.py", 2),

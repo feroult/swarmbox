@@ -1,7 +1,7 @@
-"""Fast tests for cleanSessionTitle (container/web/herdr/tab-facts.mjs): the one cleaner of every tab title.
+"""Fast tests for titleOf (container/core/titles.mjs): the one cleaner of every title that a session is given.
 
 A title shows what it says: no bidi override that reverses it, no zero-width character hiding in it, NFC, and a 60-grapheme cap
-that never splits an emoji, a flag or an accented letter. A title that cleans to nothing is refused with bad_title.
+that never splits an emoji, a flag or an accented letter. That one with nothing to read is refused is in test_core_terminals.mjs.
 
 Run: python3 tests/fast/test_session_title.py
 """
@@ -16,7 +16,6 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-HERDR = os.path.join(ROOT, "container", "web", "herdr")
 
 
 def run_node(js):
@@ -27,10 +26,10 @@ def run_node(js):
 class SessionTitleTest(unittest.TestCase):
     def clean(self, *titles):
         js = r"""
-const { cleanSessionTitle } = await import(%s);
+const { titleOf } = await import(%s);
 const inputs = %s;
-process.stdout.write(JSON.stringify(inputs.map((t) => cleanSessionTitle(t))));
-""" % (json.dumps("file://" + os.path.join(HERDR, "tab-facts.mjs")), json.dumps(list(titles)))
+process.stdout.write(JSON.stringify(inputs.map((t) => titleOf(t))));
+""" % (json.dumps("file://" + os.path.join(ROOT, "container", "core", "titles.mjs")), json.dumps(list(titles)))
         p = run_node(js)
         self.assertEqual(p.returncode, 0, p.stderr)
         return json.loads(p.stdout)
@@ -82,20 +81,6 @@ process.stdout.write(JSON.stringify(inputs.map((t) => cleanSessionTitle(t))));
             ("word " * 11 + "x" * 10)[:60].rstrip(),
         ])
         self.assertEqual(self.clean("ok " + family + " ok"), ["ok " + family + " ok"], "a joiner between emoji stays")
-
-    def test_a_title_that_cleans_to_nothing_is_bad_title(self):
-        js = r"""
-import assert from 'node:assert/strict';
-const { renameTabSession } = await import(%s);
-const hc = { terminals: new Map(), call: () => { throw new Error('no call for an empty title'); } };
-for (const title of ['', '   ', '\u202e\u200b\ufeff', '\x00\x1b']) {
-  const out = await renameTabSession('t1', { title }, { hc, hub: {} });
-  assert.equal(out.status, 400, JSON.stringify(title));
-  assert.equal(out.body.error, 'bad_title');
-}
-""" % json.dumps("file://" + os.path.join(HERDR, "routes-tabs.mjs"))
-        p = run_node(js)
-        self.assertEqual(p.returncode, 0, p.stderr)
 
 
 if __name__ == "__main__":

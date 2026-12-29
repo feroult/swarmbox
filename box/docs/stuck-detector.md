@@ -57,7 +57,7 @@ settles it.
 
 ## Code
 
-`stuckBadge` in `container/web/herdr/public/app/icons.js` and `wireStuckBadge` in `public/app/tabs.js` draw the pill;
+`stuckBadge` in `container/studio/app/icons.js` and `wireStuckBadge` in `public/app/tabs.js` draw the pill;
 `stuckAskButton` in `public/app/tabs.js` and `askSysop` in `public/app.js` the action (tests: `tests/fast/test_tabs.py` `TestStudioRows`;
 the colours are guarded by `tests/fast/test_theme_tokens.py`).
 `stuck_threshold_ms`, `transcript_mtime_ms`, `next_seen`, `status_seen` and `stuck_of` in `container/scripts/swarmbox_agents.py` are the rule, which

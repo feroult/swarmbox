@@ -98,6 +98,22 @@ class TestTabs(Base):
             d._settle(d.resolve("t2"))
         self.assertEqual(seen, [], "one that has been open for long is typed into at once")
 
+    def test_two_opened_at_once_take_two_names(self):
+        ft = self.three().save()
+        names = []
+
+        def opens():
+            d = ft.driver()
+            real = d.backend.open_tab
+            d.backend.open_tab = lambda **kw: time.sleep(0.05) or real(**kw)     # another one looks for a name meanwhile
+            names.append(d.open_tab(agent="claude")["name"])
+        both = [threading.Thread(target=opens) for _ in range(2)]
+        for t in both:
+            t.start()
+        for t in both:
+            t.join(10)
+        self.assertEqual(len(set(names)), 2, names)
+
     def test_open_tab_runs_a_kept_terminal_in_the_background_and_only_focus_makes_it_active(self):
         ft = self.three().save().active("t2")
         d = ft.driver()
@@ -1055,6 +1071,16 @@ class TestCommand(Base):
         self.assertEqual(pick("t8"), {"empty": True, "bare": True, "typed": None, "keep": False, "context": False, "agent": "claude"})
         self.assertEqual(pick("t9"), {"empty": None, "bare": None, "typed": True, "keep": None, "context": None, "agent": "claude"})
 
+    def test_a_turn_that_ends_leaves_its_terminal_where_it_is(self):
+        """the events of a turn, as herdr-core sends them: `turn` says the state of the agent, which is not the one of the terminal"""
+        back = self.ft.driver().backend
+        said = lambda what, data: back.heard(json.dumps({"jsonrpc": "2.0", "method": "event", "params": {"type": what, "terminal": "t2", "seq": 1, "data": data}}))
+        back.heard(json.dumps({"terminals": self.ft.load()["terminals"]}))
+        for state in ("working", "idle"):
+            self.assertEqual([(t, s["state"]) for t, s in said("status", {"records": {}, "reported": True, "status": {"app": "claude-code", "state": state}})], [("t2", state)])
+        said("turn", {"state": "idle", "turn": 1})
+        self.assertEqual([t.id for t in back.list_tabs_raw() if t.id == "t2"], ["t2"])
+
     def test_open_focus_close(self):
         rc, out, _ = self.cli_inproc("open", "--name", "api", "--agent", "antigravity", "--cwd", self.ft.dir, "--focus")
         self.assertEqual((rc, out), (0, {"ok": True, "tab": "t3", "name": "api", "agent": "agy"}))
@@ -1122,7 +1148,7 @@ class TestCommand(Base):
 
 # The Studio's session lists (public/app/tabs.js renderTabs) under Node, on a small DOM of plain objects: enough for the rows, their
 # classes, attributes and text, and a focus.
-STUDIO_APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+STUDIO_APP = os.path.join(ROOT, "container", "studio", "app")
 STUDIO_DOM = r"""
 class El {
   constructor(tag) {
@@ -1376,7 +1402,7 @@ console.log(JSON.stringify({
 
     def test_a_stuck_row_on_the_phone_holds_the_pill_the_name_its_folder_cut_in_the_middle_and_one_action_and_no_kind_pill(self):
         got = run_studio(self, r"""
-state.terminals = state.terminals.map((t) => (t.address === 't1' ? { ...t, cwd: '~/swarmbox/box/container/web/herdr/public/app' } : t));
+state.terminals = state.terminals.map((t) => (t.address === 't1' ? { ...t, cwd: '~/swarmbox/box/container/studio/app' } : t));
 state.stuck = { t1: { since_ms: Date.now() - 5 * 60000 } };
 tabs.renderTabs(true);
 const sheet = rows()['sheet:t1'];

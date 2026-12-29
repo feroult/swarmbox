@@ -26,6 +26,7 @@ import { joinPicture } from './picture.mjs';
 import { partsOf, projectsOf, repoOf } from './repos.mjs';
 import { pathOf, time } from '../api/words.mjs';
 import { Tabs } from './tabs.mjs';
+import { titleOf } from './titles.mjs';
 import { Rooms } from './terminals/rooms.mjs';
 import { Wire } from './terminals/wire.mjs';
 import { Traces, originOf } from './traces.mjs';
@@ -35,9 +36,15 @@ const VERSION = '1.0';
 const PAGE = 200;
 const AGENTS_MS = 5000;
 
+function titled(given) {
+  const title = given && titleOf(given);
+  if (given && !title) throw badRequest('nothing of this title can be read');
+  return title;
+}
+
 export const stateDirOf = (env) => path.join(env.XDG_STATE_HOME && env.XDG_STATE_HOME.startsWith('/') ? env.XDG_STATE_HOME : path.join(env.HOME || '/', '.local', 'state'), 'swarmbox', 'core');
 
-export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env), runDir = env.SB_RUN_DIR || '/tmp/swarmbox', now = Date.now, log = () => {}, journal: limits, lingerMs, chats, tabs, crash = () => {}, boxRun = hashOf([machine(), bornAt(1)]), power, firstShell = true, wire, check = () => '', terminals = {} } = {}) {
+export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env), runDir = env.SB_RUN_DIR || '/tmp/swarmbox', now = Date.now, log = () => {}, journal: limits, lingerMs, awayMs, chats, tabs, crash = () => {}, boxRun = hashOf([machine(), bornAt(1)]), power, firstShell = true, wire, check = () => '', terminals = {} } = {}) {
   const home = env.HOME || '/';
   const settings = new Settings({ env });
   const registry = new Agents({ env, log });
@@ -66,7 +73,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     asked: (session, text) => { if (messages.add(session, text, 'person')) screens.soon(); },
     ended: (session) => { const r = sessions.get(session); return r && (isChat(r) || r.moving) ? 'chat' : 'ended'; }, ...terminals,
   });
-  const talks = new Talks({ chats, lingerMs });
+  const talks = new Talks({ chats, lingerMs, awayMs });
   const requested = new Once(requests, { now, crash });
 
   // ---- the administration
@@ -133,7 +140,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     const o = asked.work ? asked : await groups.act(name, asked, { request, begin: beginFor(request) });
     return o && o.work ? { job: begun(name, asked, o, request), result: null } : { job: null, result: o || null };
   };
-  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, tabs, screens, front, traces, files, watching: () => watching.size, registry, agentNames: async () => (await agents()).names, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
+  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, tabs, screens, front, traces, files, watching: () => watching.size, registry, agentNames: async () => (await agents()).names, agentsSaid: async () => (await agents()).list, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
   journal.watchers.add((e) => {
     groups.heard(e);
     const [group] = e.type === 'job.ended' ? e.data.kind.split('.') : [];
@@ -169,11 +176,14 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   let known = null;
   async function agents() {
     if (known && now() - known.at < AGENTS_MS) return known;
-    const [list, chat] = await Promise.all([registry.list(), chats.get('agents', { timeout: 15000 }).then((o) => o.agents, () => [])]);
-    const of = new Map(chat.map((a) => [a.id, a]));
-    known = { at: now(), names: list.flatMap((a) => [a.id, a.cmd, ...a.aliases]), chat: of, list: list.map((a) => agentOf(a, of.get(a.id))) };
+    const [list, chat] = await Promise.all([registry.list(), chats.get('agents', { timeout: 15000 }).then((o) => o.agents, () => null)]);
+    const of = new Map((chat || []).map((a) => [a.id, a]));
+    known = { at: chat ? now() : 0, names: list.flatMap((a) => [a.id, a.cmd, ...a.aliases]), chat: of, list: list.map((a) => agentOf(a, of.get(a.id))) };
     return known;
   }
+
+  /** The engine says which views each agent has. */
+  chats.came = () => { known = null; changed('agents'); };
 
   // ---- what changes something
 
@@ -205,7 +215,8 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   const parked = () => new Refusal('parked', 'it is parked: resume it first', 409);
   const does = {
     async open(_, body, asked) {
-      const { agent, view, mode, model, title, message, owner = null, listed = true, profile = null } = body;
+      const { agent, view, mode, model, message, owner = null, listed = true, profile = null } = body;
+      const title = titled(body.title);
       if (body.folder.root === 'session' && !profile) throw badRequest('a new session has no folder yet: give one of home or box');
       let r = sessions.get(asked.session);
       if (!r && asked.again && view === 'chat') { // it may have been made before the core fell
@@ -291,7 +302,8 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       return {};
     },
 
-    async settings(r, { title, title_by: by, mode, model, effort, kept: keep, profile }) {
+    async settings(r, { title: given, title_by: by, mode, model, effort, kept: keep, profile }) {
+      const title = titled(given);
       const tab = tabOf(r);
       if (profile && !isChat(r)) throw unsupported('a terminal has no profile');
       const source = by === 'program' ? 'auto' : 'user';

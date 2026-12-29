@@ -1,4 +1,4 @@
-"""Mux isolation tests: prove the SwarmBox core (entrypoint serve, swarmbox-attach, swarmbox-web, swarmbox-tabs,
+"""Mux isolation tests: prove the SwarmBox core (entrypoint serve, swarmbox-attach, swarmbox-tabs,
 and sysop state/actions/ui_host) operates cleanly against a synthetic backend: the multiplexer is only reached through mux/ and TabsBackend.
 
 Run with: python3 -W error tests/fast/test_mux_isolation.py
@@ -25,7 +25,6 @@ from helpers import ROOT  # noqa: E402
 from swarmbox_sysop import actions, busclient, config, ipc, state, ui_host  # noqa: E402
 
 MUX_SH = os.path.join(ROOT, "container", "scripts", "mux", "mux.sh")
-WEB_SH = os.path.join(ROOT, "container", "scripts", "swarmbox-web.sh")
 
 FAKE_MUX = r'''#!/bin/bash
 # Synthetic multiplexer backend for isolation tests.
@@ -47,10 +46,6 @@ mux_attach_interactive() {
 mux_attach_command() {
     echo "attach_command:$1" >> "$FAKE_MUX_LOG"
     exit "${FAKE_MUX_CMD_RC:-0}"
-}
-mux_web_run() {
-    echo "web_run:$1:$2:$3" >> "$FAKE_MUX_LOG"
-    exit 0
 }
 '''
 
@@ -174,26 +169,6 @@ class ShellMuxLoader(unittest.TestCase):
         self.addCleanup(proc.close)
         self.assertEqual(proc.wait(10), 0)
         self.assertFalse(os.path.exists(self.log_path))
-
-    def test_web_run_is_the_backends_web_server(self):
-        lib_dir = os.path.join(self.base, "lib")
-        run_dir = os.path.join(self.base, "run")
-        os.mkdir(lib_dir)
-        os.mkdir(run_dir)
-        os.symlink(att.DIRS_SH, os.path.join(lib_dir, "dirs.sh"))
-        env = {
-            "PATH": "/usr/bin:/bin",
-            "HOME": self.base,
-            "SWARMBOX_TEST_LIB": lib_dir,
-            "SWARMBOX_TEST_MUX_DIR": self.mux_dir,
-            "SWARMBOX_TEST_RUN_DIR": run_dir,
-            "SWARMBOX_MUX": "fake",
-            "FAKE_MUX_LOG": self.log_path,
-            "LANG": "C.UTF-8",
-        }
-        r = subprocess.run(["bash", WEB_SH, "run"], env=env, capture_output=True, text=True, timeout=10)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(read_text(self.log_path).splitlines(), ["web_run:%s::" % os.path.join(run_dir, "studio", "studio.sock")])
 
 
 class TabsCustomBackend(unittest.TestCase):

@@ -141,7 +141,7 @@ class Service(CoreWorld):
         self.start()
         self.assertEqual({s["id"] for s in self.get("/sessions")["sessions"]}, {shell["id"], sid, t["id"]})
         time.sleep(0.3)      # nothing to wait for: that nothing comes
-        self.assertEqual(self.get("/events?after=" + page["cursor"])["events"], [])
+        self.assertEqual([e for e in self.get("/events?after=" + page["cursor"])["events"] if e["session_id"]], [])
         for s in (sid, t["id"]):
             self.assertEqual(self.change("/sessions/%s/actions" % s, action="close")["session"]["state"], "closed")
         self.assertIsNone(self.ft.t(row["address"]))

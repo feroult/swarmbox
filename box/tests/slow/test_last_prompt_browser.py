@@ -13,7 +13,6 @@ import json
 import os
 import sys
 import unittest
-import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import studio_support  # noqa: E402
@@ -29,9 +28,9 @@ try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); localStorage.setIte
   window.__blockPty = false;
   window.WebSocket = function (url, p) {
     let u = String(url);
-    const pty = u.includes('/ws/pty/');
+    const pty = u.includes('/terminal');
     // refused by the server, as in an outage: an address the page's CSP refuses gives an error and no close, so nothing would try again
-    if (pty && window.__blockPty) u = 'ws://' + location.host + '/ws/no-such';
+    if (pty && window.__blockPty) u = 'ws://' + location.host + '/box/v1/no-such';
     const ws = p === undefined ? new Real(u) : new Real(u, p);
     if (pty) window.__pty.push(ws);
     return ws;
@@ -60,18 +59,9 @@ class TheLastPromptKeepsWhatTheAgentGot(unittest.TestCase):
         # /etc/profile would put the box's real claude back on PATH: the stack's login profile puts the fake first
         with open(os.path.join(home, ".bash_profile"), "w") as f:
             f.write("export PATH=%s:%s\n" % (fake, self.stack.env["PATH"]))
-        self.tab = self.api("POST", "/api/tabs", {"preset": "agent", "agent": "claude", "cwd": os.path.join(self.stack.dir, "work"),
-                                                  "worktree_choice": "same", "context": False})
-        self.addr = self.tab["address"]
+        self.addr = self.stack.open("claude", os.path.join(self.stack.dir, "work"))["tab"]
         self.page = self.open_page()
         self.wait(lambda: "\u276f" in self.screen(), "the fake agent's prompt")
-
-    def api(self, method, path, body=None):
-        req = urllib.request.Request(self.stack.url + path, method=method, headers={"Content-Type": "application/json"},
-                                     data=json.dumps(body).encode() if body is not None else None)
-        with urllib.request.urlopen(req, timeout=15) as r:
-            raw = r.read()
-            return json.loads(raw) if raw else None
 
     def open_page(self):
         page = self.stack.browser.new_page()
@@ -85,7 +75,7 @@ class TheLastPromptKeepsWhatTheAgentGot(unittest.TestCase):
         return self.stack._hc("read", addr or self.addr).stdout.decode("utf-8", "replace")
 
     def prompts(self, addr=None):
-        return [p["text"] for p in self.api("GET", "/api/tabs/%s/prompts" % (addr or self.addr))["prompts"]]
+        return [p["text"] for p in self.stack.group("screens/asked?session=" + self.stack.session_at(addr or self.addr))["requests"]]
 
     def wait(self, fn, what, seconds=20):
         if not studio_support.wait_until(fn, seconds, 0.1):
@@ -119,9 +109,10 @@ class TheLastPromptKeepsWhatTheAgentGot(unittest.TestCase):
         self.wait(lambda: self.prompts() == ["pedido normal"], "the prompt on the server")
         later = self.open_page()
         later.wait_for("%s === 'pedido normal'" % BAR, 5, "the prompt in a new page")
-        self.api("DELETE", "/api/tabs/%s?park=1" % self.addr)
-        parked = [s for s in self.api("GET", "/box/v1/sessions")["sessions"] if s["state"] == "parked"]
-        addr = self.api("POST", "/api/sessions/%s/resume" % parked[0]["id"], {"worktree_choice": "same"})["terminal"]["address"]
+        session = self.stack.session_at(self.addr)
+        self.stack.do(self.addr, "park")
+        self.stack.call("POST", "/box/v1/sessions/%s/actions" % session, {"action": "resume"})
+        addr = self.stack.there(session)["tab"]
         self.assertNotEqual(addr, self.addr)
         self.assertEqual(self.prompts(addr), ["pedido normal"])
 

@@ -9,6 +9,7 @@ import { Devices } from '../../../container/gateway/devices.mjs';
 import { createDoor } from '../../../container/gateway/door.mjs';
 import { createPreviewProxy } from '../../../container/gateway/previews.mjs';
 import { createPreviewRoutes } from '../../../container/gateway/routes.mjs';
+import { createStudio } from '../../../container/gateway/studio.mjs';
 import { checker } from '../../../container/api/schema.mjs';
 import { ask, assert, blockOf, contractOf, fs, path, tempDir, until, validOf } from '../api/kit.mjs';
 
@@ -73,7 +74,7 @@ export class Phone {
   async refused(...a) { const r = await this.call(...a); assert.ok(r.status >= 400, `${r.status} ${JSON.stringify(r.body)}`); return valid('error', r.body).error.code; }
 }
 
-/** A block, or the Studio: `answer(asked)` gives { status, headers, body }. An upgrade is joined and says back what it hears. */
+/** A block: `answer(asked)` gives { status, headers, body }. An upgrade is joined and says back what it hears. */
 export async function neighbour(t, socketPath, answer = () => ({ body: {} })) {
   fs.mkdirSync(path.dirname(socketPath), { recursive: true });
   const n = { asked: [], sockets: new Set(), answer };
@@ -103,17 +104,18 @@ export async function neighbour(t, socketPath, answer = () => ({ body: {} })) {
   return n;
 }
 
-export async function world(t, { state = {}, ...more } = {}) {
+/** `pages`: the folder of the Studio, null with it off. */
+export async function world(t, { state = {}, pages = null, ...more } = {}) {
   const dir = tempDir(t, 'sbg-');
   const w = { dir, at: Date.UTC(2026, 11, 29), lines: [], visits: 0, tested: [], state: { ports: [], domains: [], hosts: [], flat: [], ...state }, now: () => w.at };
-  w.sockets = Object.fromEntries(['box', 'bots', 'voice', 'studio'].map((n) => [n, path.join(dir, n, 's')]));
+  w.sockets = Object.fromEntries(['box', 'bots', 'voice'].map((n) => [n, path.join(dir, n, 's')]));
   const log = (l) => w.lines.push(l);
   w.blocks = createBlocks({ sockets: w.sockets });
   w.open = () => {
     w.devices = new Devices({ dir, box: () => (w.starting ? null : BOX), now: w.now, log });
     w.api = createApi({ dir, devices: w.devices, blocks: w.blocks, notices: { test: async (d) => w.tested.push(d.id) }, box: () => (w.starting ? null : BOX), now: w.now });
     const routes = createPreviewRoutes({ read: async () => w.state });
-    w.door = createDoor({ blocks: w.blocks, devices: w.devices, api: w.api, check: checker(path.join(GATEWAY, 'contract')), previews: createPreviewProxy({ routes, reservedPorts: [7681] }), visited: () => { w.visits += 1; }, log, ...more });
+    w.door = createDoor({ blocks: w.blocks, devices: w.devices, api: w.api, check: checker(path.join(GATEWAY, 'contract')), previews: createPreviewProxy({ routes, reservedPorts: [7681] }), studio: createStudio({ dir: pages }), visited: () => { w.visits += 1; }, log, ...more });
     return new Promise((ok) => { w.door.listen(0, '127.0.0.1', () => { w.port = w.door.address().port; ok(); }); });
   };
   w.shut = () => new Promise((ok) => { w.door.close(ok); w.door.closeAllConnections(); });

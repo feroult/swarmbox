@@ -420,7 +420,7 @@ class UsageCli(unittest.TestCase):
         self.assertIn("--compare-days", self.run_cli("--compare-days", "7", code=2).stderr)
 
 
-PUBLIC = os.path.join(ROOT, "container", "web", "herdr", "public")
+PUBLIC = os.path.join(ROOT, "container", "studio")
 
 
 def page_js(test, body):

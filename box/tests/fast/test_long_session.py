@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from helpers import ROOT, isolated_child_env  # noqa: E402
 
 WEB = os.path.join(ROOT, "container", "web", "herdr")
+STUDIO = os.path.join(ROOT, "container", "studio")
 SYSOP_LIB = os.path.join(ROOT, "container", "addons", "sysop", "lib")
 if SYSOP_LIB not in sys.path:
     sys.path.insert(0, SYSOP_LIB)
@@ -112,7 +113,7 @@ process.exit(0);
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class Panel(unittest.TestCase):
     def run_panel(self, script):
-        r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=os.path.join(WEB, "public", "app"), capture_output=True,
+        r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=os.path.join(STUDIO, "app"), capture_output=True,
                            text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout.strip().splitlines()[-1])

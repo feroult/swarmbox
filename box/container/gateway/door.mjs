@@ -1,11 +1,11 @@
 // The only port of the box: who asks, and what of the box they may reach (contracts/gateway-v1). A preview is chosen by the name it is asked at, before any
-// address is looked at; then come the devices, the APIs for the pages of the box, and the Studio with all the rest.
+// address is looked at; then come the devices, the APIs for the pages of the box, and the files of the Studio.
 import http from 'node:http';
 import { Refusal, badRequest, refusalOf } from '../api/refusal.mjs';
 import { bytesOf, give, jsonOf, nameOf, refuse, wordsOf } from '../api/server.mjs';
 import { NAMES, join, pass, without } from './blocks.mjs';
 import { PARAMETER, parted } from './keys.mjs';
-import { PAGE_HEADERS, sendPage } from './page.mjs';
+import { PAGE_HEADERS } from './page.mjs';
 import { judge, mustBeInside } from './rights.mjs';
 
 const API = /^\/(box|bots|voice|gateway)\/v1(?=[/?]|$)/;
@@ -15,7 +15,6 @@ const BLOCK = new Set(['box', 'bots', 'voice', 'gateway']);
 const INSTANCE = 'gateway';
 const isRead = (method) => method === 'GET' || method === 'HEAD';
 const FILE_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'content-security-policy', 'x-frame-options', 'content-disposition'];
-const CLIENT = 'x-swarmbox-client'; // where a request to the Studio came from: a unix socket does not say it
 
 /** A page of another place may not ask here with the person's browser. The scheme is not looked at: a tunnel changes it. */
 export function sameOrigin({ headers: { origin, host = '' } }) {
@@ -24,7 +23,7 @@ export function sameOrigin({ headers: { origin, host = '' } }) {
 }
 
 /** `check`: of the requests of gateway-v1. `visited()`: a person opened a preview. `requestMs`: how long a whole request may take to come. */
-export function createDoor({ blocks, devices, api, check, previews, visited = () => {}, log = () => {}, requestMs = 300000 }) {
+export function createDoor({ blocks, devices, api, check, previews, studio, visited = () => {}, log = () => {}, requestMs = 300000 }) {
   const missing = (block) => new Refusal('unavailable', `${NAMES[block]} does not answer`, 503, true);
 
   /** An address after its door: { block, parts, url } as the block will read it. */
@@ -88,14 +87,6 @@ export function createDoor({ blocks, devices, api, check, previews, visited = ()
     return { url: inner, by: { as: 'device', device }, bytes, confirmed };
   }
 
-  const toStudio = (req) => ({ ...without(req.headers, [CLIENT]), [CLIENT]: String(req.socket.remoteAddress || '').replace(/^::ffff:/, '') });
-  function studioAway(req, res) {
-    const json = req.url.startsWith('/api/');
-    if (!json && /\btext\/html\b/.test(req.headers.accept || '')) { sendPage(res, 503, 'The Web Studio is starting', 'This page opens by itself in a moment.', { again: 2 }); return; }
-    res.writeHead(503, { ...PAGE_HEADERS, 'Content-Type': json ? 'application/json' : 'text/plain; charset=utf-8', 'Retry-After': '2' });
-    res.end(json ? JSON.stringify({ error: 'unavailable', message: 'the Web Studio is starting' }) : 'The Web Studio is starting');
-  }
-
   // A page asks for a person. What a page goes on asking by itself, a socket that comes back among it, does not say that anybody is there.
   const opened = (req) => !['GET', 'HEAD'].includes(req.method) || (req.headers['sec-fetch-mode'] ? req.headers['sec-fetch-mode'] === 'navigate' : /\btext\/html\b/.test(req.headers.accept || ''));
 
@@ -111,7 +102,7 @@ export function createDoor({ blocks, devices, api, check, previews, visited = ()
         await answer(req, res, { url: req.url, by: { as: 'owner', device: null }, bytes: null, confirmed: false }, given);
         return;
       }
-      pass(blocks.send('studio', req, { url: req.url, headers: toStudio(req) }), res, { failed: () => studioAway(req, res) });
+      await studio.give(req, res);
     } catch (err) { refuse(req, res, err, given); }
   });
 
@@ -124,14 +115,12 @@ export function createDoor({ blocks, devices, api, check, previews, visited = ()
       const body = JSON.stringify({ error: { code, message, retryable, request_id: null } });
       if (!socket.destroyed) socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nDate: ${new Date().toUTCString()}\r\n\r\n${body}`);
     };
-    const on = (block, url, headers) => join({ to: blocks.sockets[block], url, headers, socket, head, failed: () => say(missing(block)) });
-    const upgrading = { ...toStudio(req), connection: 'Upgrade', upgrade: req.headers.upgrade };
     try {
       const m = await previews.find(req);
       if (!sameOrigin(req)) throw new Refusal('forbidden', 'cross-origin calls are not allowed', 403);
       if (m) { previews.handleUpgrade(req, socket, head, m); return; }
       const outside = DEVICE.test(req.url);
-      if (!outside && !API.test(req.url)) { on('studio', req.url, { ...toStudio(req), connection: 'Upgrade', upgrade: req.headers.upgrade }); return; }
+      if (!outside && !API.test(req.url)) throw new Refusal('not_found', 'no such address', 404);
       const { url, by, confirmed } = outside ? await fromDevice(req) : { url: req.url, by: { as: 'owner' } };
       const at = addressed(url);
       if (at.block === 'gateway') throw new Refusal('not_found', 'no such address', 404);
@@ -139,7 +128,7 @@ export function createDoor({ blocks, devices, api, check, previews, visited = ()
         await judge({ ...at, method: 'GET' }, { device: by.device, confirmed }, blocks);
         devices.hold(by.device.id, socket);
       }
-      on(at.block, at.url, upgrading);
+      join({ to: blocks.sockets[at.block], url: at.url, headers: { ...without(req.headers), connection: 'Upgrade', upgrade: req.headers.upgrade }, socket, head, failed: () => say(missing(at.block)) });
     } catch (err) { say(err); }
   });
   return server;

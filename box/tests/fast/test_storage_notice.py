@@ -52,7 +52,7 @@ console.log('STORAGE_NOTICE_OK');
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class StorageNotice(unittest.TestCase):
     def test_it_asks_as_the_background_and_not_at_all_from_a_hidden_tab(self):
-        notice = os.path.join(ROOT, "container", "web", "herdr", "public", "app", "storage-notice.js")
+        notice = os.path.join(ROOT, "container", "studio", "app", "storage-notice.js")
         p = subprocess.run(["node", "--input-type=module", "-e", NOTICE_HARNESS.replace("NOTICE_PATH", json.dumps("file://" + notice))],
                            capture_output=True, text=True, timeout=30)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))

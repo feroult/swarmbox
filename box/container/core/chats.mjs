@@ -7,7 +7,7 @@ const BEAT_LOST_MS = 40000; // the engine says every 15 s that it lives
 
 export class Chats {
   constructor({ runDir, log = () => {}, backoff = [50, 200, 1000, 3000] }) {
-    Object.assign(this, { socketPath: path.join(runDir, 'chat', 'engine.sock'), log, backoff, here: false, stopped: false });
+    Object.assign(this, { socketPath: path.join(runDir, 'chat', 'engine.sock'), log, backoff, here: false, stopped: false, came() {} });
   }
 
   request(method, where, body, { timeout = 60000 } = {}) {
@@ -72,7 +72,7 @@ export class Chats {
     let tries = 0;
     const open = () => {
       if (this.stopped) return;
-      this.off = this.stream('stream?all=1', (o) => { tries = 0; this.here = true; told(o); }, (err) => {
+      this.off = this.stream('stream?all=1', (o) => { tries = 0; const was = this.here; this.here = true; if (!was) this.came(); told(o); }, (err) => {
         if (this.here) this.log(`the chat engine is away: ${err.message}`);
         this.here = false;
         this.timer = setTimeout(open, this.backoff[Math.min(tries, this.backoff.length - 1)]);

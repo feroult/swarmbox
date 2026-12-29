@@ -9,6 +9,7 @@ import { notFound, unavailable } from '../api/refusal.mjs';
 
 const KEEP = 4000;       // changes kept
 const LINGER_MS = 30000; // how long a conversation nobody listens to is still followed
+const AWAY_MS = 2000;    // the engine starts again in less: longer than this is said
 const PAGE = 200;
 const CATCH_UP_MS = 2000;
 const TOGETHER_MS = 15;
@@ -16,8 +17,8 @@ const TOGETHER_MS = 15;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export class Talk {
-  constructor({ session, address, ctx, chats, over, lingerMs = LINGER_MS, keep = KEEP }) {
-    Object.assign(this, { session, address, ctx, chats, over, lingerMs, keep, id: randomBytes(5).toString('hex'), n: 0, changes: [], readers: new Set(), marks: new Set(), items: [], raw: new Map(), shown: new Map(), asks: new Map(), queue: new Map(), info: {}, older: 0, at: { n: -1, boot: '' }, tries: 0 });
+  constructor({ session, address, ctx, chats, over, lingerMs = LINGER_MS, awayMs = AWAY_MS, keep = KEEP }) {
+    Object.assign(this, { session, address, ctx, chats, over, lingerMs, awayMs, keep, id: randomBytes(5).toString('hex'), n: 0, changes: [], readers: new Set(), marks: new Set(), items: [], raw: new Map(), shown: new Map(), asks: new Map(), queue: new Map(), info: {}, older: 0, at: { n: -1, boot: '' }, tries: 0 });
     this.ready = new Promise((ok, no) => { this.isReady = ok; this.isLost = no; });
     this.ready.catch(() => {});
     this.open();
@@ -30,6 +31,8 @@ export class Talk {
       if (err.status === 404) { this.end(notFound('session')); return; }
       if (!this.there) this.isLost(unavailable('the chat engine is away'));
       if (!this.there && !this.readers.size) { this.end(null); return; }
+      this.awayAt ??= Date.now();
+      if (this.there && Date.now() - this.awayAt >= this.awayMs) { this.end(unavailable('the chat engine is away')); return; } // who follows is told, and comes back
       this.tries += 1;
       this.timer = setTimeout(() => this.open(), Math.min(5000, 50 * 2 ** this.tries));
     });
@@ -39,6 +42,7 @@ export class Talk {
 
   got(o) {
     this.tries = 0;
+    this.awayAt = null;
     this.fold(o);
     for (const f of [...this.marks]) f();
   }

@@ -16,7 +16,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+APP = os.path.join(ROOT, "container", "studio", "app")
 
 # A stub page: elements with attributes, children, listeners and simple selectors; the tab's visibility in `globalThis.hidden`; a
 # fetch that answers from `globalThis.answer(method, url)` (a status and a body, or null when the network fails) and records the calls.

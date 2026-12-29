@@ -1,9 +1,7 @@
 """What a person asks of the box while it is away (docs/web-terminal.md "When the box does not answer"): the page keeps the action until
-the box answers and sends it once (public/app/box-call.js); the box runs one action id once and gives its answer again
-(box-actions.mjs); two launches at once take two names (routes-tabs.mjs).
+the box answers and sends it once (container/studio/app/box-call.js). That the box does it once is proven where it is done (test_core_chat.mjs, test_core_jobs.mjs).
 
-Real programs: the server's handler over HTTP, and the page's module, under node; the page's fetch is the test's.
-Run with: python3 -W error tests/fast/test_box_calls.py
+The page's module, under node; its fetch is the test's. Run with: python3 -W error tests/fast/test_box_calls.py
 """
 import json
 import os
@@ -17,35 +15,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-SERVER = os.path.join(ROOT, "container", "web", "herdr")
-
-SERVE = r"""
-import http from 'node:http';
-import { withActions, INSTANCE } from './box-actions.mjs';
-import { readBody, sendJson } from './http-utils.mjs';
-let runs = 0;
-let release = () => {};
-let gate = Promise.resolve();
-const hold = () => { gate = new Promise((ok) => { release = ok; }); };
-const server = http.createServer(withActions(async (req, res) => {
-  if (req.url !== '/api/x' || req.method !== 'POST') {   // the box's Previews look at each new port (GET /): not an action of the test
-    sendJson(res, 404, {});
-    return;
-  }
-  const body = await readBody(req);
-  runs += 1;
-  const n = runs;
-  await gate;
-  sendJson(res, 201, { n, body });
-}, { keep: 2 }));
-await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-const base = `http://127.0.0.1:${server.address().port}`;
-const ask = async (id, extra = {}, path = '/api/x', init = {}) => {
-  const r = await fetch(base + path, { method: 'POST', body: '{"a":1}', ...init, headers: { ...(id ? { 'X-SwarmBox-Action': id } : {}), ...extra } });
-  return { status: r.status, box: r.headers.get('X-SwarmBox-Instance') === INSTANCE, body: await r.json() };
-};
-const done = (v) => { console.log(JSON.stringify(v)); server.closeAllConnections(); server.close(); };
-"""
+PUBLIC = os.path.join(ROOT, "container", "studio")
 
 PAGE = r"""
 let clock = 1000000;
@@ -116,76 +86,9 @@ def node(test, cwd, script):
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
-class TheBox(unittest.TestCase):
-    def serve(self, body):
-        return node(self, SERVER, SERVE + body)
-
-    def test_a_repeated_action_gets_the_first_answer_also_while_it_still_runs(self):
-        got = self.serve(r"""
-hold();
-const first = ask('action-0001');
-while (!runs) await new Promise((ok) => setTimeout(ok, 5));
-const second = ask('action-0001', { 'X-SwarmBox-Action-Repeat': INSTANCE });
-await new Promise((ok) => setTimeout(ok, 30));
-release();
-const both = [await first, await second];
-done({ both, later: await ask('action-0001'), other: await ask('action-0002'), plain: [await ask(''), await ask('')], runs });
-""")
-        self.assertEqual([(a["status"], a["body"]["n"]) for a in got["both"]], [(201, 1), (201, 1)])
-        self.assertEqual(got["later"]["body"], {"n": 1, "body": {"a": 1}})
-        self.assertEqual(got["other"]["body"]["n"], 2)
-        self.assertEqual([a["body"]["n"] for a in got["plain"]], [3, 4], "with no id, each request runs")
-        self.assertTrue(got["later"]["box"] and got["plain"][0]["box"], "an answer without the box's id")
-
-    def test_a_repeat_from_before_a_restart_is_refused_not_run(self):
-        got = self.serve(r"""
-done({ old: await ask('action-0001', { 'X-SwarmBox-Action-Repeat': 'another-process' }), runs });
-""")
-        self.assertEqual((got["old"]["status"], got["old"]["body"]["error"], got["runs"]), (409, "action_unknown", 0))
-
-    def test_a_request_cut_before_its_body_ended_did_not_start(self):
-        got = self.serve(r"""
-import net from 'node:net';
-const s = net.connect(server.address().port, '127.0.0.1');
-s.write('POST /api/x HTTP/1.1\r\nHost: x\r\nX-SwarmBox-Action: action-0001\r\nContent-Length: 50\r\n\r\n{"a"');
-await new Promise((ok) => setTimeout(ok, 50));
-s.destroy();
-await new Promise((ok) => setTimeout(ok, 50));
-const before = runs;
-done({ before, again: await ask('action-0001', { 'X-SwarmBox-Action-Repeat': INSTANCE }) });
-""")
-        self.assertEqual((got["before"], got["again"]["body"]["n"]), (0, 1))
-
-    def test_the_limit_of_a_route_holds_and_the_memory_is_bounded(self):
-        got = self.serve(r"""
-const big = await ask('action-0000', {}, '/api/x', { body: JSON.stringify({ t: 'x'.repeat(300 * 1024) }) }).catch((e) => ({ status: String(e) }));
-for (const n of [1, 2, 3]) await ask(`action-000${n}`);
-done({ big: big.status, kept: (await ask('action-0003')).body.n, forgotten: (await ask('action-0001')).body.n });
-""".replace("await ask('action-0000', {}, '/api/x', { body: JSON.stringify({ t: 'x'.repeat(300 * 1024) }) }).catch((e) => ({ status: String(e) }))",
-            "await import('./http-utils.mjs').then((m) => m.readBody({ rawBody: Buffer.alloc(300 * 1024, 32) })).catch((e) => e)"))
-        self.assertEqual(got, {"big": 413, "kept": 3, "forgotten": 4})
-
-    def test_two_tabs_launched_at_once_take_two_names(self):
-        got = node(self, SERVER, r"""
-import { createTabSession } from './routes-tabs.mjs';
-const names = [];
-const hc = { terminals: new Map(), listSnapshot: () => [], call: async (_m, p) => {
-  names.push(p.name);
-  await new Promise((ok) => setTimeout(ok, 20));
-  return { address: `t${names.length}`, name: p.name };
-} };
-const ctx = { hc, hub: { broadcast() {}, buildSnapshot: () => ({}) }, worktrees: {} };
-await Promise.all([1, 2, 3].map(() => createTabSession({ preset: 'shell' }, ctx)));
-console.log(JSON.stringify(names));
-process.exit(0);
-""")
-        self.assertEqual(got, ["shell", "shell-2", "shell-3"])
-
-
-@unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class ThePage(unittest.TestCase):
     def page(self, body):
-        return node(self, os.path.join(SERVER, "public", "app"), PAGE + body)
+        return node(self, os.path.join(PUBLIC, "app"), PAGE + body)
 
     def test_an_action_waits_for_the_box_and_goes_once_whatever_stands_before_it(self):
         for mode in ("down", "held", "proxy"):
@@ -359,7 +262,6 @@ done({ told, out, card: card.dataset.state });
         self.assertEqual(got, {"told": [True, True], "out": {"first": False, "second": True}, "card": "none"})
 
 
-PUBLIC = os.path.join(SERVER, "public")
 # The requests that go straight to fetch, and why each may. Anything else a person asks for goes through box-call.js (or box-host.js), so
 # that a box that is away is told by the one card and the action is kept; a timer's goes through background.js.
 DIRECT = {

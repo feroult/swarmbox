@@ -17,7 +17,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-MODULE = os.path.join(ROOT, "container", "web", "herdr", "public", "app", "sidebar-order.js")
+MODULE = os.path.join(ROOT, "container", "studio", "app", "sidebar-order.js")
 
 SCRIPT = r"""
 const m = await import(process.argv[1]);

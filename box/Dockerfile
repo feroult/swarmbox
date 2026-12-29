@@ -1,7 +1,7 @@
 # SwarmBox 2.0 image. Slim: no agent; addons arrive on demand, and other programs come from stacks and packages (Nix).
 # Layer order: stable first (packages, Podman, pinned downloads), volatile last (scripts, configuration).
 ARG NODE_VERSION=24
-FROM node:${NODE_VERSION}-trixie-slim
+FROM node:${NODE_VERSION}-trixie-slim AS base
 ARG DEBIAN_FRONTEND=noninteractive
 
 # System packages (Debian 13 "trixie" base). Every RUN that downloads cleans up in the same RUN.
@@ -163,38 +163,11 @@ RUN case "$(dpkg --print-architecture)" in \
     ln -sf /usr/local/bin/herdr-core /usr/local/bin/hc && \
     rm -f "/tmp/$T" && hc --version
 
-# Dependencies for the herdr web gateway (ws + local xterm.js & symbol font bundles, zero runtime CDN calls).
+# What the cockpit draws a terminal with.
 COPY container/web/herdr/package.json /usr/local/share/swarmbox/herdr-web/package.json
 RUN cd /usr/local/share/swarmbox/herdr-web && \
     npm install --omit=dev --no-audit --no-fund --cache /tmp/npm-build-cache && \
     rm -rf /tmp/npm-build-cache
-
-# Full upstream JetBrains Mono WOFF2 webfonts (OFL-1.1, pinned by SHA-256) with complete box-drawing,
-# block-element, geometric-shape, arrow, and Powerline glyph coverage (no Google Fonts subsetting).
-ARG JETBRAINS_MONO_VERSION=2.304
-ARG JETBRAINS_MONO_SHA256=6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf
-RUN curl -fsSL -o /tmp/JetBrainsMono.zip \
-        "https://github.com/JetBrains/JetBrainsMono/releases/download/v${JETBRAINS_MONO_VERSION}/JetBrainsMono-${JETBRAINS_MONO_VERSION}.zip" && \
-    echo "${JETBRAINS_MONO_SHA256}  /tmp/JetBrainsMono.zip" | sha256sum -c - && \
-    mkdir -p /usr/local/share/swarmbox/herdr-web/fonts && \
-    unzip -q -j /tmp/JetBrainsMono.zip \
-        fonts/webfonts/JetBrainsMono-Regular.woff2 \
-        fonts/webfonts/JetBrainsMono-SemiBold.woff2 \
-        fonts/webfonts/JetBrainsMono-Bold.woff2 \
-        fonts/webfonts/JetBrainsMono-Italic.woff2 \
-        -d /usr/local/share/swarmbox/herdr-web/fonts && \
-    rm -f /tmp/JetBrainsMono.zip
-
-# Mermaid (MIT), for the diagrams of the File Viewer's Markdown: only its self-contained browser bundle from the npm
-# tarball (pinned by SHA-256), not the package and its ~200 MB of dependencies. Served at /vendor/mermaid.js.
-ARG MERMAID_VERSION=12.3.0
-ARG MERMAID_SHA256=be0684e8d20bfc874df12c0f04927a5c482f57f2200eec54cca52a4583fd4040
-RUN curl -fsSL -o /tmp/mermaid.tgz "https://registry.npmjs.org/mermaid/-/mermaid-${MERMAID_VERSION}.tgz" && \
-    echo "${MERMAID_SHA256}  /tmp/mermaid.tgz" | sha256sum -c - && \
-    mkdir -p /usr/local/share/swarmbox/herdr-web/vendor && \
-    tar -xzf /tmp/mermaid.tgz -C /usr/local/share/swarmbox/herdr-web/vendor --strip-components=2 package/dist/mermaid.min.js && \
-    test -s /usr/local/share/swarmbox/herdr-web/vendor/mermaid.min.js && \
-    rm -f /tmp/mermaid.tgz
 
 # Python virtual environment at /opt/flow (the "(swarmbox)" prompt); the directory is created with agent as owner (no chown -R)
 RUN install -d -o agent -g agent -m 755 /opt/flow
@@ -206,7 +179,43 @@ USER root
 # with that owner; Nix itself is installed into the volume on first use by `swarmbox-stack setup`, not here.
 RUN install -d -o agent -g agent -m 755 /nix && install -d -m 755 /etc/nix
 
-# --- Volatile layers: scripts, configuration, the web server ---
+# --- The Web Studio: a folder of finished files (container/studio/build.mjs). What makes it, npm's packages among it, stays in this stage ---
+FROM base AS studio
+WORKDIR /studio
+RUN mkdir assets
+COPY container/studio/package.json package.json
+RUN npm install --no-audit --no-fund --cache /tmp/npm-build-cache
+
+# Full upstream JetBrains Mono WOFF2 webfonts (OFL-1.1, pinned by SHA-256) with complete box-drawing,
+# block-element, geometric-shape, arrow, and Powerline glyph coverage (no Google Fonts subsetting).
+ARG JETBRAINS_MONO_VERSION=2.304
+ARG JETBRAINS_MONO_SHA256=6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf
+RUN curl -fsSL -o /tmp/JetBrainsMono.zip \
+        "https://github.com/JetBrains/JetBrainsMono/releases/download/v${JETBRAINS_MONO_VERSION}/JetBrainsMono-${JETBRAINS_MONO_VERSION}.zip" && \
+    echo "${JETBRAINS_MONO_SHA256}  /tmp/JetBrainsMono.zip" | sha256sum -c - && \
+    unzip -q -j /tmp/JetBrainsMono.zip \
+        fonts/webfonts/JetBrainsMono-Regular.woff2 \
+        fonts/webfonts/JetBrainsMono-SemiBold.woff2 \
+        fonts/webfonts/JetBrainsMono-Bold.woff2 \
+        fonts/webfonts/JetBrainsMono-Italic.woff2 \
+        -d /studio/assets && \
+    rm -f /tmp/JetBrainsMono.zip
+
+# Mermaid (MIT), for the diagrams of the File Viewer's Markdown: only its self-contained browser bundle from the npm
+# tarball (pinned by SHA-256), not the package and its ~200 MB of dependencies. Served at /vendor/mermaid.js.
+ARG MERMAID_VERSION=12.3.0
+ARG MERMAID_SHA256=be0684e8d20bfc874df12c0f04927a5c482f57f2200eec54cca52a4583fd4040
+RUN curl -fsSL -o /tmp/mermaid.tgz "https://registry.npmjs.org/mermaid/-/mermaid-${MERMAID_VERSION}.tgz" && \
+    echo "${MERMAID_SHA256}  /tmp/mermaid.tgz" | sha256sum -c - && \
+    tar -xzf /tmp/mermaid.tgz -C /studio/assets --strip-components=2 package/dist/mermaid.min.js && \
+    test -s /studio/assets/mermaid.min.js && \
+    rm -f /tmp/mermaid.tgz
+
+COPY container/studio/ ./
+RUN node build.mjs /studio-out
+
+FROM base
+# --- Volatile layers: scripts, configuration, the Studio ---
 COPY container/config/starship.toml /etc/swarmbox/starship.toml
 COPY container/config/bashrc.sh /etc/swarmbox/bashrc.sh
 COPY container/config/ssh-swarmbox.conf /etc/ssh/ssh_config.d/swarmbox.conf
@@ -219,32 +228,7 @@ COPY container/t3/ /usr/local/share/swarmbox/t3/
 COPY container/gateway/ /usr/local/share/swarmbox/gateway/
 COPY container/speech/ /usr/local/share/swarmbox/speech/
 COPY container/web/herdr/*.mjs /usr/local/share/swarmbox/herdr-web/
-COPY container/web/herdr/public/ /usr/local/share/swarmbox/herdr-web/public/
-# One HTTP request per page script: esbuild (a devDependency) bundles /app.js and /viewer.js into public/dist/, which the
-# server prefers over the modular source. Installed, run and pruned in this one layer, so esbuild is not in the image.
-# Pre-compressed .br and .gz sidecars are generated for immutable compressible assets so serveFile streams them with zero
-# runtime compression CPU/RAM.
-RUN cd /usr/local/share/swarmbox/herdr-web && \
-    export NPM_CONFIG_CACHE=/tmp/npm-build-cache && \
-    npm install --include=dev --no-audit --no-fund && \
-    npm run build && \
-    test -s public/dist/app.js && test -s public/dist/viewer.js && \
-    npm prune --omit=dev --no-audit --no-fund && \
-    rm -rf /tmp/npm-build-cache && \
-    node --input-type=module -e 'import fs from "node:fs"; import zlib from "node:zlib"; \
-      for (const f of process.argv.slice(1)) { \
-        const b = fs.readFileSync(f); \
-        fs.writeFileSync(f + ".br", zlib.brotliCompressSync(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length } })); \
-        fs.writeFileSync(f + ".gz", zlib.gzipSync(b, { level: 9 })); \
-      }' \
-      public/dist/*.js public/app.css public/conn-card.css public/viewer.css public/index.html public/usage.html public/previews.html \
-      vendor/mermaid.min.js \
-      node_modules/@xterm/xterm/lib/xterm.js \
-      node_modules/@xterm/xterm/css/xterm.css \
-      node_modules/@xterm/addon-fit/lib/addon-fit.js \
-      node_modules/@xterm/addon-web-links/lib/addon-web-links.js \
-      node_modules/@xterm/addon-canvas/lib/addon-canvas.js \
-      node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js
+COPY --from=studio /studio-out/ /usr/local/share/swarmbox/studio/
 COPY container/scripts/dirs.sh /usr/local/lib/swarmbox/dirs.sh
 COPY container/scripts/mux/ /usr/local/lib/swarmbox/mux/
 COPY container/scripts/starship-init.sh /etc/swarmbox/scripts/starship-init.sh
@@ -261,7 +245,6 @@ COPY container/scripts/swarmbox-podman.py /usr/local/lib/swarmbox/bin/swarmbox-p
 COPY container/scripts/swarmbox-disk.py /usr/local/lib/swarmbox/bin/swarmbox-disk
 # What every agent session is told about showing the user a file or a server (swarmbox_agents.py _sb_with_notes).
 COPY container/config/agent-notes.md /usr/local/share/swarmbox/agent-notes.md
-COPY container/scripts/swarmbox-web.sh /usr/local/lib/swarmbox/bin/swarmbox-web
 COPY container/scripts/swarmbox-addon.sh /usr/local/lib/swarmbox/bin/swarmbox-addon
 COPY container/scripts/swarmbox-bus.py /usr/local/lib/swarmbox/bin/swarmbox-bus
 # Socket activation of the nested Podman service: started at the first connection, gone when idle (entrypoint step 8).
@@ -326,9 +309,9 @@ RUN chmod 644 /etc/swarmbox/starship.toml /etc/swarmbox/bashrc.sh /etc/ssh/ssh_c
         /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_settings.py /usr/local/lib/swarmbox/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_core.py /usr/local/lib/swarmbox/swarmbox_enclose.py /usr/local/lib/swarmbox/swarmbox_tabs_base.py /usr/local/lib/swarmbox/swarmbox_chats.py /usr/local/lib/swarmbox/swarmbox_agent_auth.py /usr/local/lib/swarmbox/swarmbox_gpu.py /usr/local/lib/swarmbox/swarmbox_mcp.py /usr/local/lib/swarmbox/swarmbox_mcp_remote.py /etc/swarmbox/scripts/starship-init.sh && \
     chmod 755 /usr/local/lib/swarmbox/bin /usr/local/lib/swarmbox/bin/* /usr/local/bin/swarmbox && \
     ln -sf /usr/local/lib/swarmbox/bin/swarmbox-open /usr/local/bin/xdg-open && \
-    chmod 755 /usr/local/share/swarmbox/host/swarmbox-host /usr/local/share/swarmbox/herdr-web/server.mjs /usr/local/share/swarmbox/herdr-web/cockpit.mjs && \
+    chmod 755 /usr/local/share/swarmbox/host/swarmbox-host /usr/local/share/swarmbox/herdr-web/cockpit.mjs && \
     chmod 644 /usr/local/share/swarmbox/agent-notes.md /usr/local/share/swarmbox/host/cloudflare-setup.py /usr/local/share/swarmbox/host/VERSION /usr/local/share/swarmbox/host/DEFAULTS && \
-    chmod -R a+rX /usr/local/share/swarmbox/host /usr/local/share/swarmbox/core /usr/local/share/swarmbox/bots /usr/local/share/swarmbox/t3 /usr/local/share/swarmbox/gateway /usr/local/share/swarmbox/speech /usr/local/share/swarmbox/api /usr/local/share/swarmbox/herdr-web && \
+    chmod -R a+rX /usr/local/share/swarmbox/host /usr/local/share/swarmbox/core /usr/local/share/swarmbox/chat /usr/local/share/swarmbox/bots /usr/local/share/swarmbox/t3 /usr/local/share/swarmbox/gateway /usr/local/share/swarmbox/studio /usr/local/share/swarmbox/speech /usr/local/share/swarmbox/api /usr/local/share/swarmbox/herdr-web && \
     chmod -R a+rX /etc/swarmbox/mcp /usr/local/lib/swarmbox/cli /usr/local/lib/swarmbox/addons /usr/local/lib/swarmbox/mux /usr/local/lib/swarmbox/stack && \
     find /usr/local/lib/swarmbox/addons -name '*.sh' -exec chmod 755 {} + && \
     /usr/local/lib/swarmbox/bin/swarmbox-addon link --system

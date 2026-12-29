@@ -261,7 +261,7 @@ export function createPreviewProxy(options = {}) {
 
   function refuse(res, m) {
     if (m.reason === 'starting') {
-      return sendPage(res, 503, 'The box is starting', 'It does not know its previews yet. Reload in a moment.');
+      return sendPage(res, 503, 'The box is starting', 'It does not know its previews yet. This page opens by itself in a moment.', { again: 2 });
     }
     if (m.reason === 'name') {
       return sendPage(res, 404, `${m.name} is not shared`,

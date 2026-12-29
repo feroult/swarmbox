@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 
-const { createFeed } = await import('../../container/web/herdr/public/app/feed.js');
+const { createFeed } = await import('../../container/studio/app/feed.js');
 const example = (kind, name) => JSON.parse(fs.readFileSync(new URL(`../../../contracts/box-v1/examples/${kind}/${name}.json`, import.meta.url)));
 const working = example('screen', 'an-agent-at-work');
 const chat = example('screen', 'a-chat-that-waits');
@@ -14,7 +14,7 @@ const until = async (look, what) => { for (const end = Date.now() + 2000; ;) { c
 /** A page before a box: `box` is what the box has now, `tell` what it says on its channel, `seen` the pictures the page got. */
 function world(t, { sessions = [], screens = [working] } = {}) {
   const box = {
-    sessions, reads: [], kept: { revision: 'k1', value: null }, missing: new Set(),
+    sessions, reads: [], broken: new Set(), kept: { revision: 'k1', value: null }, missing: new Set(),
     groups: {
       settings: { items: [{ id: 'chat.enabled', value: true }, { id: 'theme', value: 'nord' }, { id: 'worktrees.when', value: 'auto' }] },
       agents: { default: 'claude', shells: ['bash'], agents: [{ id: 'codex', name: 'Codex', offered: true, terminal: {}, views: ['terminal'] }, { id: 'claude', name: 'Claude Code', offered: true, terminal: {}, views: ['chat', 'terminal'] }, { id: 'grok', name: 'Grok', offered: false, terminal: {}, views: [] }] },
@@ -27,6 +27,7 @@ function world(t, { sessions = [], screens = [working] } = {}) {
     socket: open,
     async read(group, { view = '', query = {} } = {}) {
       box.reads.push([group, view, query.path].filter(Boolean).join(' '));
+      if (box.broken.has(group)) throw new Error('it cannot be read');
       if (group === 'clients') return box.kept;
       if (group === 'repositories') return { repo_root: query.path, branch: 'main', job: null, reads: box.reads.length };
       if (group === 'files') { if (box.missing.has(query.path)) throw Object.assign(new Error('gone'), { data: { error: 'not_found' } }); return {}; }
@@ -66,6 +67,14 @@ test('one picture has all the page draws, once everything it needs was read', as
   assert.deepEqual([p.parked.map((s) => [s.id, s.cwd]), Object.keys(p.asks)], [[[parked.id, '/home/agent/old']], [chat.tab]]);
   assert.deepEqual([p.installed_agents.map((a) => [a.id, a.default]), p.registry.agents.length], [[['claude', true], ['codex', false]], 3]);
   await until(() => w.last().repo_statuses[working.repository.root], 'its repository');
+});
+
+test('worktrees that cannot be read hide nothing of what is open', async (t) => {
+  const w = world(t);
+  w.box.broken.add('worktrees');
+  w.connect();
+  await w.told(1);
+  assert.deepEqual(w.last().terminals.map((r) => r.address), [working.tab]);
 });
 
 test('what the box says is new makes another picture, and the same again makes none', async (t) => {

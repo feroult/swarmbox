@@ -6,7 +6,7 @@ no tab, closing tabs (the one on show, the last), an address typed with no tab, 
 page's dialogs (answered here or by an agent), the loading bar and Stop, a new window followed, a crashed tab, the browser stopped
 under the page, a start that fails, and the page in the Studio's side panel. Every page ends with no error of its own.
 
-What an agent does is done as one: CDP over /ws/browser/<target>, opened by the watching page itself (the same pipe the Studio
+What an agent does is done as one: CDP over /box/v1/browser/picture/<target>, opened by the watching page itself (the same pipe the Studio
 gives its screencast), or Chromium's /json endpoints through the Studio's routes.
 
 Needs SWARMBOX_TEST_REAL=1, like every browser test: SWARMBOX_TEST_REAL=1 python3 tests/slow/test_browser_page.py
@@ -94,7 +94,7 @@ AGENT = """(async () => {
   window.__agents = window.__agents || {};
   let a = window.__agents[target];
   if (!a) {
-    const ws = new WebSocket(`ws://${location.host}/ws/browser/${target}`);
+    const ws = new WebSocket(`ws://${location.host}/box/v1/browser/picture/${target}`);
     await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no socket')); });
     a = window.__agents[target] = { ws, seq: 0, waits: new Map() };
     ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && a.waits.has(m.id)) { a.waits.get(m.id)(m); a.waits.delete(m.id); } };
@@ -363,7 +363,7 @@ class BrowserPage(unittest.TestCase):
             r = self.agent(target, ("Runtime.evaluate", {"expression": "innerWidth + 'x' + innerHeight", "returnByValue": True}))
             return r[0]["result"]["result"]["value"]
         mine = size()
-        log = os.path.join(self.stack.env["XDG_STATE_HOME"], "swarmbox", "browser-size.log")
+        log = os.path.join(self.stack.env["XDG_STATE_HOME"], "swarmbox", "core", "traces", "browser.log")
 
         def lines(event):
             try:
@@ -448,7 +448,7 @@ class BrowserPage(unittest.TestCase):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         # a new Chromium, with its own blank tab
         self.until("the browser back", lambda s: s["view"] == "live" and s["tabs"] == ["New tab"], 30)
-        self.no_errors(allow=("/ws/browser/",))   # the socket to the stopped browser failing is the case itself
+        self.no_errors(allow=("/box/v1/browser/picture/",))   # the socket to the stopped browser failing is the case itself
 
     def test_a_start_that_fails_offers_to_try_again(self):
         self.reset("A")

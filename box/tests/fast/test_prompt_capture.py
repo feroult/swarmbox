@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from helpers import ROOT  # noqa: E402
 
 WEB = os.path.join(ROOT, "container", "web", "herdr")
+STUDIO = os.path.join(ROOT, "container", "studio")
 MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.path.join(WEB, "node_modules"))
            if os.path.isdir(os.path.join(p, "@xterm", "headless"))]
 
@@ -116,7 +117,7 @@ class PromptCaptureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="prompt-capture-")
-        shutil.copy(os.path.join(WEB, "public", "app", "prompt-capture.js"), cls.tmp)
+        shutil.copy(os.path.join(STUDIO, "app", "prompt-capture.js"), cls.tmp)
         os.symlink(MODULES[0], os.path.join(cls.tmp, "node_modules"))
         with open(os.path.join(cls.tmp, "harness.mjs"), "w", encoding="utf-8") as f:
             f.write(HARNESS)

@@ -44,5 +44,10 @@ export async function serve({ name, sock, make, crashAt = '' }) {
       Promise.resolve(gone).then(leave);
     });
   }
+  // one line before the stack that Node writes: what the supervisor says of a fall (sup_last_error in container/entrypoint.sh)
+  process.on('uncaughtExceptionMonitor', (err) => {
+    const at = String((err && err.stack) || '').split('\n').find((l) => /^\s+at /.test(l) && !/node:/.test(l));
+    log(`uncaught ${(err && err.name) || 'Error'}: ${String((err && err.message) || err).split('\n')[0]}${at ? ` (${at.trim()})` : ''}`);
+  });
   process.on('unhandledRejection', (err) => log(`unhandled: ${(err && err.stack) || err}`));
 }

@@ -47,8 +47,8 @@ CODE = "\n".join(INS)
 class Image(unittest.TestCase):
     def test_one_pinned_base_and_the_fixed_user_agent_1000_made_by_renaming_node(self):
         froms = [i for i in INS if i.startswith("FROM ")]
-        self.assertEqual(len(froms), 1)
-        self.assertRegex(froms[0], r"^FROM node:24-trixie-slim$|^FROM node:\$\{NODE_VERSION\}-trixie-slim$")
+        self.assertRegex(froms[0], r"^FROM node:\$\{NODE_VERSION\}-trixie-slim AS base$")
+        self.assertEqual(froms[1:], ["FROM base AS studio", "FROM base"], "what makes the Web Studio stays in a stage of its own")
         if "NODE_VERSION" in froms[0]:
             self.assertIn("ARG NODE_VERSION=24", D)
         for needle in ("usermod -l agent node", "groupmod -n agent node", "usermod -d /home/agent -m agent", "agent ALL=(ALL) NOPASSWD: ALL"):
@@ -57,8 +57,8 @@ class Image(unittest.TestCase):
         self.assertEqual([i for i in INS if i.startswith("USER ")][-1], "USER agent")
         self.assertIn("WORKDIR /home/agent", INS)
 
-    def test_every_module_the_web_studio_imports_is_copied_into_the_image(self):
-        # file-preview.mjs was imported by server.mjs but missing from the COPY: the image built, and the web studio crashed on start (ERR_MODULE_NOT_FOUND)
+    def test_every_module_the_cockpit_imports_is_copied_into_the_image(self):
+        # a module that was imported and missing from the COPY: the image built, and the program crashed on start (ERR_MODULE_NOT_FOUND)
         web = os.path.join(ROOT, "container", "web", "herdr")
         copied_web = set()
         for inst in INS:
@@ -93,7 +93,7 @@ class Image(unittest.TestCase):
         self.assertIn('CMD ["serve"]', INS)
         self.assertIn("COPY container/entrypoint.sh /usr/local/lib/swarmbox/bin/swarmbox-entrypoint", CODE)
         for i in INS:
-            if i.startswith("COPY "):
+            if i.startswith("COPY ") and "--from=" not in i:
                 for src in [p for p in i.split()[1:] if not p.startswith("--")][:-1]:
                     full = os.path.join(ROOT, src)
                     if any(ch in src for ch in "*?["):

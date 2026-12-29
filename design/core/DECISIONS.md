@@ -223,3 +223,16 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 217 | A folder with too many files says there are more, not how many | Count them all | Counting reads the whole folder |
 | 218 | The traces of the page are sent and not waited for | Wait and try again | A trace is for finding a fault, and must never cause one |
 | 219 | The page a person comes back to after signing in to an MCP server is a static page of the Studio (`/mcp-login`) that asks the core to end it | A page written by a server | The Studio is a folder. The code leaves the address at once, and is used once |
+| 220 | The pages are made in a stage of their own of the image, as files with parts they share | One bundle for each page; making them when the box starts | A second page opens with what the first one brought, and the box carries no build tool |
+| 221 | The page of an address that does not exist is a file of the Studio | A page written by the gateway | It has the theme and the language of the person |
+| 222 | With the Web Studio off the gateway still runs, and its port is not published | No gateway at all | The programs of the box, the previews and a paired phone need the same door, and the person who turned the pages off did not ask for those to stop |
+| 223 | The files are compressed when the image is made | Compress at each request | A phone waits for the file, not for the processor |
+| 224 | The gateway counts as ready only when the core answers | Ready when the port is open | A page that opens and can do nothing is not ready |
+| 225 | The core cleans the title a program gives its terminal | Each client cleans it | Every client shows the same name |
+| 226 | One lock for the whole choice of a terminal's name | A lock for each folder | It lasts a moment, and two folders can ask for one name |
+| 227 | The core tells who follows a conversation that the Chat engine is away after 2 s | At once; never | It comes back in less when it is restarted, and a notice that comes and goes is noise |
+| 228 | The group `agents` says the views, modes and abilities of each agent, as `hello` does | Only `hello` | A client that follows changes hears that an agent was installed with all it needs to offer it |
+| 229 | The `agent` of a screen is null once the agent left, and is there while it starts | A field for each phase | A list draws one icon, and the state says the phase |
+| 230 | A change of order or of a choice of the list that the box refuses is undone on the page | Keep it and send it later | What the page shows is what the box keeps, for the other pages too |
+| 231 | What brings a terminal to the front counts by the time it was looked at | By the order in which it is heard | An old look that arrives late does not take the person away |
+| 232 | A terminal's transcript is looked for again after 3 s when there was none, and after 20 s when there was one | The same time for both | The first answer is when a person looks; the search is short while there is nothing to read |

@@ -19,7 +19,7 @@ from helpers import ROOT  # noqa: E402
 from test_worktree import WorktreeCase, git, run_wt, wt  # noqa: E402
 
 HERDR = os.path.join(ROOT, "container", "web", "herdr")
-APP = os.path.join(HERDR, "public", "app")
+APP = os.path.join(ROOT, "container", "studio", "app")
 
 
 class EdgeCase(WorktreeCase):

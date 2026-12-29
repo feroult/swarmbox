@@ -24,7 +24,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import studio_support  # noqa: E402
@@ -82,21 +81,7 @@ class AgentListCase(unittest.TestCase):
 
     @classmethod
     def open_agent(cls, repo):
-        before = {t["address"] for t in cls.api("GET", "/api/tabs")["terminals"]}
-        cls.api("POST", "/api/tabs", {"preset": "agent", "agent": "claude", "cwd": cls.repos[repo], "worktree_choice": "same",
-                                      "context": False})
-        tab = studio_support.wait_until(lambda: next((t["address"] for t in cls.api("GET", "/api/tabs")["terminals"]
-                                                      if t["address"] not in before), None), 15)
-        if not tab:
-            raise AssertionError("no agent tab in %s" % repo)
-        return tab
-
-    @classmethod
-    def api(cls, method, path, body=None):
-        req = urllib.request.Request(cls.stack.url + path, method=method, data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read().decode() or "null")
+        return cls.stack.open("claude", cls.repos[repo])["tab"]
 
     @classmethod
     def state(cls, tab, value):
@@ -186,11 +171,10 @@ class AgentListCase(unittest.TestCase):
         self.mouse(page, "mouseMoved", 900, 500, 0)
 
     def card_key(self, key):
-        t = next(t for t in self.api("GET", "/api/tabs")["terminals"] if t["address"] == self.tabs[key])
-        return "%s@%s" % (t["address"], t.get("created_ms") or 0)
+        return self.stack.session_at(self.tabs[key])
 
     def status_of(self, key):
-        t = next((t for t in self.api("GET", "/api/tabs")["terminals"] if t["address"] == self.tabs[key]), None)
+        t = next((s for s in self.stack.screens() if s["tab"] == self.tabs[key]), None)
         return ((t or {}).get("status") or {}).get("state")
 
     def tearDown(self):
@@ -215,15 +199,15 @@ class TheAgentList(AgentListCase):
                 self.mouse(page, "mouseMoved", x, y + (top - 20 - y) * i / 12)
             self.mouse(page, "mouseReleased", x, top - 20, 0)
             page.wait_for("JSON.stringify(%s) === %s" % (GROUPS, jsl(["gamma", "alpha", "beta"])), 5, "gamma on top")
-            studio_support.wait_until(lambda: self.api("GET", "/api/layout")["layout"]["groups"][0].endswith("/gamma"), 5)
-            self.assertTrue(self.api("GET", "/api/layout")["layout"]["groups"][0].endswith("/gamma"))
+            studio_support.wait_until(lambda: self.stack.layout()["groups"][0].endswith("/gamma"), 5)
+            self.assertTrue(self.stack.layout()["groups"][0].endswith("/gamma"))
             self.assertFalse(page.eval("%s.classList.contains('is-collapsed')" % self.group("gamma")), "a drag is no click")
         with self.step(page, "move-card"):
             page.eval("%s.focus()" % self.card("g2"))
             self.press(page, "ArrowUp", "alt")
             page.wait_for("%s.querySelector('.agent-card') === %s" % (self.group("gamma"), self.card("g2")), 5, "g2 first in gamma")
             g2 = self.card_key("g2")
-            self.assertTrue(studio_support.wait_until(lambda: any(v[:1] == [g2] for v in self.api("GET", "/api/layout")["layout"]["cards"].values()), 5),
+            self.assertTrue(studio_support.wait_until(lambda: any(v[:1] == [g2] for v in self.stack.layout()["cards"].values()), 5),
                             "the server has the move")
         with self.step(page, "reload-keeps"):
             self.load(page)
@@ -234,7 +218,7 @@ class TheAgentList(AgentListCase):
             self.press(page, "1", "alt")
             page.wait_for("%s.classList.contains('active')" % self.card("g2"), 5, "Alt+1 opens the first card on screen")
         with self.step(page, "close-keeps-places"):
-            self.api("DELETE", "/api/tabs/%s" % self.tabs["a1"])
+            self.stack.do(self.tabs["a1"], "close")
             page.wait_for("JSON.stringify(%s) === %s" % (GROUPS, jsl(["gamma", "beta"])), 10, "alpha gone, the others in place")
             self.assertEqual(page.eval("getComputedStyle(%s).getPropertyValue('--rg-accent')" % self.group("beta")), accent)
             self.tabs["a1"] = self.open_agent("alpha")
@@ -256,8 +240,8 @@ class TheAgentList(AgentListCase):
             self.press(page, "ArrowLeft")
             page.wait_for("%s.classList.contains('is-folded')" % self.card("b1"), 5, "b1 folded")
             want = {self.card_key("b1"): True}
-            studio_support.wait_until(lambda: self.api("GET", "/api/layout")["layout"]["folded"] == want, 5)
-            self.assertEqual(self.api("GET", "/api/layout")["layout"]["folded"], want, "the fold is kept by the server")
+            studio_support.wait_until(lambda: self.stack.layout()["folded"] == want, 5)
+            self.assertEqual(self.stack.layout()["folded"], want, "the fold is kept by the server")
             self.assertLess(page.eval("%s.getBoundingClientRect().height" % self.card("b1")), 48)
             self.press(page, "z", "ctrl")
             page.wait_for("!%s.classList.contains('is-folded')" % self.card("b1"), 5, "Ctrl+Z opens it again")
@@ -275,10 +259,12 @@ class TheAgentList(AgentListCase):
                           5, "opening its tab opens the card")
         head = "%s.querySelector('.repo-group-head')" % self.group("gamma")
         with self.step(page, "the-head-holds-still-on-hover"):
-            # a sign as the repository's git status draws it (this stack runs no git scan): it stays where it is, under the pointer
-            page.eval("(() => { const b = document.createElement('button'); b.type = 'button'; b.className = 'repo-main-pill is-dirty';"
-                      " b.textContent = '●1'; b.onclick = () => { window.__signClicked = true; };"
-                      " %s.querySelector('.repo-group-sig').appendChild(b); })()" % head)
+            # a sign as the repository's git status draws it (this stack runs no git scan): it stays where it is, under the pointer. A redraw of
+            # the list does not know of it: it is put back in the same task
+            page.eval("(() => { const put = () => { const sig = %s?.querySelector('.repo-group-sig'); if (!sig || sig.querySelector('.repo-main-pill')) return;"
+                      " const b = document.createElement('button'); b.type = 'button'; b.className = 'repo-main-pill is-dirty';"
+                      " b.textContent = '●1'; b.onclick = () => { window.__signClicked = true; }; sig.appendChild(b); }; put();"
+                      " new MutationObserver(put).observe(document.getElementById('sidebar-agents'), { childList: true, subtree: true }); })()" % head)
             sign = "%s.querySelector('.repo-group-sig .repo-main-pill')" % head
             add = "%s.querySelector('.repo-add-btn')" % head
             more = "%s.querySelector('.repo-more-btn')" % head
@@ -365,14 +351,14 @@ class TheAgentList(AgentListCase):
             page.wait_for("%s === 2" % gamma_dock, 5, "Focus: gamma's quiet agents in its dock")
             self.assertTrue(page.eval("!!%s" % self.card("b1")), "the open tab stays a card")
             self.assertTrue(page.eval("!!document.querySelector('.tide-wake-all')"), "sleepers in two repositories: wake all")
-            self.assertTrue(studio_support.wait_until(lambda: self.api("GET", "/api/layout")["layout"]["prefs"]["density"] == "focus", 5),
+            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["density"] == "focus", 5),
                             "kept by the server")
             self.click(page, density % "all")
             page.wait_for("%s === 0" % asleep, 5, "All: every card whole")
             self.click(page, density % "tide")
-            self.assertTrue(studio_support.wait_until(lambda: self.api("GET", "/api/layout")["layout"]["prefs"]["density"] == "tide", 5))
+            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["density"] == "tide", 5))
         with self.step(page, "a-quiet-card-dozes"):
-            self.api("PATCH", "/api/layout", {"prefs": {"fold_after_min": 5}})
+            self.stack.choose(fold_after_min=5)
             page.wait_for("(%s).title.includes(' 5 min')" % (density % "tide"), 5, "the page has the new minutes")
             page.eval("window.__shift = 7 * 60000")
             self.away(page)
@@ -420,7 +406,7 @@ class TheAgentList(AgentListCase):
         with self.step(page, "a-card-read-starts-its-clock-again"):
             # woken at minute 17 (5 minutes a round); at minute 21 the user reads g1 for a moment; at minute 23 g2 dozes, g1 does not
             g1 = self.card_key("g1")
-            seen = lambda: self.api("GET", "/api/layout")["layout"]["seen"].get(g1, 0)  # noqa: E731
+            seen = lambda: self.stack.layout()["seen"].get(g1, 0)  # noqa: E731
             page.eval("window.__shift = 21 * 60000")
             self.settle(page)
             x, y = self.center(page, self.card("g1"))
@@ -439,7 +425,7 @@ class TheAgentList(AgentListCase):
             self.away(other)
             other.wait_for("%s === 1" % gamma_doze, 25, "another page: g2 dozes, g1 read on the first one does not")
             self.assertFalse(other.eval("%s.classList.contains('is-folded')" % self.card("g1")))
-        self.api("PATCH", "/api/layout", {"prefs": {"fold_after_min": 15, "density": "tide"}})
+        self.stack.choose(fold_after_min=15, density="tide")
 
     def test_3_what_waits_on_you_and_the_last_answer(self):
         page = self.open()
@@ -526,7 +512,7 @@ class TheAgentList(AgentListCase):
                       % js("Move %s to the top" % last))
             page.wait_for("%s[0] === %s" % (rows, js(last)), 5, "the repository on top")
             self.assertTrue(studio_support.wait_until(
-                lambda: self.api("GET", "/api/layout")["layout"]["groups"][0].endswith("/" + last), 5), "kept by the server")
+                lambda: self.stack.layout()["groups"][0].endswith("/" + last), 5), "kept by the server")
         row = "document.querySelector('.ms-row[data-row-for=%s]')" % js(self.tabs["b1"])
         with self.step(page, "phone-answer-line"):
             page.wait_for("!!(%s)?.querySelector('.agent-card-reply')" % row, 10, "b1's answer on its row")

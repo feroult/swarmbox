@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from helpers import ROOT  # noqa: E402
 from test_theme_contrast import NORMAL, SURFACES, luminance, over, ratio, rgba  # noqa: E402
 
-PUBLIC = os.path.join(ROOT, "container", "web", "herdr", "public")
+PUBLIC = os.path.join(ROOT, "container", "studio")
 APP_CSS = os.path.join(PUBLIC, "app.css")
 THEMES_JS = os.path.join(PUBLIC, "app", "themes.js")
 # the rules of the Sysop's panel: its chat, its Events, its composer, its cards and the phone's sheet and dock

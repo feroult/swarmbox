@@ -1,9 +1,9 @@
-"""An isolated Web Studio stack for browser tests: a private herdr-core, the worktree's services and server.mjs, and a headless Chromium.
+"""An isolated Web Studio stack for browser tests: a private herdr-core, the worktree's services and pages, and a headless Chromium.
 
 Nothing of it can reach the box it runs beside. Every process gets an environment built from nothing (never a copy of the caller's):
 HOME, every XDG_* folder, SB_RUN_DIR, SB_BUS_SOCKET and SB_STATE_DIR inside one short `mktemp -d` folder; no HC_* variable (with
-HC_TERMINAL_SOCKET the server's `hc connect` would talk to the live core); a PATH of a private folder plus /usr/bin:/bin, where every
-`swarmbox-*` program is a fake that exits 127, and every SWARMBOX_TEST_*_BIN the server reads names that fake (or the worktree's own
+HC_TERMINAL_SOCKET the core's `hc connect` would talk to the live core); a PATH of a private folder plus /usr/bin:/bin, where every
+`swarmbox-*` program is a fake that exits 127, and every SWARMBOX_TEST_*_BIN the services read names that fake (or the worktree's own
 stdlib script for the usage ledger). The trap this guards against: a stack that changes only XDG_* still reaches the LIVE sysop through
 the default bus socket /tmp/swarmbox/bus.sock and the `swarmbox-sysop` shim on PATH.
 
@@ -13,7 +13,7 @@ the default bus socket /tmp/swarmbox/bus.sock and the `swarmbox-sysop` shim on P
     stack.stop()                # kills by PID, `hc server stop`, then checks nothing with the folder in its environ survives
 
 Chromium speaks CDP over --remote-debugging-pipe (fds 3 and 4): no debugging port, no websocket library. Standard library only.
-`missing()` names what the machine lacks (hc, node, chromium, the Studio's node_modules) for a skip message.
+`missing()` names what the machine lacks (hc, node, chromium, what the pages use that is not ours) for a skip message.
 """
 import base64
 import fcntl
@@ -31,19 +31,19 @@ import urllib.request
 from helpers import reserve_port  # (a sibling module: the tests put this folder on sys.path)
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-WEB_SRC = os.path.join(ROOT, "container", "web", "herdr")
+PAGES = os.path.join(ROOT, "container", "studio")
 SCRIPTS = os.path.join(ROOT, "container", "scripts")
-# Where the image installs the Web Studio with its node_modules, fonts and vendor files (the worktree has only the sources)
-INSTALLED_WEB = "/usr/local/share/swarmbox/herdr-web"
+# xterm, Mermaid and the fonts, which the worktree does not have: the ones of a box, or of an image made from it
+VENDOR = os.environ.get("SWARMBOX_TEST_STUDIO_VENDOR") or "/usr/local/share/swarmbox/studio/vendor"
 LIVE_RUN_DIR = "/tmp/swarmbox"
 CHROMIUM_NAMES = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")
-# The programs that the core and the Studio run by name, first on PATH in the stack: the worktree's own, on the stack's folders, and the
+# The programs that the services run by name, first on PATH in the stack: the worktree's own, on the stack's folders, and the
 # fake (exit 127, as in a box without them) for the others
-OWN_PROGRAMS = ("swarmbox-usage", "swarmbox-box", "swarmbox-agent-auth", "swarmbox-mcp", "swarmbox-browser", "swarmbox-tabs")
+OWN_PROGRAMS = ("swarmbox-usage", "swarmbox-box", "swarmbox-agent-auth", "swarmbox-mcp", "swarmbox-browser", "swarmbox-tabs", "swarmbox-agents", "swarmbox-state",
+                "swarmbox-worktree")
 FAKED_PROGRAMS = ("swarmbox-sysop", "swarmbox-bus", "swarmbox-addon", "swarmbox-stack", "swarmbox-previews",
-                  "swarmbox-models", "swarmbox-worktree", "swarmbox-voice", "swarmbox-podman", "swarmbox-web", "swarmbox-chat")
-FAKED_BIN_VARS = ("SWARMBOX_TEST_SYSOP_BIN", "SWARMBOX_TEST_ADDON_BIN", "SWARMBOX_TEST_STACK_BIN",
-                  "SWARMBOX_TEST_PREVIEW_BIN", "SWARMBOX_TEST_TABS_BIN", "SWARMBOX_TEST_WORKTREE_BIN", "SWARMBOX_TEST_CONTAINERS_BIN")
+                  "swarmbox-models", "swarmbox-voice", "swarmbox-podman", "swarmbox-chat")
+FAKED_BIN_VARS = ("SWARMBOX_TEST_SYSOP_BIN", "SWARMBOX_TEST_ADDON_BIN", "SWARMBOX_TEST_TABS_BIN")
 
 
 # What would tie a process to the live core: the caller's terminal, scope and socket (`hc` follows HC_TERMINAL_SOCKET first)
@@ -62,14 +62,6 @@ def chromium_path():
     return None
 
 
-def web_modules_dir():
-    """The folder holding node_modules, fonts and vendor for the worktree's server: the worktree's own after `npm ci`, else the image's."""
-    for d in (WEB_SRC, INSTALLED_WEB):
-        if os.path.isdir(os.path.join(d, "node_modules", "ws")):
-            return d
-    return None
-
-
 def missing():
     """What this machine lacks to run the stack, as one message, or None."""
     if not os.path.isdir("/proc/self"):
@@ -77,8 +69,8 @@ def missing():
     lacks = [n for n, ok in (("hc (herdr-core)", shutil.which("hc")), ("node", shutil.which("node")), ("chromium", chromium_path())) if not ok]
     if lacks:
         return "needs %s on PATH" % ", ".join(lacks)
-    if not web_modules_dir():
-        return "needs the Web Studio's node_modules (npm ci in container/web/herdr, or the image's %s)" % INSTALLED_WEB
+    if not os.path.isfile(os.path.join(VENDOR, "xterm.js")):
+        return "needs what the pages use that is not ours in %s (SWARMBOX_TEST_STUDIO_VENDOR names another folder)" % VENDOR
     return None
 
 
@@ -141,10 +133,8 @@ def wait_until(fn, seconds, step=0.05):
 
 
 class StudioStack:
-    def __init__(self, tabs=("alpha", "beta"), real_worktree=False, shared_browser=False, hover=False, browser_args=(), chat=False):
-        """real_worktree: run the worktree's own swarmbox-worktree.py (by python3, on the stack's SB_DATA_DIR) in place of the fake, for
-        tests that drive real git worktrees; off by default.
-        shared_browser: run the worktree's own swarmbox-browser.py, in shared mode on a free port of 127.0.0.1 (self.browser_port),
+    def __init__(self, tabs=("alpha", "beta"), shared_browser=False, hover=False, browser_args=(), chat=False):
+        """shared_browser: run the worktree's own swarmbox-browser.py, in shared mode on a free port of 127.0.0.1 (self.browser_port),
         with the real Chromium, for the Browser page's tests; stopped with the stack. Off by default: the same script in isolated mode,
         on a free port, with a fake Chromium.
         hover: the stack's Chromium has a mouse that hovers, so that the page's (hover: hover) rules apply (headless Chromium has
@@ -154,7 +144,6 @@ class StudioStack:
         the scripted brain of tests/support/fixtures/sysop.
         browser_args: more flags for that Chromium (a fake microphone, for instance)."""
         self.tabs = tuple(tabs)
-        self.real_worktree = bool(real_worktree)
         self.shared_browser = bool(shared_browser)
         self.hover = bool(hover)
         self.browser_args = tuple(browser_args)
@@ -165,7 +154,6 @@ class StudioStack:
         self.dir = None
         self.env = None
         self.url = None
-        self.server = None
         self.browser = None
         self.core_pid = None
         self._hc_started = False
@@ -200,7 +188,8 @@ class StudioStack:
             "TERM": "xterm-256color",
             "SHELL": "/bin/bash",
             "SB_BUS_SOCKET": os.path.join(dirs["SB_RUN_DIR"], "bus.sock"),
-            "SB_STATE_DIR": os.path.join(dirs["XDG_STATE_HOME"], "swarmbox"),   # the Studio derives its state folder from XDG_STATE_HOME
+            "SB_STATE_DIR": os.path.join(dirs["XDG_STATE_HOME"], "swarmbox"),
+            "SB_DATA_DIR": os.path.join(dirs["XDG_DATA_HOME"], "swarmbox"),   # with the worktrees
             "SWARMBOX_TEST_RUN_DIR": dirs["SB_RUN_DIR"],
             # the worktree's box status with no warden: the host folder and the image's ORIGIN are the stack's (and absent)
             "SWARMBOX_HOST_DIR": os.path.join(d, "host"),
@@ -209,7 +198,6 @@ class StudioStack:
             "SWARMBOX_BOX_GIT": fake,
             "SWARMBOX_NAME": "swarmbox-test-studio",
             "SWARMBOX_CHAT_ENABLED": "1" if self.chat else "0",
-            # the worktree's addons: with --preserve-symlinks the server looks for them beside the stack's web folder
             "SWARMBOX_TEST_IMAGE_ADDONS": os.path.join(ROOT, "container", "addons"),
         })
         for var in FAKED_BIN_VARS:
@@ -226,10 +214,6 @@ class StudioStack:
         os.makedirs(cfg, exist_ok=True)
         with open(os.path.join(cfg, "browser.json"), "w") as f:
             json.dump({"mode": "shared" if self.shared_browser else "isolated", "idleMinutes": 10, "port": port}, f)
-        if self.real_worktree:
-            os.unlink(os.path.join(bindir, "swarmbox-worktree"))
-            env["SWARMBOX_TEST_WORKTREE_BIN"] = self._program(bindir, "swarmbox-worktree")
-            env["SB_DATA_DIR"] = os.path.join(dirs["XDG_DATA_HOME"], "swarmbox")   # where the script keeps its worktrees
         return env
 
     @staticmethod
@@ -287,59 +271,35 @@ class StudioStack:
             if r.returncode != 0:
                 raise StackError("hc run %s failed: %s" % (name, r.stderr.decode("utf-8", "replace").strip()))
 
-    def _web_dir(self):
-        """A folder of links: the worktree's .mjs and public, the installed node_modules, fonts and vendor (server.mjs resolves its
-        files from its own folder, hence --preserve-symlinks-main)."""
-        web = os.path.join(self.dir, "web")
-        os.makedirs(web)
-        for name in os.listdir(WEB_SRC):
-            if name.endswith(".mjs") or name in ("public", "package.json", "chat"):
-                os.symlink(os.path.join(WEB_SRC, name), os.path.join(web, name))
-        mods = web_modules_dir()
-        for name in ("node_modules", "fonts", "vendor"):
-            src = os.path.join(mods, name)
-            if os.path.exists(src) and not os.path.exists(os.path.join(web, name)):
-                os.symlink(src, os.path.join(web, name))
-        return web
-
-    def _start_server(self):
-        """The Studio on its socket, and the gateway on the port the browser opens, as in a box."""
-        web = self._web_dir()
-        self._server_log = open(os.path.join(self.dir, "server.log"), "wb")
-        # --lite-mode as the box runs it (mux/herdr.sh): no WebAssembly, so a server-side fetch fails here as it does there
-        self.server = subprocess.Popen(
-            ["node", "--lite-mode", "--preserve-symlinks", "--preserve-symlinks-main", os.path.join(web, "server.mjs"), "--socket",
-             os.path.join(self.env["SB_RUN_DIR"], "studio", "studio.sock")], env=self.env, cwd=web, stdin=subprocess.DEVNULL, stdout=self._server_log,
-            stderr=subprocess.STDOUT)
-        env = wait_until(lambda: read_environ(self.server.pid), 5)
-        self.check_isolated(env or {}, "the Web Studio server")
+    def _start_gateway(self):
+        """The pages of the worktree, made as the image makes them but with their modules as they are, and the gateway that gives them."""
+        pages = os.path.join(self.dir, "studio")
+        r = subprocess.run(["node", os.path.join(PAGES, "build.mjs"), pages, "--plain", "--vendor", VENDOR], env=self.env, cwd=self.dir,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+        if r.returncode != 0:
+            raise StackError("the pages were not made: %s" % r.stdout.decode("utf-8", "replace")[-2000:])
         # held until the gateway listens (it binds it with SO_REUSEADDR, as Node does): a port picked and closed can be taken first
         port, hold = reserve_port()
         self.url = "http://127.0.0.1:%d" % port
+        self.gateway_env = dict(self.env, SWARMBOX_TEST_WEB_PORT=str(port), SWARMBOX_TEST_WEB_IFACE="127.0.0.1", SWARMBOX_TEST_STUDIO=pages)
         try:
-            self._block("gateway", dict(self.env, SWARMBOX_TEST_WEB_PORT=str(port), SWARMBOX_TEST_WEB_IFACE="127.0.0.1"), "gateway.sock")
+            self.start_gateway()
         finally:
             hold.close()
 
-        def up():
-            if self.server.poll() is not None:
-                raise StackError("the Web Studio exited (%s): %s" % (self.server.returncode, self.server_log()[-2000:]))
-            try:
-                with urllib.request.urlopen(self.url + "/", timeout=2) as r:
-                    return r.status == 200
-            except OSError:
-                return False
-        if not wait_until(up, 20, 0.1):
-            raise StackError("the Web Studio did not answer on %s: %s" % (self.url, self.server_log()[-2000:]))
+    def start_gateway(self):
+        """The gateway, on the port the browser knows: again, after end("gateway")."""
+        self._block("gateway", self.gateway_env, "gateway.sock")
+        self.check_isolated(read_environ(self.services["gateway"].pid) or {}, "the gateway")
 
     def freeze(self):
         """The box answers nothing, as one that is suspended: what it was asked waits until thaw()."""
-        for p in (self.services["gateway"], self.server):
-            os.kill(p.pid, signal.SIGSTOP)
+        for name in ("gateway", "core"):
+            os.kill(self.services[name].pid, signal.SIGSTOP)
 
     def thaw(self):
-        for p in (self.server, self.services["gateway"]):
-            os.kill(p.pid, signal.SIGCONT)
+        for name in ("core", "gateway"):
+            os.kill(self.services[name].pid, signal.SIGCONT)
 
     def start_engine(self):
         """The worktree's chat engine on the stack's folders: `demo` beside the worktree's own addons, so the page knows it."""
@@ -394,6 +354,45 @@ class StudioStack:
             raw = r.read()
         return json.loads(raw) if raw else {}
 
+    def screens(self):
+        """What is open, as a list draws it: { tab, session, status, worktree... } of each."""
+        return self.group("screens")["screens"]
+
+    def session_at(self, tab):
+        return next(s["session"] for s in self.screens() if s["tab"] == tab)
+
+    def open(self, agent, cwd, apart=False, view="terminal", context=False, title=None, text=""):
+        """A session of an agent, as a person begins one; `apart`: in a worktree of its own. What its screen says once it is there,
+        in front of the person as the page puts it."""
+        s = self.call("POST", "/box/v1/sessions", {
+            "agent": agent, "view": view, "folder": {"root": "box", "path": cwd.lstrip("/")}, "worktree": {"base": None} if apart else None, "mode": None, "model": None,
+            "title": title, "resume": None, "context": context, "keep": True, "message": {"text": text, "images": []} if text else None})["session"]["id"]
+        at = self.there(s)
+        self.act("screens", "focus", s, by="studio")
+        return at
+
+    def there(self, session):
+        at = wait_until(lambda: next((s for s in self.screens() if s["session"] == session), None), 15)
+        if not at:
+            raise StackError("the session %s has no screen" % session)
+        return at
+
+    def do(self, tab, action, **more):
+        """An action on the session at an address: close, park, resume..."""
+        return self.call("POST", "/box/v1/sessions/%s/actions" % self.session_at(tab), dict(more, action=action))
+
+    def say(self, tab, text):
+        self.call("POST", "/box/v1/sessions/%s/messages" % self.session_at(tab), {"content": {"text": text, "images": []}, "when": "idle"})
+
+    def layout(self):
+        """The order of the agent list and its choices, as the box keeps them for every page."""
+        return self.call("GET", "/box/v1/clients/kept?client=studio")["state"]["value"]
+
+    def choose(self, **prefs):
+        """Another page of the person changes how the list behaves."""
+        kept = self.call("GET", "/box/v1/clients/kept?client=studio")["state"]
+        self.act("clients", "keep", "studio", revision=kept["revision"], value=dict(kept["value"], prefs=dict(kept["value"]["prefs"], **prefs)))
+
     def group(self, name):
         """How a group of the administration is, from the core."""
         return self.call("GET", "/box/v1/" + name)["state"]
@@ -433,15 +432,8 @@ class StudioStack:
                 p.kill()
                 p.wait(5)
 
-    def server_log(self):
-        try:
-            with open(os.path.join(self.dir, "server.log"), "rb") as f:
-                return f.read().decode("utf-8", "replace")
-        except OSError:
-            return ""
-
     def start(self):
-        """Start the core, its tabs, the server and the browser; when a step raises, stop what the earlier ones started (the core,
+        """Start the terminals, the services, the pages and the browser; when a step raises, stop what the earlier ones started (the core,
         its holder, a tab's shell) before the error goes on, so a failed start leaves nothing behind for its caller to stop."""
         self.dir = short_tmpdir()
         try:
@@ -452,7 +444,7 @@ class StudioStack:
                 self.start_engine()
             self.start_box()
             self.start_bots()
-            self._start_server()
+            self._start_gateway()
             self.browser = Browser(self.env, os.path.join(self.dir, "chromium"), cwd=self.dir, hover=self.hover, extra_args=self.browser_args)
         except BaseException:
             try:
@@ -477,16 +469,6 @@ class StudioStack:
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
             except (OSError, subprocess.TimeoutExpired):
                 pass   # whatever is left is the stack's by its environ, and ends below
-        if self.server is not None:
-            if self.server.poll() is None:
-                self.server.terminate()
-                try:
-                    self.server.wait(5)
-                except subprocess.TimeoutExpired:
-                    self.server.kill()
-                    self.server.wait(5)
-            self._server_log.close()
-            self.server = None
         for name in list(self.services)[::-1]:
             self.end(name)
         if self.engine is not None:

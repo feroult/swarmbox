@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#11111b">
+<title data-i18n="lost.title">Page not found · SwarmBox</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<script src="/previews-boot.js"></script>
+<style>
+  body { display: grid; place-items: center; min-height: 100vh; padding: 16px; box-sizing: border-box; overflow: auto; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
+  main { max-width: 30rem; }
+  h1 { font-size: 1.3rem; margin: 0 0 .5rem; }
+  code { display: block; margin: .5rem 0 1.5rem; color: var(--text-muted); font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-i18n="lost.head">Page not found</h1>
+  <span data-i18n="lost.text">Nothing here answers to</span>
+  <code id="lost-address"></code>
+  <a href="/" data-i18n="lost.back">Back to the Web Studio</a>
+</main>
+<script type="module" src="/not-found.js"></script>
+</body>
+</html>

@@ -227,11 +227,11 @@ keeps it so).
   Podman already keeps it, and passed by name as always. The box keeps its keys and its env-hash.
 - **Rollback**: before a `load`, `release` or `update` switch, the warden records the current `IMAGE`. When `wait_ready` fails on the new
   one, or the Web Studio does not pass the check below, it sets the old one back and resets again (`phase: rolled-back`).
-- **The Web Studio check** (WEB=1): the readiness marker is written once the web server is started, not once it answers, so after
-  the switch the warden GETs `http://127.0.0.1:<WEB_PORT>/api/health` on the host (the published port the tunnel's connector
-  reaches too), with curl or else python3: it must answer `"ok":true` within 90 s, and again after 15 s (a crash loop fails the
+- **The Web Studio check** (WEB=1): the readiness marker is written once the gateway is started, not once it answers, so after
+  the switch the warden GETs `http://127.0.0.1:<WEB_PORT>/gateway/v1` on the host (the published port the tunnel's connector
+  reaches too), with curl or else python3: it must say that the core of the box answers (`"box":true`) within 90 s, and again after 15 s (a crash loop fails the
   second look). A host with neither program logs that the check was skipped. A box that is up and answers but is broken in a way
-  `/api/health` cannot see is not rolled back: `swarmbox-box release`, or the host.
+  this check cannot see is not rolled back: `swarmbox-box release`, or the host.
 - `swarmbox-box` exits 0 ok, 1 job failed (or rolled back), 2 usage, 3 no warden (with the host command to run), 4 busy or
   rate-limited.
 

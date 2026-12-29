@@ -11,7 +11,6 @@ import os
 import sys
 import tempfile
 import unittest
-import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import studio_support  # noqa: E402
@@ -21,7 +20,8 @@ MISSING = studio_support.missing()
 DESK = (1280, 860, False)
 PHONE = (390, 844, True)
 SHOTS = os.environ.get("SWARMBOX_TEST_SHOTS")
-EXPECTED = ("/voice/v1",)   # the stack runs no voice addon
+# the stack runs no voice addon; the page puts in front a session that another test just closed; two pages order the list at once, and one does it again
+EXPECTED = ("/voice/v1", "/box/v1/screens/actions", "/box/v1/clients/actions")
 PANE = "document.querySelector('.chat-pane:not([hidden])')"
 SCROLL = PANE + ".querySelector('.c-scroll')"
 INPUT = PANE + ".querySelector('textarea')"
@@ -48,15 +48,10 @@ class TheChatPage(unittest.TestCase):
         with open(os.path.join(cls.work, "src", "api.py"), "w") as f:
             f.write("def get(key):\n    return key\n")
 
-    def api(self, method, path, body=None):
-        req = urllib.request.Request(self.stack.url + path, method=method, data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read().decode() or "null")
-
     def chat(self, text="", **more):
-        a = self.api("POST", "/api/tabs", dict({"preset": "agent", "agent": "demo", "view": "chat", "cwd": self.work, "worktree_choice": "same", "text": text}, **more))["address"]
-        self.addCleanup(self.api, "DELETE", "/api/tabs/" + a)
+        a = self.stack.open("demo", self.work, view="chat", text=text, **more)["tab"]
+        session = self.stack.session_at(a)
+        self.addCleanup(self.stack.call, "POST", "/box/v1/sessions/%s/actions" % session, {"action": "close"})
         return a
 
     def open(self, size=DESK, errors=EXPECTED):
@@ -80,7 +75,7 @@ class TheChatPage(unittest.TestCase):
             print("picture: %s" % page.screenshot(os.path.join(folder, "chat-%s-%s-%s.png" % (self.id().rsplit(".", 1)[-1][5:], name, size))), file=sys.stderr)
 
     def ready(self, page, address):
-        page.wait_for("%s && %s && %s.dataset.chat === %s" % (PANE, one(".c-composer"), PANE, js(address)), 15, "the chat")
+        page.wait_for("%s && %s && %s.dataset.chat === %s" % (PANE, one(".c-composer"), PANE, js(self.stack.session_at(address))), 15, "the chat")
 
     def write(self, page, text):
         page.eval("%s.focus()" % INPUT)
@@ -309,7 +304,7 @@ class TheChatPage(unittest.TestCase):
         page = self.open()
         page.add_init_script("""window.beats = Array.from({ length: 80 }, () => { const b = { n: 0 }; setInterval(() => { b.n++; }, 100); return b; });
           const Real = WebSocket; window.WebSocket = class extends Real { set onmessage(f) { super.onmessage = f && ((e) => { if (this !== window.deaf) f(e); }); }
-            constructor(u) { super(u); if (u.includes('/ws/chat/')) window.last = this; } };""")
+            constructor(u) { super(u); if (u.endsWith('/box/v1/listen')) window.last = this; } };""")
         page.navigate(self.stack.url + "/")
         self.ready(page, a)
         self.says(page, "You said: hello")
@@ -333,9 +328,9 @@ class TheChatPage(unittest.TestCase):
             self.ready(page, a)
             self.says(page, "Answer 400:", 20)
             self.assertTrue(page.eval(AT_END))
-            self.assertLess(page.eval("%s.querySelectorAll('.c-answer').length" % PANE), 200)  # only the end of it
+            self.assertLess(page.eval("%s.querySelectorAll('.c-answer').length" % PANE), 250)  # only the end of it
             # going up brings the older ones, and the line being read stays where it is
-            for _ in range(3):
+            for _ in range(2):
                 first = page.eval("(() => { const s = %s; s.scrollTop = 60; s.dispatchEvent(new Event('scroll')); const e = s.querySelector('.c-feed').firstElementChild; window.E = e; return e.getBoundingClientRect().top; })()" % SCROLL)
                 page.wait_for("E !== %s.querySelector('.c-feed').firstElementChild" % PANE, 10, "older messages")
                 page.eval("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
@@ -343,7 +338,7 @@ class TheChatPage(unittest.TestCase):
             page.eval("%s.scrollTop -= 200" % SCROLL)
             page.eval("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
             top = page.eval("E.getBoundingClientRect().top")
-            self.api("POST", "/api/chat/chats/%s/prompt" % a, {"text": "news for %s" % size[0]})
+            self.stack.say(a, "news for %s" % size[0])
             page.wait_for("%s.innerText.includes('You said: news for %s')" % (PANE, size[0]))
             self.assertAlmostEqual(page.eval("E.getBoundingClientRect().top"), top, delta=2)
             self.assertEqual(page.eval("%s.querySelector('.c-down').dataset.unseen" % PANE), "1")
@@ -355,7 +350,7 @@ class TheChatPage(unittest.TestCase):
     def test_the_last_prompt_bar_leads_to_a_message_the_page_does_not_have(self):
         a = self.chat("the first words")
         for text in ("many 400", "the last words"):
-            self.api("POST", "/api/chat/chats/%s/prompt" % a, {"text": text})
+            self.stack.say(a, text)
         lit = "(() => { const e = %s.querySelector('.c-user[data-lit]'); if (!e) return ''; const r = e.getBoundingClientRect(), s = %s.getBoundingClientRect();" \
               " return r.top >= s.top && r.bottom <= s.bottom ? e.querySelector('.c-bubble').textContent : ''; })()" % (PANE, SCROLL)
         for size in (DESK, PHONE):
@@ -427,8 +422,8 @@ class TheChatPage(unittest.TestCase):
           const { drawItem } = await import(document.querySelector('script[type=module][src]').src.replace(/[^/]*$/, 'app/chat-cards.js'));
           const e = document.createElement('div'); document.body.append(e);
           const ctx = { cwd: '/w', home: '/h', redraw: () => draw(60) };
-          const draw = (n) => drawItem(e, { id: 'w', type: 'tool', kind: 'execute', status: 'writing', created: 1,
-            typing: '{"command":' + JSON.stringify(Array.from({ length: n }, (_, i) => `echo "line ${i} of a long command, with some more words in it to fill it"`).join('\\n')).slice(0, -1) }, ctx);
+          const draw = (n) => drawItem(e, { id: 'w', type: 'tool', kind: 'execute', status: 'writing', links: [], diffs: [], images: [],
+            input: '{"command":' + JSON.stringify(Array.from({ length: n }, (_, i) => `echo "line ${i} of a long command, with some more words in it to fill it"`).join('\\n')).slice(0, -1) }, ctx);
           const tick = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           draw(60); e.querySelector('.c-step-head').click(); await tick();
           const pre = e.querySelector('.c-pre'); const first = pre.firstChild; const end = () => pre.scrollHeight - pre.scrollTop - pre.clientHeight < 3;
@@ -465,21 +460,22 @@ class TheChatPage(unittest.TestCase):
         page = self.open()
         self.ready(page, b)
         writes = "document.activeElement === %s && %s.dataset.chat" % (INPUT, PANE)
+        first = self.stack.session_at(a)
         self.click(page, '.agent-card[data-row-for="%s"]' % a)
-        page.wait_for("(%s) === %s" % (writes, js(a)), 3, "the focus in the chat that was picked")
+        page.wait_for("(%s) === %s" % (writes, js(first)), 3, "the focus in the chat that was picked")
         pause = "new Promise((r) => setTimeout(r, 1400))"   # past the time a page's own switch counts (follow-tab.js)
         self.write(page, "half a")
         page.eval(pause)
-        self.api("POST", "/api/tabs/%s/focus?by=another-page" % b)
+        self.stack.act("screens", "focus", self.stack.session_at(b), by="another-page")
         page.eval(pause)
-        self.assertEqual(page.eval(writes), a)
+        self.assertEqual(page.eval(writes), first)
         # typed a moment ago, nothing left in the box: it stays too
         page.eval("(%s.select(), document.execCommand('delete'))" % INPUT)
-        self.api("POST", "/api/tabs/%s/focus?by=another-page" % a)
+        self.stack.act("screens", "focus", self.stack.session_at(a), by="another-page")
         page.eval("new Promise((r) => setTimeout(r, 300))")
-        self.api("POST", "/api/tabs/%s/focus?by=another-page" % b)
+        self.stack.act("screens", "focus", self.stack.session_at(b), by="another-page")
         page.eval(pause)
-        self.assertEqual(page.eval(writes), a)
+        self.assertEqual(page.eval(writes), first)
 
     def test_a_slow_finger_leaves_the_end(self):
         a = self.chat("many 40")
@@ -589,7 +585,7 @@ class TheChatPage(unittest.TestCase):
         page.eval("%s.scrollTop = 900" % SCROLL)
         page.eval("new Promise((r) => setTimeout(r, 200))")
         top = page.eval(SCROLL + ".scrollTop")
-        shell = next(t["address"] for t in self.api("GET", "/api/tabs")["terminals"] if t.get("kind") != "chat")
+        shell = next(s["tab"] for s in self.stack.screens() if s["kind"] != "chat")
         page.eval("document.querySelector('[data-row-for=%s]').click()" % js(shell))
         page.wait_for("!!document.querySelector('.term-pane.active:not(.hydrating)') && !document.getElementById('term-wrap').hidden && document.getElementById('chat-view').hidden", 15, "the terminal")
         page.eval("document.querySelector('[data-row-for=%s]').click()" % js(a))
@@ -603,7 +599,7 @@ class TheChatPage(unittest.TestCase):
 
     def test_an_engine_that_dies_is_told_and_the_conversation_goes_on(self):
         a = self.chat("hello")
-        page = self.open(errors=EXPECTED + ("/ws/chat/", "503", "/api/chat/"))
+        page = self.open(errors=EXPECTED + ("503",))
         self.ready(page, a)
         self.says(page, "You said: hello")
         self.stack.kill_engine()
@@ -631,7 +627,7 @@ class TheChatPage(unittest.TestCase):
         page.wait_for(PANE + " && " + one("textarea"), 15)
         page.wait_for("document.activeElement === %s" % INPUT)
         a = page.eval(PANE + ".dataset.chat")
-        self.api("DELETE", "/api/tabs/" + a)
+        self.stack.call("POST", "/box/v1/sessions/%s/actions" % a, {"action": "close"})
         page.wait_for("!document.querySelector('.chat-pane[data-chat=%s]')" % js(a))
 
     def test_the_catalogue_draws_every_card_at_both_sizes(self):

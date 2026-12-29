@@ -233,8 +233,8 @@ echo "stopped $JANITOR"
         self.assertTrue(out.startswith("stopped "), out)
 
 
-class ServeGpuAndWebSupervisor(ServeCase):
-    """Two parts of serve: a GPU setup that fails without a word is still one W line, and the web supervisor owns its pid file."""
+class ServeGpuAndSupervisor(ServeCase):
+    """Two parts of serve: a GPU setup that fails without a word is still one W line, and a supervisor owns its pid file."""
 
     def test_a_gpu_setup_that_fails_silently_is_one_warning_and_the_marker_counts_it(self):
         with open(os.path.join(self.fake, "swarmbox-gpu"), "w") as f:
@@ -245,14 +245,14 @@ class ServeGpuAndWebSupervisor(ServeCase):
         self.assertEqual(self.health_lines(), ["setting up the GPU failed (swarmbox-gpu exit 1); see serve.log"])
         self.stop(p)
 
-    def test_the_web_supervisor_writes_its_own_pid_file_and_removes_it_when_it_ends(self):
+    def test_a_supervisor_writes_its_own_pid_file_and_removes_it_when_it_ends(self):
         p = self.run_ready()
-        pidfile = os.path.join(self.run_dir, "web-supervisor.pid")
+        pidfile = os.path.join(self.run_dir, "gateway-supervisor.pid")
         sup = int(wait_for(lambda: read(pidfile).strip(), 10, 0.01))
         self.assertTrue(alive(sup))
         self.assertTrue(wait_for(lambda: self.settled(p), 5))
         os.kill(sup, signal.SIGTERM)
-        # a pid file that outlives its supervisor would make `swarmbox-web restart` signal whatever process gets that pid later
+        # a pid file that outlives its supervisor would make `swarmbox-gateway restart` signal whatever process gets that pid later
         self.assertTrue(wait_for(lambda: not os.path.exists(pidfile), 5, 0.01), read(pidfile))
         self.stop(p)
 
@@ -271,40 +271,33 @@ class Header(unittest.TestCase):
         self.assertEqual(subs - listed, set())
 
 
-# the Web Studio's CLI start (installLogLines of server.mjs, with ws stubbed), then an error nobody catches
-WEB_CRASH = r"""
-import { registerHooks } from 'node:module';
-registerHooks({ resolve(s, c, next) {
-  return s === 'ws' ? { shortCircuit: true, url: 'data:text/javascript,export class WebSocketServer {}' } : next(s, c);
-} });
-const { installLogLines } = await import('./server.mjs');
-installLogLines('web');
-console.log('listening on %s', 'http://127.0.0.1:1');
-function boom() { throw new TypeError('bad state'); }
-setTimeout(boom, 1);
+# a block that starts, then an error nobody catches
+CRASH = r"""
+import http from 'node:http';
+import { serve } from './service.mjs';
+await serve({ name: 'core', sock: process.argv[1], make: ({ log }) => ({ server: http.createServer(), start() { log('here'); setTimeout(function boom() { throw new TypeError('bad state'); }, 1); }, stop() {}, about: () => '' }) });
 """
 STAMP = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d "
 
 
 class LogLines(unittest.TestCase):
-    """What the web supervisor appends to web-terminal.log: the Web Studio's and the voice front's lines start with the time and the
-    component, as serve.log's; an uncaught error is one summary line before Node's stack, and that line is what the supervisor quotes."""
+    """What a supervisor appends to the log of a block: its lines start with the time and its name, and an uncaught error is one summary line before
+    Node's stack, which is the line that the supervisor quotes."""
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
-    def test_web_lines_are_stamped_and_the_supervisor_quotes_the_summary_of_a_crash(self):
+    def test_the_lines_of_a_block_are_stamped_and_the_supervisor_quotes_the_summary_of_a_crash(self):
         tmp = tempfile.mkdtemp(prefix="ep-test-")
         self.addCleanup(shutil.rmtree, tmp, True)
-        log = os.path.join(tmp, "web-terminal.log")
+        log = os.path.join(tmp, "core.log")
         with open(log, "w") as f:
-            rc = subprocess.run(["node", "--input-type=module", "-e", WEB_CRASH], cwd=os.path.join(ROOT, "container", "web", "herdr"),
+            rc = subprocess.run(["node", "--input-type=module", "-e", CRASH, os.path.join(tmp, "s")], cwd=os.path.join(ROOT, "container", "api"),
                                 stdout=f, stderr=subprocess.STDOUT, timeout=60).returncode
         with open(log) as f:
             lines = f.read().splitlines()
         self.assertEqual(rc, 1, lines)
-        self.assertRegex(lines[0], "^" + STAMP + r"web\[\d+\]: listening on http://127.0.0.1:1$")
-        summary = r"web\[\d+\]: uncaught TypeError: bad state \(at .*boom.*\[eval1\]:\d+:\d+\)+$"
-        self.assertRegex(lines[1], "^" + STAMP + summary, "the summary comes first, then Node's own stack")
-        self.assertIn("TypeError: bad state", lines[2:])
+        at = next(i for i, x in enumerate(lines) if "uncaught" in x)
+        self.assertRegex(lines[at], "^" + STAMP + r"core\[\d+\]: uncaught TypeError: bad state \(at .*boom.*\)$", "the summary comes first, then Node's own stack")
+        self.assertIn("TypeError: bad state", lines[at + 1:])
         with open(ENTRYPOINT) as f:
             text = f.read()
         fns = "".join(shell_function(text, n) for n in ("sup_last_error", "sup_exit_desc"))
@@ -313,7 +306,7 @@ class LogLines(unittest.TestCase):
         self.assertEqual(out[1:], ["code 1, signal -", "code -, signal KILL"])
         # the supervisor quotes the summary cut to 200 characters (it goes into a health line), so the end of a long one is lost: the
         # summary names the stack frame by its full path, the folder the test runs in, so compare against the cut line, not the regex
-        self.assertEqual(out[0], lines[1][:200])
+        self.assertEqual(out[0], lines[at][:200])
 
 
 class Static(unittest.TestCase):

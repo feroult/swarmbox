@@ -1,6 +1,6 @@
 """The fake world of `swarmbox-entrypoint serve`, shared by the tests of the entrypoint (test_serve_steps, test_serve_logs, test_bus_serve).
 
-Nothing here touches the live box: hc (herdr-core), swarmbox-web, podman, swarmbox-pubkey and swarmbox-addon are fakes in a scratch folder that
+Nothing here touches the live box: hc (herdr-core), swarmbox-gateway, podman, swarmbox-pubkey and swarmbox-addon are fakes in a scratch folder that
 comes first on PATH (the test refuses to run when hc or podman would resolve elsewhere); HOME, the run folder and every XDG folder are mktemp directories;
 `serve` is started by the test and only that PID is ever signalled. The test-only variables SWARMBOX_TEST_* are listed in the header
 comment of container/entrypoint.sh; they are never settings.
@@ -89,14 +89,14 @@ case $1 in ls) echo '[]' ;; run) echo '{"address":"t1"}' ;; esac
 exit 0
 """
 
-# the fake web server (what the web supervisor runs): records itself and runs, or says why and exits 1 when web.mode is crash
-FAKE_WEB = """#!/bin/bash
-echo "swarmbox-web $*" >> "$FAKE_DIR/calls.log"
-echo start >> "$FAKE_DIR/web.starts"
-echo $$ > "$FAKE_DIR/web.pid"
+# the fake gateway (what its supervisor runs): records itself and runs, or says why and exits 1 when gateway.mode is crash
+FAKE_GATEWAY = """#!/bin/bash
+echo "swarmbox-gateway $*" >> "$FAKE_DIR/calls.log"
+echo start >> "$FAKE_DIR/gateway.starts"
+echo $$ > "$FAKE_DIR/gateway.pid"
 mode=run
-[ -f "$FAKE_DIR/web.mode" ] && mode=$(cat "$FAKE_DIR/web.mode")
-if [ "$mode" = crash ]; then echo "    at boot (/fake/server.mjs:1:1)"; echo "Error: listen EADDRINUSE: address already in use" >&2; echo "Node.js v24"; exit 1; fi
+[ -f "$FAKE_DIR/gateway.mode" ] && mode=$(cat "$FAKE_DIR/gateway.mode")
+if [ "$mode" = crash ]; then echo "    at boot (/fake/main.mjs:1:1)"; echo "Error: listen EADDRINUSE: address already in use" >&2; echo "Node.js v24"; exit 1; fi
 exec sleep 1000
 """
 
@@ -179,7 +179,7 @@ class ServeCase(unittest.TestCase):
         os.symlink(DIRS_SH, os.path.join(self.lib, "dirs.sh"))
         open(self.tun, "w").close()
         write_exec(os.path.join(self.fake, "hc"), FAKE_HC)
-        write_exec(os.path.join(self.fake, "swarmbox-web"), FAKE_WEB)
+        write_exec(os.path.join(self.fake, "swarmbox-gateway"), FAKE_GATEWAY)
         write_exec(os.path.join(self.fake, "podman"), FAKE_PODMAN)
         write_exec(os.path.join(self.fake, "swarmbox-bus"), FAKE_BUS)
         for p in self.PROGRAMS:
@@ -226,7 +226,7 @@ class ServeCase(unittest.TestCase):
                 except Exception:
                     p.kill()
                     p.wait()
-            try:  # serve is the leader of its own session: end what it left behind (its `sleep infinity`, fake web server)
+            try:  # serve is the leader of its own session: end what it left behind (its `sleep infinity`, fake gateway)
                 os.killpg(p.pid, signal.SIGKILL)
                 pgids.append(p.pid)
             except OSError:
@@ -235,7 +235,7 @@ class ServeCase(unittest.TestCase):
                 if f:
                     f.close()
         pids = []
-        for name in ("web.pid", "service.pid", "bus.pid", "web-supervisor.pid", "bus-supervisor.pid"):
+        for name in ("gateway.pid", "service.pid", "bus.pid", "gateway-supervisor.pid", "bus-supervisor.pid"):
             for base in (self.fake, self.run_dir):
                 s = read(os.path.join(base, name)).strip()
                 if s.isdigit():

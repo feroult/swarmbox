@@ -411,8 +411,8 @@ class Runner(unittest.TestCase):
 
     def test_a_studio_sysop_change_selects_the_studio_sysop_tests(self):
         fast = on_disk("fast")
-        for path in ("container/web/herdr/public/app/sysop-chat.js", "container/web/herdr/public/app.css",
-                     "container/web/herdr/public/app/i18n/sysop.js", "container/web/herdr/public/sysoplive.js"):
+        for path in ("container/studio/app/sysop-chat.js", "container/studio/app.css",
+                     "container/studio/app/i18n/sysop.js", "container/studio/sysoplive.js"):
             selected, _, fallback = areas.resolve_changed([path], fast)
             self.assertFalse(fallback, path)
             self.assertIn("fast/test_sysop_labels.py", selected, path)

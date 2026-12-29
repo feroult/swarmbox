@@ -6,7 +6,7 @@ import { joinPage } from '../support/page_net.mjs';
 
 const sockets = {};
 joinPage(sockets);
-const APP = '../../container/web/herdr/public/app';
+const APP = '../../container/studio/app';
 const { createBotLink } = await import(`${APP}/bot-link.js`);
 const { api } = await import(`${APP}/box-api.js`);
 const { theFeed } = await import(`${APP}/feed.js`);

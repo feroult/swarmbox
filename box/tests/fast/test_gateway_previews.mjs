@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import { createPreviewProxy } from '../../container/gateway/previews.mjs';
 import { createPreviewRoutes } from '../../container/gateway/routes.mjs';
-import { addressHere, previewsHere } from '../../container/web/herdr/public/app/previews-here.js';
+import { addressHere, previewsHere } from '../../container/studio/app/previews-here.js';
 import { assert } from '../support/core/kit.mjs';
 
 function world(routes = {}) {

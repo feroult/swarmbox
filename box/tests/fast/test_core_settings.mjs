@@ -5,7 +5,7 @@ import test from 'node:test';
 import { assert, fakeTabs, fs, path, programs, serve, tempDir } from '../support/core/kit.mjs';
 
 async function world(t, { bodies = {}, env = {}, dir = tempDir(t) } = {}) {
-  const p = programs(dir, { 'swarmbox-chat': '', 'swarmbox-web': '', 'swarmbox-speech': '', ...bodies });
+  const p = programs(dir, { 'swarmbox-chat': '', 'swarmbox-gateway': '', 'swarmbox-speech': '', ...bodies });
   const started = await serve(t, dir, { env: { ...p.env, ...env }, tabs: fakeTabs() });
   const { api } = started;
   const item = async (id) => (await api.group('settings')).items.find((i) => i.id === id);
@@ -42,7 +42,7 @@ test('a change is there for a shell, for the programs that the core starts, and 
 
 test('only what reads a setting starts again, and only when its value is another one', async (t) => {
   const w = await world(t);
-  const restarts = () => [w.p.calls('swarmbox-chat').length, w.p.calls('swarmbox-speech').length, w.p.calls('swarmbox-web').length];
+  const restarts = () => [w.p.calls('swarmbox-chat').length, w.p.calls('swarmbox-speech').length, w.p.calls('swarmbox-gateway').length];
   await w.set({ theme: 'nord', 'worktrees.when': 'off', TZ: 'Europe/Lisbon' });
   assert.deepEqual(restarts(), [0, 0, 0]);
   await w.set({ YOLO: false });

@@ -1,11 +1,10 @@
 #!/bin/bash
 # herdr.sh: the herdr-core (hc) multiplexer backend for SwarmBox (loaded by mux.sh; the only backend).
 #
-# All herdr-core lifecycle, config seeding, terminal attach, command wrapper and native web gateway
-# dispatch live here so the core scripts never invoke hc or herdr directly.
+# All herdr-core lifecycle, config seeding, terminal attach, command wrapper
+# live here so the core scripts never invoke hc or herdr directly.
 
 _SB_HERDR_HC=${SWARMBOX_TEST_HC_BIN:-hc}
-_SB_HERDR_WEB=${SWARMBOX_TEST_HERDR_WEB:-/usr/local/share/swarmbox/herdr-web/server.mjs}
 _SB_HERDR_COCKPIT=${SWARMBOX_TEST_HERDR_COCKPIT:-/usr/local/share/swarmbox/herdr-web/cockpit.mjs}
 
 mux_available() {
@@ -107,24 +106,6 @@ mux_serve_init() {
 
 mux_serve_shutdown_note() {
     log "leaving the herdr-core daemon to end with the container"
-}
-
-# mux_web_run SOCKET: the Web Studio's server, on a unix socket behind the gateway of the box.
-# V8 and allocator flags are passed directly to node/env (never NODE_OPTIONS) so child
-# node processes spawned by server.mjs do not inherit them; non-node test doubles run as-is.
-mux_web_run() {
-    _herdr_seed_config
-    _herdr_ensure_server || die "herdr-core server is not answering" 1
-    [ -x "$_SB_HERDR_WEB" ] || die "herdr web server not found or not executable at $_SB_HERDR_WEB" 127
-    local first_line=""
-    IFS= read -r first_line < "$_SB_HERDR_WEB" 2>/dev/null || true
-    case "$first_line" in
-        '#!'*node*)
-            exec env MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 UV_THREADPOOL_SIZE=2 \
-                node --lite-mode --max-semi-space-size=2 --v8-pool-size=1 "$_SB_HERDR_WEB" --socket "$1"
-            ;;
-    esac
-    exec "$_SB_HERDR_WEB" --socket "$1"
 }
 
 mux_attach_interactive() {

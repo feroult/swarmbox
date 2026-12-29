@@ -12,12 +12,12 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-HERDR = os.path.join(ROOT, "container", "web", "herdr")
+HERDR = os.path.join(ROOT, "container", "studio")
 
 PAGE = r"""
 import assert from 'node:assert/strict';
-const { setLocale } = await import('./public/app/i18n.js');
-const { sourceOf, inputsOf, specOfPick, buildSpec, hostParts } = await import('./public/app/settings-mcp.js');
+const { setLocale } = await import('./app/i18n.js');
+const { sourceOf, inputsOf, specOfPick, buildSpec, hostParts } = await import('./app/settings-mcp.js');
 setLocale('en-US');
 
 // a remote: Streamable HTTP before SSE; an API key header becomes a secret of the box, its template's prefix kept

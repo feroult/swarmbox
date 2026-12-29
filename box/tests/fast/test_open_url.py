@@ -169,38 +169,6 @@ class ServerAndCockpitOpenUrlTest(unittest.TestCase):
         stage_herdr_web(cls.tmp)
         os.symlink(MODULES[0], os.path.join(cls.tmp, "node_modules"))
 
-    def test_server_url_and_loopback_validators(self):
-        script = r"""
-import { validateOpenUrl, isLoopbackAddress } from './server.mjs';
-const out = {
-  okHttps: validateOpenUrl('https://claude.ai/artifact/abc'),
-  okHttp: validateOpenUrl('http://127.0.0.1:3000/cb'),
-  badJs: validateOpenUrl('javascript:alert(1)'),
-  badFile: validateOpenUrl('file:///etc/passwd'),
-  badCtrl: validateOpenUrl('https://example.com/\x1b]0;x'),
-  loopV4: isLoopbackAddress('127.0.0.1'),
-  loopV6: isLoopbackAddress('::1'),
-  loopMapped: isLoopbackAddress('::ffff:127.0.0.1'),
-  nonLoop: isLoopbackAddress('192.168.1.5'),
-};
-console.log(JSON.stringify(out));
-"""
-        path = os.path.join(self.tmp, "check_server.mjs")
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(script)
-        r = subprocess.run(["node", path], cwd=self.tmp, capture_output=True, text=True, timeout=30)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        out = json.loads(r.stdout.strip().splitlines()[-1])
-        self.assertEqual(out["okHttps"], "https://claude.ai/artifact/abc")
-        self.assertEqual(out["okHttp"], "http://127.0.0.1:3000/cb")
-        self.assertIsNone(out["badJs"])
-        self.assertIsNone(out["badFile"])
-        self.assertIsNone(out["badCtrl"])
-        self.assertTrue(out["loopV4"])
-        self.assertTrue(out["loopV6"])
-        self.assertTrue(out["loopMapped"])
-        self.assertFalse(out["nonLoop"])
-
     def test_cockpit_polls_open_url_and_emits_osc52_and_osc8(self):
         run_dir = os.path.join(self.tmp, "run")
         os.makedirs(run_dir, exist_ok=True)

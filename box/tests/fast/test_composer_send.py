@@ -16,7 +16,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+APP = os.path.join(ROOT, "container", "studio", "app")
 
 # a composer of plain objects; `answers` is the queue of what each post does: 'reject' (cancelled while it waited for the box), a status, or 'hold' (stays out
 # until release() is called)

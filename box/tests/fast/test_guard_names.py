@@ -157,8 +157,8 @@ LEGIT_PHRASES = [
 LEGIT_FILES = [
     ("box/container/addons/sysop/lib/**", "the sysop serves tools to an LLM over MCP: mcpserver.py, model.py, policy.py, audit.py, service.py, ipc.py"),
     ("box/container/addons/sysop/README.md", "the tools of the sysop's brain"),
-    ("box/container/web/herdr/public/app/chat*.js", "the page of the Chat: an agent's tool calls are cards of its conversation"),
-    ("box/container/web/herdr/public/chat-catalog.js", "the catalogue of those cards"),
+    ("box/container/studio/app/chat*.js", "the page of the Chat: an agent's tool calls are cards of its conversation"),
+    ("box/container/studio/chat-catalog.js", "the catalogue of those cards"),
     ("box/tests/slow/test_chat_browser.py", "the test of that page"),
     ("box/container/chat/**", "the Chat: an agent's tool calls are items of its conversation"),
     ("box/container/addons/*/agent/chat.mjs", "an agent addon's chat adapter: the tool calls of its LLM"),
@@ -192,15 +192,12 @@ LEGIT_FILES = [
     ("box/docs/mcp.md", "the box's MCP servers: the tools they give the agents' LLMs"),
     ("box/container/scripts/swarmbox-browser.py", "the shared Chromium starts at an agent's first browser tool call (an MCP tool of chrome-devtools)"),
     ("box/docs/browser.md", "the shared Chromium starts at an agent's first browser tool call (an MCP tool of chrome-devtools)"),
-    ("box/container/web/herdr/routes-browser.mjs", "the Browser page: the agents' browser tool calls (MCP tools of chrome-devtools) from the journal"),
-    ("box/container/web/herdr/public/browser.*", "the Browser page: each step is an MCP tool an agent called (its name, arguments and answer)"),
-    ("box/container/web/herdr/public/app/i18n/browser.js", "the Browser page's words: an agent's browser tool call (an MCP tool)"),
-    ("box/tests/fast/test_last_reply.py", "an agent's transcript: the records of its LLM's tool calls and their results (tool_use, tool_result)"),
+    ("box/container/studio/browser.*", "the Browser page: each step is an MCP tool an agent called (its name, arguments and answer)"),
+    ("box/container/studio/app/i18n/browser.js", "the Browser page's words: an agent's browser tool call (an MCP tool)"),
     ("box/tests/fast/test_browser*.py", "tests of the Browser page and the journal of the agents' MCP tool calls"),
     ("box/tests/fast/test_mcp_*.py", "tests of swarmbox-mcp: the tools/list and tools/call of MCP"),
     ("box/tests/support/mcp_fake.py", "a fake remote MCP server: its tools/list and tools/call"),
-    ("box/container/web/herdr/routes-mcp.mjs", "Settings > MCP's routes: a test of a server answers the tools it lists"),
-    ("box/container/web/herdr/public/app/settings-mcp.js", "Settings > MCP: the tools each MCP server offers the agents' LLMs (its test lists them)"),
+    ("box/container/studio/app/settings-mcp.js", "Settings > MCP: the tools each MCP server offers the agents' LLMs (its test lists them)"),
 ]
 
 

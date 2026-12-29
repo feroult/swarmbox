@@ -1,4 +1,4 @@
-"""WCAG AA contrast of the Web Studio in its five themes, computed from the CSS tokens of container/web/herdr/public/app/themes.js.
+"""WCAG AA contrast of the Web Studio in its five themes, computed from the CSS tokens of container/studio/app/themes.js.
 
 Every text token the UI paints (text, muted, dim, the accents) must read at 4.5:1 on every surface it sits on, the label of a primary
 button on both stops of its gradient, an accent label on the translucent accent background, and the focus ring (the accent) at 3:1
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-THEMES_JS = os.path.join(ROOT, "container", "web", "herdr", "public", "app", "themes.js")
+THEMES_JS = os.path.join(ROOT, "container", "studio", "app", "themes.js")
 TEXT = ("--text", "--text-muted", "--text-dim", "--accent", "--accent-bright")
 # the opaque surfaces text sits on; --surface-hover is a hover state, where only the stronger text tokens must hold
 SURFACES = ("--bg", "--surface", "--sheet", "--surface-2", "--band")

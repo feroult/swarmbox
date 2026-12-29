@@ -18,6 +18,9 @@ const isChat = (address) => /^c\d+$/.test(address);
 const line = (v, n) => start(text(v).replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim(), n);
 
 /** What a terminal says of itself (OSC 7501), or null. */
+/** The clock that swarmbox-tabs dates its lists with. */
+const mono = () => Number(process.hrtime.bigint() / 1000000n);
+
 function statusOf(st, since) {
   if (!st) return null;
   const state = String(st.state || '').split(':', 1)[0];
@@ -48,14 +51,20 @@ export class Screens {
 
   // ---- what its neighbours say
 
-  /** Every list of the terminals; `front`: the tab a program of the box put before the person. */
-  sawTabs({ tabs, front = null }) {
+  /** Every list of the terminals; `front`: the tab a program of the box put before the person; `at`: when the look began (mono). */
+  sawTabs({ at, tabs, front = null }) {
     this.rows = tabs.filter((r) => r.kind !== 'chat');
+    // Two words of the core can come between two looks: what a later one was written over before this look, it cannot have seen
+    const over = this.writing.findLastIndex((w) => w.done < at);
+    if (over > 0) this.writing.splice(0, over);
     if (front !== this.frontFile) { // said again it is no news: a page may have put another one there meanwhile
       this.frontFile = front;
-      const at = this.writing.indexOf(front);
-      if (at >= 0) this.writing.splice(0, at + 1); // the core's own word, which may come after a newer one
-      else if (front !== this.front.tab) this.putFront(front, null);
+      const own = this.writing.findIndex((w) => w.tab === front);
+      if (own >= 0) this.writing.splice(0, own + 1); // it may come after a newer one
+      else {
+        this.writing = this.writing.filter((w) => !(w.done < at));
+        if (front !== this.front.tab) this.putFront(front, null);
+      }
     }
     this.soon();
   }
@@ -67,11 +76,11 @@ export class Screens {
     this.soon();
   }
 
-  /** The core tells the programs of the box who is in front. Gives how to take it back when it was not told. */
+  /** The core tells the programs of the box who is in front: call what it gives with whether that was written. */
   writes(tab) {
-    if ((this.writing.at(-1) ?? this.frontFile) === tab) return () => {}; // no news: none will come back
-    this.writing.push(tab);
-    return () => { const at = this.writing.lastIndexOf(tab); if (at >= 0) this.writing.splice(at, 1); };
+    const w = { tab, done: Infinity };
+    this.writing.push(w);
+    return (written) => { if (written) w.done = mono(); else this.writing = this.writing.filter((x) => x !== w); };
   }
 
   soon() {
@@ -97,7 +106,7 @@ export class Screens {
     const last = messages.at(-1);
     return {
       session, tab: row.tab, kind: 'terminal', label: `${index}:${row.name}`, index, name: row.name, dir: row.dir, cmd: text(row.cmd), active: false,
-      title: row.title || null, title_source: row.title_source || null, past_titles: row.past_titles || [], screen_title: text(row.screen_title), agent: row.agent || null,
+      title: row.title || null, title_source: row.title_source || null, past_titles: row.past_titles || [], screen_title: text(row.screen_title), agent: (!row.bare && row.agent) || null,
       status: statusOf(row.status, row.since_ms), runs: Boolean(row.runs), worktree: row.worktree || null, repository: this.repository(row.dir), loading: loading.get(row.tab) || null,
       asked: last ? { text: last.text, at: time(last.at), by: last.by, count: messages.length, item_id: null } : null, replied: replies.get(row.tab) || null,
       size: row.size && row.size[0] > 0 && row.size[1] > 0 ? { cols: row.size[0], rows: row.size[1] } : null, opened_at: time(row.created_ms),

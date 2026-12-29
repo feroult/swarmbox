@@ -26,7 +26,7 @@ async function start(t, name, env = {}) {
 /** The run folder of a core: its own socket, the engine's of everybody. */
 const world = (name) => { fs.mkdirSync(`${dir}/${name}`, { recursive: true }); fs.symlinkSync(`${dir}/run/chat`, `${dir}/${name}/chat`); return name; };
 const events = async (api, c) => (await api.get(`/v1/events?after=${c}`)).events;
-const names = (l) => l.map((e) => e.type.slice(8)).filter((x) => x !== 'changed');
+const names = (l) => l.filter((e) => e.type.startsWith('session.')).map((e) => e.type.slice(8)).filter((x) => x !== 'changed');
 const idle = (api, id) => until(async () => (await api.session(id)).state === 'idle', 'the end of the turn');
 const numbers = (l) => l.map((e) => Number(e.cursor.split(':')[1]));
 
@@ -82,7 +82,7 @@ test('what the agent did while the core was away is told when it is back, in ord
   await until(() => !chat.info.turn && !chat.wants.size);
   const back = new Date().toISOString();
   c = await start(t, name);
-  const all = await until(async () => { const l = await events(c.api, cursor); return names(l).filter((x) => x === 'turn_ended').length === 2 && l; }, 'both ends');
+  const all = await until(async () => { const l = (await events(c.api, cursor)).filter((e) => e.session_id === s.id); return names(l).filter((x) => x === 'turn_ended').length === 2 && l; }, 'both ends');
   assert.deepEqual(names(all), ['turn_started', 'waiting', 'answered', 'turn_ended', 'turn_started', 'turn_ended']);
   assert.equal(all[0].request_id, first.request.id);
   assert.equal(all.find((e) => e.type === 'session.answered').data.by, null);

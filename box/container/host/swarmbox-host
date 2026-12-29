@@ -2988,10 +2988,10 @@ wd_restore_image() {
 # wd_switch NEW: IMAGE becomes NEW (empty: the key is removed, so the default, the release of this script, applies) and the box is
 # reset on it. When the box does not come up, the previous IMAGE (and, for a box-built tag, the previous image under it,
 # WD_OLD_ID) comes back and the box is reset again: 0 switched, 1 rolled back, 2 failed and could not roll back.
-# One GET of the Web Studio's /api/health on the host's published port (the way the tunnel reaches it), with curl, else python3.
-# 0: it answered ok; 1: it did not; 2: this host has neither program.
+# One GET of the box's gateway on the host's published port (the way the tunnel reaches it), with curl, else python3.
+# 0: it answered, and the core of the box behind it; 1: it did not; 2: this host has neither program.
 wd_web_get() {
-    _wd_u="http://127.0.0.1:$C_WEB_PORT/api/health"
+    _wd_u="http://127.0.0.1:$C_WEB_PORT/gateway/v1"
     if command -v curl > /dev/null 2>&1; then
         _wd_b=$(curl -fsS -m 5 "$_wd_u" 2> /dev/null) || return 1
     elif command -v python3 > /dev/null 2>&1; then
@@ -3000,7 +3000,7 @@ wd_web_get() {
         return 2
     fi
     case $_wd_b in
-        *'"ok":true'*) return 0 ;;
+        *'"box":true'*) return 0 ;;
     esac
     return 1
 }

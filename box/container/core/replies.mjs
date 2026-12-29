@@ -16,6 +16,7 @@ const MAX_CHARS = 4000; // enough for the answer read whole (a card shows one li
 const LINKS_TAIL = 4 * 1024 * 1024; // the links reach further back than the last answer: the scrollback shows many answers
 const MAX_LINKS = 500;
 const RESOLVE_MS = 20000;
+const MISSED_MS = 3000;                // a new agent writes its rollout with its first answer: one not found is looked for again soon
 const TAB_ID_RE = /^[A-Za-z0-9_.:@-]{1,64}$/;
 
 // cleanReply(text) -> the words of an answer as a line of a card reads them: no Markdown marks, no blank lines, clipped
@@ -208,16 +209,17 @@ export class Replies {
     return best ? insideRoots(best, [base]) : '';
   }
 
-  /** The transcript of a terminal, looked for at most every RESOLVE_MS. `all`: every terminal with an agent: of two of one agent in one folder it cannot
+  /** The transcript of a terminal: the one it said, read at each look (a small file), or a rollout, looked for at most every RESOLVE_MS. `all`: every terminal with an agent: of two of one agent in one folder it cannot
    * be told which rollout is whose. */
   fileOf(row, all) {
     const hit = this.found.get(row.tab);
     const created = Number(row.created_ms) || 0;
-    if (hit && hit.created === created && this.now() - hit.at < RESOLVE_MS) return hit.file;
     const a = this.agentOf(row.agent);
     const root = replyDir(a, this.env, this.home);
     let file = root ? this.bound(row.tab, root) : '';
-    if (!file && root && a.reply.format === 'codex-rollout') {
+    if (file) return file;
+    if (hit && hit.created === created && this.now() - hit.at < (hit.file ? RESOLVE_MS : MISSED_MS)) return hit.file;
+    if (root && a.reply.format === 'codex-rollout') {
       const dir = this.dir(row);
       if (dir && all.filter((o) => o.agent === row.agent && this.dir(o) === dir).length < 2) file = this.rollout(row, dir, root);
     }

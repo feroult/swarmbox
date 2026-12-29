@@ -83,13 +83,14 @@ export function agentsIn(dir, list) {
 /** Terminals without herdr-core: what swarmbox-tabs would say and do, in memory. */
 export function fakeTabs() {
   let at = 0;
+  const next = () => (at = Math.max(at + 1, Number(process.hrtime.bigint() / 1000000n)));
   let told = () => {};
   const t = {
     rows: [], ran: [], made: 0,
     front: null,
-    async now() { return structuredClone({ at: (at += 1), tabs: t.rows, front: t.front }); },
+    async now() { return structuredClone({ at: next(), tabs: t.rows, front: t.front }); },
     follow(f) { told = f; t.change(); },
-    change(passed = []) { told(structuredClone({ at: (at += 1), tabs: t.rows, front: t.front, passed })); },
+    change(passed = []) { told(structuredClone({ at: next(), tabs: t.rows, front: t.front, passed })); },
     set(tab, status, ...before) { Object.assign(t.rows.find((r) => r.tab === tab), { status }); t.change([...before, status].map((s) => ({ tab, status: s }))); },
     row(more) { t.made += 1; const row = { tab: `t${t.made}`, label: `${t.made}:n${t.made}`, active: t.made === 1, name: `n${t.made}`, dir: '~', cmd: 'bash', created_ms: Date.now(), argv: [], size: [80, 24], screen_title: '', ...more }; t.rows.push(row); return row; },
     async run(args, stdin) {

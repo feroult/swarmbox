@@ -1,4 +1,4 @@
-// The few pages the gateway writes itself: a preview that is not there, the Studio still starting.
+// The few pages the gateway writes itself: a preview that is not there, a Studio that is off.
 
 // Framed by its own origin only, and nothing about this address told to another one.
 export const PAGE_HEADERS = {

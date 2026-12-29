@@ -142,18 +142,18 @@ await step('the gateway falls: the telephone is let in again with nothing to do,
   assert.match(device(), /Pocket/);
 });
 
-await step('the Web Studio falls: its page says so and comes back, and the telephone does not notice', async () => {
-  const page = async () => { const r = await fetch(`${base}/`, { headers: { accept: 'text/html' } }); return { status: r.status, text: await r.text() }; };
-  await until(async () => (await page()).status === 200, 'the Studio');
-  kill('herdr-web/server.mjs');
+await step('the core falls: the page is given all the same, a call says it is away, and both come back with nothing to do', async () => {
+  const page = async () => (await fetch(`${base}/`, { headers: { accept: 'text/html' } })).status;
+  await until(async () => await page() === 200, 'the Studio');
+  kill('core/main.mjs');
   const seen = new Set();
   await until(async () => {
-    const p = await page();
-    assert.equal((await call('GET', '/box/v1/sessions')).status, 200, 'the core through the port');
-    if (p.status === 503) assert.match(p.text, /starting/);
-    seen.add(p.status);
-    return seen.has(503) && p.status === 200;
-  }, 'the Studio away, and back', 30000);
+    assert.equal(await page(), 200, 'the page needs no other service');
+    const r = await call('GET', '/box/v1/sessions');
+    if (r.status !== 200) assert.deepEqual([r.status, r.body.error.code], [503, 'unavailable']);
+    seen.add(r.status);
+    return seen.has(503) && r.status === 200;
+  }, 'the core away, and back', 30000);
 });
 
 await step('a question while nobody is at the box is told once, without its words, and the telephone answers it', async () => {

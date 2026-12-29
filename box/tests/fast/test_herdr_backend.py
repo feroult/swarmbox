@@ -727,23 +727,6 @@ assert.equal(n[0].preview, 'quota resets at 14:00 / then tell it to go on');
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
 
-    def test_a_rename_from_the_page_keeps_the_older_titles_as_swarmbox_tabs_does(self):
-        """routes-tabs.mjs pastTitles/nextPastTitles: the label swarmbox.past_titles is written by both renames, so they agree on it"""
-        if not shutil.which("node"):
-            self.skipTest("node is not installed")
-        js = r"""
-import assert from 'node:assert/strict';
-const { pastTitles, nextPastTitles, PAST_TITLES } = await import(%s);
-assert.equal(PAST_TITLES, 'swarmbox.past_titles');
-assert.deepEqual(nextPastTitles('', '', 'timer'), [], 'no title before: nothing to keep');
-assert.deepEqual(nextPastTitles('["timer"]', 'Canal do Sysop', 'Timer Canal'), ['Canal do Sysop', 'timer']);
-assert.deepEqual(nextPastTitles('["Timer Canal","Canal do Sysop"]', 'x', 'TIMER CANAL'), ['x', 'Canal do Sysop'], 'the new title is no older one');
-assert.deepEqual(nextPastTitles(JSON.stringify(['a', 'b', 'c', 'd', 'e']), 'z', 'new').length, 4);
-for (const raw of ['', 'not json', '{"a":1}', '[1,null]']) assert.deepEqual(pastTitles(raw), [], raw);
-""" % json.dumps("file://" + os.path.join(ROOT, "container", "web", "herdr", "routes-tabs.mjs"))
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, cwd=ROOT)
-        self.assertEqual(p.returncode, 0, p.stderr)
-
     def test_tab_references_in_a_reply_are_one_chip_each(self):
         """public/tabrefs.js: every way a reply names a tab resolves to the same tab, with its name as the page shows it (the replies of a real
         session wrote `t2`, t3, `1:shell` and "`escritorio` (t8)" in one conversation, and only some of them were highlighted)"""
@@ -771,10 +754,10 @@ assert.equal(show('swarmbox'), '[swarmbox]');
 assert.equal(show('- `9:escritorio`: fresh; and 7:gone'), '- [escritorio*]: fresh; and [gone*]', 'a numbered label of a tab this page never saw is still a chip, by its name');
 assert.equal(show('Agendado: em 1 minuto (2026-11-27 13:24), de novo às `14:05`'), 'Agendado: em 1 minuto (2026-11-27 13:24), de novo às <code:14:05>', 'a time is never a numbered label');
 assert.equal(show('**Resumo:** **swarmbox** e **`sabrina`** ok'), '<bold:Resumo:> [swarmbox] e [sabrina] ok', 'markdown bold renders cleanly and bold tab names become chips');
-""" % json.dumps(os.path.join(ROOT, "container", "web", "herdr", "public", "tabrefs.js"))
+""" % json.dumps(os.path.join(ROOT, "container", "studio", "tabrefs.js"))
         p = subprocess.run(["node", "-e", js], capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
-        with open(os.path.join(ROOT, "container", "web", "herdr", "public", "index.html"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "container", "studio", "index.html"), encoding="utf-8") as f:
             html = f.read()
         self.assertLess(html.index('src="/tabrefs.js"'), html.index('src="/app.js"'), "the parser loads before the page that uses it")
 
@@ -796,8 +779,8 @@ assert.equal(show('**Resumo:** **swarmbox** e **`sabrina`** ok'), '<bold:Resumo:
             if name.endswith(".mjs")
         )
         # Batch syntax checks for all .mjs modules + app.js + public/app/*.js + hc-client.mjs pure helper assertions into ONE node process
-        app_js = os.path.join(ROOT, "container", "web", "herdr", "public", "app.js")
-        app_sub_dir = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+        app_js = os.path.join(ROOT, "container", "studio", "app.js")
+        app_sub_dir = os.path.join(ROOT, "container", "studio", "app")
         app_modules = [app_js] + (
             sorted(
                 os.path.join(app_sub_dir, name)
@@ -834,116 +817,6 @@ assert.equal(THEME_ORDER[0], 'catppuccin');
         p2 = subprocess.run(["node", "--experimental-vm-modules", "--no-warnings", "--input-type=module", "-e", check_js],
                             capture_output=True, text=True, env=cfg_env)
         self.assertEqual(p2.returncode, 0, p2.stderr)
-
-    def test_studio_frame_headers_paste_image_limits_and_socket_origin_guard(self):
-        # The real gateway on 127.0.0.1:0 with a fake hc: every answer may be framed by the Studio only; /api/paste-image saves a known
-        # image format under the run folder and refuses an empty body, an unknown format and one past 20 MB; a socket from another
-        # origin is refused before any route sees it.
-        if not shutil.which("node"):
-            self.skipTest("node not on PATH")
-        tmp = tempfile.mkdtemp(prefix="swarmbox-test-herdr-gw.")
-        self.addCleanup(shutil.rmtree, tmp, True)
-        web = os.path.join(tmp, "web")
-        ws_dir = os.path.join(web, "node_modules", "ws")
-        os.makedirs(ws_dir)
-        stage_herdr_web(web)
-        with open(os.path.join(ws_dir, "package.json"), "w", encoding="utf-8") as f:
-            json.dump({"name": "ws", "type": "module", "main": "index.js"}, f)
-        with open(os.path.join(ws_dir, "index.js"), "w", encoding="utf-8") as f:
-            f.write("import { EventEmitter } from 'node:events';\n"
-                    "export class WebSocketServer extends EventEmitter {\n"
-                    "  constructor() { super(); this.clients = new Set(); this.upgrades = 0; }\n"
-                    "  handleUpgrade(_req, socket) { this.upgrades += 1; socket.destroy(); }\n"
-                    "  close() {}\n"
-                    "}\n")
-        harness = os.path.join(web, "run_gw.mjs")
-        with open(harness, "w", encoding="utf-8") as f:
-            f.write(r"""
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import http from 'node:http';
-import net from 'node:net';
-import path from 'node:path';
-import { EventEmitter } from 'node:events';
-import { createGateway } from './server.mjs';
-
-class FakeHc extends EventEmitter {
-  constructor() { super(); this.proc = {}; }
-  listSnapshot() { return []; }
-  async call() { return { terminals: [] }; }
-  close() {}
-}
-const gw = createGateway({ hc: new FakeHc() });
-await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
-const port = gw.server.address().port;
-const origin = `http://127.0.0.1:${port}`;
-function request(method, p, body, headers = {}) {
-  return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, method, path: p, headers: { Origin: origin, ...headers } }, (res) => {
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
-    });
-    req.on('error', reject);
-    req.end(body);
-  });
-}
-function upgrade(origin) {
-  return new Promise((resolve) => {
-    const s = net.connect(port, '127.0.0.1', () => {
-      s.write(`GET /ws/events HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: ${origin}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n`
-        + 'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n');
-    });
-    let got = '';
-    s.on('data', (c) => { got += c; });
-    s.on('close', () => resolve(got));
-    s.on('error', () => {});
-  });
-}
-try {
-  for (const p of ['/api/agents', '/no-such-page']) {
-    const r = await request('GET', p);
-    assert.match(r.headers['content-security-policy'], /frame-ancestors 'self'/, p);
-    assert.equal(r.headers['x-frame-options'], 'SAMEORIGIN', p);
-  }
-
-  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24)]);
-  let r = await request('POST', '/api/paste-image', png);
-  assert.equal(r.status, 200, r.text);
-  const saved = JSON.parse(r.text);
-  assert.equal(path.dirname(saved.path), path.join(process.env.SB_RUN_DIR, 'paste'));
-  assert.deepEqual(fs.readFileSync(saved.path), png);
-  assert.equal((await request('POST', '/api/paste-image', Buffer.alloc(0))).status, 400);
-  assert.equal((await request('POST', '/api/paste-image', Buffer.from('not an image at all'))).status, 415);
-  r = await request('POST', '/api/paste-image', Buffer.alloc(20 * 1024 * 1024 + 1));
-  assert.equal(r.status, 413);
-  assert.equal(JSON.parse(r.text).error, 'upload_failed');
-  assert.equal((await request('POST', '/api/paste-image', png, { Origin: 'https://evil.example' })).status, 403);
-  assert.equal(fs.readdirSync(path.dirname(saved.path)).length, 1, 'only the accepted image is on disk');
-
-  assert.match(await upgrade('https://evil.example'), /^HTTP\/1\.1 403 Forbidden/);
-  assert.equal(gw.wss.upgrades, 0, 'a refused socket never reaches the socket server');
-  await upgrade(origin);
-  assert.equal(gw.wss.upgrades, 1, 'a same-origin socket does');
-  console.log('GATEWAY_OK');
-} catch (e) {
-  console.error(e);
-  process.exitCode = 1;
-} finally {
-  gw.server.close();
-  process.exit(process.exitCode || 0);
-}
-""")
-        env = {
-            "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
-            "SWARMBOX_IMAGE_ADDONS_DIR": os.path.join(ROOT, "container", "addons"),
-            "HOME": tmp,
-            "SB_RUN_DIR": os.path.join(tmp, "run"),
-            "SB_BUS_SOCKET": os.path.join(tmp, "run", "bus.sock"),
-        }
-        p = subprocess.run(["node", harness], env=env, capture_output=True, text=True, timeout=30)
-        self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
-        self.assertIn("GATEWAY_OK", p.stdout)
 
     def test_attach_interactive_launches_cockpit_and_respects_raw_override(self):
         tmp = tempfile.mkdtemp(prefix="swarmbox-test-cockpit-sh.")
@@ -1092,250 +965,6 @@ class HerdrSysopAgentTest(unittest.TestCase):
         self.assertEqual(st["terminals"][0]["labels"].get("swarmbox.role"), "sysop")
         self.assertIn("cockpit", sysop_prompt.SOURCE_NOTES)
         self.assertIn("agent", sysop_prompt.SOURCE_NOTES)
-
-
-class PtyViewportOwnershipTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-pty-owner.")
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-
-    def test_idle_reconnecting_client_cannot_hijack_active_viewport_resolution(self):
-        web_dir = os.path.join(self.tmp, "web")
-        ws_dir = os.path.join(web_dir, "node_modules", "ws")
-        os.makedirs(ws_dir, exist_ok=True)
-        stage_herdr_web(web_dir)
-        with open(os.path.join(ws_dir, "package.json"), "w", encoding="utf-8") as f:
-            json.dump({"name": "ws", "type": "module", "main": "index.js"}, f)
-        with open(os.path.join(ws_dir, "index.js"), "w", encoding="utf-8") as f:
-            f.write(
-                "import { EventEmitter } from 'node:events';\n"
-                "export class WebSocketServer extends EventEmitter {\n"
-                "  constructor() { super(); this.clients = new Set(); }\n"
-                "  handleUpgrade(_req, _sock, _head, cb) { cb(new FakeWs()); }\n"
-                "  close() {}\n"
-                "}\n"
-                "export class FakeWs extends EventEmitter {\n"
-                "  constructor() { super(); this.readyState = 1; this.sent = []; }\n"
-                "  send(d) { this.sent.push(d); }\n"
-                "  ping() {}\n"
-                "  close() { this.readyState = 3; this.emit('close'); }\n"
-                "}\n"
-            )
-        harness = os.path.join(web_dir, "run.mjs")
-        with open(harness, "w", encoding="utf-8") as f:
-            f.write(
-                "import assert from 'node:assert/strict';\n"
-                "import { EventEmitter } from 'node:events';\n"
-                "import { FakeWs } from './node_modules/ws/index.js';\n"
-                "const _realSetTimeout = globalThis.setTimeout;\n"
-                "globalThis.setTimeout = (fn, ms, ...args) => _realSetTimeout(fn, ms > 5 ? Math.max(2, Math.round(ms / 30)) : ms, ...args);\n"
-                "const { createGateway, createSyncOutputCoalescer } = await import('./server.mjs');\n"
-                "\n"
-                "class FakeHc extends EventEmitter {\n"
-                "  constructor() {\n"
-                "    super();\n"
-                "    this.terminals = new Map([\n"
-                "      ['t1', { address: 't1', name: 'claude', state: 'live', cols: 100, rows: 30, created_ms: 1 }],\n"
-                "      ['t2', { address: 't2', name: 'shell', state: 'live', cols: 100, rows: 30, created_ms: 2 }],\n"
-                "    ]);\n"
-                "    this.attaches = [];\n"
-                "    this.resizes = [];\n"
-                "    this.ops = [];\n"
-                "    this.handlersBySid = new Map();\n"
-                "    this.sizes = new Map(); // sid -> the size its stream last told hc\n"
-                "  }\n"
-                "  async start() {}\n"
-                "  close() {}\n"
-                "  listSnapshot() { return Array.from(this.terminals.values()); }\n"
-                "  async attach(termId, cols, rows, handlers) {\n"
-                "    this.attaches.push({ termId, cols, rows });\n"
-                "    const sid = this.attaches.length;\n"
-                "    this.handlersBySid.set(sid, handlers || {});\n"
-                "    this.sizes.set(sid, [cols, rows]);\n"
-                "    const t = this.terminals.get(termId);\n"
-                "    if (t) { t.cols = cols; t.rows = rows; }\n"
-                "    return {\n"
-                "      sid,\n"
-                "      write() {},\n"
-                "      resize: (c, r) => {\n"
-                "        // a PTY resize: a stream told the size the PTY already has changes nothing (the gateway keeps them aligned)\n"
-                "        if (!t || t.cols !== c || t.rows !== r) this.resizes.push({ termId, cols: c, rows: r });\n"
-                "        this.ops.push(['resize', sid, c, r]);\n"
-                "        this.sizes.set(sid, [c, r]);\n"
-                "        if (t) { t.cols = c; t.rows = r; }\n"
-                "      },\n"
-                "      focus: (on) => { this.ops.push(['focus', sid, Boolean(on)]); },\n"
-                "      close() {},\n"
-                "    };\n"
-                "  }\n"
-                "}\n"
-                "\n"
-                "const hc = new FakeHc();\n"
-                "const { wss, shutdown } = createGateway({ hc });\n"
-                "async function openClient(query, termId = 't1') {\n"
-                "  const ws = new FakeWs();\n"
-                "  const url = new URL(`http://127.0.0.1:7681/ws/pty/${termId}?${query}`);\n"
-                "  wss.emit('connection', ws, {}, url);\n"
-                "  await new Promise((r) => _realSetTimeout(r, 2));\n"
-                "  return ws;\n"
-                "}\n"
-                "\n"
-                "// 1. Home ultrawide opens t1 at 220x60\n"
-                "const home1 = await openClient('cols=220&rows=60');\n"
-                "assert.deepEqual(hc.attaches.at(-1), { termId: 't1', cols: 220, rows: 60 });\n"
-                "\n"
-                "// 2. Work Mac opens t1 at 120x35 -> becomes owner\n"
-                "const mac = await openClient('cols=120&rows=35');\n"
-                "assert.deepEqual(hc.attaches.at(-1), { termId: 't1', cols: 120, rows: 35 });\n"
-                "\n"
-                "// 3. Home ultrawide drops & auto-reconnects (reconnect=1) -> attaches at Mac's 120x35, no hijack\n"
-                "home1.close();\n"
-                "const home2 = await openClient('cols=220&rows=60&reconnect=1');\n"
-                "assert.deepEqual(hc.attaches.at(-1), { termId: 't1', cols: 120, rows: 35 });\n"
-                "\n"
-                "// 4. Spurious resize, passive focus, and automated DA1 reply from Home do NOT resize PTY\n"
-                "home2.emit('message', Buffer.from(JSON.stringify({ type: 'resize', cols: 220, rows: 60, seq: 7 })), false);\n"
-                "assert.equal(hc.resizes.length, 0);\n"
-                "assert.ok(home2.sent.some((m) => typeof m === 'string' && JSON.parse(m).type === 'resized' && JSON.parse(m).seq === 7));\n"
-                "home2.emit('message', Buffer.from(JSON.stringify({ type: 'focus', focused: true })), false);\n"
-                "home2.emit('message', Buffer.from(JSON.stringify({ type: 'input', data: '\\x1b[?1;2c' })), false);\n"
-                "assert.equal(hc.resizes.length, 0);\n"
-                "\n"
-                "// 5. Explicit user claim on Home reclaims 220x60\n"
-                "home2.emit('message', Buffer.from(JSON.stringify({ type: 'focus', focused: true, claim: true, cols: 220, rows: 60 })), false);\n"
-                "assert.deepEqual(hc.resizes.at(-1), { termId: 't1', cols: 220, rows: 60 });\n"
-                "\n"
-                "// 6. Real keystroke on Mac reclaims 120x35\n"
-                "mac.emit('message', Buffer.from(JSON.stringify({ type: 'input', data: 'a' })), false);\n"
-                "assert.deepEqual(hc.resizes.at(-1), { termId: 't1', cols: 120, rows: 35 });\n"
-                "\n"
-                "const ctl = (ws) => ws.sent.filter((m) => typeof m === 'string').map((m) => JSON.parse(m));\n"
-                "const resizingCount = (ws) => ctl(ws).filter((m) => m.type === 'resizing').length;\n"
-                "// A window still hydrating is already behind its loader and buffers output: masks apply once it is live\n"
-                "const hydrated = async (ws) => { for (let i = 0; i < 300 && !ctl(ws).some((m) => m.type === 'hydrated'); i++) await new Promise((r) => _realSetTimeout(r, 2)); };\n"
-                "await hydrated(mac); await hydrated(home2);\n"
-                "\n"
-                "// 6b. A resize asked by one window redraws the agent for every window: the others are masked too\n"
-                "const macMasks = resizingCount(mac);\n"
-                "home2.emit('message', Buffer.from(JSON.stringify({ type: 'focus', focused: true, claim: true, cols: 220, rows: 60 })), false);\n"
-                "assert.deepEqual(hc.resizes.at(-1), { termId: 't1', cols: 220, rows: 60 });\n"
-                "assert.equal(resizingCount(mac), macMasks + 1, 'the window that did not ask must get a resizing mask');\n"
-                "mac.emit('message', Buffer.from(JSON.stringify({ type: 'input', data: 'b' })), false);\n"
-                "assert.deepEqual(hc.resizes.at(-1), { termId: 't1', cols: 120, rows: 35 });\n"
-                "\n"
-                "// 6c. A passive attach joins at the owner's exact size even when hc's cached size is stale\n"
-                "hc.terminals.get('t1').cols = 200; hc.terminals.get('t1').rows = 50;\n"
-                "const bg = await openClient('cols=200&rows=50&focused=0');\n"
-                "assert.deepEqual(hc.attaches.at(-1), { termId: 't1', cols: 120, rows: 35 });\n"
-                "\n"
-                "// 6d. An attach that changes the PTY size masks the windows already attached\n"
-                "await hydrated(bg);\n"
-                "const masksBefore = resizingCount(mac);\n"
-                "const phone = await openClient('cols=60&rows=40');\n"
-                "assert.deepEqual(hc.attaches.at(-1), { termId: 't1', cols: 60, rows: 40 });\n"
-                "assert.equal(resizingCount(mac), masksBefore + 1);\n"
-                "\n"
-                "// 6e. herdr-core re-applies a stream's last size on focus(true): when a claim focuses a stream, that stream has\n"
-                "//     already told hc the wanted size (refreshed first, or kept aligned with the PTY), so focus never restores a stale size\n"
-                "await hydrated(phone);\n"
-                "mac.emit('message', Buffer.from(JSON.stringify({ type: 'input', data: 'c' })), false);\n"
-                "assert.deepEqual(hc.resizes.at(-1), { termId: 't1', cols: 120, rows: 35 });\n"
-                "phone.emit('message', Buffer.from(JSON.stringify({ type: 'focus', focused: false })), false);\n"
-                "const phoneSid = hc.attaches.length;\n"
-                "hc.ops.length = 0;\n"
-                "phone.emit('message', Buffer.from(JSON.stringify({ type: 'focus', focused: true, claim: true, cols: 120, rows: 35 })), false);\n"
-                "const iResize = hc.ops.findIndex((o) => o[0] === 'resize' && o[1] === phoneSid);\n"
-                "const iFocus = hc.ops.findIndex((o) => o[0] === 'focus' && o[1] === phoneSid && o[2] === true);\n"
-                "assert.ok(iFocus !== -1 && (iResize === -1 || iResize < iFocus), `stream size must be refreshed before focus: ${JSON.stringify(hc.ops)}`);\n"
-                "assert.deepEqual(hc.sizes.get(phoneSid), [120, 35], 'the focused stream told hc a stale size');\n"
-                "\n"
-                "// 7. DEC 2026 synchronized output coalescer keeps split frames atomic\n"
-                "const emitted = [];\n"
-                "const co = createSyncOutputCoalescer((b) => emitted.push(b.toString('utf8')), { maxMs: 50 });\n"
-                "co.push(Buffer.from('plain'));\n"
-                "assert.deepEqual(emitted, ['plain']);\n"
-                "co.push(Buffer.from('\\x1b[?2026h\\x1b[2Jpart1'));\n"
-                "assert.equal(emitted.length, 1);\n"
-                "co.push(Buffer.from('part2'));\n"
-                "assert.equal(emitted.length, 1);\n"
-                "co.push(Buffer.from('part3\\x1b[?2026l'));\n"
-                "assert.equal(emitted.length, 2);\n"
-                "assert.equal(emitted[1], '\\x1b[?2026h\\x1b[2Jpart1part2part3\\x1b[?2026l');\n"
-                "// a chunk that closes a frame and opens the next (a frame per key, read mid-frame) sends the closed one at once, never half of the next\n"
-                "co.push(Buffer.from('\\x1b[?2026hk1a'));\n"
-                "co.push(Buffer.from('k1b\\x1b[?2026l\\x1b[?2026hk2a'));\n"
-                "assert.deepEqual(emitted.slice(2), ['\\x1b[?2026hk1ak1b\\x1b[?2026l']);\n"
-                "co.push(Buffer.from('k2b\\x1b[?2026l'));\n"
-                "assert.deepEqual(emitted.slice(3), ['\\x1b[?2026hk2ak2b\\x1b[?2026l']);\n"
-                "\n"
-                "// 8. Global last-active-channel ownership (clientId): passive follow & reconnect respect the active channel\n"
-                "const deskEv = new FakeWs();\n"
-                "wss.emit('connection', deskEv, {}, new URL('http://127.0.0.1:7681/ws/events?clientId=desk'));\n"
-                "const phoneEv = new FakeWs();\n"
-                "wss.emit('connection', phoneEv, {}, new URL('http://127.0.0.1:7681/ws/events?clientId=phone'));\n"
-                "const deskT2 = await openClient('cols=140&rows=42&clientId=desk', 't2');\n"
-                "await hydrated(deskT2);\n"
-                "assert.equal(ctl(deskT2).find((m) => m.type === 'hydrated').owner, true);\n"
-                "// Phone actively attaches to t2 at 51x30 -> becomes lastActiveClientId; desktop gets owner:false\n"
-                "const phoneT2 = await openClient('cols=51&rows=30&clientId=phone', 't2');\n"
-                "await hydrated(phoneT2);\n"
-                "assert.deepEqual(hc.attaches.at(-1), { termId: 't2', cols: 51, rows: 30 });\n"
-                "assert.equal(ctl(phoneT2).find((m) => m.type === 'hydrated').owner, true);\n"
-                "assert.equal(ctl(deskT2).filter((m) => m.type === 'resizing').at(-1).owner, false);\n"
-                "// Phone drops & reconnects (reconnect=1) while still lastActiveClientId -> keeps 51x30 and owner:true\n"
-                "phoneT2.close();\n"
-                "const phoneT2Re = await openClient('cols=51&rows=30&reconnect=1&clientId=phone', 't2');\n"
-                "await hydrated(phoneT2Re);\n"
-                "assert.deepEqual(hc.attaches.at(-1), { termId: 't2', cols: 51, rows: 30 });\n"
-                "assert.equal(ctl(phoneT2Re).find((m) => m.type === 'hydrated').owner, true);\n"
-                "// Desktop drops & reconnects (reconnect=1) while phone is active -> stays passive at 51x30, owner:false\n"
-                "deskT2.close();\n"
-                "const deskT2Re = await openClient('cols=140&rows=42&reconnect=1&clientId=desk', 't2');\n"
-                "await hydrated(deskT2Re);\n"
-                "assert.deepEqual(hc.attaches.at(-1), { termId: 't2', cols: 51, rows: 30 });\n"
-                "assert.equal(ctl(deskT2Re).find((m) => m.type === 'hydrated').owner, false);\n"
-                "// Same-size resize from owner returns resized immediately without masking peers\n"
-                "const deskMasksBefore = resizingCount(deskT2Re);\n"
-                "phoneT2Re.emit('message', Buffer.from(JSON.stringify({ type: 'resize', cols: 51, rows: 30, seq: 99 })), false);\n"
-                "assert.equal(resizingCount(deskT2Re), deskMasksBefore);\n"
-                "assert.ok(ctl(phoneT2Re).some((m) => m.type === 'resized' && m.seq === 99 && m.owner === true));\n"
-                "\n"
-                "// 9. Late-redraw detector catches at most ONE late clear-screen pass per real resize (no loop)\n"
-                "const tuiPhone = await openClient('cols=51&rows=30&clientId=phone', 't1');\n"
-                "const tuiSid = hc.attaches.length;\n"
-                "const hTui = hc.handlersBySid.get(tuiSid);\n"
-                "// Alternate screen signal marks t1 as a TUI\n"
-                "hTui.onData(Buffer.from('\\x1b[?1049hinitial'));\n"
-                "await hydrated(tuiPhone);\n"
-                "tuiPhone.emit('message', Buffer.from(JSON.stringify({ type: 'resize', cols: 52, rows: 30, seq: 101 })), false);\n"
-                "const waitFor = async (pred, ms = 2000) => {\n"
-                "  const t0 = Date.now();\n"
-                "  while (Date.now() - t0 < ms) { if (pred()) return true; await new Promise((r) => _realSetTimeout(r, 2)); }\n"
-                "  return false;\n"
-                "};\n"
-                "assert.ok(await waitFor(() => ctl(tuiPhone).some((m) => m.type === 'resized' && m.seq === 101)));\n"
-                "const masksAfterResize = resizingCount(tuiPhone);\n"
-                "// First late \\x1b[2J within late_redraw_ms triggers ONE catch\n"
-                "hTui.onData(Buffer.from('\\x1b[2Jfirst-late-pass'));\n"
-                "assert.equal(resizingCount(tuiPhone), masksAfterResize + 1);\n"
-                "const resizedBeforeLate = ctl(tuiPhone).filter((m) => m.type === 'resized').length;\n"
-                "assert.ok(await waitFor(() => ctl(tuiPhone).filter((m) => m.type === 'resized').length > resizedBeforeLate, 2000));\n"
-                "// Second \\x1b[2J right after must NOT trigger another resize mask loop\n"
-                "hTui.onData(Buffer.from('\\x1b[2Jsecond-pass-must-not-loop'));\n"
-                "assert.equal(resizingCount(tuiPhone), masksAfterResize + 1, 'late-redraw detector must never loop');\n"
-                "\n"
-                "shutdown();\n"
-                "console.log('PTY_VIEWPORT_OWNERSHIP_OK');\n"
-            )
-        env = {
-            "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
-            "SWARMBOX_IMAGE_ADDONS_DIR": os.path.join(ROOT, "container", "addons"),   # the staged agents.mjs is not next to them
-            "HOME": self.tmp,
-            "SB_RUN_DIR": os.path.join(self.tmp, "run"),
-        }
-        p = subprocess.run(["node", harness], env=env, capture_output=True, text=True, timeout=20)
-        self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
-        self.assertIn("PTY_VIEWPORT_OWNERSHIP_OK", p.stdout)
 
 
 class HerdrSysopUiActionTest(unittest.TestCase):
@@ -1535,8 +1164,8 @@ assert.deepEqual(readSysopSnapshot([]).turns.map((t) => t.same_as_prev), [false,
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_sysop_chat_and_worktrees_ui_action_rendering(self):
-        worktrees_js = os.path.join(ROOT, "container", "web", "herdr", "public", "app", "worktrees.js")
-        sysop_chat_js = os.path.join(ROOT, "container", "web", "herdr", "public", "app", "sysop-chat.js")
+        worktrees_js = os.path.join(ROOT, "container", "studio", "app", "worktrees.js")
+        sysop_chat_js = os.path.join(ROOT, "container", "studio", "app", "sysop-chat.js")
         js = r"""
 import assert from 'node:assert/strict';
 
@@ -1657,7 +1286,7 @@ assert.equal(uiFallback.find((e) => e.className === 'turn-ui-cmd-label').textCon
 
 
     def test_close_tab_asks_about_a_worktree_with_pending_work(self):
-        app_dir = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+        app_dir = os.path.join(ROOT, "container", "studio", "app")
         js = r"""
 import assert from 'node:assert/strict';
 class FakeEl {

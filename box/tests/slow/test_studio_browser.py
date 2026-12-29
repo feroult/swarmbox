@@ -17,7 +17,6 @@ import tempfile
 import time
 import unittest
 import unittest.mock
-import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -56,15 +55,22 @@ class StudioInTheBrowser(unittest.TestCase):
         self.addCleanup(page.close)
         # a first visit would start the guided tour over the page; this browser has "seen" it
         page.add_init_script("try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); } catch (_) {}")
+        page.add_init_script("{ const R = WebSocket; window.__heard = 0; window.WebSocket = class extends R { constructor(u, p) { super(u, p);"
+                             " this.addEventListener('message', () => { window.__heard = performance.now(); }); } }; }")
         if init:
             page.add_init_script(init)
         page.navigate((base or self.stack.url) + path)
         if path == "/":
-            # settled: the tab list came over /ws/events and the active tab's terminal is mounted (a tap before that can be undone)
+            # settled: the tab list came over /box/v1/listen and the active tab's terminal is mounted (a tap before that can be undone)
             page.wait_for("(() => { const t = document.getElementById('sidebar-tabs')?.textContent || '';"
                           " return %s.every((n) => t.includes(n)) && !!document.querySelector('#terminal .xterm'); })()"
                           % js(list(TABS)), 20, "the Studio to list its tabs and mount a terminal")
         return page
+
+    def freeze(self, page):
+        """The box stops answering. What it said while the page opened is in first: a word of it that comes later would pass for an answer."""
+        page.wait_for("!performance.getEntriesByType('resource').some((r) => performance.now() - r.responseEnd < 500) && performance.now() - window.__heard > 500", 15, "a quiet page")
+        self.stack.freeze()
 
     @contextlib.contextmanager
     def step(self, page, name):
@@ -254,13 +260,13 @@ class StudioInTheBrowser(unittest.TestCase):
         # answers: that terminal's own notice is a status named by its words, and the connection card stays out of it
         drop = ("(() => { const Real = window.WebSocket; window.__sockets = [];"
                 " window.WebSocket = class extends Real { constructor(url, p) {"
-                "  if (window.__ptyDown && String(url).includes('/ws/pty/')) {"
+                "  if (window.__ptyDown && String(url).includes('/terminal')) {"
                 "   const fake = { url: String(url), readyState: 0, send() {}, close() {} };"
                 "   setTimeout(() => { fake.readyState = 3; if (fake.onclose) fake.onclose({}); }, 20); return fake; }"
                 "  super(url, p); window.__sockets.push(this); } }; })()")
         page = self.open(DESK, init=drop)
         with self.step(page, "offline-status"):
-            page.eval("window.__ptyDown = true; for (const s of window.__sockets) if (s.url.includes('/ws/pty/')) s.close(); true")
+            page.eval("window.__ptyDown = true; for (const s of window.__sockets) if (s.url.includes('/terminal')) s.close(); true")
             page.wait_for("document.getElementById('term-wrap').classList.contains('term-offline')"
                           " && !document.getElementById('conn-alone').hidden", 10, "the terminal's own notice")
             self.assertRegex(page.eval("document.getElementById('conn-alone').innerText"), "(Reconnecting to|Reconectando a) (alpha|beta)")
@@ -283,7 +289,7 @@ class StudioInTheBrowser(unittest.TestCase):
                 page = self.open(size, init="{ const n = Date.now.bind(Date); window.__ahead = 0; Date.now = () => n() + window.__ahead; }")
                 page.eval("document.getElementById('btn-sidebar-settings').click(), true")
                 page.wait_for("!!document.querySelector('.settings-overlay.open')", 5, "Settings")
-                self.stack.freeze()
+                self.freeze(page)
                 try:
                     with self.step(page, "card"):
                         page.eval("window.dispatchEvent(new Event('focus')), true")
@@ -326,16 +332,16 @@ class StudioInTheBrowser(unittest.TestCase):
         page.wait_for("window.__ws.filter((w) => w.readyState === 1).length >= 2 && !document.querySelector('.term-pane.active.hydrating')", 10, "the sockets")
         return page, proxy
 
-    LIVE = ("window.__ws.some((w) => w.url.includes('/ws/pty/') && w.readyState === 1 && w !== window.__dead)"
+    LIVE = ("window.__ws.some((w) => w.url.includes('/terminal') && w.readyState === 1 && w !== window.__dead)"
             " && !document.querySelector('.term-pane.active.hydrating')"
             " && !document.getElementById('term-wrap').classList.contains('term-offline')")
 
     def test_a_switch_whose_new_terminal_socket_hangs_connects_by_itself(self):
         page, proxy = self.open_held(PHONE)
         with self.step(page, "hung-switch"):
-            proxy.hold = "/ws/pty/"
-            page.eval("window.__dead = window.__ws.find((w) => w.url.includes('/ws/pty/')); document.querySelector('#sidebar-tabs .tab-item:not(.active)').click(), true")
-            page.wait_for("window.__ws.at(-1).url.includes('/ws/pty/') && window.__ws.at(-1) !== window.__dead", 5, "the switch")
+            proxy.hold = "/terminal"
+            page.eval("window.__dead = window.__ws.find((w) => w.url.includes('/terminal')); document.querySelector('#sidebar-tabs .tab-item:not(.active)').click(), true")
+            page.wait_for("window.__ws.at(-1).url.includes('/terminal') && window.__ws.at(-1) !== window.__dead", 5, "the switch")
             proxy.hold = None
             page.wait_for(self.LIVE, 10, "the terminal, on another socket")
             self.assertNotIn("waiting", page.eval("window.__cards"), "the box answered all along")
@@ -343,19 +349,19 @@ class StudioInTheBrowser(unittest.TestCase):
     def test_open_sockets_that_died_in_silence_are_both_replaced(self):
         page, proxy = self.open_held(DESK)
         with self.step(page, "dead-sockets"):
-            before = proxy.opened("/ws/pty/")
-            page.eval("window.__dead = window.__ws.find((w) => w.url.includes('/ws/pty/')), true")
-            proxy.freeze("/ws/")
+            before = proxy.opened("/terminal")
+            page.eval("window.__dead = window.__ws.find((w) => w.url.includes('/terminal')), true")
+            proxy.freeze("/box/v1/")
             page.eval("window.dispatchEvent(new Event('focus')), true")
             page.wait_for(self.LIVE, 15, "the terminal, on another socket")
-            self.assertEqual(proxy.opened("/ws/pty/"), before + 1)
+            self.assertEqual(proxy.opened("/terminal"), before + 1)
             page.wait_for("document.getElementById('conn-card').dataset.state === 'none'", 8, "the card gone")
 
     def test_phone_opened_again_after_its_sockets_were_cut_says_nothing(self):
         page, _ = self.open_held(PHONE)
         with self.step(page, "return"):
             page.eval("window.__hidden = true; document.dispatchEvent(new Event('visibilitychange'));"
-                      " window.__dead = window.__ws.find((w) => w.url.includes('/ws/pty/')); for (const w of window.__ws) w.close(); true")
+                      " window.__dead = window.__ws.find((w) => w.url.includes('/terminal')); for (const w of window.__ws) w.close(); true")
             time.sleep(4)   # past the grace of a page in view
             page.eval("window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')), true")
             page.wait_for(self.LIVE, 6, "the terminal back")
@@ -366,20 +372,20 @@ class StudioInTheBrowser(unittest.TestCase):
         # the same click left alone is saved when the box answers, and Settings says so
         fold = "document.querySelector('[role=radiogroup][aria-labelledby=s-seg-fold-idle]')"
         chosen = fold + ".querySelector('[aria-checked=true]').textContent"
-        saved = "fetch('/api/layout').then((r) => r.json()).then((d) => d.layout.prefs.fold_after_min ?? null)"
+        saved = "fetch('/box/v1/clients/kept?client=studio').then((r) => r.json()).then((d) => d.state.value?.prefs.fold_after_min ?? null)"
         for size in (DESK, PHONE):
             with self.subTest(size=size):
                 # __ahead moves the page's clock: a box heard from in the last 5 s is asked at once, with no wait
                 page = self.open(size, init="{ const n = Date.now.bind(Date); window.__ahead = 0; Date.now = () => n() + window.__ahead;"
                                             " const f = window.fetch; window.__patches = 0; window.fetch = (u, i) => {"
-                                            " if (i && i.method === 'PATCH' && u === '/api/layout' && i.body.includes('fold_after_min')) window.__patches += 1; return f(u, i); }; }")
+                                            " if (u === '/box/v1/clients/actions' && JSON.parse(i.body).args.value.prefs.fold_after_min !== window.__was) window.__patches += 1; return f(u, i); }; }")
                 page.eval("document.getElementById('btn-sidebar-settings').click(), true")
                 page.wait_for("!!document.querySelector('.settings-overlay.open')", 5, "Settings")
                 page.eval("document.querySelector('.snav-item[data-section=box]').click(), true")
                 page.wait_for("!!%s" % fold, 5, "the choice")
-                before = page.eval(saved)
+                before = page.eval("(async () => (window.__was = %s.querySelector('[aria-checked=true]').dataset.value * 1, %s))()" % (fold, saved))
                 other = "[...%s.querySelectorAll('[role=radio]')].find((b) => b.getAttribute('aria-checked') === 'false')" % fold
-                self.stack.freeze()
+                self.freeze(page)
                 page.eval("new Promise((ok) => setTimeout(() => { window.__ahead += 6000; ok(true); }, 300))")   # what was on its way is in
                 try:
                     with self.step(page, "wait"):
@@ -416,7 +422,7 @@ class StudioInTheBrowser(unittest.TestCase):
                 else:
                     page.navigate(self.stack.url + "/previews")
                     page.wait_for("/checked/.test(document.querySelector('#meta')?.textContent) && !!document.getElementById('conn-card')", 10, "the previews")
-                self.stack.freeze()
+                self.freeze(page)
                 try:
                     with self.step(page, where):
                         page.eval(("%s.contentDocument" % frame if where == "panel" else "document") + ".dispatchEvent(new Event('visibilitychange')), true")
@@ -433,8 +439,8 @@ class StudioInTheBrowser(unittest.TestCase):
 
     def test_phone_a_key_of_the_row_is_not_kept_for_a_box_that_is_away(self):
         page = self.open(PHONE, init="{ const f = window.fetch; window.__keys = 0; window.fetch = (u, i) => {"
-                                     " if (String(u).endsWith('/keys')) window.__keys += 1; return f(u, i); }; }")
-        self.stack.freeze()
+                                     " if (String(u).endsWith('/screens/actions') && i.body.includes('\"keys\"')) window.__keys += 1; return f(u, i); }; }")
+        self.freeze(page)
         try:
             with self.step(page, "away"):
                 page.eval("window.dispatchEvent(new Event('focus')), true")
@@ -556,8 +562,8 @@ class StudioInTheBrowser(unittest.TestCase):
     def test_a_page_typed_in_keeps_its_tab_when_another_page_wakes_or_switches(self):
         # __cut: the page's new sockets fail, the terminal's until the events socket has spoken (the order that a phone's wake can have)
         init = ("{ const R = WebSocket; window.__ws = []; window.__cut = false; window.WebSocket = class extends R { constructor(u, p) {"
-                " super(window.__cut === true || (window.__cut && String(u).includes('/ws/pty/')) ? 'ws://127.0.0.1:9/' : u, p); window.__ws.push(this);"
-                " if (String(u).includes('/ws/events')) this.addEventListener('message', () => { if (window.__cut === 'pty') window.__cut = false; }); } }; }")
+                " super(window.__cut === true || (window.__cut && String(u).includes('/terminal')) ? 'ws://127.0.0.1:9/' : u, p); window.__ws.push(this);"
+                " if (String(u).includes('/box/v1/listen')) this.addEventListener('message', () => { if (window.__cut === 'pty') window.__cut = false; }); } }; }")
         shown = "document.getElementById('term-ctx-title').textContent"
         row = "[...document.querySelectorAll('#sidebar-tabs .tab-item')].find((r) => r.textContent.startsWith(%s))"
         other = self.open(DESK, init=init)
@@ -585,7 +591,7 @@ class StudioInTheBrowser(unittest.TestCase):
             alpha = marker()
             # the events socket comes back first, now, not when its retry timer (slow in a page behind another) says so
             other.eval("window.__cut = 'pty'; import('/app/state.js').then(({ actions }) => actions.connectEvents()).then(() => true)")
-            other.wait_for("window.__cut === false && window.__ws.some((w) => w.url.includes('/ws/pty/') && w.readyState === 1)", 20, "the other page back")
+            other.wait_for("window.__cut === false && window.__ws.some((w) => w.url.includes('/terminal') && w.readyState === 1)", 20, "the other page back")
             time.sleep(1)
             self.assertEqual(marker(), alpha, "a page that woke made its tab the active one")
             self.assertEqual(desk.eval(shown), "alpha")
@@ -742,7 +748,7 @@ class StudioInTheBrowser(unittest.TestCase):
         # the real textarea and xterm.js, told it is an iPhone: every repeat deletes a character of the filler and one of the line
         ios = ("Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)' });"
                " window.__dels = 0; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) {"
-               " try { const m = JSON.parse(d); if (m.type === 'input') window.__dels += m.data.split('\\x7f').length - 1; } catch (_) {}"
+               " if (d instanceof Uint8Array) window.__dels += d.filter((b) => b === 127).length;"
                " return send.call(this, d); };")
         page = self.open(PHONE, init=ios)
         area = "document.querySelector('#terminal .term-pane.active .xterm-helper-textarea')"
@@ -915,7 +921,7 @@ class StudioInTheBrowser(unittest.TestCase):
 @unittest.skipIf(MISSING, MISSING or "")
 class TheMergeFlow(unittest.TestCase):
     def setUp(self):
-        self.stack = studio_support.StudioStack(tabs=("alpha",), real_worktree=True)
+        self.stack = studio_support.StudioStack(tabs=("alpha",))
         try:
             self.stack.start()
         except BaseException:
@@ -942,20 +948,11 @@ class TheMergeFlow(unittest.TestCase):
         self.git(cwd, "add", name)
         self.git(cwd, "commit", "-q", "-m", "add " + name)
 
-    def api(self, method, path, body=None):
-        req = urllib.request.Request(self.stack.url + path, method=method, data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read().decode() or "null")
-
     def test_merge_from_the_card_says_what_happened_and_keeps_the_focus(self):
         # a second agent in the repository itself, so the merged card has a neighbour to give the focus to
-        self.api("POST", "/api/tabs", {"preset": "agent", "agent": "claude", "cwd": self.repo, "worktree_choice": "same"})
-        self.api("POST", "/api/tabs", {"preset": "agent", "agent": "claude", "cwd": self.repo, "worktree_choice": "new"})
-        tab = studio_support.wait_until(lambda: next((t for t in self.api("GET", "/api/tabs")["terminals"]
-                                                      if (t.get("labels") or {}).get("swarmbox.worktree")), None), 15)
-        self.assertTrue(tab, "a worktree tab")
-        st = {"path": tab["labels"]["swarmbox.worktree"], "branch": tab["labels"]["swarmbox.branch"]}
+        self.stack.open("claude", self.repo)
+        tab = self.stack.open("claude", self.repo, apart=True)
+        st = tab["worktree"]
         self.commit(st["path"], "feature.txt", "work\n")   # one commit to merge, before the page reads the status
         main_before = self.git(self.repo, "rev-parse", "main")
 
@@ -964,7 +961,7 @@ class TheMergeFlow(unittest.TestCase):
         page.add_init_script("try { localStorage.setItem('swarmbox-herdr-tour-seen', '1');"
                              " localStorage.setItem('swarmbox.mergePrefs.v1', JSON.stringify({afterMerge: 'none'})); } catch (_) {}")
         page.navigate(self.stack.url + "/")
-        card = "document.querySelector('.agent-card[data-row-for=%s]')" % js(tab["address"])
+        card = "document.querySelector('.agent-card[data-row-for=%s]')" % js(tab["tab"])
         page.wait_for("!!%s?.querySelector('.next-step[data-step=merge]')" % card, 20, "the card's next step: Review and merge")
         # its name in reading order: the tab's name first (not the avatar), the next step before the agent
         name, label = page.eval("[%s.getAttribute('aria-label'), %s.querySelector('.agent-card-name-text').textContent]" % (card, card))

@@ -52,6 +52,12 @@ fi
 # shellcheck source=/dev/null
 [ -r "$SB_CONFIG_DIR/settings.env" ] && . "$SB_CONFIG_DIR/settings.env"
 
+# UTF-8, whatever the host said: a letter with an accent typed alone is lost on its way to a terminal without it
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+    *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) ;;
+    *) export LANG=C.UTF-8; unset LC_CTYPE; [ -z "${LC_ALL:-}" ] || export LC_ALL=C.UTF-8 ;;
+esac
+
 if [ "$1" != run ]; then exec node "$BLOCK/command.mjs" "$@"; fi
 
 if [ -r "$BLOCK/addon" ]; then

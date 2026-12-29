@@ -14,7 +14,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-PUBLIC = os.path.join(ROOT, "container", "web", "herdr", "public")
+PUBLIC = os.path.join(ROOT, "container", "studio")
 NODE = shutil.which("node")
 
 # A fake DOM: elements with attributes, classes, listeners and a tree; innerHTML parses the viewer's own (well-formed) markup;

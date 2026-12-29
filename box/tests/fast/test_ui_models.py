@@ -15,7 +15,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-MODELS_JS = "file://" + os.path.join(ROOT, "container", "web", "herdr", "public", "app", "settings-models.js")
+MODELS_JS = "file://" + os.path.join(ROOT, "container", "studio", "app", "settings-models.js")
 
 STUB = r"""
 const any = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : any()), apply: () => any(), construct: () => any() });

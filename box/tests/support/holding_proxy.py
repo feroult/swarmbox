@@ -60,7 +60,7 @@ class HoldingProxy:
             path = head.split(b" ")[1].decode("latin-1")
             conn = {"path": path, "silent": bool(self.hold and re.search(self.hold, path))}
             self.conns.append(conn)
-            if "/ws/" not in path:   # one request a connection, so each is judged by its own path
+            if b"upgrade: websocket" not in head.lower():   # one request a connection, so each is judged by its own path
                 head = re.sub(rb"(?i)\r\nconnection: [^\r]*", b"", head).replace(b"\r\n\r\n", b"\r\nConnection: close\r\n\r\n", 1)
             with socket.create_connection(("127.0.0.1", self.upstream_port), timeout=5) as up:
                 if not conn["silent"]:

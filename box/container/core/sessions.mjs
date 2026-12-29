@@ -229,7 +229,7 @@ export class Sessions {
       }
     }
     if (old) return;
-    this.shown({ tabs, front });
+    this.shown({ at, tabs, front });
     this.run = this.boxRun;
     for (const [tab, labels] of names) this.tabs.run(['label', tab, ...Object.entries(labels).map(([k, v]) => `${k}=${v}`)]).catch((err) => this.log(`${tab} has no name of its session: ${err.message}`));
     if (first) this.save();

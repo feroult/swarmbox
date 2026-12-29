@@ -42,4 +42,9 @@ A stage is closed only when its fast tests, its slow tests in nested Podman and 
 On hold since 2026-12-29, by the owner: nothing more is done in `mobile/` until they ask. A change of a contract only regenerates its types.
 
 ## 5. Clean-up
-- [ ] Terminals and cockpit through the core; one agent registry; folders; the bus leaves; the list of violations is empty
+- [x] The Studio asks only the API, and is a folder of finished pages that the gateway gives; its server is gone
+- [ ] The cockpit on the API, in a folder of its own; one agent registry in Node
+- [ ] The Sysop and the commands of the box on the API; the bus leaves; the list of violations is empty
+- [ ] The guides say what is there
+
+For the parked app: show the `ask.input` and the `context.parts` of a conversation.

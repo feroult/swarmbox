@@ -18,7 +18,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+APP = os.path.join(ROOT, "container", "studio", "app")
 PANEL = os.path.join(ROOT, "tests", "support", "bots", "panel.mjs")
 
 # A document of just what the panel uses: elements with attributes, dataset, classList and text; fragments; a selector subset
@@ -624,7 +624,7 @@ console.log(JSON.stringify(out));
 
     def test_a_change_is_a_reply_unlike_its_automations_last_one_and_never_its_first_run(self):
         got = run_node(self, r"""
-const { changedRuns } = await import('../../../../../tests/support/bots/panel.mjs');
+const { changedRuns } = await import('../../../tests/support/bots/panel.mjs');
 const g = (id, automation, summary, extra = {}) => ({ id, source: 'schedule', automation, state: 'done', summary, ...extra });
 const items = [g('p1', 'pulse', 'pulse ok'), g('w1', 'watch', '', { quiet: true }), g('p2', 'pulse', 'Pulse OK.'), g('w2', 'watch', 'beta red'),
   g('p3', 'pulse', 'pulse ok', { quiet: true }), g('p4', 'pulse', 'beta stopped'), g('p5', 'pulse', 'x', { state: 'failed' }),

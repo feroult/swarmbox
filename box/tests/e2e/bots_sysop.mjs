@@ -1,4 +1,4 @@
-// The Sysop with its real model, driven by bots-v1 only, and by the addresses of the Web Studio's panel (bots_sysop.sh runs it in the box). Every answer
+// The Sysop with its real model, driven by bots-v1 only, and by the web port, as the Web Studio's panel asks it (bots_sysop.sh runs it in the box). Every answer
 // of the service is checked against the contract by the client of the kit.
 import { execFileSync } from 'node:child_process';
 import { client as coreClient } from '../support/core/kit.mjs';
@@ -194,17 +194,16 @@ await step('the engine is killed in the middle of a turn: the turn ends and says
   return `${t.state}, ${t.problem ? t.problem.code : t.stopped_by}`;
 });
 
-await step('the panel of the Web Studio asks and shows it', async () => {
-  const port = (await until(() => { try { return sh('bash', '-c', 'ss -Hltnp 2>/dev/null | grep -o "127.0.0.1:76[0-9][0-9]" | head -1').trim(); } catch (_) { return ''; } }, 'the Studio', 20000));
-  const at = `http://${port}`;
+await step('the panel of the Web Studio asks and shows it: the same service, at the web port', async () => {
+  const at = 'http://127.0.0.1:7681';
   const get = async (where) => (await fetch(at + where)).json();
-  assert.equal((await get('/api/language')).bot, 'Sysop');
-  const r = await fetch(`${at}/api/bot/goal`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: at }, body: JSON.stringify({ goal: 'Which word do you answer? Answer with the word studio.' }) });
+  assert.equal((await get('/bots/v1/bots/sysop')).bot.id, 'sysop');
+  const post = (origin) => fetch(`${at}/bots/v1/bots/sysop/threads/default/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(say('Which word do you answer? Answer with the word studio.')) });
+  assert.equal((await post('http://elsewhere.example')).status, 403, 'a page of elsewhere');
+  const r = await post(at);
   const o = await r.json();
   assert.equal(r.status, 200, JSON.stringify(o));
-  assert.match((await over(o.goal_id)).reply, /studio/i);
-  assert.equal((await get('/bots/v1/bots/sysop')).bot.id, 'sysop');
-  return port;
+  assert.match((await over(o.turn_id)).reply, /studio/i);
 });
 
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');

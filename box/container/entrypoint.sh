@@ -2,7 +2,7 @@
 # swarmbox-entrypoint: the image's entry point.
 #
 #   serve     the box's main process: the ordered startup, the readiness marker and health file,
-#             PID 1 signal handling, and the supervisors of the bus broker and of the web server
+#             PID 1 signal handling, and the supervisors of the bus broker and of the blocks
 #   attach    forwards to swarmbox-attach (the session of each tab, the idle window, `swarmbox <command>` of the host)
 #   install   forwards to swarmbox-install
 #   addon     forwards to swarmbox-addon: what the host asks before there is a core to ask (prefetch, status)
@@ -31,7 +31,6 @@ PATH=$PATH:$SB_PROGRAMS
 
 EARLY_LOG=""   # log lines written before the state folder exists (steps 0 to 2); flushed at step 3
 WARNINGS=0
-SUP=""
 BUSSUP=""
 JANITOR=""
 BLOCKSUPS=""
@@ -96,8 +95,8 @@ trim_log() {
     return 0
 }
 
-# log_trimmer: runs in a subshell. The logs of the box (serve.log, bus.log, web-terminal.log, podman-service.log) are written by `>>` redirections of processes that
-# stay up for weeks (the web server logs every connection of a browser), so nothing else would ever shorten them. The local models' two
+# log_trimmer: runs in a subshell. The logs of the box (serve.log, bus.log, gateway.log, podman-service.log) are written by `>>` redirections of processes that
+# stay up for weeks (a block logs what it is told of), so nothing else would ever shorten them. The local models' two
 # logs join them: swarmbox-models appends to serve.log and hands llama-server its log as an appending stdout, so a rotation by rename
 # (as the sysop's) would leave llama-server writing to the old file, and a cut in place reaches both writers.
 log_trimmer() {
@@ -107,7 +106,7 @@ log_trimmer() {
         sleep "${SWARMBOX_TEST_LOG_EVERY:-300}" &
         sp=$!
         wait "$sp" 2>/dev/null
-        for f in "$SERVE_LOG" "$SB_STATE_DIR/bus.log" "$SB_STATE_DIR/web-terminal.log" "$SB_STATE_DIR/chat.log" "$SB_STATE_DIR/core.log" "$SB_STATE_DIR/bots.log" "$SB_STATE_DIR/t3.log" "$SB_STATE_DIR/gateway.log" "$SB_STATE_DIR/speech.log" "$SB_STATE_DIR/podman-service.log" \
+        for f in "$SERVE_LOG" "$SB_STATE_DIR/bus.log" "$SB_STATE_DIR/chat.log" "$SB_STATE_DIR/core.log" "$SB_STATE_DIR/bots.log" "$SB_STATE_DIR/t3.log" "$SB_STATE_DIR/gateway.log" "$SB_STATE_DIR/speech.log" "$SB_STATE_DIR/podman-service.log" \
             "$SB_STATE_DIR/local-models/serve.log" "$SB_STATE_DIR/local-models/llama-server.log"; do
             trim_log "$f" "${SWARMBOX_TEST_LOG_MAX:-4194304}"
         done
@@ -146,12 +145,12 @@ start_block() {
     BLOCKSUPS="$! $BLOCKSUPS"
 }
 
-# stop_children: the web, bus and blocks' supervisors (which stop what they supervise), the installer job, the nested Podman service.
+# stop_children: the bus and blocks' supervisors (which stop what they supervise), the installer job, the nested Podman service.
 # The multiplexer backend is left to end with the container.
 stop_children() {
     local p
     # shellcheck disable=SC2086 # numbers with spaces between them; the last one started goes first
-    for p in "$SUP" $BLOCKSUPS "$BUSSUP" "$INST" "$JANITOR"; do
+    for p in $BLOCKSUPS "$BUSSUP" "$INST" "$JANITOR"; do
         if [ -n "$p" ]; then
             stop_pid "$p"
         fi
@@ -159,7 +158,7 @@ stop_children() {
     if [ -n "$SVC" ]; then
         stop_pid "$SVC"
     fi
-    SUP=""; BLOCKSUPS=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
+    BLOCKSUPS=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
     [ -z "${SB_RUN_DIR:-}" ] || rm -f "$SB_RUN_DIR"/*-supervisor.pid 2>/dev/null
     return 0
 }
@@ -204,12 +203,12 @@ run_logged() {
 }
 
 # sup_last_error FILE OFFSET: the last error line the child wrote to FILE past OFFSET (its size when the child started), at most 200
-# characters, or nothing. The web server's own summary of an uncaught error first ("web[42]: uncaught TypeError: ... (at file:line)"), else
+# characters, or nothing. A block's own summary of an uncaught error first ("core[42]: uncaught TypeError: ... (at file:line)"), else
 # the last line that reads like an error, not a stack frame. A log the trimmer cut in between gives nothing, which is fine.
 sup_last_error() {
     local part
     part=$(tail -c "+$(($2 + 1))" -- "$1" 2>/dev/null | grep -v -e '^[[:space:]]*at ' -e ' supervisor\[[0-9]*\]: ')
-    { printf '%s\n' "$part" | grep -E '\]: (uncaught|unhandled rejection) ' ||
+    { printf '%s\n' "$part" | grep -E '\]: uncaught ' ||
       printf '%s\n' "$part" | grep -iE 'error|exception|fatal|panic|failed|cannot|denied|refused' | grep -v '^[[:space:]]*Traceback '; } |
         tail -n 1 | tr -d '\r' | cut -c1-200
 }
@@ -231,10 +230,10 @@ sup_exit_desc() {
 }
 
 # supervise_one NAME HEALTH-LINE LOGFILE RESTART-COMMAND STOP-STATUS COMMAND [ARGS...]: the restart policy of a long-running child
-# (the web server, the bus broker). Runs in a subshell. Restarts it after 1, 2, 4 ... 30 s; after 5 exits within 60 s it records HEALTH-LINE and
+# (a block, the bus broker). Runs in a subshell. Restarts it after 1, 2, 4 ... 30 s; after 5 exits within 60 s it records HEALTH-LINE and
 # idles (alive) until RESTART-COMMAND sends USR1; TERM stops it. A child that exits with STOP-STATUS (empty: none) is not restarted and
 # the supervisor ends: someone else runs that service. Each exit leaves a marker in LOGFILE, where the child's own lines are
-# ("... supervisor[7]: web exited (code 1, signal -) after 42 s; restart 3 in the last hour; last error: ..."): `swarmbox doctor` counts them,
+# ("... supervisor[7]: core exited (code 1, signal -) after 42 s; restart 3 in the last hour; last error: ..."): `swarmbox doctor` counts them,
 # and the HEALTH-LINE of a crash loop names that last error too.
 supervise_one() {
     local name=$1 line=$2 wlog=$3 hint=$4 stop_rc=$5
@@ -419,7 +418,7 @@ serve() {
     trap 'on_signal INT 130' INT
 
     # step 0 [-]: delete the readiness marker and every exit.* file, before anything else (second defense after the tmpfs)
-    # After a host reboot the run folder has come back as a folder the agent cannot write: no ready marker, no web supervisor pid file, and
+    # After a host reboot the run folder has come back as a folder the agent cannot write: no ready marker, no supervisor's pid file, and
     # `swarmbox` waited for a marker that could not appear. The agent has sudo without a password, so make the folder writable first.
     if [ -d "$SB_RUN_DIR" ] && [ ! -w "$SB_RUN_DIR" ] && have sudo; then
         if sudo -n chmod 1777 "$SB_RUN_DIR" 2>/dev/null; then
@@ -626,22 +625,14 @@ GPUEOF
         warn "multiplexer backend '${SWARMBOX_MUX:-herdr}' could not be loaded; see serve.log"
     fi
 
-    # step 10 [W]: the server of the Web Studio, and the gateway (docs/gateway.md), which has the port and through which everything outside
-    # reaches the box. Both only while the web terminal is on.
-    if [ "${SWARMBOX_WEB:-1}" = 0 ]; then
-        log "step 10: WEB=0, no web terminal, no gateway and no supervisor of theirs"
-    else
-        log "step 10: starting the web supervisor and the gateway"
-        SUP_PIDFILE="$SB_RUN_DIR/web-supervisor.pid" supervise_one web "web terminal keeps crashing; see web-terminal.log" "$SB_STATE_DIR/web-terminal.log" \
-            "$SB_PROGRAMS/swarmbox-web restart" "" swarmbox-web run &
-        SUP=$!
-        start_block gateway "the gateway of the box keeps crashing; see gateway.log"
-    fi
+    # step 10 [W]: the gateway (docs/gateway.md), which has the port and through which everything outside reaches the box. It gives the Web Studio
+    # too, a folder of files, unless WEB=0.
+    start_block gateway "the gateway of the box keeps crashing; see gateway.log"
 
     # step 10b [W]: the engine of the Chat (docs/chat-mode.md), whether or not the Web Studio shows its Chat: the core needs it.
     # Its agents belong to processes of their own and outlive its restarts.
     start_block chat "the chat engine keeps crashing; see chat.log"
-    # step 10c [W]: the core of the box (docs/core.md), which every client talks to. It needs neither the web server nor the Chat to be on.
+    # step 10c [W]: the core of the box (docs/core.md), which every client talks to. It needs neither the Web Studio nor the Chat to be on.
     start_block core "the core of the box keeps crashing; see core.log"
     # step 10d [W]: the bots of the box (docs/bots.md), for every client. What a bot needs to work (its addon) may come later.
     start_block bots "the bots service keeps crashing; see bots.log"

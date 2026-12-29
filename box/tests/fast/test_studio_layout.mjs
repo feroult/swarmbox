@@ -2,7 +2,7 @@
 // moving anything else, a move is mended, and two pages that change it at once lose nothing.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_GROUPS, createKeeper, createLayout } from '../../container/web/herdr/public/app/layout.js';
+import { MAX_GROUPS, createKeeper, createLayout } from '../../container/studio/app/layout.js';
 
 const row = (session, root, state = 'idle') => ({ session, address: session, created_ms: 1, repo: { root, name: root }, status: { state } });
 const [a1, b1, a2] = [row('s1', '/w/a'), row('s2', '/w/b'), row('s3', '/w/a')];
@@ -106,16 +106,17 @@ test('two pages that change it at once lose nothing, and each hears of the other
   assert.deepEqual([p.layout.get(), heard <= 1], [q.layout.get(), true]);
 });
 
-test('a move the box does not take is said, and does not stop the next one', async () => {
+test('a move the box does not take is said and undone on the page, and does not stop the next one', async () => {
   const b = box();
   let down = true;
-  const p = b.page({ write: async (r, value) => { if (down) throw new Error('away'); b.value = value; return r + 1; } });
+  const p = b.page({ changed: () => p.sync([a1, b1]), write: async (r, value) => { if (down) throw new Error('away'); b.value = value; return r + 1; } });
   await p.load();
   p.layout.sync([a1, b1]);
   assert.equal(await p.patch({ folded: { s1: true } }), false);
+  assert.deepEqual([p.layout.get().folded, p.layout.get().groups.length], [{}, 2]);
   down = false;
   assert.equal(await p.patch({ folded: { s2: true } }), true);
-  assert.deepEqual(b.value.folded, { s1: true, s2: true });
+  assert.deepEqual(b.value.folded, { s2: true });
 });
 
 test('what the page notes by itself is not told as asked for, and goes later when it failed', async () => {

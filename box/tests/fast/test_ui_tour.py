@@ -14,7 +14,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-PUBLIC = os.path.join(ROOT, "container", "web", "herdr", "public")
+PUBLIC = os.path.join(ROOT, "container", "studio")
 TOUR_JS = "file://" + os.path.join(PUBLIC, "app", "tour.js")
 
 # A stub page: enough of document and its elements for startTour, and a Map-backed localStorage.

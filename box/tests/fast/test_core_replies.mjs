@@ -85,3 +85,26 @@ test('whose transcript it is: the one its status line names, else the newest of 
   assert.equal(replies({ CLAUDE_CONFIG_DIR: path.join(home, 'config') }).last([all[0]], all).get('t1').text, 'From the other folder.');
   assert.equal(replies({ CLAUDE_CONFIG_DIR: 'relative' }).last([all[0]], all).size, 0);
 });
+
+test('the first answer of a new agent is there at the next look, and a rollout that comes later a moment after', (t) => {
+  const home = fs.realpathSync(tempDir(t));
+  const run = path.join(home, 'run');
+  const clock = { now: Date.parse('2026-12-11T12:00:00Z') };
+  const d = new Date(clock.now);
+  const day = path.join(home, '.codex/sessions', String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0'));
+  for (const p of [path.join(run, 'tabs'), path.join(home, '.claude/projects/p'), day]) fs.mkdirSync(p, { recursive: true });
+  const agents = { claude: { reply: { format: 'claude-jsonl', dir: '.claude/projects', dir_env: '' } }, codex: { reply: { format: 'codex-rollout', dir: '.codex/sessions', dir_env: '' } } };
+  const r = new Replies({ env: {}, home, run, now: () => clock.now, agentOf: (id) => agents[id] || null });
+  const all = [{ tab: 't1', agent: 'claude', dir: '/w/a', created_ms: clock.now }, { tab: 't2', agent: 'codex', dir: '/w/b', created_ms: clock.now }];
+  const texts = () => Object.fromEntries([...r.last(all, all)].map(([k, v]) => [k, v.text]));
+  assert.deepEqual(texts(), {});
+  const file = path.join(home, '.claude/projects/p/s.jsonl');
+  fs.writeFileSync(file, `${J([asked('do'), said('First.')]).join('\n')}\n`);
+  fs.writeFileSync(path.join(run, 'tabs/t1.session.json'), JSON.stringify({ transcript_path: file }));
+  const rollout = path.join(day, 'rollout-1.jsonl');
+  fs.writeFileSync(rollout, `${J([ev('session_meta', { cwd: '/w/b' }), cxAsked('do'), cxDone('Second.')]).join('\n')}\n`);
+  fs.utimesSync(rollout, clock.now / 1000, clock.now / 1000);
+  assert.deepEqual(texts(), { t1: 'First.' });
+  clock.now += 3000;
+  assert.deepEqual(texts(), { t1: 'First.', t2: 'Second.' });
+});

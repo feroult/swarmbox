@@ -14,7 +14,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+APP = os.path.join(ROOT, "container", "studio", "app")
 
 # a working agent, an idle agent, an agent blocked on a dialog the sentinel saw, and an idle shell; a fetch that answers the worktree
 # status from `globalThis.wt` and records every call

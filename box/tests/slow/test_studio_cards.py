@@ -15,7 +15,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import studio_support  # noqa: E402
@@ -26,7 +25,7 @@ TABS = ("alpha", "beta")
 DESK = (1280, 860, False)
 # The Studio asks the voice what it can do; this stack runs no voice addon, so that one probe is refused by design.
 # No voice addon here; and a path cut short on the screen is asked for before the whole one is drawn
-EXPECTED = ("/voice/v1", "/api/files/stat")
+EXPECTED = ("/voice/v1", "/box/v1/files/stat")
 # The keys this file presses beyond the stack's Page.KEYS: (code, virtual key code)
 KEYS = {"a": ("KeyA", 65), "1": ("Digit1", 49), "2": ("Digit2", 50), "3": ("Digit3", 51), "ArrowUp": ("ArrowUp", 38)}
 POPOVER_OPEN = "!document.getElementById('studio-popover-backdrop').classList.contains('hidden')"
@@ -42,7 +41,7 @@ def js(value):
 class TheAgentCard(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.stack = studio_support.StudioStack(tabs=TABS, real_worktree=True)
+        cls.stack = studio_support.StudioStack(tabs=TABS)
         try:
             cls.stack.start()
         except BaseException:
@@ -56,12 +55,8 @@ class TheAgentCard(unittest.TestCase):
         os.makedirs(cls.repo)
         cls.git(cls.repo, "init", "-q", "-b", "main")
         cls.commit(cls.repo, "README", "hello\n")
-        cls.api("POST", "/api/tabs", {"preset": "agent", "agent": "claude", "cwd": cls.repo, "worktree_choice": "new"})
-        cls.tab = studio_support.wait_until(lambda: next((t for t in cls.api("GET", "/api/tabs")["terminals"]
-                                                          if (t.get("labels") or {}).get("swarmbox.worktree")), None), 15)
-        if not cls.tab:
-            raise AssertionError("no worktree tab")
-        cls.wt = cls.tab["labels"]["swarmbox.worktree"]
+        cls.tab = cls.stack.open("claude", cls.repo, apart=True)
+        cls.wt = cls.tab["worktree"]["path"]
 
     @classmethod
     def git(cls, cwd, *args):
@@ -79,13 +74,6 @@ class TheAgentCard(unittest.TestCase):
         cls.write(cwd, name, text)
         cls.git(cwd, "add", name)
         cls.git(cwd, "commit", "-q", "-m", "change " + name)
-
-    @classmethod
-    def api(cls, method, path, body=None):
-        req = urllib.request.Request(cls.stack.url + path, method=method, data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read().decode() or "null")
 
     def open(self):
         page = self.stack.browser.new_page(*DESK)
@@ -126,7 +114,7 @@ class TheAgentCard(unittest.TestCase):
 
     @property
     def card(self):
-        return "document.querySelector('.agent-card[data-row-for=%s]')" % js(self.tab["address"])
+        return "document.querySelector('.agent-card[data-row-for=%s]')" % js(self.tab["tab"])
 
     def expect_card(self, page, work, glyph, count, step, words):
         """After a reload: the work segment of the card's state pill (data-work, glyph, count or base) and its next step (key and English words)."""

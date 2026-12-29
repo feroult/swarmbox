@@ -152,7 +152,7 @@ class Connect(unittest.TestCase):
 
 
 PANEL = os.path.join(ROOT, "tests", "support", "bots", "panel.mjs")
-APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+APP = os.path.join(ROOT, "container", "studio", "app")
 
 
 def node(body, cwd=APP):

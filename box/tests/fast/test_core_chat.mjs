@@ -7,7 +7,7 @@ const ends = [];
 const dir = tempDir({ after: (f) => ends.push(f) });
 const E = await engine(dir);
 const tabs = fakeTabs();
-const C = await serve({ after: (f) => ends.unshift(f) }, dir, { env: E.env, tabs, lingerMs: 50 });
+const C = await serve({ after: (f) => ends.unshift(f) }, dir, { env: E.env, tabs, lingerMs: 50, awayMs: 300 });
 const { api } = C;
 ends.unshift(E.end);
 after(async () => { for (const f of ends) await f(); });
@@ -248,4 +248,21 @@ test('a chat is a screen as a terminal is: what it asks and answered, and it is 
   assert.equal((await api.refuses('screens', 'answer', s.id, { decision: 'deny' })).code, 'no_answer_keys');
   await api.does('screens', 'focus', s.id, { by: 'me' });
   await until(() => l.of('s').at(-1).front.tab === done.tab);
+});
+
+test('who follows a conversation is told when its engine stays away, and goes on when it is back', async () => {
+  const s = await open();
+  const l = await api.listen();
+  ends.unshift(() => l.close());
+  l.talk(s.id);
+  await until(() => l.of('c').some((h) => h.op === 'conversation'), 'the conversation');
+  E.crash();
+  await until(() => l.of('c').some((h) => h.op === 'refused' && h.error.code === 'unavailable'), 'why nothing comes');
+  assert.equal((await api.session(s.id)).state, 'idle', 'the session stays');
+  await E.again();
+  const agents = await until(async () => { const { agents: a } = await api.group('agents'); return a[0].views.includes('chat') && a; }, 'an agent with a Chat again');
+  assert.deepEqual([agents[0].modes.map((m) => m.role), agents[1].views], [['bypass'], ['terminal']]);
+  l.talk(s.id);
+  await api.act(s.id, 'messages', say('again'));
+  await until(() => JSON.stringify(l.of('c').slice(-3)).includes('again'), 'the message');
 });

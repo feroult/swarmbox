@@ -51,10 +51,10 @@ them as full cells (the Web Studio, Windows Terminal, Ghostty).
 |---|---|
 | The welcome of `swarmbox setup`, its cube (the favicon in half blocks) and its glow sweep | `welcome_ui_setup` and `w_cube` in `container/host/swarmbox-host` |
 | The prompt | `container/config/starship.toml` |
-| The themes of the Web Studio (page colors and terminal palette of each) | `THEMES` and `DEFAULT_THEME` in `container/web/herdr/public/app/themes.js` |
+| The themes of the Web Studio (page colors and terminal palette of each) | `THEMES` and `DEFAULT_THEME` in `container/studio/app/themes.js` |
 | The themes of the cockpit, and the saved choice | `HERDR_THEMES`, `DEFAULT_THEME` and `THEME_FILE` in `container/web/herdr/themes.mjs` |
 | The line of a pull (`swarmbox update`) | `ui_c` in `container/host/swarmbox-host` |
-| The 16 colors, the cursor and the selection of the browser terminal | the `xterm` block of the chosen theme in `container/web/herdr/public/app/themes.js` (the table above is Purple Glow's) |
+| The 16 colors, the cursor and the selection of the browser terminal | the `xterm` block of the chosen theme in `container/studio/app/themes.js` (the table above is Purple Glow's) |
 | `ls` and `grep` | `LS_COLORS` and `GREP_COLORS` in `container/config/bashrc.sh`, in 256-colour numbers so they look the same in any terminal scheme |
 
 ## Your own terminal
@@ -103,4 +103,4 @@ mode `600`, never overwriting a key you have: the status line above, `altScreenM
 
 Nothing here needs a Nerd Font: the prompt and the pull line use plain box-drawing characters. The browser terminal asks for JetBrains Mono, SwarmBox Symbols, PureNerdFont, ui-monospace, SFMono-Regular, Menlo, Consolas and
 any monospace, in that order. No setting changes that list, and the themes change only colors: it changes in the code
-(`fontFamily` in `container/web/herdr/public/app/terminal.js`).
+(`fontFamily` in `container/studio/app/terminal.js`).

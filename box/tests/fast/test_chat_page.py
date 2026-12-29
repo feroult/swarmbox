@@ -14,7 +14,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-PUBLIC = os.path.join(ROOT, "container", "web", "herdr", "public")
+PUBLIC = os.path.join(ROOT, "container", "studio")
 PRELUDE = """
 import assert from 'node:assert/strict';
 import { createModel, blocksOf, childrenOf, askedMenu, matchCommands, shortPath, typedOf, promptHistory, stepHistory } from './app/chat-model.js';

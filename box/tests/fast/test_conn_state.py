@@ -14,7 +14,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+APP = os.path.join(ROOT, "container", "studio", "app")
 
 UP = {"eventsUp": True, "everUp": True, "ptyUp": True, "hasActive": True}
 DOWN = {"eventsUp": False, "everUp": True, "ptyUp": False, "hasActive": True, "eventsDownAt": 1000, "ptyDownAt": 1000}

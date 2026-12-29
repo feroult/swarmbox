@@ -161,7 +161,7 @@ test('the agents of the box, with what the start still brings and only an icon t
   const [demo, plain] = (await read()).agents;
   assert.deepEqual(demo, {
     id: 'demo', name: 'Demo', command: 'demo', aliases: ['demo-code'], color: '#123456', icon_svg: '<svg viewBox="0 0 1 1"></svg>', installed: true, coming: null, offered: true, reserved_prefixes: ['/'], answers: true,
-    terminal: { copy_prompt_glyphs: '>', copy_gutter_glyphs: '|', image_paste: 'ctrl_v' },
+    views: ['terminal'], modes: [], can: [], terminal: { copy_prompt_glyphs: '>', copy_gutter_glyphs: '|', image_paste: 'ctrl_v' },
   });
   assert.deepEqual([plain.offered, plain.coming, plain.answers, (await read()).default, (await read()).shells], [false, null, false, 'demo', ['bash', 'sh']]);
   fs.writeFileSync(path.join(w.dir, 'run/addons.json'), JSON.stringify({ addons: [{ name: 'plain', state: 'installing' }, { name: 'demo', state: 'failed' }] }));
@@ -183,5 +183,24 @@ test('the word of the core that comes back late does not take the person from wh
   w.tabs.front = a; // a program of the box
   w.tabs.change();
   await until(() => w.core.screens.front.tab === a);
+  assert.equal(w.core.screens.front.by, null);
+});
+
+test('a program puts a terminal in front that the person was just in, too quickly for the box to have seen', async (t) => {
+  const w = await world(t);
+  await w.open();
+  await w.open();
+  const [a, b] = w.tabs.rows.map((r) => r.tab);
+  const { front } = w.core;
+  await front.put(a, 'me');
+  const { change } = w.tabs;
+  w.tabs.change = () => {}; // b and a again, between two looks
+  await front.put(b, 'me');
+  await front.put(a, 'me');
+  w.tabs.change = change;
+  await sleep(3);
+  w.tabs.front = b;
+  w.tabs.change();
+  await until(() => w.core.screens.front.tab === b);
   assert.equal(w.core.screens.front.by, null);
 });

@@ -14,7 +14,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+APP = os.path.join(ROOT, "container", "studio", "app")
 
 # a `swarmbox-worktree status` answer, with only what the case changes
 WT = {"ok": True, "base": "main", "dirty": False, "uncommitted_count": 0, "ahead": 0, "behind": 0, "can_merge": True,

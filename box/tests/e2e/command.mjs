@@ -26,7 +26,7 @@ async function step(name, f) {
 }
 
 await step('the Web Studio is off, and every group answers', async () => {
-  assert.equal(spawnSync('pgrep', ['-f', 'herdr-web/server.mjs']).status, 1, 'no Web Studio');
+  assert.equal((await fetch('http://127.0.0.1:7681/')).status, 404, 'no Web Studio');
   const groups = [...say('help').matchAll(/^ {2}([a-z0-9]+) {2,}/gm)].map((m) => m[1]);
   assert.ok(groups.length > 22, groups.join(' '));
   const read = groups.filter((g) => !['open', 'model', 't3', 'voice', 'container'].includes(g)); // of an addon that is not installed, or of the nested Podman this box has not

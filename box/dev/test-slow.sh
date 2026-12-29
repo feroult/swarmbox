@@ -12,8 +12,8 @@
 #   after --         options for tests/run.sh (-j N, --only a.py, --list, --repeat N, --werror, ...)
 # The image is swarmbox-test-slow:latest, built from dev/test-image/Containerfile when it is missing (needs a network once).
 # The container is named swarmbox-test-slow-<pid>, runs with --read-only, a tmpfs /work and /tmp, the checkout mounted read-only (it is
-# copied to /work/repo) and is removed when it ends. Nothing is written to the checkout and no port is published. herdr-core and the
-# Studio's installed files are mounted read-only when this machine has them (a box does), so the browser smoke runs; the tests that need
+# copied to /work/repo) and is removed when it ends. Nothing is written to the checkout and no port is published. herdr-core and
+# what the pages of the Studio use are mounted read-only when this machine has them (a box does), so the browser tests run; the tests that need
 # Podman (the image, real stacks, nested FUSE) cannot run in the container, and one line says which variable runs them on a host.
 # It runs as the owner of the checkout, whose files nobody else may be able to read (a box has umask 077).
 # Exit status: the runner's (0 passed, 1 a file failed, 2 usage); 3 when podman or the image is not there.
@@ -59,16 +59,19 @@ fi
 # SWARMBOX_TEST_SHOTS=<host folder>: the browser tests save their screenshots there (mounted at /shots)
 SHOTS_ARGS=
 if [ -n "${SWARMBOX_TEST_SHOTS:-}" ] && [ -d "$SWARMBOX_TEST_SHOTS" ]; then SHOTS_ARGS="-v $SWARMBOX_TEST_SHOTS:/shots:rw -e SWARMBOX_TEST_SHOTS=/shots"; fi
-# The browser smoke needs herdr-core (hc is the same program) and the Studio's installed node_modules, fonts and vendor files, which
-# the test image does not carry: a box has them, so they are mounted read-only at the same paths when this machine has them.
+# The browser tests need herdr-core (hc is the same program) and what the pages use that is not ours (xterm, Mermaid, the fonts), which the
+# test image does not carry: a box has them, so they are mounted read-only at the same paths when this machine has them.
+# SWARMBOX_TEST_STUDIO_VENDOR=<folder>: the second from there, for instance from an image just built.
 STUDIO_ARGS=
 CORE=$(command -v herdr-core 2> /dev/null) && CORE=$(readlink -f "$CORE")
-WEB=/usr/local/share/swarmbox/herdr-web
-if [ -n "$CORE" ] && [ -f "$CORE" ] && [ -d "$WEB/node_modules" ]; then
-    STUDIO_ARGS="-v $CORE:/usr/local/bin/herdr-core:ro -v $CORE:/usr/local/bin/hc:ro -v $WEB:$WEB:ro"
-    STUDIO_NOTE="the browser smoke runs (herdr-core and $WEB mounted from this machine)"
+SHARE=/usr/local/share/swarmbox
+VENDOR=${SWARMBOX_TEST_STUDIO_VENDOR:-$SHARE/studio/vendor}
+if [ -n "$CORE" ] && [ -f "$CORE" ] && [ -f "$VENDOR/xterm.js" ]; then
+    STUDIO_ARGS="-v $CORE:/usr/local/bin/herdr-core:ro -v $CORE:/usr/local/bin/hc:ro -v $VENDOR:$SHARE/studio/vendor:ro"
+    [ ! -d "$SHARE/herdr-web/node_modules" ] || STUDIO_ARGS="$STUDIO_ARGS -v $SHARE/herdr-web/node_modules:$SHARE/herdr-web/node_modules:ro"
+    STUDIO_NOTE="the browser tests run (herdr-core and $VENDOR mounted from this machine)"
 else
-    STUDIO_NOTE="the browser smoke skips: this machine has no herdr-core or no $WEB (run it in a box)"
+    STUDIO_NOTE="the browser tests skip: this machine has no herdr-core or no $VENDOR (run it in a box)"
 fi
 if [ "$SHELL_ONLY" = 0 ] && [ "$SEL" != fast ]; then
     echo "test-slow: $STUDIO_NOTE" >&2

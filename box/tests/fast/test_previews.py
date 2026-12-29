@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Previews: the gateway's proxy by name (container/gateway/previews.mjs, routes.mjs; its place in the door is in test_gateway_door.mjs),
-and what of them is the Studio's: who may frame its answers, and /api/open-url with a file (what swarmbox-open <file> sends). What is shared, under which name and address, is the core's: tests/fast/test_core_previews.mjs.
+"""Previews: the gateway's proxy by name (container/gateway/previews.mjs, routes.mjs; its place in the door is in test_gateway_door.mjs). What is shared, under which name and address, is the core's: tests/fast/test_core_previews.mjs.
 
 Run: python3 tests/fast/test_previews.py
 
@@ -20,22 +19,18 @@ import unittest
 import urllib.parse
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT, reserve_port, stage_herdr_web  # noqa: E402
+from helpers import ROOT, reserve_port  # noqa: E402
 
-WEB_DIR = os.path.join(ROOT, "container", "web", "herdr")
 GATEWAY = os.path.join(ROOT, "container", "gateway")
-NODE_MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.path.join(WEB_DIR, "node_modules"))
-                if os.path.isdir(os.path.join(p, "ws"))]
 
 APP_AND_PROXY = r"""
 import http from 'node:http';
 import fs from 'node:fs';
 const { createPreviewProxy } = await import(process.argv[2]);
-const { createPreviewRoutes } = await import(process.argv[8]);
+const { createPreviewRoutes } = await import(process.argv[6]);
 const read = async () => JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const routes = createPreviewRoutes({ read });
-const mode = process.argv[4];
-const connectTimeoutMs = Number(process.argv[6]), headerTimeoutMs = Number(process.argv[7]);
+const connectTimeoutMs = Number(process.argv[4]), headerTimeoutMs = Number(process.argv[5]);
 const app = http.createServer((req, res) => {
   if (req.url === '/redir') { res.writeHead(302, { Location: `http://127.0.0.1:${app.address().port}/next?x=1` }); return res.end(); }
   if (req.url === '/late') { setTimeout(() => res.end('late'), 2 * connectTimeoutMs); return; }   // past the connect wait
@@ -60,17 +55,9 @@ app.on('upgrade', (req, socket) => {
   socket.on('data', (d) => socket.write('echo:' + d));
 });
 await new Promise((r) => app.listen(0, '127.0.0.1', r));
-let front;
-if (mode === 'studio') {
-  const { EventEmitter } = await import('node:events');
-  class FakeHc extends EventEmitter { async start() {} close() {} listSnapshot() { return []; } async call() { return {}; } }
-  const { createGateway } = await import(process.argv[5]);
-  front = createGateway({ hc: new FakeHc(), core: { group: async () => ({}), act: async () => ({}), sessions: async () => [], actOn: async () => ({}) } }).server;
-} else {
-  const proxy = createPreviewProxy({ routes, reservedPorts: [7681], connectTimeoutMs, headerTimeoutMs });
-  front = http.createServer(async (req, res) => { await routes.read(); const m = await proxy.find(req); if (m) return proxy.handleRequest(req, res, m); res.end('STUDIO'); });
-  front.on('upgrade', async (req, s, h) => { await routes.read(); const m = await proxy.find(req); if (m) return proxy.handleUpgrade(req, s, h, m); s.end('HTTP/1.1 418 Studio\r\n\r\n'); });
-}
+const proxy = createPreviewProxy({ routes, reservedPorts: [7681], connectTimeoutMs, headerTimeoutMs });
+const front = http.createServer(async (req, res) => { await routes.read(); const m = await proxy.find(req); if (m) return proxy.handleRequest(req, res, m); res.end('STUDIO'); });
+front.on('upgrade', async (req, s, h) => { await routes.read(); const m = await proxy.find(req); if (m) return proxy.handleUpgrade(req, s, h, m); s.end('HTTP/1.1 418 Studio\r\n\r\n'); });
 await new Promise((r) => front.listen(0, '127.0.0.1', r));
 console.log(JSON.stringify({ app: app.address().port, front: front.address().port }));
 """
@@ -84,7 +71,6 @@ def dead_port(case):
 
 
 class Harness(unittest.TestCase):
-    MODE = "proxy"
     # The proxy's waits in the harness (10 s and 60 s in the box): to connect, then for the headers. The app's /late answers after
     # 2 connect waits (200 ms), 10 times within this header wait.
     CONNECT_MS = 100
@@ -95,21 +81,15 @@ class Harness(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.routes = {"ports": [], "domains": [], "hosts": [], "flat": []}
         self.tell()
-        web = os.path.join(self.tmp, "web")
-        stage_herdr_web(web)
-        if self.MODE == "studio":
-            if not NODE_MODULES:
-                self.skipTest("the web server's node_modules (ws) are not installed")
-            os.symlink(NODE_MODULES[0], os.path.join(web, "node_modules"))
-        script = os.path.join(web, "harness.mjs")
+        script = os.path.join(self.tmp, "harness.mjs")
         with open(script, "w") as f:
             f.write(APP_AND_PROXY)
         env = dict(os.environ, XDG_STATE_HOME=os.path.join(self.tmp, "state"), HOME=self.tmp, SB_RUN_DIR=os.path.join(self.tmp, "run"),
                    SB_BUS_SOCKET=os.path.join(self.tmp, "run", "bus.sock"))
-        self.proc = subprocess.Popen(["node", script, os.path.join(GATEWAY, "previews.mjs"), os.path.join(self.tmp, "routes.json"), self.MODE,
-                                      os.path.join(web, "server.mjs"), str(self.CONNECT_MS), str(self.HEADER_MS),
+        self.proc = subprocess.Popen(["node", script, os.path.join(GATEWAY, "previews.mjs"), os.path.join(self.tmp, "routes.json"),
+                                      str(self.CONNECT_MS), str(self.HEADER_MS),
                                       os.path.join(GATEWAY, "routes.mjs")],
-                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, cwd=web)
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, cwd=self.tmp)
         self.addCleanup(self._stop)
         ports = json.loads(self.proc.stdout.readline())
         self.app, self.front = ports["app"], ports["front"]
@@ -381,33 +361,6 @@ class TestQuietApps(Harness):
         self.assertEqual(status, 504)
         self.assertIn("too slowly", body)
         self.assertNotIn("Nothing answers", body)
-
-
-class TestStudio(Harness):
-    MODE = "studio"
-
-    def test_every_answer_of_the_studio_may_be_framed_by_the_studio_only(self):
-        # Whatever route answers (a page, the API, an asset, nothing at all): the web server owns the policy.
-        with open(os.path.join(self.tmp, "notes.txt"), "w") as f:
-            f.write("notes")
-        download = "/api/files/raw/" + "/".join(urllib.parse.quote(p) for p in self.tmp.strip("/").split("/")) + "/notes.txt?download=1"
-        for path in ("/", "/previews", "/usage", "/api/health", "/app.css", "/no/such/path",
-                     "/api/no-such-route", download):
-            got = self.frame_policies("127.0.0.1:%d" % self.front, path)
-            self.assertIn("SAMEORIGIN", got, path)
-            ancestors = [v.split("frame-ancestors", 1)[1].split(";")[0].strip() for v in got if "frame-ancestors" in v]
-            self.assertEqual(ancestors, ["'self'"], (path, got))
-
-    def test_open_url_takes_the_path_of_an_existing_file_only(self):
-        doc = os.path.join(self.tmp, "notes.md")
-        open(doc, "w").close()
-        for path, status in ((doc, 200), (doc + ".missing", 400), ("notes.md", 400)):
-            c = http.client.HTTPConnection("127.0.0.1", self.front, timeout=10)
-            self.addCleanup(c.close)
-            c.request("POST", "/api/open-url", body=json.dumps({"path": path}), headers={"Content-Type": "application/json"})
-            r = c.getresponse()
-            r.read()
-            self.assertEqual(r.status, status, path)
 
 
 if __name__ == "__main__":

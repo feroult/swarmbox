@@ -222,15 +222,17 @@ def step_tmpfs_restart(ctx):
 
 
 def step_page_built(ctx):
-    """The image ships the Web Studio and the box serves it (no ttyd page any more)."""
+    """The image has the pages of the Studio finished, with nothing of what makes them, and the box gives them: they run in its own browser."""
     r = podman("run", "--rm", "--entrypoint", "sh", ctx.tag, "-c",
-               "test -x /usr/local/share/swarmbox/herdr-web/server.mjs && test -s /usr/local/share/swarmbox/herdr-web/public/index.html && "
-               "! command -v tmux && ! command -v ttyd && echo ok")
-    assert r.stdout.strip().endswith("ok"), "the Web Studio is missing or tmux/ttyd are in the image: " + r.stdout + r.stderr
+               "cd /usr/local/share/swarmbox/studio && test -s index.html && test -s app.js.br && test -s vendor/xterm.js && test ! -e build.mjs && test ! -e app && "
+               "test ! -e node_modules && ! find / -name '*esbuild*' -not -path '/proc/*' 2>/dev/null | grep . && ! command -v tmux && ! command -v ttyd && echo ok")
+    assert r.stdout.strip().endswith("ok"), "the pages are not finished, or what makes them is in the image: " + r.stdout + r.stderr
     name = ctx.box()
     assert ctx.ready(name), ctx.logs(name)
     assert wait_for(lambda: ctx.http(name, code=True) == "200", 30)
-    assert "<title>SwarmBox</title>" in ctx.http(name), "the served page is not the Web Studio"
+    # the class is put by the page once it has the terminals of the box: every bundle was read, and the core answers
+    seen = ctx.sh(name, "chromium --headless=new --no-sandbox --disable-gpu --user-data-dir=/tmp/look --virtual-time-budget=20000 --dump-dom http://127.0.0.1:%d/ 2>/dev/null" % ctx.port)
+    assert "swarmbox-ready" in seen.split("<body", 1)[0], "the page does not run: " + seen[:600]
 
 
 # The addons of the repository and the commands of each on the PATH: the programs of the box itself have none (the order of the index is the sort of `link`).

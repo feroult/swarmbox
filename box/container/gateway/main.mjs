@@ -14,12 +14,14 @@ import { createDoor } from './door.mjs';
 import { EVENTS, EXPO, Notices } from './notices.mjs';
 import { createPreviewProxy } from './previews.mjs';
 import { createPreviewRoutes } from './routes.mjs';
+import { createStudio } from './studio.mjs';
 
 const { env } = process;
 const run = env.SB_RUN_DIR || '/tmp/swarmbox';
 const dir = path.join(env.SB_STATE_DIR || path.join(env.HOME, '.local', 'state', 'swarmbox'), 'gateway');
 const port = Number(env.SWARMBOX_TEST_WEB_PORT) || 7681 /* inside the box, whatever the host calls it */;
 const iface = env.SWARMBOX_TEST_WEB_IFACE || '0.0.0.0';
+const pages = env.SWARMBOX_WEB === '0' ? null : env.SWARMBOX_TEST_STUDIO || '/usr/local/share/swarmbox/studio';
 const TRAFFIC_EVERY_MS = 10000;
 
 await serve({
@@ -45,7 +47,7 @@ await serve({
       visitedAt = Date.now();
       core.say({ op: 'here', id: 'preview', what: 'preview', state: 'foreground', quiet: false });
     };
-    const door = createDoor({ blocks, devices, api, check, previews, visited, log });
+    const door = createDoor({ blocks, devices, api, check, previews, studio: createStudio({ dir: pages }), visited, log });
     const server = createServer({ answer: ({ method, parts, body }) => api({ method, parts, body, by: { as: 'owner', device: null } }), check, log });
 
     const learn = async () => {

@@ -50,7 +50,6 @@ KNOWN = {
     ("container/addons/sysop/lib/swarmbox_sysop/agent.py", "speaks to the multiplexer"),
     ("container/web/herdr/cockpit.mjs", "speaks to the multiplexer"),
     ("container/web/herdr/hc-client.mjs", "speaks to the multiplexer"),
-    ("container/web/herdr/server.mjs", "speaks to the multiplexer"),
 }
 
 

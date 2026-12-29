@@ -113,29 +113,10 @@ test('a recording goes whole to the voice, and its text comes back', async (t) =
   assert.equal(valid('hello', (await p.call('GET', '/gateway/v1')).body).blocks.voice, true);
 });
 
-test('everything else is the Studio\'s, which is told where a request came from', async (t) => {
+test('no other address is joined, whoever asks', async (t) => {
   const w = await world(t);
-  const studio = await neighbour(t, w.sockets.studio, (a) => ({ status: 201, headers: { 'content-type': 'text/css', 'set-cookie': 'a=b', 'x-swarmbox-instance': 'studio-1' }, body: `${a.method} ${a.url}` }));
-  const r = await send(w.port, 'POST', '/api/x?a=%2F&b', { headers: { 'x-swarmbox-client': '10.1.1.1', cookie: 'c=1' }, body: 'some' });
-  assert.deepEqual([r.status, r.body, r.headers['set-cookie'], r.headers['x-swarmbox-instance']], [201, 'POST /api/x?a=%2F&b', ['a=b'], 'studio-1']);
-  const [a] = studio.asked;
-  assert.deepEqual([a.headers['x-swarmbox-client'], a.headers.cookie, a.headers.host, String(a.text)], ['127.0.0.1', 'c=1', `127.0.0.1:${w.port}`, 'some']);
-  assert.equal((await send(w.port, 'GET', '/boxes/v1')).body, 'GET /boxes/v1');
-  const ws = await knock(w.port, '/ws/pty/t1?cols=80');
-  ws.socket.write('ls');
-  await until(() => ws.text.endsWith('<ls>'), 'the echo');
-  assert.deepEqual([studio.asked.at(-1).url, studio.asked.at(-1).headers['x-swarmbox-client']], ['/ws/pty/t1?cols=80', '127.0.0.1']);
-  ws.socket.destroy();
-  await until(() => !studio.sockets.size, 'the end of it at the Studio');
-});
-
-test('while the Studio starts, its port answers: a page that asks again, and a refusal that is not the Studio\'s', async (t) => {
-  const w = await world(t);
-  const page = await send(w.port, 'GET', '/', { headers: { accept: 'text/html' } });
-  assert.deepEqual([page.status, page.headers.refresh, page.headers['content-type']], [503, '2', 'text/html; charset=utf-8']);
-  const api = await send(w.port, 'POST', '/api/tabs', { body: '{}' });
-  assert.deepEqual([api.status, api.body.error, api.headers['x-swarmbox-instance']], [503, 'unavailable', undefined]);
-  assert.equal((await knock(w.port, '/ws/events')).status, 503);
+  assert.deepEqual([(await knock(w.port, '/ws/pty/t1')).status, (await knock(w.port, '/gateway/v1')).status], [404, 404]);
+  assert.equal((await knock(w.port, '/box/v1', { Origin: 'http://evil.example.com' })).status, 403);
 });
 
 test('a preview is chosen by its name before any address, and only a page that is opened says that somebody is there', async (t) => {

@@ -15,15 +15,17 @@ function iconOf(a) {
 
 export default (box) => ({
   async read() {
-    const said = await box.registry.all();
+    const [said, views] = await Promise.all([box.registry.all(), box.agentsSaid()]);
+    const does = new Map(views.map((a) => [a.id, a]));
     const coming = waiting(box.env);
     const agents = said.agents.map((a) => {
       const on = a.installed ? null : coming.get(a.addon) || null;
       const { copy_prompt_glyphs: prompt = '', copy_gutter_glyphs: gutter = '', image_paste: paste = 'path' } = a.term || {};
+      const { modes = [], can = [], views: shown = ['terminal'] } = does.get(a.id) || {};
       return {
         id: a.id, name: a.label || a.id, command: a.cmd, aliases: a.aliases, color: a.color || '', icon_svg: iconOf(a), installed: Boolean(a.installed), coming: on, offered: Boolean(a.installed || on),
         reserved_prefixes: a.reserved_prefixes || [], answers: Boolean(a.answer && a.answer.allow.length && a.answer.deny.length),
-        terminal: { copy_prompt_glyphs: prompt, copy_gutter_glyphs: gutter, image_paste: paste },
+        views: shown, modes, can, terminal: { copy_prompt_glyphs: prompt, copy_gutter_glyphs: gutter, image_paste: paste },
       };
     });
     const offered = agents.filter((a) => a.offered);

@@ -17,8 +17,8 @@ export class Front {
       const tab = this.next;
       this.next = null;
       failed = null;
-      const back = this.screens.writes(tab);
-      await this.tabs.run(['focus', tab]).catch((err) => { back(); failed = err; });
+      const over = this.screens.writes(tab);
+      await this.tabs.run(['focus', tab]).then(() => over(true), (err) => { over(false); failed = err; });
     }
     if (failed) throw failed;
   }

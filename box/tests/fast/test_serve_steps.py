@@ -1,5 +1,5 @@
-"""`swarmbox-entrypoint serve`: the ordered steps, failures, readiness marker, health file, PID 1 signals and the two supervisors (the web
-server, the bus broker), all against the fake environment of tests/support/serve_support.py.
+"""`swarmbox-entrypoint serve`: the ordered steps, failures, readiness marker, health file, PID 1 signals and the two supervisors (the
+gateway, the bus broker), all against the fake environment of tests/support/serve_support.py.
 
 A start of `serve` costs a fraction of a second, so the checks of one ordinary start share it (DefaultRun) and the other classes start
 it again only with the one thing that is different.
@@ -54,12 +54,12 @@ class DefaultRun(unittest.TestCase):
         # a sudo that would be recorded (and fail): a run folder the agent can write must never call it
         write_exec(os.path.join(cls.c.fake, "sudo"), '#!/bin/bash\necho "sudo $*" >> "$FAKE_DIR/calls.log"\nexit 1\n')
         p = cls.c.run_ready()
-        wait_for(lambda: read(os.path.join(cls.c.fake, "web.pid")).strip())
+        wait_for(lambda: read(os.path.join(cls.c.fake, "gateway.pid")).strip())
         cls.bus_pid = int(wait_for(lambda: read(os.path.join(cls.c.fake, "bus.pid")).strip()))
         cls.bus_sup = int(read(os.path.join(cls.c.run_dir, "bus-supervisor.pid")).strip())
         cls.marker = cls.c.marker()
         cls.health = cls.c.health_lines()
-        cls.live_pids = [int(read(os.path.join(cls.c.fake, n)).strip()) for n in ("web.pid", "service.pid")]
+        cls.live_pids = [int(read(os.path.join(cls.c.fake, n)).strip()) for n in ("gateway.pid", "service.pid")]
         cls.t0 = time.time()
         cls.rc = cls.c.stop(p, signal.SIGTERM)
         cls.stop_seconds = time.time() - cls.t0
@@ -80,7 +80,7 @@ class DefaultRun(unittest.TestCase):
     def test_the_steps_run_in_order_and_the_broker_does_not_wait_for_the_multiplexer(self):
         order = [self.first("swarmbox-pubkey"), self.first("swarmbox-addon link --user"), self.first("swarmbox-bus serve"),
                  self.first("swarmbox-addon prepare"), self.first("podman system service"), self.first("hc server start"),
-                 self.first("swarmbox-web run")]
+                 self.first("swarmbox-gateway run")]
         self.assertEqual(order, sorted(order), self.calls)
         self.assertFalse([c for c in self.calls if c.startswith("hc run")], "the first shell is the core's to open")
 
@@ -358,8 +358,8 @@ class WarnSteps(ServeCase):
         try:
             setup(c)
             p = c.run_ready(SWARMBOX_TEST_HC_WAIT_SLEEP="0")
-            web_ok = wait_for(lambda: any(x.startswith("swarmbox-web ") for x in c.calls()), 10, 0.01)
-            res = (c.marker(), c.health_lines(), web_ok)
+            gateway_ok = wait_for(lambda: any(x.startswith("swarmbox-gateway ") for x in c.calls()), 10, 0.01)
+            res = (c.marker(), c.health_lines(), gateway_ok)
             c.stop(p)
             return res
         finally:
@@ -401,14 +401,14 @@ class WarnSteps(ServeCase):
         pass
 
     def test_each_w_step_failure_is_one_health_line_and_serve_continues(self):
-        marker, lines, web_ok = self._warn_res
+        marker, lines, gateway_ok = self._warn_res
         self.assertEqual(marker, "warnings=3")
         self.assertEqual(len(lines), 3, lines)
         for label, word in (("step 5 ssh key", "ssh"), ("step 8 service", "podman"), ("step 9 herdr-core", "herdr")):
             with self.subTest(label):
                 self.assertEqual(len([l for l in lines if word in l.lower()]), 1, lines)
-        # the web server is started by its supervisor in the background, about when the marker appears: wait for the call
-        self.assertTrue(web_ok, "the web server must still start")
+        # the gateway is started by its supervisor in the background, about when the marker appears: wait for the call
+        self.assertTrue(gateway_ok, "the gateway must still start")
 
     def test_the_record_is_planned_before_the_marker_and_the_installs_run_after_it(self):
         done, calls, _ = self._with_res
@@ -432,7 +432,7 @@ class WarnSteps(ServeCase):
 
 class SupervisorCase(ServeCase):
     """The policy both supervisors share (supervise_one): five exits within a minute and it gives up, idle, until USR1 restarts it by hand."""
-    NAME = ""      # the fake's file prefix: web or bus
+    NAME = ""      # the fake's file prefix: gateway or bus
 
     def starts(self):
         return len(read(os.path.join(self.fake, self.NAME + ".starts")).split())
@@ -443,35 +443,35 @@ class SupervisorCase(ServeCase):
 
 
 class Supervisor(SupervisorCase):
-    """The web supervisor."""
-    NAME = "web"
-    SUP_PID = "web-supervisor.pid"
+    """The gateway's supervisor."""
+    NAME = "gateway"
+    SUP_PID = "gateway-supervisor.pid"
 
     def test_crash_loop_gives_up_after_five_exits_stays_alive_and_a_restart_by_hand_starts_it_again(self):
-        put(os.path.join(self.fake, "web.mode"), "crash")
+        put(os.path.join(self.fake, "gateway.mode"), "crash")
         p = self.run_ready()
         self.assertTrue(wait_for(lambda: any("keeps crashing" in l for l in self.health_lines()), 10, 0.01), self.health_lines())
         self.assertTrue(wait_for(lambda: idle(self.sup_pid()), 10, 0.01), "the supervisor never went idle")
         self.assertEqual(self.starts(), 5)
-        crashing = "web terminal keeps crashing; see web-terminal.log; last error: Error: listen EADDRINUSE: address already in use"
+        crashing = "the gateway of the box keeps crashing; see gateway.log; last error: Error: listen EADDRINUSE: address already in use"
         self.assertIn(crashing, self.health_lines())
         # each exit leaves a marker beside the child's own lines (what `swarmbox doctor` counts); the fifth one gives up
-        marks = [l.split(": ", 1)[1] for l in read(os.path.join(self.state, "web-terminal.log")).splitlines() if " supervisor[" in l]
+        marks = [l.split(": ", 1)[1] for l in read(os.path.join(self.state, "gateway.log")).splitlines() if " supervisor[" in l]
         self.assertEqual(len(marks), 5, marks)
-        self.assertRegex(marks[2], r"^web exited \(code 1, signal -\) after \d+ s; restart 3 in the last hour; last error: Error: listen EADDRINUSE")
+        self.assertRegex(marks[2], r"^gateway exited \(code 1, signal -\) after \d+ s; restart 3 in the last hour; last error: Error: listen EADDRINUSE")
         self.assertIn("5 exits within 60 s: giving up", marks[4])
         self.assertIsNone(p.poll(), "the box must stay up")
         self.assertTrue(alive(self.sup_pid()), "the supervisor must stay alive, idle")
         self.assertEqual(self.starts(), 5, "no restart while idle")
-        # fix the cause, then `swarmbox-web restart` (which sends USR1 to the supervisor)
-        put(os.path.join(self.fake, "web.mode"), "run")
+        # fix the cause, then `swarmbox-gateway restart` (which sends USR1 to the supervisor)
+        put(os.path.join(self.fake, "gateway.mode"), "run")
         os.kill(self.sup_pid(), signal.SIGUSR1)
-        self.assertTrue(wait_for(lambda: self.starts() == 6, 5, 0.01), "the web server was not restarted")
+        self.assertTrue(wait_for(lambda: self.starts() == 6, 5, 0.01), "the gateway was not restarted")
         self.assertTrue(wait_for(lambda: not any("keeps crashing" in l for l in self.health_lines()), 3, 0.01), self.health_lines())
-        self.assertTrue(wait_for(lambda: read(os.path.join(self.fake, "web.pid")).strip().isdigit(), 3, 0.01), "web.pid was not written")
-        self.assertTrue(alive(int(read(os.path.join(self.fake, "web.pid")).strip())))
+        self.assertTrue(wait_for(lambda: read(os.path.join(self.fake, "gateway.pid")).strip().isdigit(), 3, 0.01), "gateway.pid was not written")
+        self.assertTrue(alive(int(read(os.path.join(self.fake, "gateway.pid")).strip())))
         # the count was reset: five more quick exits are needed before it gives up again
-        put(os.path.join(self.fake, "web.mode"), "crash")
+        put(os.path.join(self.fake, "gateway.mode"), "crash")
         os.kill(self.sup_pid(), signal.SIGUSR1)
         self.assertTrue(wait_for(lambda: any("keeps crashing" in l for l in self.health_lines()), 10, 0.01))
         self.assertTrue(wait_for(lambda: idle(self.sup_pid()), 10, 0.01), "the supervisor never went idle again")
@@ -480,7 +480,7 @@ class Supervisor(SupervisorCase):
 
 
 class BusStep(SupervisorCase):
-    """Step 6b: the bus broker under supervise_one (the same policy as the web server's), a W step."""
+    """Step 6b: the bus broker under supervise_one (the same policy as the gateway's), a W step."""
     NAME = "bus"
     SUP_PID = "bus-supervisor.pid"
     BACKOFF_MS = 250       # one second of the supervisor's backoff, for s_backoff
@@ -508,8 +508,8 @@ class BusStep(SupervisorCase):
         def s_noping(c):
             put(os.path.join(c.fake, "bus.noping"), "")
             p = c.run_ready(SWARMBOX_TEST_BUS_WAIT="0")
-            web_ok = wait_for(lambda: any(x.startswith("swarmbox-web ") for x in c.calls()), 10, 0.01)
-            res = (c.marker(), c.health_lines(), web_ok)
+            gateway_ok = wait_for(lambda: any(x.startswith("swarmbox-gateway ") for x in c.calls()), 10, 0.01)
+            res = (c.marker(), c.health_lines(), gateway_ok)
             c.stop(p)
             return res
 
@@ -577,11 +577,11 @@ class BusStep(SupervisorCase):
         pass
 
     def test_a_broker_that_does_not_answer_is_one_warning_and_serve_goes_on(self):
-        marker, health, web_ok = self._res["noping"]
+        marker, health, gateway_ok = self._res["noping"]
         self.assertEqual(marker, "warnings=1")
         self.assertEqual(len(health), 1, health)
         self.assertIn("the bus did not answer", health[0])
-        self.assertTrue(web_ok, "the web server must still start")
+        self.assertTrue(gateway_ok, "the gateway must still start")
 
     def test_a_missing_program_is_one_warning(self):
         marker, health, pid_exists = self._res["missing"]

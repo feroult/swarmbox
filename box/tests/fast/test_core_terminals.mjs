@@ -29,7 +29,8 @@ test('a terminal is opened, told, renamed, written to and closed', async (t) => 
   tabs.set('t1', { state: 'blocked', msg: 'Allow?' });
   tabs.set('t1', { state: 'working' });
   tabs.set('t1', { state: 'done' });
-  assert.equal((await api.good('PATCH', `/v1/sessions/${id}`, ask({ title: 'Other' }))).session.title, 'Other');
+  assert.equal((await api.good('PATCH', `/v1/sessions/${id}`, ask({ title: ' Ot\u202eher\u200b\n' }))).session.title, 'Other');
+  assert.equal((await api.bad('PATCH', `/v1/sessions/${id}`, ask({ title: '\u202e\u200b' }))).code, 'bad_request');
   await api.act(id, 'actions', doing('close'));
   const l = await all(api, c);
   assert.deepEqual(names(l), ['opened', 'changed', 'turn_started', 'waiting', 'answered', 'turn_ended', 'changed', 'closed']);

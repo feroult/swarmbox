@@ -1,4 +1,4 @@
-// What is behind the door: the APIs of the box and the Studio, each on a unix socket. What comes in goes on to one of them as it is, and what it answers
+// What is behind the door: the APIs of the box, each on a unix socket. What comes in goes on to one of them as it is, and what it answers
 // comes back as it is: nothing is kept here.
 import fs from 'node:fs';
 import http from 'node:http';
@@ -7,9 +7,9 @@ import path from 'node:path';
 import { unavailable } from '../api/refusal.mjs';
 
 export const socketsOf = (run) => ({
-  box: path.join(run, 'core', 'box.sock'), bots: path.join(run, 'bots', 'bots.sock'), voice: path.join(run, 'voice', 'voice.sock'), studio: path.join(run, 'studio', 'studio.sock'),
+  box: path.join(run, 'core', 'box.sock'), bots: path.join(run, 'bots', 'bots.sock'), voice: path.join(run, 'voice', 'voice.sock'),
 });
-export const NAMES = { box: 'the core of the box', bots: 'the bots of the box', voice: 'the voice of the box', studio: 'the Web Studio' };
+export const NAMES = { box: 'the core of the box', bots: 'the bots of the box', voice: 'the voice of the box' };
 // between two neighbours and not for the other end (RFC 9110, 7.6.1)
 export const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-authorization', 'proxy-authenticate']);
 export const without = (headers, more = []) => Object.fromEntries(Object.entries(headers).filter(([k]) => !HOP_BY_HOP.has(k) && !more.includes(k)));

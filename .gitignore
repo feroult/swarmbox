@@ -2,4 +2,3 @@
 .work/
 __pycache__/
 *.pyc
-box/container/web/herdr/public/dist/

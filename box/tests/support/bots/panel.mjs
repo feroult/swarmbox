@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createBots } from '../../../container/bots/bots.mjs';
 import { compare, lastRows } from '../../../container/bots/goals/runs.mjs';
 import { actionOf, entryOf, hostError } from '../../../container/bots/goals/shape.mjs';
-import { eventOf, panelOf, summariesOf } from '../../../container/web/herdr/public/app/bot-view.js';
+import { eventOf, panelOf, summariesOf } from '../../../container/studio/app/bot-view.js';
 
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'sbdata-'));
 fs.mkdirSync(path.join(DATA, 'swarmbox/addons/sysop/current'), { recursive: true });

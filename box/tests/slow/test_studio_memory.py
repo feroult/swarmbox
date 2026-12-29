@@ -11,7 +11,6 @@ chromium and the Studio's node_modules.
 """
 import json
 import os
-import subprocess
 import sys
 import time
 import unittest
@@ -55,8 +54,14 @@ def metrics(page):
     code = snap["snapshot"]["meta"]["node_types"][0].index("code")
     width, kind, size, nodes = len(fields), fields.index("type"), fields.index("self_size"), snap["nodes"]
     held = sum(nodes[i + size] for i in range(0, len(nodes), width) if nodes[i + kind] != code)
-    m = {x["name"]: x["value"] for x in page.send("Performance.getMetrics")["metrics"]}
-    return int(m["JSEventListeners"]), held
+    return min(listeners(page) for _ in range(5)), held
+
+
+def listeners(page):
+    """Those of the page after a forced GC. A redraw that falls in between leaves the listeners of the rows it replaced, until the next GC:
+    the fewest of a few looks are those the page holds."""
+    page.send("HeapProfiler.collectGarbage")
+    return int(next(x["value"] for x in page.send("Performance.getMetrics")["metrics"] if x["name"] == "JSEventListeners"))
 
 
 @unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
@@ -99,6 +104,8 @@ class StudioMemory(unittest.TestCase):
         listeners100, heap100 = self.metrics()
         self.switch(TABS[0])
         page.wait_for(SETTLED, 10, "the first tab again")
+        # the terminal that made room for this one is let go in a moment
+        studio_support.wait_until(lambda: self.metrics()[0] <= listeners100 + 10, 5, 0.5)
         listeners_back, _ = self.metrics()
         report = "listeners %d -> %d (back on the first tab %d), heap %.2f -> %.2f MB" % (
             listeners50, listeners100, listeners_back, heap50 / 1e6, heap100 / 1e6)
@@ -121,18 +128,15 @@ class StudioMemory(unittest.TestCase):
         self.assertTrue(page.eval("%s.__kept === true" % ACTIVE_PANE), "the cached tab's terminal was made again")
         self.assertEqual(page.eval(height), tall, "the cached tab lost scrollback")
 
-        # the server restarts on its port: the active terminal reconnects and takes typing again
-        server = self.stack.server
-        server.terminate()
-        server.wait(5)
+        # the gateway falls and comes back on its port: the active terminal reconnects and takes typing again
+        self.stack.end("gateway")
         page.wait_for("document.getElementById('term-wrap').classList.contains('term-loading')"
-                      " || document.getElementById('term-wrap').classList.contains('term-offline')", 10, "the page seeing the server gone")
-        self.stack.server = subprocess.Popen(server.args, env=self.stack.env, cwd=os.path.join(self.stack.dir, "web"),
-                                             stdin=subprocess.DEVNULL, stdout=self.stack._server_log, stderr=subprocess.STDOUT)
+                      " || document.getElementById('term-wrap').classList.contains('term-offline')", 10, "the page seeing the gateway gone")
+        self.stack.start_gateway()
         page.wait_for(SETTLED + " && !document.getElementById('term-wrap').classList.contains('term-offline')", 20, "the terminal reconnecting")
         # the background panes reattach too: none of them takes the selection
         selected = page.eval("%s.filter((r) => r.getAttribute('aria-selected') === 'true').map((r) => r.textContent)" % ROWS)
-        self.assertTrue(len(selected) == 1 and TABS[0] in selected[0], "the server restart moved the selection: %r" % selected)
+        self.assertTrue(len(selected) == 1 and TABS[0] in selected[0], "the fall moved the selection: %r" % selected)
         # typed where a user types: a click in the pane
         x, y = page.eval("(() => { const r = %s.querySelector('.xterm-screen').getBoundingClientRect();"
                          " return [r.left + r.width / 2, r.top + r.height / 2]; })()" % ACTIVE_PANE)

@@ -25,7 +25,7 @@ DIRS_SH = os.path.join(ROOT, "container", "scripts", "dirs.sh")
 MUX_DIR = os.path.join(ROOT, "container", "scripts", "mux")
 ADDONS = os.path.join(ROOT, "container", "addons")
 VOICE = voice_support.VOICE
-APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+APP = os.path.join(ROOT, "container", "studio", "app")
 FAKE_VOICE = '#!/bin/sh\nprintf "%s\\n" "$@" > "$FAKE_DIR/voice.argv"\n'
 
 

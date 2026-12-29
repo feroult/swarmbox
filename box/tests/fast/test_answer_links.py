@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from helpers import ROOT  # noqa: E402
 
 WEB = os.path.join(ROOT, "container", "web", "herdr")
+STUDIO = os.path.join(ROOT, "container", "studio")
 MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.path.join(WEB, "node_modules"))
            if os.path.isdir(os.path.join(p, "@xterm", "headless"))]
 
@@ -80,7 +81,7 @@ class AnswerLinksTest(unittest.TestCase):
             script = os.path.join(tmp, "t.mjs")
             with open(script, "w") as f:
                 f.write(SCRIPT)
-            r = subprocess.run(["node", script, "file://" + os.path.join(WEB, "public")], capture_output=True, text=True, timeout=30)
+            r = subprocess.run(["node", script, "file://" + STUDIO], capture_output=True, text=True, timeout=30)
         if r.returncode != 0:
             raise RuntimeError(r.stderr)
         cls.out = json.loads(r.stdout)

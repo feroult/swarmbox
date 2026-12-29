@@ -132,6 +132,11 @@ EXIT = {"usage": 2, "bad_body": 2, "no_session": 4, "no_backend": 4, "timeout": 
 YOUNG_S, SETTLE_S, SETTLE_MAX_S = 20.0, 1.0, 6.0     # a terminal this young is typed into once its screen stood still this long (_settle)
 PAST_TITLES = "swarmbox.past_titles"     # the label with the older titles of a tab, a JSON list, newest first
 MAX_PAST_TITLES = 4
+JOINS = frozenset(["\u200d"] + [chr(c) for c in range(0xe0020, 0xe0080)])    # what holds the parts of one emoji or flag together
+
+
+def clean_title(title):
+    return re.sub(r"\s+", " ", "".join(c if c.isprintable() or c in JOINS else " " for c in str(title or ""))).strip()[:240]
 
 
 def past_titles(raw):
@@ -1040,7 +1045,7 @@ class HerdrBackend(TabsBackend):
                 t.update(data, state="live")
             elif what == "finished":
                 t.update(data, state="finished", status=None)
-            elif what in ("labels", "title", "size", "turn", "keep"):
+            elif what in ("labels", "title", "size", "keep"):     # `turn` says the state of the agent in the place of the terminal's own
                 t.update(data)
         return []
 
@@ -1344,7 +1349,7 @@ class Tabs:
         src = str(source or "user").strip().lower()
         if src not in ("user", "auto"):
             raise usage_error("--source must be user or auto")
-        clean = re.sub(r"\s+", " ", "".join(c if c.isprintable() else " " for c in str(title or ""))).strip()[:60]
+        clean = clean_title(title)
         if not clean:
             raise TabsError("bad_body", "title cannot be empty")
         t = self.resolve(tab)
@@ -1420,35 +1425,45 @@ class Tabs:
                 "swarmbox.repo": data["repo_root"],
             })
         if title:
-            clean_t = re.sub(r"\s+", " ", "".join(c if c.isprintable() else " " for c in str(title))).strip()[:60]
+            clean_t = clean_title(title)
             if clean_t:
                 labels["swarmbox.title"] = clean_t
                 labels["swarmbox.title_source"] = "user"
         labels.update({k: v for k, v in (more_labels or {}).items() if k not in labels})
-        if not clean_name and not chat:
-            clean_name = self._free_name(labels.get("swarmbox.title") or ag)
-        if chat:
-            if ag == "shell" or args is not None or ask:
-                raise usage_error("--chat takes an agent, without --agent-args or --ask")
-            tid = self.backend.open_chat(ag, clean_cwd or os.path.expanduser("~"), labels)
-            if focus:
-                self.backend.focus_tab(Tab(tid, 0, tid, "", "", tid, [tid], False, tid))
-        elif args is not None or ask:
-            labels["swarmbox.agent"] = ag
-            tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, labels=labels, focus=focus, args=args, ask=ask)
-        elif ag != "shell" or labels:
-            labels["swarmbox.agent"] = ag
-            if not context:
-                labels["swarmbox.context"] = "off"
-            tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, labels=labels, focus=focus, resume=resume, context=context)
-        else:
-            tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, focus=focus)
+        with contextlib.nullcontext() if clean_name or chat else self._naming():
+            if not clean_name and not chat:
+                clean_name = self._free_name(labels.get("swarmbox.title") or ag)
+            if chat:
+                if ag == "shell" or args is not None or ask:
+                    raise usage_error("--chat takes an agent, without --agent-args or --ask")
+                tid = self.backend.open_chat(ag, clean_cwd or os.path.expanduser("~"), labels)
+                if focus:
+                    self.backend.focus_tab(Tab(tid, 0, tid, "", "", tid, [tid], False, tid))
+            elif args is not None or ask:
+                labels["swarmbox.agent"] = ag
+                tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, labels=labels, focus=focus, args=args, ask=ask)
+            elif ag != "shell" or labels:
+                labels["swarmbox.agent"] = ag
+                if not context:
+                    labels["swarmbox.context"] = "off"
+                tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, labels=labels, focus=focus, resume=resume, context=context)
+            else:
+                tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, focus=focus)
         res = {"ok": True, "tab": tid, "name": clean_name or ag, "agent": ag}
         if wt_info:
             res["worktree"] = wt_info
         if labels.get("swarmbox.title"):
             res["title"] = labels["swarmbox.title"]
         return res
+
+    @contextlib.contextmanager
+    def _naming(self):
+        """One terminal at a time takes a free name, until it is there with it: two that open together would find the same one free."""
+        folder = os.path.join(self.run_dir, "tabs")
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        with open(os.path.join(folder, "open.lock"), "a", encoding="utf-8") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            yield
 
     def _free_name(self, words):
         """A name of a terminal (`hc run --name`) no other has, from the words a person sees."""

@@ -33,7 +33,7 @@ esac
 exit 0
 '''
 
-# The Web Studio's /api/health as the host sees it: each call takes the next line of FAKE_CURL_SEQ (ok or down); ok when none is left.
+# The gateway of the box as the host sees it: each call takes the next line of FAKE_CURL_SEQ (ok or down); ok when none is left.
 FAKE_CURL = r'''#!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_CURL_LOG"
 a=ok
@@ -42,7 +42,7 @@ if [ -s "${FAKE_CURL_SEQ:-/nonexistent}" ]; then
     sed -i 1d "$FAKE_CURL_SEQ"
 fi
 [ "$a" = ok ] || exit 7
-printf '{"ok":true,"mux":"herdr"}\n'
+printf '{"api":"gateway-v1","blocks":{"box":true,"bots":true}}\n'
 '''
 
 
@@ -556,7 +556,7 @@ class JobTest(Base):
         self.assertEqual(rep[-1]["phase"], "done", r.stderr)
         with open(self.curl_log) as f:
             urls = [ln.split()[-1] for ln in f if ln.strip()]
-        self.assertEqual(urls, ["http://127.0.0.1:7681/api/health"] * 2, "once when it is up, once after the soak")
+        self.assertEqual(urls, ["http://127.0.0.1:7681/gateway/v1"] * 2, "once when it is up, once after the soak")
 
     def test_a_box_whose_web_studio_never_answers_runs_the_previous_one_again(self):
         self.podman()

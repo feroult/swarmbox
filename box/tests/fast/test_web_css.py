@@ -1,7 +1,7 @@
 """Every stylesheet of the Web Studio closes what it opens, and app.css styles no class that nothing builds.
 
 A brace lost in a merge (an `@media` block left open) does not fail any JavaScript check: the browser silently nests every rule after it
-inside that block, and those rules apply only at that width. This reads every .css file of container/web/herdr/public and the <style>
+inside that block, and those rules apply only at that width. This reads every .css file of container/studio and the <style>
 elements of its .html pages, and checks that braces balance outside comments and strings. It is checked against a small sheet of its own
 too, so a check that stopped finding anything would fail.
 
@@ -19,8 +19,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-WEB = os.path.join(ROOT, "container", "web", "herdr")
-PUBLIC = os.path.join(WEB, "public")
+WEB = PUBLIC = os.path.join(ROOT, "container", "studio")
 TOKENS = re.compile(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]', re.S)
 
 
@@ -54,9 +53,9 @@ def sheets():
 
 # Class prefixes the code completes at run time, and the file that does (None: a vendored library, not in this repository)
 DYNAMIC = {
-    "is-": "public/app/sysop-events.js",       # `is-${a.state}`, `is-${evPhase}`; also worktrees.js, palette.js, sysop-context.js
-    "tune-": "public/app/settings-models.js",  # `tune-${c.state}`
-    "tr-": "public/app/sysop-chat.js",         # `tr-${seg.t}`
+    "is-": "app/sysop-events.js",       # `is-${a.state}`, `is-${evPhase}`; also worktrees.js, palette.js, sysop-context.js
+    "tune-": "app/settings-models.js",  # `tune-${c.state}`
+    "tr-": "app/sysop-chat.js",         # `tr-${seg.t}`
     "xterm-": None,                            # the terminal's own DOM, built by xterm.js (/vendor)
 }
 CLASS = re.compile(r"\.(-?[_a-zA-Z][\w-]*)")

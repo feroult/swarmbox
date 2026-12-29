@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from helpers import ROOT  # noqa: E402
 
 WEB = os.path.join(ROOT, "container", "web", "herdr")
+STUDIO = os.path.join(ROOT, "container", "studio")
 MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.path.join(WEB, "node_modules"))
            if os.path.isdir(os.path.join(p, "@xterm", "headless"))]
 
@@ -290,8 +291,8 @@ class TerminalLinksTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="swarmbox-test-termlinks.")
         os.symlink(MODULES[0], os.path.join(cls.tmp, "node_modules"))
-        shutil.copyfile(os.path.join(WEB, "public", "app", "terminal-links.js"), os.path.join(cls.tmp, "terminal-links.js"))
-        shutil.copyfile(os.path.join(WEB, "public", "pathlinks.js"), os.path.join(cls.tmp, "pathlinks.js"))
+        shutil.copyfile(os.path.join(STUDIO, "app", "terminal-links.js"), os.path.join(cls.tmp, "terminal-links.js"))
+        shutil.copyfile(os.path.join(STUDIO, "pathlinks.js"), os.path.join(cls.tmp, "pathlinks.js"))
         with open(os.path.join(cls.tmp, "package.json"), "w") as f:
             f.write('{"type":"module"}\n')
         with open(os.path.join(cls.tmp, "run.mjs"), "w") as f:
@@ -447,7 +448,7 @@ class TerminalLinksTests(unittest.TestCase):
                 self.assertEqual(self.got[key], [], f"{key} falsely joined: {self.got[key]}")
 
     def test_wrapped_url_provider_is_registered_before_path_and_web_links_providers(self):
-        with open(os.path.join(WEB, "public", "app", "terminal.js"), encoding="utf-8") as f:
+        with open(os.path.join(STUDIO, "app", "terminal.js"), encoding="utf-8") as f:
             src = f.read()
         wrapped = src.index("createWrappedUrlLinkProvider(term)")
         paths = src.index("createTerminalPathLinkProvider(term, address)")
