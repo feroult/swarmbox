@@ -211,6 +211,7 @@ class StudioStack:
             "SWARMBOX_BOX_GIT": fake,
             "SWARMBOX_TEST_MODELS_BIN": "",   # as a box without the local-models addon: {"available": false}
             "SWARMBOX_NAME": "swarmbox-test-studio",
+            "SWARMBOX_CHAT_ENABLED": "1" if self.chat else "0",
             # the worktree's addons and agent-auth script: with --preserve-symlinks the server looks for them beside the stack's web folder
             "SWARMBOX_TEST_IMAGE_ADDONS": os.path.join(ROOT, "container", "addons"),
             "SWARMBOX_AGENT_AUTH_BIN": wrappers["swarmbox-agent-auth.py"],   # the same: the logins of the stack's empty HOME

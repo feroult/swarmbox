@@ -15,6 +15,7 @@
 # copied to /work/repo) and is removed when it ends. Nothing is written to the checkout and no port is published. herdr-core and the
 # Studio's installed files are mounted read-only when this machine has them (a box does), so the browser smoke runs; the tests that need
 # Podman (the image, real stacks, nested FUSE) cannot run in the container, and one line says which variable runs them on a host.
+# It runs as the owner of the checkout, whose files nobody else may be able to read (a box has umask 077).
 # Exit status: the runner's (0 passed, 1 a file failed, 2 usage); 3 when podman or the image is not there.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 3
@@ -51,9 +52,9 @@ NET=none
 TTY=
 [ "$SHELL_ONLY" = 0 ] || TTY=-it
 if [ "$SHELL_ONLY" = 1 ]; then
-    CMD='cp -r /src /work/repo 2>/dev/null; cd /work/repo/box && exec bash'
+    CMD='cp -r /src /work/repo && cd /work/repo/box && exec bash'
 else
-    CMD='cp -r /src /work/repo 2>/dev/null; cd /work/repo/box && HOME=/work/home TMPDIR=/tmp exec sh tests/run.sh "$@"'
+    CMD='cp -r /src /work/repo && cd /work/repo/box && HOME=/work/home TMPDIR=/tmp exec sh tests/run.sh "$@"'
 fi
 # SWARMBOX_TEST_SHOTS=<host folder>: the browser tests save their screenshots there (mounted at /shots)
 SHOTS_ARGS=
@@ -76,7 +77,7 @@ if [ "$SHELL_ONLY" = 0 ] && [ "$SEL" != fast ]; then
         "SWARMBOX_TEST_NETWORK=1 (and SWARMBOX_TEST_SUBID_FIX=1 inside a box)" >&2
 fi
 # shellcheck disable=SC2086  # TTY, SHOTS_ARGS and STUDIO_ARGS are empty or options
-podman run --rm $TTY $SHOTS_ARGS $STUDIO_ARGS --name "$NAME" --network "$NET" --read-only --userns=keep-id:uid=1000,gid=1000 \
+podman run --rm $TTY $SHOTS_ARGS $STUDIO_ARGS --name "$NAME" --network "$NET" --read-only --userns=keep-id:uid=1000,gid=1000 --user 1000:1000 \
     -e SWARMBOX_TEST_REAL=1 -e PYTHONDONTWRITEBYTECODE=1 -e LANG=C.UTF-8 \
     -v "$ROOT/..":/src:ro --tmpfs /work:rw,exec,mode=1777,size=4g --tmpfs /tmp:rw,exec,mode=1777,size=2g \
     "$IMAGE" sh -c "$CMD" test-slow "$SEL" "$@"

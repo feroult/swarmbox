@@ -65,6 +65,7 @@ import time
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SYSOP = "container/addons/sysop/lib/swarmbox_sysop/"
 VOICE = "container/addons/voice/lib/swarmbox_voice/"
+CORE = "container/core/"
 
 # (product file, weight). The number of mutants of a file is count * weight / sum(weights), at most the number of sites it has.
 TARGETS = [
@@ -80,6 +81,8 @@ TARGETS = [
     (VOICE + "front.py", 15), (VOICE + "server.py", 8), (VOICE + "stt.py", 5), (VOICE + "config.py", 2),
     ("dev/release.sh", 5), ("dev/release-check.sh", 4), ("dev/release-version.sh", 2),
     ("install.sh", 4), ("cloudflare-setup.py", 5),
+    (CORE + "sessions.mjs", 12), (CORE + "core.mjs", 14), (CORE + "facts.mjs", 6), (CORE + "journal.mjs", 6), (CORE + "requests.mjs", 5),
+    (CORE + "talk.mjs", 8), (CORE + "listen.mjs", 5), (CORE + "ws.mjs", 5), (CORE + "api.mjs", 4), (CORE + "shape.mjs", 6), (CORE + "schema.mjs", 4),
 ]
 
 # How likely each kind of mutation is chosen among the sites of a file.
@@ -362,7 +365,7 @@ def js_sites(text):
 def sites_for(path, text):
     if path.endswith(".py"):
         return py_sites(text)
-    if path.endswith(".js"):
+    if path.endswith((".js", ".mjs")):
         return js_sites(text)
     return sh_sites(text)
 
@@ -377,7 +380,7 @@ def valid(path, new_text):
             f.write(new_text)
             tmp = f.name
         try:
-            if path.endswith(".js"):
+            if path.endswith((".js", ".mjs")):
                 node = shutil.which("node")
                 return True if not node else subprocess.run([node, "--check", tmp], capture_output=True).returncode == 0
             first = new_text.split("\n", 1)[0]
@@ -434,7 +437,9 @@ def make_plan(root, count, seed, only):
 
 def test_files(root):
     found = []
-    for p in sorted(glob.glob(os.path.join(root, "tests", "**", "test_*.py"), recursive=True)):
+    for p in sorted(glob.glob(os.path.join(root, "tests", "**", "test_*.*"), recursive=True)):
+        if not p.endswith((".py", ".mjs")):
+            continue
         rel = os.path.relpath(p, root)
         if rel.split(os.sep)[1] == "e2e":
             continue
@@ -478,6 +483,8 @@ def covering_tests(root, product, durations=None, override=None):
     if override:
         names = set(override)
         return [t for t in all_tests if os.path.basename(t) in names]
+    if product.startswith(CORE):     # its tests drive it whole, by its API
+        return [t for t in all_tests if os.path.basename(t).startswith("test_core_")]
     cache = {}
     base = os.path.basename(product)
     stem = os.path.splitext(base)[0]
@@ -527,7 +534,8 @@ def run_test_file(slot, rel, timeout, extra_env):
     cand = os.path.join(repo, "tests", "support", "reap_run.py")
     if os.path.isfile(cand):
         reap = cand
-    cmd = [sys.executable] + ([reap, sys.executable] if reap else []) + [os.path.join(repo, rel)]
+    runner = ["node", "--test-reporter=" + os.path.join(repo, "tests", "support", "js_reporter.mjs")] if rel.endswith(".mjs") else [sys.executable]
+    cmd = ([sys.executable, reap] if reap else []) + runner + [os.path.join(repo, rel)]
     env = dict(os.environ, TMPDIR=tmp, HOME=slot["home"], PYTHONDONTWRITEBYTECODE="1", LANG=os.environ.get("LANG", "C.UTF-8"))
     env.update(extra_env)
     t0 = time.time()
@@ -618,6 +626,9 @@ def make_slots(root, n, work):
         base = os.path.join(work, "slot%d" % i)
         repo = os.path.join(base, "repo")
         shutil.copytree(root, repo, ignore=ignore, symlinks=True)
+        contracts = os.path.join(os.path.dirname(os.path.abspath(root)), "contracts")     # box-v1, read by the tests beside the box
+        if os.path.isdir(contracts):
+            shutil.copytree(contracts, os.path.join(base, "contracts"), symlinks=True)
         os.makedirs(os.path.join(base, "tmp"), exist_ok=True)
         os.makedirs(os.path.join(base, "home"), exist_ok=True)
         slots.put({"repo": repo, "tmp": os.path.join(base, "tmp"), "home": os.path.join(base, "home")})

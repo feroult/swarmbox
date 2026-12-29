@@ -9,7 +9,7 @@ e2e_box_up
 [ $# -gt 0 ] || set -- claude codex copilot grok opencode agy
 out=$(mktemp -d /tmp/stb-out.XXXXXX)
 pids=""
-for a in "$@"; do e2e_in node /repo/box/tests/e2e/core_agent.mjs "$a" "${E2E_ONLY:-}" > "$out/$a" 2>&1 & pids="$pids $!"; done
+for a in "$@"; do e2e_in env E2E_TOGETHER=$# E2E_LONG_MS="${E2E_LONG_MS:-120000}" node /repo/box/tests/e2e/core_agent.mjs "$a" "${E2E_ONLY:-}" > "$out/$a" 2>&1 & pids="$pids $!"; done
 rc=0
 for p in $pids; do wait "$p" || rc=1; done
 for a in "$@"; do echo "== $a"; cat "$out/$a"; done

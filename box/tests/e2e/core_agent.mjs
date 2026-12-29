@@ -1,5 +1,5 @@
 // One real agent, driven by box-v1 only (core_agents.sh runs it in the box). Every answer is checked against the contract by the client of the kit.
-//   node core_agent.mjs AGENT [only]
+//   node core_agent.mjs AGENT [only]     E2E_TOGETHER=N: N of these run now; the core is restarted once, when all of them have a turn in progress
 import { execFileSync } from 'node:child_process';
 import { answering, assert, client, doing, fold, fs, opening, path, say, sleep, until } from '../support/core/kit.mjs';
 
@@ -10,6 +10,12 @@ const api = Object.fromEntries(Object.entries(client('/tmp/swarmbox/core/box.soc
 const lab = path.join(process.env.HOME, 'lab', agent);
 const LONG = Number(process.env.E2E_LONG_MS) || 90000;
 let failed = 0;
+// Typed in a terminal, and the agent did not begin (one that has just started may drop it): a person looks, and sends it again.
+async function type(id, text) {
+  try { await api.act(id, 'messages', say(text)); return ''; } catch (err) { if (!/outcome_unknown/.test(err.message)) throw err; }
+  await api.act(id, 'messages', say(text));
+  return 'sent twice';
+}
 async function step(name, f) {
   if (only && !name.includes(only)) return;
   const t = Date.now();
@@ -40,12 +46,12 @@ let s;
 let ws;
 await step('a chat opens with a message and answers', async () => {
   const c = await cursor();
-  s = await open('Reply with exactly this word and nothing else: PINEAPPLE');
+  s = await open('My favourite fruit is the pineapple. What is my favourite fruit? Answer in one short sentence.');
   ws = await api.listen();
   ws.talk(s.id);
   const [end] = await ended(c, s.id);
   assert.equal(end.data.outcome, 'done');
-  assert.match((await api.session(s.id)).last_reply, /PINEAPPLE/);
+  assert.match((await api.session(s.id)).last_reply, /pineapple/i);
   assert.deepEqual(names(await since(c, s.id)), ['opened', 'turn_started', 'turn_ended']);
   return `${about.installed ? 'installed' : 'not installed'}, mode ${role('ask')}`;
 });
@@ -104,25 +110,29 @@ await step('a message waits for the end of the turn, another is taken back', asy
   const c = await cursor();
   await api.act(s.id, 'messages', say('Write 200 words about rain. Only write, run nothing.'));
   await until(async () => (await api.session(s.id)).state === 'working', 'the turn', LONG);
-  await api.act(s.id, 'messages', say('Reply with exactly: MANGO', { when: 'idle' }));
-  const { message_id: m } = await api.act(s.id, 'messages', say('Reply with exactly: PAPAYA', { when: 'idle' }));
+  await api.act(s.id, 'messages', say('Name the yellow or orange tropical fruit whose name begins with the letters MAN. One word.', { when: 'idle' }));
+  const { message_id: m } = await api.act(s.id, 'messages', say('Name the tropical fruit whose name begins with the letters PAP. One word.', { when: 'idle' }));
   assert.equal((await talk(s.id)).queue.length, 2);
   await api.act(s.id, 'actions', doing('unqueue', { message_id: m }));
   await ended(c, s.id, 2);
   await until(async () => (await api.session(s.id)).state === 'idle', 'idle', LONG);
   const all = await said(s.id);
-  assert.match(all, /MANGO/);
-  assert.doesNotMatch(all, /PAPAYA/);
+  assert.match(all, /mango/i);
+  assert.doesNotMatch(all, /papaya/i);
 });
 
 await step('the core falls in the middle of a turn: nothing is lost or told twice', async () => {
   const c = await cursor();
-  await api.act(s.id, 'messages', say('Write 150 words about snow, then the word KIWI. Only write, run nothing.'));
+  await api.act(s.id, 'messages', say('Write 150 words about snow, then name the small bird of New Zealand that cannot fly and gives its name to a fruit. Only write, run nothing.'));
   await until(async () => names(await since(c, s.id)).includes('turn_started'), 'the turn', LONG);
-  execFileSync('swarmbox-core', ['restart']);
+  const at = path.join(process.env.HOME, 'lab', 'at-the-fall');
+  fs.appendFileSync(at, `${agent}\n`);
+  const here = () => fs.readFileSync(at, 'utf8').trim().split('\n');
+  await until(() => here().length >= (Number(process.env.E2E_TOGETHER) || 1), 'the others', 240000);
+  if (here().at(-1) === agent) execFileSync('swarmbox-core', ['restart']);
   await ended(c, s.id);
   assert.deepEqual(names(await since(c, s.id)), ['turn_started', 'turn_ended']);
-  assert.match(await said(s.id), /KIWI/);
+  assert.match(await said(s.id), /kiwi/i);
 });
 
 await step('the same session in the terminal and back, with its memory', async () => {
@@ -131,16 +141,19 @@ await step('the same session in the terminal and back, with its memory', async (
   await until(async () => ['idle', 'waiting'].includes((await api.session(s.id)).state), 'the agent in the terminal', 60000);
   if ((await api.session(s.id)).state === 'waiting') { // does it trust this folder? A person says yes in the terminal
     const { tab } = JSON.parse(execFileSync('swarmbox-tabs', ['watch', '--once'], { encoding: 'utf8' })).tabs.find((x) => x.session === s.id);
-    for (const key of ['{Down}', '{Enter}']) { execFileSync('swarmbox-tabs', ['send', tab, '--input', key]); await sleep(500); }
+    execFileSync('swarmbox-tabs', ['send', tab, '--input', '{Down}']);
+    await until(() => /❯[^\n]*Yes/.test(JSON.parse(execFileSync('swarmbox-tabs', ['screen', tab], { encoding: 'utf8' })).text), 'the choice of yes');
+    execFileSync('swarmbox-tabs', ['send', tab, '--input', '{Enter}']);
   }
   await until(async () => (await api.session(s.id)).state === 'idle', 'idle in the terminal', 30000);
   const c = await cursor();
-  await api.act(s.id, 'messages', say('What was the first word I asked you to reply with? Answer with that word only.'));
+  const note = await type(s.id, 'What is my favourite fruit? Answer in one short sentence.');
   await ended(c, s.id);
   const back = await api.act(s.id, 'actions', doing('to_chat'));
   assert.equal(back.session.view, 'chat');
   assert.ok((await api.get('/v1/sessions')).sessions.filter((x) => x.folder.path === folder.path).length === 1 || before, 'it became two sessions');
-  await until(async () => /PINEAPPLE/.test((await said(s.id)).split('KIWI').pop()), 'what was said in the terminal', 30000);
+  await until(async () => /pineapple/i.test((await said(s.id)).split(/kiwi/i).pop()), 'what was said in the terminal', 30000);
+  return note;
 });
 
 await step('it closes, with an event', async () => {
@@ -154,9 +167,10 @@ await step('a terminal of its own: opened, told, closed', async () => {
   const t = await open(null, { view: 'terminal', mode: role('bypass') });
   assert.equal(t.view, 'terminal');
   await until(async () => (await api.session(t.id)).state === 'idle', 'idle', 90000);
-  await api.act(t.id, 'messages', say('Reply with exactly this word and nothing else: CHERRY'));
+  const note = await type(t.id, 'What is 6 times 7? Answer with the number.');
   await ended(c, t.id);
   assert.equal((await api.act(t.id, 'actions', doing('close'))).session.state, 'closed');
+  return note;
 });
 if (ws) ws.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');
