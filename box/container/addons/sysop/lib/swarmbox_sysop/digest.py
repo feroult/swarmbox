@@ -2,28 +2,19 @@
 agent's launcher hands to the agent (its system prompt, rules or developer instructions: the form each agent takes best), so a session in a new worktree does not spend its first minute exploring a repository
 that another session of the box already read.
 
-  writer  the resident service subscribes to `tab.events` on swarmbox-bus (its own group) in a daemon thread. A commit that has no file
-          gets one at once when the repository has a digest (a carry-forward: no model call); a model call (a new repository, an old
-          digest, a large change) runs in one worker thread, in the background.
-  reader  the shell function of an agent (`_sb_context` and `_sb_agent_run`, swarmbox_agents.py) that declares CONTEXT_ARGS (or calls
-          _sb_context from its own shell.sh: OpenCode): when <dir>/<HEAD>.md exists in the folder a session starts in, the agent gets
-          CONTEXT_ARGS with {context_file} = that file ({context_dir}, {context_toml}: other forms of it); no file, no words. The reader knows the
-          folder, the file name and the bus, nothing of the sysop. When the folder exists (autocontext is on) and the file does not, it
-          publishes `prepare` on tab.events and waits for the carry-forward (instant) or, the first time in a repository, for the
-          model (it says so on the terminal, Enter skips); then it publishes `session` (the file it passed, or none), which the sysop
-          records for the panel. When the service starts it also prepares the repositories the user works in (its sessions, recent folders).
+  writer  the resident service. A commit that has no file gets one at once when the repository has a digest (a carry-forward: no model
+          call); a model call (a new repository, an old digest, a large change) runs in one worker thread, in the background.
+  reader  who starts an agent (swarmbox-context, run by the shell function of an agent that declares CONTEXT_ARGS, for a terminal and for
+          the Chat) asks the bots of the box what there is for the folder (bots-v1, `contexts`), which comes here by the control socket
+          (control.py: context_ask, context_now, context_began). It knows nothing of the sysop: the answer is the file, that one is being
+          written (it says so on the terminal, and Enter skips) or that none comes; at the end it tells how the agent began, for the panel.
+          When the service starts it also prepares the repositories the user works in (its sessions, recent folders).
 
 THE FILES, in <SB_STATE_DIR>/sysop/digests (0700; files 0600):
   <commit>.md          what an agent reads: a short header, the digest, and the files changed since the digest was written, if any
   <commit>.json        what the panel shows of it: the repository, the commit the digest was written at and when, the files changed since
-  <commit>.wait        the model is writing the digest a launcher of that commit waits for: none could be carried (the first time), or
-                       the carried <commit>.md is far behind (`behind`: the launcher can start with it at once); the launcher shows that
-                       it waits (first line: the repository and why), up to 30 s, and the worker gives the commit its new file at the end
-  <commit>.none        no file comes for that commit now (the call failed, or waits for its retry): a waiting launcher starts at once
   repos/<key>.json     per repository (key: a hash of its common Git folder, shared by its worktrees): the commit the digest was made at
   repos/<key>.md       the digest itself, as the model wrote it
-  dirs/<commit>/       AGENTS.md, a copy of <commit>.md for an agent that reads a folder's rules (Antigravity: --add-dir), made by the
-                       launcher, pruned with <commit>.md
   sessions/<tab>.md    the exact text the last agent session of tab <tab> started with (a later rewrite of <commit>.md does not change it)
   sessions/<tab>.json  that session: tab, agent, folder, repository, commit, with or without context, the digest's commit, age and changes;
                        `waiting` while its launcher waits for the first digest of the repository
@@ -42,8 +33,7 @@ when a model call begins (and why), then `made` or `failed`; `session` records a
 each repository (its header in the sidebar) and each agent session (its card and title bar): preparing, with the context, or without
 it and why, and shows the exact text a session got.
 
-Turned off (`sysop.autocontext 0`), the service writes nothing and removes the folder when it starts (purge), so no launcher finds an old
-digest. Removing the sysop leaves the folder, but a digest is only used for its own commit: the next commit has none.
+Turned off (`sysop.autocontext 0`), the service writes nothing and removes the folder when it starts (purge). Removing the sysop leaves the folder, but a digest is only used for its own commit: the next commit has none.
 """
 import hashlib
 import json
@@ -54,12 +44,10 @@ import subprocess
 import threading
 import time
 
-from . import busclient, oneshot
+from . import oneshot
 from .agents import core, pick, registry
 from .autoname import append_system_event
 
-TOPIC = "tab.events"
-GROUP = "sysop-digest"
 REFRESH_S = 6 * 3600.0       # a digest older than this is made again (not carried) at the next commit
 MAX_CARRY = 40               # more files changed than this since the digest: made again, in the background
 WAIT_CHANGES = 100           # more files changed than this (or a top-level doc or manifest): a starting session waits for the new one
@@ -298,51 +286,13 @@ class Store:
         _write(os.path.join(repos, key + ".md"), body)
         _write(os.path.join(repos, key + ".json"), json.dumps(idx))
 
-    def save(self, commit, text, meta=None, keep_wait=False):
-        """Write <commit>.md (and its .json). It ends a wait for that commit, unless `keep_wait`: a carried file that a launcher may start
-        with while the model writes the new one (`behind`)."""
+    def save(self, commit, text, meta=None):
+        """Write <commit>.md (and its .json)."""
         root = _private(self.root)
         if meta is not None:
             _write(os.path.join(root, "%s.json" % commit), json.dumps(meta))
         _write(os.path.join(root, "%s.md" % commit), text)
-        if keep_wait:
-            self._unlink(commit, ".none")
-        else:
-            self.forget_none(commit)
         self.prune()
-
-    def mark_wait(self, commit, repo_name, reason):
-        """<commit>.wait: the model is writing the digest for this commit now; a launcher shows that it waits (it says the repository and
-        why on its first line)."""
-        self._unlink(commit, ".none")
-        _write(os.path.join(_private(self.root), "%s.wait" % commit), "%s\t%s\n" % (repo_name, reason))
-
-    def mark_none(self, commit, why=""):
-        """<commit>.none: no file comes for this commit now (a launcher waiting for one stops); its text says why."""
-        self._unlink(commit, ".wait")
-        _write(os.path.join(_private(self.root), "%s.none" % commit), (why or "") + "\n")
-
-    def forget_none(self, commit):
-        self._unlink(commit, ".none")
-        self._unlink(commit, ".wait")
-
-    def forget_waits(self):
-        """Remove every <commit>.wait (a service that starts writes nothing yet: a launcher would wait for a call that died)."""
-        try:
-            names = [n for n in os.listdir(self.root) if n.endswith(".wait")]
-        except OSError:
-            return
-        for n in names:
-            try:
-                os.unlink(os.path.join(self.root, n))
-            except OSError:
-                pass
-
-    def _unlink(self, commit, ext):
-        try:
-            os.unlink(os.path.join(self.root, commit + ext))
-        except OSError:
-            pass
 
     def save_session(self, tab, meta, text):
         """sessions/<tab>.json and .md: what the last session of `tab` started with."""
@@ -359,15 +309,6 @@ class Store:
 
     def prune(self, keep=MAX_FILES):
         self._prune_dir(self.root, keep, pair=True)
-        # dirs/<commit>/AGENTS.md: the copy a launcher made for an agent that takes a folder (Antigravity); it goes with <commit>.md
-        d = os.path.join(self.root, "dirs")
-        try:
-            names = os.listdir(d)
-        except OSError:
-            return
-        for n in names:
-            if COMMIT_RE.match(n) and not os.path.exists(os.path.join(self.root, n + ".md")):
-                shutil.rmtree(os.path.join(d, n), ignore_errors=True)
 
     @staticmethod
     def _prune_dir(root, keep, pair=False):
@@ -447,8 +388,7 @@ def carry(repo, store, clock=time.time, again=False, assessed=None):
         return "have", need
     if changes is None:
         return None, need
-    store.save(repo["head"], compose(repo, a["body"], a["base"], a["at"], changes), _meta(repo, a["base"], a["at"], len(changes), a["now"]),
-               keep_wait=not again)
+    store.save(repo["head"], compose(repo, a["body"], a["base"], a["at"], changes), _meta(repo, a["base"], a["at"], len(changes), a["now"]))
     return "carried", need
 
 
@@ -500,7 +440,7 @@ def known_dirs(env=None):
     home = e.get("HOME") or os.path.expanduser("~")
     box = core.Core(e, client="sysop", timeout=10.0)
     try:
-        sessions = sorted((s for s in box.sessions() if s["agent"]), key=lambda s: s["changed_at"], reverse=True)
+        sessions = sorted((s for s in box.sessions() if s["agent"] and s["listed"]), key=lambda s: s["changed_at"], reverse=True)
         found = [core.place_path(s["folder"], home) for s in sessions] + [f["path"] for f in box.call("GET", "/folders")["state"]["recent"]]
     except core.CoreError:
         return []
@@ -543,14 +483,13 @@ def write_now(repo, store, events_file, generator=default_generator, clock=time.
 
 
 class AutoContext:
-    """Follows the feed of the sessions, and the launchers on `tab.events` of the bus, to keep a digest for the commit each agent works on, and records the sessions that start
-    with one. A carry-forward is done at once in the subscriber thread (the launcher of a session may be waiting for it); a model call is
-    queued for the worker thread. Every outcome other than 'have' is one `autocontext <repo>@<commit>: ...` line in the service log."""
+    """Keeps a digest for the commit each agent works on (it follows the feed of the sessions), answers who starts an agent (ask, now, began)
+    and records the sessions that begin with one. A carry-forward is done at once, in the thread that asks; a model call is queued for the
+    worker thread. Every outcome other than 'have' is one `autocontext <repo>@<commit>: ...` line in the service log."""
 
-    def __init__(self, feed, bus, paths, generator=None, clock=time.time, log=None, backoff=(1.0, 5.0), env=None, prefetch_dirs=None):
+    def __init__(self, feed, paths, generator=None, clock=time.time, log=None, env=None, prefetch_dirs=None):
         self.feed = feed
         self.unfollow = None
-        self.bus = bus
         self.prefetch_dirs = prefetch_dirs  # () -> folders whose repositories get a digest when the service starts (known_dirs)
         self.store = Store(digests_dir(paths))
         self.events_file = paths.system_events
@@ -558,31 +497,21 @@ class AutoContext:
         home = getattr(paths, "oneshot_home", None)
         self.generator = generator or (lambda prompt: default_generator(prompt, env=env, home=home, log=self.log))
         self.clock = clock
-        self.backoff = backoff
         self.stopping = False
-        self.sub = None
-        self.thread = None
         self.worker = None
         self.failures = {}
         self._cond = threading.Condition()
         self._queue = {}        # repository key -> (repo, reason, tab, agent): the model calls to make, one per repository, in order
         self._busy = None       # the key of the call running now
         self._busy_reason = ""
-        self._waiting = {}      # repository key -> {commit: (repo, reason, changes)}: the commits launchers wait for while its call runs
+        self._waiting = {}      # repository key -> {commit: (repo, reason, changes)}: the commits that get their file when its call ends
 
     def start(self):
-        if self.thread is not None:
+        if self.worker is not None:
             return
-        try:
-            _private(self.store.root)     # the folder tells the launchers that autocontext is on: they report every session from now
-            self.store.forget_waits()
-        except OSError as e:
-            self.log("autocontext: cannot make %s: %s" % (self.store.root, e))
         if self.prefetch_dirs is not None:
             self.prefetch(self.prefetch_dirs())
         self.unfollow = self.feed.follow(self.handle_event)
-        self.thread = threading.Thread(target=self._run, name="sysop-autocontext", daemon=True)
-        self.thread.start()
         self.worker = threading.Thread(target=self._work, name="sysop-autocontext-worker", daemon=True)
         self.worker.start()
 
@@ -592,83 +521,62 @@ class AutoContext:
             self._cond.notify_all()
         if self.unfollow is not None:
             self.unfollow()
-        sub = self.sub
-        if sub is not None:
-            try:
-                sub.close()
-            except Exception:
-                pass
 
-    def _run(self):
-        wait, hi = self.backoff
-        while not self.stopping:
-            began = None
-            try:
-                sub = self.bus.subscribe(TOPIC, GROUP)
-            except busclient.BusError:
-                pass
-            else:
-                self.sub = sub
-                began = self.clock()
-                try:
-                    for env in sub:
-                        if self.stopping:
-                            break
-                        try:
-                            self.handle_event(env.get("body") if isinstance(env, dict) else None)
-                        except Exception as e:
-                            self.log("autocontext event error: %r" % (e,))
-                except busclient.BusError:
-                    pass
-                finally:
-                    sub.close()
-                    self.sub = None
-            if self.stopping:
-                return
-            if began is not None and self.clock() - began > 10:
-                wait = self.backoff[0]
-            with self._cond:
-                self._cond.wait(wait)
-            wait = min(hi, wait * 2)
+    @staticmethod
+    def _about(cwd, agent, tab):
+        """(repository, agent id, tab or ''), or None when it is not about an agent in a repository."""
+        name = os.path.basename(str(agent or "").strip().split(" ")[0]).lower()
+        agent = registry.resolve(name)
+        repo = repo_of(cwd) if agent and str(cwd or "").startswith("/") else None
+        return (repo, agent, tab if TAB_RE.match(str(tab or "")) else "") if repo else None
 
     def handle_event(self, body):
-        """One event of a tab. A `session` from an agent's launcher is recorded; any event of an agent tab (the launcher's `prepare` and
-        `session`, from the bus, and what the feed says of its turns) gets its commit a file. Returns what happened to the commit ('have', 'carried', None
-        when there is no file yet), or False when the event is not about an agent in a repository."""
-        if not isinstance(body, dict):
-            return False
-        cwd = str(body.get("cwd") or "")
-        name = os.path.basename(str(body.get("agent") or "").strip().split(" ")[0]).lower()
-        agent = registry.resolve(name)
-        if not cwd.startswith("/") or not agent:
-            return False
-        tab = str(body.get("tab") or "")
-        tab = tab if TAB_RE.match(tab) else ""
-        repo = repo_of(cwd)
-        if repo is None:
-            return False
-        off = body.get("off") is True
-        what = None if off else self.ensure(repo, tab, agent)
-        if not off and str(body.get("event") or "") == "prepare" and tab:
-            held = self.held(repo) if what is not None else (self.hold(repo) and self.held(repo))
-            if held:
-                self.record_waiting(repo, tab, agent, cwd, *held)
-        if str(body.get("event") or "") == "session":
-            self.record_session(repo, tab, agent, cwd, str(body.get("context") or ""), skipped=body.get("skipped") is True, off=off)
-        return what
+        """An event of an agent's tab (the feed): its commit gets a file. Returns what happened to the commit ('have', 'carried', None when
+        there is no file yet), or False when the event is not about an agent in a repository."""
+        about = self._about(body.get("cwd"), body.get("agent"), body.get("tab"))
+        return self.ensure(about[0], about[2], about[1]) if about else False
+
+    # ---- who starts an agent
+
+    def ask(self, cwd, agent, tab=""):
+        """An agent is about to begin in `cwd`: what there is for it. A digest that is missing is carried forward now, or queued."""
+        about = self._about(cwd, agent, tab)
+        if about is None:
+            return {"state": "none"}
+        repo, agent, tab = about
+        what = self.ensure(repo, tab, agent)
+        held = self.held(repo) if what is not None else self.hold(repo)
+        if held and tab:
+            self.record_waiting(repo, tab, agent, cwd, *held)
+        return self.now(repo["head"], repo["name"])
+
+    def now(self, commit, name=""):
+        """What there is for `commit` now: {"state": "ready"|"writing"|"none", "file", "repository", "reason"}. A `file` beside `writing` is
+        the digest before."""
+        if not COMMIT_RE.match(str(commit)):
+            return {"state": "none"}
+        with self._cond:
+            w = next((x[commit] for x in self._waiting.values() if commit in x), None)
+        there = self.store.has(commit)
+        return {"state": "writing" if w else "ready" if there else "none", "file": self.store.file(commit) if there else None,
+                "repository": w[0]["name"] if w else name or str(self.store.meta(commit).get("repo") or ""), "reason": w[1] if w else None}
+
+    def began(self, cwd, agent, tab="", commit="", given=False, outcome=None):
+        """An agent began in `cwd`, with the file of `commit` (`given`) or without one; outcome: `skipped` (the user pressed Enter while it was
+        written), `off` (the user started it without context)."""
+        about = self._about(cwd, agent, tab)
+        if about is not None:
+            self.record_session(about[0], about[2], about[1], cwd, commit if given else "", skipped=outcome == "skipped", off=outcome == "off")
 
     def ensure(self, repo, tab="", agent=""):
-        """Carry the digest forward to HEAD now when it can be; queue a model call when one is needed. A digest far `behind` HEAD also
-        gets <commit>.wait (before the carried file, so a launcher never sees the file without it) while its call is queued or running.
+        """Carry the digest forward to HEAD now when it can be; queue a model call when one is needed. While the call for a digest
+        far `behind` HEAD is queued or running, who asks for that commit is told that a new one comes.
         Returns 'have', 'carried' or None."""
         try:
             a = assess(repo, self.store, self.clock)
             if a["need"] == "behind" and a["changes"] is not None:
                 self.queue(repo, "behind", tab, agent)
-                with self._cond:     # the mark under the lock: the worker's release (which removes it) cannot come in between
-                    if self._busy == repo["key"] or repo["key"] in self._queue:
-                        self._waiting.setdefault(repo["key"], {})[repo["head"]] = (repo, "behind", len(a["changes"]))
-                        self.store.mark_wait(repo["head"], repo["name"], "behind")
+                self.hold(repo, "behind", len(a["changes"]))
             what, need = carry(repo, self.store, self.clock, assessed=a)
         except OSError as e:
             self.log("autocontext %s@%s: cannot write: %s" % (repo["name"], repo["head"][:7], e))
@@ -714,42 +622,37 @@ class AutoContext:
             self.log("autocontext: %d repositor%s you use queued for a digest" % (queued, "y" if queued == 1 else "ies"))
         return queued
 
-    def hold(self, repo):
-        """A launcher waits for the file of HEAD and none could be carried: <commit>.wait while a model call for the repository is queued
-        or running (the worker gives this commit its file when the call ends), else <commit>.none with why."""
-        try:
-            with self._cond:     # the mark under the lock: the worker's release (which removes it) cannot come in between
-                busy = self._busy == repo["key"] or repo["key"] in self._queue
-                if busy:
-                    reason = self._queue[repo["key"]][1] if repo["key"] in self._queue else self._busy_reason
-                    self._waiting.setdefault(repo["key"], {})[repo["head"]] = (repo, reason, 0)
-                    self.store.mark_wait(repo["head"], repo["name"], reason)
-            if busy:
-                return True
-            f = self.failures.get(repo["key"])
-            why = ("the last call failed less than %d min ago" % (RETRY_S // 60)) if f else "no digest yet"
-            self.store.mark_none(repo["head"], why)
-        except OSError as e:
-            self.log("autocontext %s: cannot mark %s: %s" % (repo["name"], repo["head"][:7], e))
-        return False
-
-    def release(self, key, made, why=""):
-        """The model call of a repository ended: each commit a launcher waits for gets its file (carried from the new digest) or a .none."""
+    def hold(self, repo, reason=None, changes=0):
+        """HEAD gets its file when the model call of the repository ends (release), if one is queued or running: (reason, changes), else None."""
+        key = repo["key"]
         with self._cond:
-            waiting = self._waiting.pop(key, {})
-        for head, (repo, _reason, _changes) in waiting.items():
-            try:
-                if made and carry(repo, self.store, self.clock, again=True)[0] is not None:
-                    continue
-                if self.store.has(head):
-                    self.store.forget_none(head)    # behind: the launcher starts with the carried file
-                else:
-                    self.store.mark_none(head, why or "the digest could not be written")
-            except OSError:
-                pass
+            if self._busy != key and key not in self._queue:
+                return None
+            reason = reason or (self._queue[key][1] if key in self._queue else self._busy_reason)
+            self._waiting.setdefault(key, {})[repo["head"]] = (repo, reason, changes)
+        return reason, changes
+
+    def release(self, key, made):
+        """The model call of a repository ended: each commit that waits for it gets its file from the new digest, when there is one. The files are
+        written first, then nobody waits: who asks meanwhile is not told that none comes."""
+        done = set()
+        while True:
+            with self._cond:
+                left = {h: w for h, w in self._waiting.get(key, {}).items() if h not in done}
+                if not left:
+                    self._waiting.pop(key, None)
+                    self._busy = None
+                    return
+            for head, (repo, _reason, _changes) in left.items():
+                done.add(head)
+                try:
+                    if made:
+                        carry(repo, self.store, self.clock, again=True)
+                except OSError as e:
+                    self.log("autocontext %s@%s: cannot write: %s" % (repo["name"], head[:7], e))
 
     def held(self, repo):
-        """(reason, changes) when a launcher of HEAD waits for a model call of the repository (hold, or a digest `behind`), else None."""
+        """(reason, changes) while HEAD waits for a model call of the repository, else None."""
         with self._cond:
             w = self._waiting.get(repo["key"], {}).get(repo["head"])
         return (w[1], w[2]) if w else None
@@ -760,8 +663,8 @@ class AutoContext:
             return self._busy == key or key in self._queue
 
     def record_waiting(self, repo, tab, agent, cwd, reason="new", changes=0):
-        """The launcher of `tab` waits for a digest of the repository (the first one, or a new one when the last is `behind`, with how many
-        files changed since): sessions/<tab>.json says so (its card shows "preparing context"), until its `session` replaces it."""
+        """The agent of `tab` waits for a digest of the repository (the first one, or a new one when the last is `behind`, with how many
+        files changed since): sessions/<tab>.json says so (its card shows "preparing context"), until it begins."""
         rec = {"tab": tab, "agent": agent, "cwd": cwd, "repo": repo["name"], "key": repo["key"], "commit": repo["head"][:12],
                "context": False, "waiting": True, "reason": reason, "changes": int(changes or 0), "at": float(self.clock())}
         try:
@@ -769,23 +672,17 @@ class AutoContext:
         except OSError as e:
             self.log("autocontext session %s: cannot write: %s" % (tab, e))
 
-    def record_session(self, repo, tab, agent, cwd, context, skipped=False, off=False):
-        """An agent session started in `repo`, with the file `context` (its launcher says which) or without one (`skipped`: the user
-        pressed Enter while it was written; `off`: the user started it without context): sessions/<tab> and a `session` event."""
-        commit = repo["head"]
-        root = os.path.realpath(self.store.root)
-        text, meta = None, {}
-        if context and not off:
-            real = os.path.realpath(context)
-            name = os.path.basename(real)
-            if os.path.dirname(real) == root and name.endswith(".md") and COMMIT_RE.match(name[:-3]):
-                commit = name[:-3]
-                try:
-                    with open(real, encoding="utf-8") as f:
-                        text = f.read()
-                except OSError:
-                    text = None
-                meta = self.store.meta(commit)
+    def record_session(self, repo, tab, agent, cwd, given, skipped=False, off=False):
+        """An agent began in `repo` with the file of the commit `given`, or without one ('')."""
+        commit, text, meta = repo["head"], None, {}
+        if given and not off and COMMIT_RE.match(given):
+            commit = given
+            try:
+                with open(self.store.file(commit), encoding="utf-8") as f:
+                    text = f.read()
+            except OSError:
+                pass
+            meta = self.store.meta(commit)
         now = float(self.clock())
         writing = self.writing(repo["key"])
         rec = {"tab": tab, "agent": agent, "cwd": cwd, "repo": repo["name"], "key": repo["key"], "commit": commit[:12],
@@ -819,10 +716,7 @@ class AutoContext:
                 got = write_now(fresh, self.store, self.events_file, self.generator, self.clock, self.failures, reason=reason, tab=tab,
                                 agent=agent, log=self.log)
             finally:
-                with self._cond:
-                    self._busy = None
-                why = "the call failed (see the sysop panel)" if got == "failed" else "the last call failed a moment ago"
-                self.release(key, got in ("made", "have"), why)
+                self.release(key, got in ("made", "have"))
 
     def run_one(self, cwd, tab="", agent="", reason=None):
         """Bring the digest of the repository of `cwd` up to date now, in this thread (the tests, `swarmbox-sysop context`): returns

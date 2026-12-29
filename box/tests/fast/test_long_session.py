@@ -100,7 +100,7 @@ class Sysop(unittest.TestCase):
         self.assertEqual(sorted(namer._tab_state), ["a0", "a1", "a2"])
 
     def test_summary_forgets_closed_tabs_and_keeps_the_sysops_own(self):
-        s = summary.Summarizer(None, None, self.paths, setting="auto", audit=self.audit, tabs=self.tabs,
+        s = summary.Summarizer(None, self.paths, setting="auto", audit=self.audit, tabs=self.tabs,
                                reader=lambda inp: '{"text": "Ran the tests.", "attention": "none"}', clock=lambda: self.now,
                                log=lambda m: None, env=self.env, requests=lambda a, c: [])
         os.makedirs(os.path.dirname(self.paths.watching), exist_ok=True)

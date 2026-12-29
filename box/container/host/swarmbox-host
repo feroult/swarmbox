@@ -102,7 +102,7 @@ is_file_key() {
     case $1 in
         WORKSPACE|HOSTNAME|TZ|INIT|PORTS|HOST_ACCESS|GPU|KVM|BROWSER_URL|WEB|WEB_PORT|WITH|AGENT|YOLO|ENV_KEYS|IMAGE|CLOUDFLARE_TUNNEL_TOKEN) return 0 ;;
         voice.language|voice.stt.model|voice.stt.device|voice.stt.vocabulary) return 0 ;;
-        sysop.brain|sysop.model|sysop.autonomy|sysop.autoname|sysop.autocontext|sysop.summaries|sysop.countdown|sysop.max_steps|sysop.max_seconds|sysop.topic|sysop.group) return 0 ;;
+        sysop.brain|sysop.model|sysop.autonomy|sysop.autoname|sysop.autocontext|sysop.summaries|sysop.countdown|sysop.max_steps|sysop.max_seconds) return 0 ;;
         chat.enabled|chat.keep_days) return 0 ;;
         previews.flat) return 0 ;;
         models.model|models.device|models.context|models.idle|models.vision) return 0 ;;
@@ -132,7 +132,7 @@ env_of() {
     ENV_OF=SWARMBOX_$ENV_OF
 }
 VOICE_KEYS='voice.language voice.stt.model voice.stt.device voice.stt.vocabulary'
-SYSOP_KEYS='sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group'
+SYSOP_KEYS='sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds'
 CHAT_KEYS='chat.enabled chat.keep_days'   # the Chat of the Web Studio (docs/chat-mode.md); days the log of a closed chat stays
 PREVIEWS_KEYS='previews.flat'   # the Studio hosts whose previews are flat (<N>-<label>.<parent>, docs/previews.md); empty: none
 MODELS_KEYS='models.model models.device models.context models.idle models.vision'
@@ -167,8 +167,6 @@ default_val() {
         addons.downloads) DEFAULT_VAL=2 ;;
         addons.auto_update) DEFAULT_VAL=1 ;;
         models.vision) DEFAULT_VAL=on ;;
-        sysop.topic) DEFAULT_VAL=goal ;;
-        sysop.group) DEFAULT_VAL=sysop ;;
         sysop.brain) DEFAULT_VAL=auto ;;
         sysop.model) DEFAULT_VAL=auto ;;
         sysop.autonomy) DEFAULT_VAL=full-auto ;;
@@ -547,14 +545,6 @@ valid_addon_name() {
     return 0
 }
 
-# A bus topic or group name: [a-z0-9][a-z0-9._-]{0,62} (the charset of swarmbox-bus).
-valid_topic_name() {
-    case $1 in
-        ''|[!a-z0-9]*|*[!a-z0-9._-]*) return 1 ;;
-    esac
-    [ "${#1}" -le 63 ]
-}
-
 valid_env_name() {
     case $1 in
         ''|[!A-Za-z_]*|*[!A-Za-z0-9_]*) return 1 ;;
@@ -832,14 +822,8 @@ validate_value() {
                 valid_int_range "$V_OUT" 10 3600 || { _bad "it must be 0 (unlimited) or a whole number of seconds from 10 to 3600."; return 1; }
             fi
             ;;
-        sysop.topic)
-            valid_topic_name "$V_OUT" || { _bad "it must be a bus topic name: lower-case letters, digits, '.', '_' and '-', starting with a letter or digit, at most 63 characters."; return 1; }
-            ;;
         previews.flat)
             valid_list valid_flat_host "$V_OUT" || { _bad "it must be a comma list, without spaces, of the Studio's own hosts in lower case, such as mybox.example.com (its previews are then 3030-mybox.example.com)."; return 1; }
-            ;;
-        sysop.group)
-            valid_topic_name "$V_OUT" || { _bad "it must be a group name: lower-case letters, digits, '.', '_' and '-', starting with a letter or digit, at most 63 characters."; return 1; }
             ;;
         CLOUDFLARE_TUNNEL_TOKEN)
             case $V_OUT in

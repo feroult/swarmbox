@@ -34,11 +34,6 @@ def state_root(env=None):
     return os.path.join(base.rstrip("/") or "/", "swarmbox")
 
 
-def bus_socket(env=None):
-    e = _env(env)
-    return e.get("SB_BUS_SOCKET") or os.path.join(run_root(e), "bus.sock")
-
-
 def private_dir(path):
     """Make `path` (and its missing parents) and return it, mode 0700, a real folder of this user."""
     parent = os.path.dirname(path.rstrip("/")) or "/"
@@ -66,7 +61,6 @@ class Paths:
         self.run = os.path.join(run_root(self.env), "sysop")
         self.state = os.path.join(state_root(self.env), "sysop")
         self.goals = os.path.join(self.state, "goals")
-        self.socket = bus_socket(self.env)
 
     def make(self):
         for d in (self.run, self.state, self.goals):

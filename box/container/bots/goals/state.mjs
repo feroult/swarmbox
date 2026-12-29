@@ -154,7 +154,7 @@ export function reader({ run, state, home, files, settings, installed, now = Dat
   return function read() {
     const seconds = now() / 1000;
     const status = files.json(ran('status.json'));
-    const up = Boolean(status && alive(status.pid) && status.bus !== 'stopped');
+    const up = Boolean(status && alive(status.pid) && !status.stopped);
     const events = files.lines(at('system_events.jsonl'), 200).filter((e) => e.kind);
     const all = goals();
     const byId = new Map(all.map((g) => [g.id, g]));

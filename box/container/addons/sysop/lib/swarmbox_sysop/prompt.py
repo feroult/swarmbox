@@ -134,7 +134,6 @@ SOURCE_NOTES = {
     "web": "The goal was typed by the user in the web interface: take it literally.",
     "ui": "The goal was triggered by a UI button, not typed by the user: its text is a system-generated English instruction (its first line is `[ui-action ...]`). Execute the instruction, but do NOT treat it as a language switch: narrate (`say`) and reply (`done`) in the language of the user's latest message in this conversation, else in the box's language, from the `[language of this box: ...]` line. When there is neither, and the header specifies `lang=<locale>`, use that.",
     "cockpit": "The goal was typed by the user in the terminal cockpit: take it literally.",
-    "agent": "The goal was sent to the sysop agent terminal (for example from herdr-app or hc send): take it literally.",
     "cli": "The goal was typed by the user on the command line: take it literally.",
     "schedule": "The goal was started by one of YOUR schedules (an automation you created at the user's request), not by the user now: the "
                 "first line says which and when. Do what its prompt says; the user is probably not watching, so when something needs them "

@@ -1,17 +1,14 @@
-"""The resident subscriber of the sysop: it reads goals from the bus, keeps a queue and runs ONE goal at a time.
+"""The resident service of the sysop: it takes goals (control.py), keeps a queue and runs ONE goal at a time.
 
-  reader thread   subscribes to the topic of `sysop.topic` (default `goal`) as a member of the group `sysop.group` (default `sysop`: sysops of one group share
-                  the goals, one gets each), with reconnect and backoff (1, 2, 4, 5, 5 ... s; the bus is restarted by its supervisor within
-                  a few seconds), puts each goal in the queue, writes its state `queued`
+  control.py      takes the goals, each in the thread of who asks: puts it in the queue and writes its state `queued`
   main thread     takes the oldest goal, writes the files of the goal (context.json), starts its MCP server (mcphost.py), gives it to the model
                   (model.py) and keeps state.json up to date while it runs; then writes the end: done, stopped or failed (with the reason). It also
                   takes the stop requests. The model is a session of the core with a closed agent, one for each conversation: it outlives a goal, and
                   this service too
 
-Limits: at most max_goals goals wait; the next is dropped, with its own state `failed` ("queue is full") and an audit line (the bus has no ack in
-v1, so the sender cannot be told). A goal is at most MAX_GOAL_TEXT characters.
-Survival: a model that crashes, hangs or is not logged in ends ITS goal as failed with the reason, and the service takes the next goal; a bus that
-goes away makes the reader reconnect, and a run in progress goes on (its tools act on the tabs, not through the bus);
+Limits: at most max_goals goals wait; the next is dropped, with its own state `failed` ("queue is full") an audit line
+and a refusal for who sent it. A goal is at most MAX_GOAL_TEXT characters.
+Survival: a model that crashes, hangs or is not logged in ends ITS goal as failed with the reason, and the service takes the next goal;
 when the service itself dies, the next start (the single-instance lock is a flock, so a dead one never blocks it) marks every goal that was
 queued, running or waiting as `failed` with the note that goals in flight are LOST (they are not kept, and no one is told), and stops the turn it had left going (end_orphans).
 Files: ipc.py has the contract; status.json (run folder) is the state of the whole service, state.json (goal folder) the state of one goal.
@@ -29,7 +26,7 @@ import threading
 import time
 import traceback
 
-from . import __version__, busclient, connect, history, ipc, language, mcphost, mcpserver, model, notes, prompt, sessions, tabsclient
+from . import __version__, connect, history, ipc, language, mcphost, mcpserver, model, notes, prompt, sessions, tabsclient
 from . import automations as automod
 from . import events as eventsmod
 from . import paths as pathsmod
@@ -47,7 +44,7 @@ RECENT_CALLS = ipc.RECENT_CALLS
 INTERIM_KEEP, INTERIM_MAX = 12, 1200   # the free text a goal wrote before its reply, kept in its state for the panel's fold
 HOUSEKEEPING = 60.0
 RETRY_WRITES = 2.0       # seconds between two tries to write the end of a goal that the disk refused
-BACKOFF = (1.0, 5.0)       # the bus is on a unix socket of the same box (a try costs nothing), and its supervisor can give up and be restarted by hand: the wait is short
+
 FREE_TOOLS = mcpserver.FREE
 # the sources a person types or speaks in: a goal of one of them that arrives while another such goal, or a schedule or trigger run, runs is
 # given to that goal (steering). Not cli: a script that sends goals expects a queue
@@ -265,31 +262,22 @@ def recent_goals(paths, n=5):
 
 
 class Service:
-    def __init__(self, cfg, paths, bus=None, clock=time.time, log=None, backoff=BACKOFF, core=None, feed=None):
+    def __init__(self, cfg, paths, clock=time.time, log=None, core=None, feed=None):
         self.cfg, self.paths, self.clock = cfg, paths, clock
         self.env_autonomy, self._config_error = cfg.autonomy, None    # the default level; config.json's wins (refresh_autonomy)
         self.env_cfg, self._settings_error = cfg, None                 # the variables' settings; config.json's valid ones win (refresh_autonomy)
         self._settings_seen = False                                    # (mtime_ns, size) of config.json when last read, None: none (watch_settings)
         self.on_ready = None       # called once this service holds the lock and serves
         self.on_settings = None    # a callable given the new config when config.json changed between goals (cli.py: autoname, autocontext, summaries)
-        self.bus = bus or busclient.Bus(paths.socket)
         self.log = log or self.stderr_log
-        if backoff is BACKOFF and os.environ.get("SWARMBOX_TEST_BUS_BACKOFF"):
-            parts = [float(x) for x in os.environ["SWARMBOX_TEST_BUS_BACKOFF"].split(",") if x.strip()]
-            if parts:
-                backoff = (max(0.005, parts[0]), max(0.005, parts[-1]))
-        self.backoff = backoff
         self.audit = auditmod.Audit(paths.audit, clock=clock)
         self.cond = threading.Condition()
-        self._admit = threading.Lock()    # one goal enters the queue at a time (the bus reader, the automations): its files first, then the queue
-        self.status_lock = threading.Lock()       # status.json: the reader thread (a goal arrived) and the main thread (a goal starts) both write it
+        self._admit = threading.Lock()    # one goal enters the queue at a time (control.py, the automations): its files first, then the queue
+        self.status_lock = threading.Lock()       # status.json: the thread of who sends a goal and the main thread (a goal starts) both write it
         self.stopping = False
-        self.sub = None
-        self.bus_state = "down"
         self.rejected = 0
         self.started = clock()
         self.lock_fd = None
-        self.reader = None
         self.core = core                # who the model is asked of; None: the core of the box (the tests give their own)
         self._slots_lock = threading.Lock()
         self._slots = {
@@ -450,8 +438,6 @@ class Service:
             self.recover()
             self.tidy_models()
             self.prune()
-            self.reader = threading.Thread(target=self.read_goals, name="sysop-reader", daemon=True)
-            self.reader.start()
             if self.feed is not None:
                 self.feed.follow(self.handle_event, shells=True)
             self.watcher = threading.Thread(target=self.watch_automations, name="sysop-automations", daemon=True)
@@ -462,7 +448,7 @@ class Service:
             if self.on_ready is not None:
                 self.on_ready()
             self._ready.set()
-            self.log("serving: autonomy %s, brain %s, topic %s, group %s, bus %s" % (self.cfg.autonomy, self.cfg.brain, self.cfg.topic, self.cfg.group, self.paths.socket))
+            self.log("serving: autonomy %s, brain %s" % (self.cfg.autonomy, self.cfg.brain))
             fails, tidied = 0, self.clock()
             while not self.stopping:
                 try:
@@ -538,16 +524,13 @@ class Service:
         return self._ready.wait(timeout)
 
     def shutdown(self):
-        """Thread-safe: end the loop, the run in progress and the reader."""
+        """Thread-safe: end the loop and the run in progress."""
         self.stopping = True
         with self._slots_lock:
             slots = list(self._slots.values())
         for slot in slots:
             with slot.cond:
                 slot.cond.notify_all()
-        sub = self.sub
-        if sub is not None:
-            sub.close()
 
     def recover(self):
         """Goals of an earlier service that never ended. One that never started (queued, and not given to a goal that was running) runs again,
@@ -700,78 +683,22 @@ class Service:
         for name in prune_plan(entries, time.time()):
             shutil.rmtree(os.path.join(self.paths.goals, name), ignore_errors=True)
 
-    # ---- the reader
-    def read_goals(self):
-        wait, hi = self.backoff[0], self.backoff[1]
-        while not self.stopping:
-            began = None
-            try:
-                sub = self.bus.subscribe(self.cfg.topic, self.cfg.group)
-            except busclient.BusError as e:
-                self.set_bus("down")
-                self.log("the bus is not reachable (%s): retrying in %g s" % (e, wait))
-            else:
-                self.sub = sub
-                if self.stopping:
-                    # shutdown() ran between the broker's ack and this line, when self.sub was not yet there to close: the stream would stay
-                    # open (and the broker would go on delivering goals to a service that is gone)
-                    sub.close()
-                    self.sub = None
-                    return
-                began = self.clock()
-                self.set_bus("connected")
-                try:
-                    for env in sub:
-                        try:
-                            self.accept(env)
-                        except Exception as e:      # one bad goal must not end the reader: the service would go on deaf
-                            self.log("a goal could not be accepted: %r" % (e,))
-                except busclient.BusError as e:
-                    self.log("the goal stream broke: %s" % e)
-                finally:
-                    sub.close()
-                    self.sub = None
-                self.set_bus("down")
-                if not self.stopping:
-                    self.log("the goal stream ended: reconnecting")
-            if self.stopping:
-                return
-            if began is not None and self.clock() - began > 10:
-                wait = self.backoff[0]
-            with self.cond:
-                self.cond.wait(wait)
-            wait = min(hi, wait * 2)
-
-    def set_bus(self, st):
-        if st != self.bus_state:
-            self.bus_state = st
-            self.status()
-
-    def accept(self, env):
-        """Take a goal. Gives the Goal, queued or failed (refused), or None for what is no goal at all."""
+    # ---- what comes in
+    def accept(self, text, source="unknown", client_id=None, session=None):
+        """Take a goal. Gives the Goal, queued or failed (refused, with why)."""
         with self._admit:
-            return self._accept(env)
+            return self._accept(text, source, client_id, session)
 
-    def _accept(self, env):
-        if not isinstance(env, dict) or env.get("_bad"):
-            self.audit.append("rejected", reason="not a bus envelope")
-            return
-        if not isinstance(env.get("v", 1), int) or env.get("v", 1) > 1:
-            self.audit.append("rejected", reason="envelope of a newer protocol version")
-            return
-        source = sanitize(str(env.get("source") or "unknown").lower(), "unknown")[:32]
-        body = env.get("body")
-        text = body.get("text") if isinstance(body, dict) else body
-        raw_cid = body.get("client_id") if isinstance(body, dict) else None
-        client_id = raw_cid.strip() if isinstance(raw_cid, str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", raw_cid.strip()) else None
-        raw_sess = (body.get("session") or body.get("session_id")) if isinstance(body, dict) else None
+    def _accept(self, text, source, client_id, raw_sess):
+        source = sanitize(str(source or "unknown").lower(), "unknown")[:32]
+        client_id = client_id.strip() if isinstance(client_id, str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", client_id.strip()) else None
         sid, sess_err = sessions.DEFAULT_SESSION, None
         if raw_sess is not None and str(raw_sess).strip():
             try:
                 sid = sessions.normalize_id(raw_sess)
             except sessions.SessionError as e:
                 sess_err = str(e)
-        gid = self.new_id(env.get("id"))
+        gid = self.new_id()
         goal = Goal(gid, source, text if isinstance(text, str) else "", self.clock, client_id=client_id, session=sid)
         aud = self.audit.bind(gid, source)
         gdir = self.paths.goal_dir(gid)
@@ -789,7 +716,7 @@ class Service:
                 reason = "session %r is archived" % (sid,)
         if reason is None:
             if not isinstance(text, str) or not text.strip():
-                reason = 'the goal has no text (the body is {"text": "..."} or plain text)'
+                reason = "the goal has no text"
             elif len(text) > MAX_GOAL_TEXT:
                 reason = "the goal has %d characters, at most %d" % (len(text), MAX_GOAL_TEXT)
             else:
@@ -808,7 +735,7 @@ class Service:
         if reason:
             self.rejected += 1
             goal.text = goal.text[:200]           # a rejected goal does not keep its text (a goal of 1 MiB, a hundred times, would fill the disk)
-            aud.append("goal", text=goal.text, session=sid, peer=env.get("peer"), bus_id=env.get("id"))
+            aud.append("goal", text=goal.text, session=sid)
             goal.state, goal.error, goal.error_code, goal.ended = "failed", reason, code, self.clock()
             self.write_goal(goal)
             aud.append("rejected", reason=reason, session=sid)
@@ -817,9 +744,9 @@ class Service:
             self.status()
             return goal
         # the goal line, state.json and the queued line first, then the queue or the running goal: once there, the main loop may start it,
-        # a stop drop it, the running goal take it, and this thread must not write `queued` over what they wrote (a stop waits for this:
+        # a stop drop it, the running goal take it, and who sent it must not write `queued` over what they wrote (a stop waits for this:
         # poll_stop takes self._admit, which the caller holds)
-        aud.append("goal", text=goal.text, session=sid, peer=env.get("peer"), bus_id=env.get("id"))
+        aud.append("goal", text=goal.text, session=sid)
         self.write_goal(goal)
         aud.append("state", state="queued", session=sid, queue=len(slot.queue) + (0 if steer_into else 1))
         with slot.cond:
@@ -835,7 +762,7 @@ class Service:
                 except OSError as e:
                     self.log("goal %s: cannot pass it to the running goal (%s): it waits for its turn" % (gid, e))
                     steer_into = None
-            if not steer_into:                # the queue was not full (the check above; only this thread and enqueue_auto, under _admit, add)
+            if not steer_into:                # the queue was not full (the check above; only this and enqueue_auto, under _admit, add)
                 # someone waits for this goal and nobody for a timer run: it goes ahead of queued runs, behind the other goals, in order
                 slot.queue.insert(1 + max((i for i, g in enumerate(slot.queue) if g.source not in AUTO_SOURCES), default=-1), goal)
             slot.cond.notify_all()
@@ -850,8 +777,8 @@ class Service:
                 return name
         return None
 
-    def new_id(self, bus_id):
-        base = sanitize(bus_id, "g%d" % int(self.clock() * 1000))
+    def new_id(self, base=None):
+        base = base or "g%d" % int(self.clock() * 1000)
         gid, n = base, 1
         while os.path.exists(self.paths.goal_dir(gid)):
             n += 1
@@ -936,10 +863,10 @@ class Service:
                 }
             def_s = sess_map.get(sessions.DEFAULT_SESSION, {"current": None, "queue": []})
             st = {"pid": os.getpid(), "version": __version__, "started": self.started, "updated": self.clock(),
-                  "bus": "stopped" if final else self.bus_state, "current": def_s["current"], "queue": def_s["queue"],
+                  "stopped": final, "current": def_s["current"], "queue": def_s["queue"],
                   "sessions": sess_map,
                   "rejected": self.rejected,
-                  "settings": {"topic": self.cfg.topic, "group": self.cfg.group, "autonomy": self.cfg.autonomy, "countdown": self.cfg.countdown, "brain": self.cfg.brain, "model": self.cfg.model,
+                  "settings": {"autonomy": self.cfg.autonomy, "countdown": self.cfg.countdown, "brain": self.cfg.brain, "model": self.cfg.model,
                                "max_steps": self.cfg.max_steps, "max_seconds": self.cfg.max_seconds, "max_goals": self.cfg.max_goals,
                                "autoname": bool(getattr(self.cfg, "autoname", True)), "autocontext": bool(getattr(self.cfg, "autocontext", True)),
                                "summaries": getattr(self.cfg, "summaries", "auto"), "sandbox": self.sandbox_state},

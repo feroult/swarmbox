@@ -6,6 +6,7 @@ request per connection. What the sysop is doing is read from its files; what cha
 
 `again`: it may have been asked before (the one who asks fell meanwhile); the goal that has its client_id already is the answer.
 """
+import errno
 import json
 import os
 import socket
@@ -16,7 +17,6 @@ from . import actions, connect, digest, ipc, notes, sessions, summary
 
 MAX_LINE = 1 << 20
 CODES = {8: "already_answered"}
-SOCKET = "control.sock"
 
 
 class Refused(Exception):
@@ -26,7 +26,7 @@ class Refused(Exception):
 
 
 def socket_path(paths):
-    return os.path.join(paths.run, SOCKET)
+    return os.path.join(paths.run, ipc.CONTROL)
 
 
 def _done(res, code="refused"):
@@ -36,8 +36,8 @@ def _done(res, code="refused"):
 
 
 class Control:
-    def __init__(self, service, summarizer=lambda: None, log=None):
-        self.svc, self.paths, self.summarizer = service, service.paths, summarizer
+    def __init__(self, service, summarizer=lambda: None, context=lambda: None, log=None):
+        self.svc, self.paths, self.summarizer, self.context = service, service.paths, summarizer, context
         self.log = log or service.log
         self.sock = None
 
@@ -102,6 +102,8 @@ class Control:
             return {"ok": False, "code": "bad_request", "message": str(e) or "it is not taken"}
         except Exception as e:
             self.log("control: %r" % e)
+            if getattr(e, "errno", None) in (errno.ENOSPC, errno.EDQUOT):
+                return {"ok": False, "code": "disk_full", "message": "the disk of the box is full: free some space and try again"}
             return {"ok": False, "code": "internal", "message": "the sysop could not do it (serve.log says why)"}
 
     # ---- what can be asked
@@ -111,10 +113,9 @@ class Control:
         was = self.svc.goal_of(cid) if cid and r.get("again") is True else None
         if was:
             return {"goal": was}
-        goal = self.svc.accept({"v": 1, "source": r.get("source"), "body": {"text": r.get("text"), "client_id": cid, "session": r.get("session")}})
-        if goal is None or goal.state == "failed":
-            code = (goal and goal.error_code) or "bad_request"
-            raise Refused(code, (goal and goal.error) or "the goal was not taken")
+        goal = self.svc.accept(r.get("text"), r.get("source"), client_id=cid, session=r.get("session"))
+        if goal.state == "failed":
+            raise Refused(goal.error_code or "bad_request", goal.error)
         return {"goal": goal.id}
 
     def do_decide(self, r):
@@ -163,6 +164,21 @@ class Control:
             raise Refused("bad_request", "start, code, cancel or forget")
         self.svc.status()
 
+    def _contexts(self):
+        ac = self.context()
+        if ac is None:
+            raise Refused("off", "sysop.autocontext is off")
+        return ac
+
+    def do_context_ask(self, r):
+        return self._contexts().ask(r.get("dir"), r.get("agent"), r.get("tab"))
+
+    def do_context_now(self, r):
+        return self._contexts().now(r.get("commit"))
+
+    def do_context_began(self, r):
+        self._contexts().began(r.get("dir"), r.get("agent"), r.get("tab"), str(r.get("commit") or ""), r.get("given") is True, r.get("outcome"))
+
     def do_context_check(self, r):
         repo = digest.repo_of(str(r.get("dir")))
         if repo is None:
@@ -188,4 +204,4 @@ class Control:
             raise Refused("off", "sysop.summaries is off")
         if not summary.TAB_RE.match(str(r.get("tab") or "")):
             raise Refused("bad_request", "a tab address such as t3")
-        s.handle_ask({"body": {"tab": r["tab"], "source": "web"}})
+        s.ask(r["tab"])

@@ -198,7 +198,7 @@ class TriggerTests(Base):
     def setUp(self):
         super().setUp()
         self.clock = Clock()
-        self.svc = service.Service(config.load(self.e.env), self.pth, bus=ss.FakeBus.__new__(ss.FakeBus), clock=self.clock, feed=Here())
+        self.svc = service.Service(config.load(self.e.env), self.pth, clock=self.clock, feed=Here())
 
     def trigger(self, tab, when, **more):
         automations.update(self.pth, lambda d: automations.new_trigger(d, self.clock(), "look", tab, "1:api", when, **more))
@@ -247,7 +247,7 @@ class FollowUpTests(Base):
         self.keep()
 
     def service(self):
-        return service.Service(config.load(self.e.env), self.pth, bus=ss.FakeBus.__new__(ss.FakeBus), clock=self.clock, feed=Here())
+        return service.Service(config.load(self.e.env), self.pth, clock=self.clock, feed=Here())
 
     def keep(self):
         automations.update(self.pth, lambda d: automations.new_follow(d, self.clock(), "Tell the user", "t2", "1:claude", "api", "why?"))

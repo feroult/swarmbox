@@ -337,7 +337,7 @@ class Runner(unittest.TestCase):
 
     def test_areas_are_valid_and_area_flag_selects_area_plus_guards(self):
         fast_basenames = set(os.path.basename(f) for f in on_disk("fast"))
-        required = {"guards", "herdr", "sysop", "voice", "host", "tabs", "bus", "worktree", "addons", "release", "runner"}
+        required = {"guards", "herdr", "sysop", "voice", "host", "tabs", "start", "worktree", "addons", "release", "runner"}
         self.assertTrue(required <= set(areas.AREAS), required - set(areas.AREAS))
         for g in areas.GUARDS:
             self.assertIn(g, fast_basenames)
@@ -347,12 +347,12 @@ class Runner(unittest.TestCase):
         p_guards = run_inproc("--area", "guards", "--list")
         self.assertEqual(p_guards.returncode, 0, p_guards.stderr)
         self.assertEqual(p_guards.stdout.split(), sorted("fast/%s" % g for g in areas.GUARDS))
-        p_csv = run_inproc("--area", "tabs,bus", "--list")
-        p_rep = run_inproc("--area", "tabs", "--area", "bus", "--list")
+        p_csv = run_inproc("--area", "tabs,start", "--list")
+        p_rep = run_inproc("--area", "tabs", "--area", "start", "--list")
         self.assertEqual(p_csv.returncode, 0, p_csv.stderr)
         self.assertEqual(p_csv.stdout.split(), p_rep.stdout.split())
         self.assertIn("fast/test_tabs.py", p_csv.stdout.split())
-        self.assertIn("fast/test_bus.py", p_csv.stdout.split())
+        self.assertIn("fast/test_serve_steps.py", p_csv.stdout.split())
         for g in areas.GUARDS:
             self.assertIn("fast/%s" % g, p_csv.stdout.split())
         p_bad = run_inproc("--area", "unknown_xyz")
@@ -424,12 +424,12 @@ class Runner(unittest.TestCase):
             "test_guard_agents.py": GOOD,
             "test_guard_mux.py": GOOD,
             "test_herdr_backend.py": GOOD,
-            "test_bus.py": GOOD,
+            "test_stack.py": GOOD,
             "test_worktree.py": GOOD,
         }
         repo, env = fake_git_repo(base_tests, {
             "container/cockpit/main.mjs": "// v1\n",
-            "container/scripts/swarmbox-bus.py": "# v1\n",
+            "container/scripts/swarmbox-stack.py": "# v1\n",
             "Dockerfile": "FROM scratch\n",
         })
         self.addCleanup(shutil.rmtree, repo, True)
@@ -448,7 +448,7 @@ class Runner(unittest.TestCase):
         listed = run_inproc("loop", "--list", env=env).stdout.split()
         self.assertIn("fast/test_herdr_backend.py", listed)
         self.assertIn("fast/test_layout.py", listed)
-        self.assertNotIn("fast/test_bus.py", listed)
+        self.assertNotIn("fast/test_stack.py", listed)
         # Restore herdr file.
         with open(herdr_file, "w") as f:
             f.write("// v1\n")
@@ -460,20 +460,20 @@ class Runner(unittest.TestCase):
         listed = run_inproc("loop", "--list", env=env).stdout.split()
         self.assertIn("fast/test_custom_feature.py", listed)
         self.assertIn("fast/test_layout.py", listed)
-        self.assertNotIn("fast/test_bus.py", listed)
+        self.assertNotIn("fast/test_stack.py", listed)
         os.remove(new_test)
 
         # --since / --ref diffs against a git ref even when working tree is clean.
-        with open(os.path.join(repo, "container", "scripts", "swarmbox-bus.py"), "w") as f:
+        with open(os.path.join(repo, "container", "scripts", "swarmbox-stack.py"), "w") as f:
             f.write("# v2\n")
         git_env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-        subprocess.run(["git", "add", "container/scripts/swarmbox-bus.py"], cwd=repo, check=True, env=git_env)
-        subprocess.run(["git", "commit", "-q", "-m", "bus change"], cwd=repo, check=True, env=git_env)
+        subprocess.run(["git", "add", "container/scripts/swarmbox-stack.py"], cwd=repo, check=True, env=git_env)
+        subprocess.run(["git", "commit", "-q", "-m", "stack change"], cwd=repo, check=True, env=git_env)
         self.assertEqual(len(run_inproc("loop", "--list", env=env).stdout.split()), 4)
         since_list = run_inproc("loop", "--since", "HEAD~1", "--list", env=env).stdout.split()
         ref_list = run_inproc("loop", "--ref", "HEAD~1", "--list", env=env).stdout.split()
         self.assertEqual(since_list, ref_list)
-        self.assertIn("fast/test_bus.py", since_list)
+        self.assertIn("fast/test_stack.py", since_list)
         self.assertNotIn("fast/test_herdr_backend.py", since_list)
         self.assertEqual(run_inproc("loop", "--since", "no-such-ref-xyz", env=env).returncode, 2)
 
@@ -483,7 +483,7 @@ class Runner(unittest.TestCase):
             "test_dockerfile.py": GOOD,
             "test_guard_agents.py": GOOD,
             "test_guard_mux.py": GOOD,
-            "test_bus.py": GOOD,
+            "test_stack.py": GOOD,
             "test_worktree.py": GOOD,
         }
         shared_files = {

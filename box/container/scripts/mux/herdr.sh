@@ -55,14 +55,9 @@ _herdr_ensure_server() {
 }
 
 _herdr_live_count() {
-    local out sysop_out total hidden count
+    local out
     out=$("$_SB_HERDR_HC" ls --json 2>/dev/null) || { printf '0'; return 0; }
-    total=$(printf '%s' "$out" | grep -o '"state"[[:space:]]*:[[:space:]]*"live"' | wc -l | tr -d '[:space:]')
-    sysop_out=$("$_SB_HERDR_HC" ls --json --label swarmbox.role=sysop 2>/dev/null) || sysop_out=""
-    hidden=$(printf '%s' "$sysop_out" | grep -o '"state"[[:space:]]*:[[:space:]]*"live"' | wc -l | tr -d '[:space:]')
-    count=$(( ${total:-0} - ${hidden:-0} ))
-    [ "$count" -lt 0 ] && count=0
-    printf '%s' "$count"
+    printf '%s' "$(printf '%s' "$out" | grep -o '"state"[[:space:]]*:[[:space:]]*"live"' | wc -l | tr -d '[:space:]')"
 }
 
 _herdr_extract_address() {

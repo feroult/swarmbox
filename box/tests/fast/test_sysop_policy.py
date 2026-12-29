@@ -1,5 +1,5 @@
 """The policy of the sysop: the risk of a text (the table of the voice addon plus the new patterns), bypass attempts, what the tab runs, text
-typed in several parts, keys, the autonomy table, the budgets. Pure functions: no bus, no model, no multiplexer.
+typed in several parts, keys, the autonomy table, the budgets. Pure functions: no model, no multiplexer.
 Run with: python3 -W error tests/fast/test_sysop_policy.py
 """
 import os
@@ -137,12 +137,11 @@ EXTRA_CASES = [
     ("hc send t2 'rm -rf X'", 'high'), ("hc keys t2 Enter", 'high'), ("tmux send-keys -t main:two 'rm -rf X' Enter", 'high'), ("swarmbox-tabs send @2 --run 'rm -rf ~'", 'high'),
     ("swarmbox session keys ses_2 '{Enter}'", 'high'), ("swarmbox  bot allow", 'high'), ('swarmbox box reset --yes', 'high'),
     ('curl --unix-socket /tmp/swarmbox/core/box.sock http://box/v1', 'high'), ('/usr/local/lib/swarmbox/bin/swarmbox-tabs list', 'high'), ('swarmbox session list', 'low'), ('swarmbox stack info', 'low'), ('swarmbox-tabs screen @2', 'high'), ('SB_TABS_SOCKET=x swarmbox-tabs list', 'high'),
-    ("swarmbox-bus pub goal 'rm -rf ~'", 'high'), ('swarmbox bus pub goal ls', 'high'),
     ("watch -n0.2 'printf x > /home/u/.local/state/swarmbox/sysop/goals/g1/decision.json'", 'high'),
     ("echo '{}' > $HOME/.local/state/swarmbox/sysop/goals/g1/decision.json", 'high'), ("herdr-core run -- x", 'high'),
-    ('python3 -c \'import socket; socket.socket().connect("/tmp/swarmbox/bus.sock")\'', 'high'), ('swarmbox-sysop stop', 'high'),
+    ('python3 -c \'import socket; socket.socket().connect("/tmp/swarmbox/gateway/gateway.sock")\'', 'high'), ('swarmbox-sysop stop', 'high'),
     # SelfControls: commands that end the box
-    ('hc server stop', 'high'), ('hc kill t1', 'high'), ('hc rm t1', 'high'), ('swarmbox-bus stop', 'high'),
+    ('hc server stop', 'high'), ('hc kill t1', 'high'), ('hc rm t1', 'high'),
     # SelfControls: a plain command is still low
     ('echo hello', 'low'), ('watch -n2 df -h', 'low'), ('vim notes.txt', 'low'),
     # NestedShapes: commands inside one quoted string or a wrapper

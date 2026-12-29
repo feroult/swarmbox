@@ -1,5 +1,5 @@
-"""The watcher of the resident service: `swarmbox-sysop serve --log --dock --watch` (what prepare.sh starts) runs the service as a child and starts it again
-when it dies, so a kill, an out-of-memory kill or a crash does not leave the box without a sysop until its next start (the bus and the web terminal have
+"""The watcher of the resident service: `swarmbox-sysop serve --log --watch` (what prepare.sh starts) runs the service as a child and starts it again
+when it dies, so a kill, an out-of-memory kill or a crash does not leave the box without a sysop until its next start (the blocks of the box have
 supervisors in the entrypoint; the sysop is an addon, so its supervisor is the addon's own, and the entrypoint knows nothing of it).
 
   * One watcher per box: an flock on <run>/sysop/watch.lock (the kernel drops it however the process dies). A second one that finds it taken tells the first
@@ -10,7 +10,7 @@ supervisors in the entrypoint; the sysop is an addon, so its supervisor is the a
   * Five abnormal exits within 60 s: the watcher gives up (it says so in serve.log and in the file crashloop of the run folder, which the panel shows),
     and idles, alive, until SIGUSR1 (a second watcher, so `swarmbox-addon prepare` or `swarmbox-sysop serve --log --watch` by hand) or SIGTERM.
   * SIGTERM and SIGINT: the child gets SIGTERM, the watcher ends when it did (SIGKILL after 10 s).
-  * The watcher does not touch the multiplexer, the bus or any goal: the service itself marks the goals that a death left in flight as lost when it starts again.
+  * The watcher does not touch any session or goal: the service itself marks the goals that a death left in flight as lost when it starts again.
 """
 import fcntl
 import os

@@ -92,7 +92,7 @@ class _Session:
     def shape(self):
         b = self.body
         return {"id": self.id, "agent": b["agent"], "view": "chat", "state": self.state, "problem": self.problem, "title": b["title"], "owner": b["owner"],
-                "listed": b["listed"], "worktree": None, "folder": b["folder"], "kept": True, "asks": 0}
+                "listed": b["listed"], "worktree": None, "folder": b["folder"], "kept": True, "asks": 0, "changed_at": "2026-12-29T00:00:00.000Z"}
 
     # ---- a turn
     def send(self, body):

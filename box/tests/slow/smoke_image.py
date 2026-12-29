@@ -256,9 +256,9 @@ def step_addon_validate(ctx):
 def step_box_commands(ctx):
     """One command of the box is on the PATH, of a program and of a terminal; the others answer in their folder."""
     r = podman("run", "--rm", "--entrypoint", "bash", ctx.tag, "-c",
-               "for c in swarmbox-bus swarmbox-tabs swarmbox-stack; do %s$c --help >/dev/null 2>&1 && echo \"HELP:$c\"; done; compgen -c swarmbox; "
+               "for c in swarmbox-context swarmbox-tabs swarmbox-stack; do %s$c --help >/dev/null 2>&1 && echo \"HELP:$c\"; done; compgen -c swarmbox; "
                "PATH=$PATH:%s; SWARMBOX_CMD=1 . /etc/swarmbox/bashrc.sh; echo in a terminal; compgen -c swarmbox; true" % (PROGRAMS, PROGRAMS.rstrip("/")))
-    assert r.stdout.split("\n")[:-1] == ["HELP:swarmbox-bus", "HELP:swarmbox-tabs", "HELP:swarmbox-stack", "swarmbox", "in a terminal", "swarmbox"], r.stdout + r.stderr
+    assert r.stdout.split("\n")[:-1] == ["HELP:swarmbox-context", "HELP:swarmbox-tabs", "HELP:swarmbox-stack", "swarmbox", "in a terminal", "swarmbox"], r.stdout + r.stderr
 
 
 def step_addon_shim(ctx):

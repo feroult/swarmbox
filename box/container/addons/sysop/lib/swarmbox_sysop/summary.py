@@ -1,8 +1,7 @@
 """The sysop's summary of each tab (docs/sysop-design.md, "Tab summaries"): two or three plain sentences on what a tab did, where it is and whether
 it needs the person, for the app.
 
-Follows the feed of the sessions (feed.py), as autoname does, and subscribes to ASK_TOPIC on `swarmbox-bus`, where
-`swarmbox-sysop summarize TAB` asks for a summary now. A worker thread makes the calls, one at a time.
+Follows the feed of the sessions (feed.py), as autoname does; one can be asked for at once (control.py: summarize). A worker thread makes the calls, one at a time.
 
 When (3.2): `status` (a turn ended), `blocked` (it waits for an answer) and `cwd` (when the tab is not working) queue a
 summary; `start` (the user sent a request) only makes the current one stale, which the app derives from `at`.
@@ -33,10 +32,8 @@ import re
 import threading
 import time
 
-from . import autoname, busclient, ipc, paths as pathsmod, tabsclient, usermsgs
+from . import autoname, ipc, paths as pathsmod, tabsclient, usermsgs
 
-ASK_TOPIC = "sysop.summary"       # {"tab": "t1k", "source": "cli"}: a summary now (swarmbox-sysop summarize)
-GROUP = "sysop-summary"
 PROMPT_VERSION = 1
 SCHEMA = 1
 MAX_TEXT = 300
@@ -176,15 +173,14 @@ def _state(v):
 
 
 class Summarizer:
-    """The tab summaries: they follow the feed of the sessions and ASK_TOPIC, with a worker that makes one call at a time.
+    """The tab summaries: they follow the feed of the sessions, with a worker that makes one call at a time.
 
-    The tests drive it without threads: handle_event / handle_ask queue, tick() looks at watching.json and runs what is due."""
+    The tests drive it without threads: handle_event / ask queue, tick() looks at watching.json and runs what is due."""
 
-    def __init__(self, feed, bus, paths, setting="auto", audit=None, tabs=None, reader=None, requests=None, clock=time.time, log=None,
-                 env=None, backoff=(1.0, 5.0), poll=POLL, tab_interval=TAB_INTERVAL, tab_per_hour=TAB_PER_HOUR,
+    def __init__(self, feed, paths, setting="auto", audit=None, tabs=None, reader=None, requests=None, clock=time.time, log=None,
+                 env=None, poll=POLL, tab_interval=TAB_INTERVAL, tab_per_hour=TAB_PER_HOUR,
                  box_per_hour=BOX_PER_HOUR):
         self.feed = feed
-        self.bus = bus
         self.paths = paths
         self.setting = setting
         self.audit = audit
@@ -195,15 +191,13 @@ class Summarizer:
         self.reader = reader or (lambda inp: default_reader(inp, env=env, home=home, log=self.log))
         self.clock = clock
         self.requests = requests or (lambda agent, cwd: usermsgs.recent(agent, cwd, now=self.clock()))
-        self.backoff = backoff
         self.poll = float(poll)
         self.tab_interval = float(tab_interval)
         self.tab_per_hour = int(tab_per_hour)
         self.box_per_hour = int(box_per_hour)
         self.stopping = False
-        self.sub = None
         self.unfollow = None
-        self.threads = []
+        self.worker = None
         self._cond = threading.Condition()
         self._queue = collections.OrderedDict()   # tab -> {"trigger", "body", "asked", "due"}: latest wins, a tab keeps its place
         self._tabs = {}                           # tab -> what is known of it (see _st)
@@ -216,13 +210,11 @@ class Summarizer:
     # ---------------------------------------------------------------- threads
 
     def start(self):
-        if self.threads:
+        if self.worker is not None:
             return
         self.unfollow = self.feed.follow(self.handle_event)
-        for name, fn in (("sysop-summary-ask", self._asks), ("sysop-summary-worker", self._work)):
-            t = threading.Thread(target=fn, name=name, daemon=True)
-            t.start()
-            self.threads.append(t)
+        self.worker = threading.Thread(target=self._work, name="sysop-summary-worker", daemon=True)
+        self.worker.start()
 
     def stop(self):
         self.stopping = True
@@ -230,46 +222,6 @@ class Summarizer:
             self._cond.notify_all()
         if self.unfollow is not None:
             self.unfollow()
-        if self.sub is not None:
-            try:
-                self.sub.close()
-            except Exception:
-                pass
-
-    def _asks(self):
-        wait, hi = self.backoff
-        while not self.stopping:
-            began = None
-            try:
-                sub = self.bus.subscribe(ASK_TOPIC, GROUP)
-            except busclient.BusError:
-                pass
-            else:
-                self.sub = sub
-                if self.stopping:
-                    sub.close()
-                    return
-                began = self.clock()
-                try:
-                    for env in sub:
-                        if self.stopping:
-                            break
-                        try:
-                            self.handle_ask(env)
-                        except Exception as e:
-                            self.log("summary event error: %r" % (e,))
-                except busclient.BusError:
-                    pass
-                finally:
-                    sub.close()
-                    self.sub = None
-            if self.stopping:
-                return
-            if began is not None and self.clock() - began > 10:
-                wait = self.backoff[0]
-            with self._cond:
-                self._cond.wait(wait)
-            wait = min(hi, wait * 2)
 
     def _work(self):
         while not self.stopping:
@@ -349,15 +301,8 @@ class Summarizer:
             return self._skip(tab, trigger, self._nobody() + ", remembered")
         return self.enqueue(tab, trigger, body)
 
-    def handle_ask(self, env):
-        """One envelope of ASK_TOPIC, {"tab": T}: a summary now (gates 1, 2 and 5). Returns the trigger it queued, or None."""
-        body = env.get("body") if isinstance(env, dict) else None
-        tab = str(body.get("tab") or "") if isinstance(body, dict) else ""
-        if not TAB_RE.match(tab):
-            return None
-        return self.ask(tab)
-
     def ask(self, tab):
+        """A summary now (gates 1, 2 and 5). Returns the trigger it queued, or None."""
         if tab in self._unlisted:
             return self._skip(tab, "asked", "the sysop's own tab")
         if not self.watching():

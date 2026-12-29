@@ -53,7 +53,7 @@ class Host(_Goals):
             mcphost.McpHost(self.sock, {"PATH": "/usr/bin:/bin", "PYTHONPATH": "/nowhere"}).start()
 
     def test_its_environment_is_the_box_s_without_the_login_of_an_agent(self):
-        base = {"PATH": "/a", "SWARMBOX_TEST_CORE_SOCKET": "/x/box.sock", "SB_BUS_SOCKET": "/x/bus.sock", "CLAUDE_CODE_OAUTH_TOKEN": "tok", "GH_TOKEN": "t"}
+        base = {"PATH": "/a", "SWARMBOX_TEST_CORE_SOCKET": "/x/box.sock", "CLAUDE_CODE_OAUTH_TOKEN": "tok", "GH_TOKEN": "t"}
         env = mcphost.server_env("/c.json", self.pth, "/lib", base=base)
         self.assertEqual((env["SWARMBOX_TEST_CORE_SOCKET"], env["SWARMBOX_SYSOP_CONTEXT"]), ("/x/box.sock", "/c.json"))
         self.assertFalse({"CLAUDE_CODE_OAUTH_TOKEN", "GH_TOKEN"} & set(env))

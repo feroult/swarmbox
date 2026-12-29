@@ -1,6 +1,6 @@
-"""The log trimmer of `swarmbox-entrypoint serve`: the logs of the box (serve.log, bus.log, gateway.log) are written for weeks by `>>` redirections, so
+"""The log trimmer of `swarmbox-entrypoint serve`: the logs of the box (serve.log, core.log, gateway.log) are written for weeks by `>>` redirections, so
 the entrypoint cuts each one to its last quarter when it passes SWARMBOX_TEST_LOG_MAX (4 MiB in the box), looking every SWARMBOX_TEST_LOG_EVERY seconds (300),
-and it ends with the box. The fakes of tests/support/serve_support.py (no real herdr-core, gateway, podman or bus). Run with: python3 -W error tests/fast/test_serve_logs.py
+and it ends with the box. The fakes of tests/support/serve_support.py (no real herdr-core, gateway or podman). Run with: python3 -W error tests/fast/test_serve_logs.py
 """
 import os
 import sys
@@ -22,7 +22,7 @@ class Trimmer(tss.ServeCase):
 
     def test_a_log_past_the_limit_is_cut_to_its_last_quarter_and_a_small_one_is_left_alone(self):
         self.big("gateway.log", 8000)
-        self.big("bus.log", 8000)
+        self.big("core.log", 8000)
         self.big("serve.log", 9000)   # the serve log itself is trimmed too
         small = self.big("podman-service.log", 800)
         p = self.run_ready(SWARMBOX_TEST_LOG_EVERY="0.05", SWARMBOX_TEST_LOG_MAX="4000")
@@ -33,7 +33,7 @@ class Trimmer(tss.ServeCase):
         self.assertIn("the log was cut to its last 1000 bytes", text)
         self.assertIn("000159 ", text, "what is kept is the END of the log")
         self.assertNotIn("000001 ", text)
-        self.assertTrue(tss.wait_for(lambda: os.path.getsize(os.path.join(self.state, "bus.log")) < 4000, 15))
+        self.assertTrue(tss.wait_for(lambda: os.path.getsize(os.path.join(self.state, "core.log")) < 4000, 15))
         self.assertTrue(tss.wait_for(lambda: os.path.getsize(os.path.join(self.state, "serve.log")) < 4000, 15))
         self.assertEqual(os.path.getsize(small), 800, "a log under the limit is not touched")
         # a writer that appends keeps writing at the new end

@@ -218,8 +218,7 @@ class FilePreviewTests(unittest.TestCase):
 
     def gateway_env(self):
         run = os.path.join(self.tmp, "run")
-        return {"HOME": self.home, "SWARMBOX_HC_AUTOSTART": "0", "SB_RUN_DIR": run,
-                "SB_BUS_SOCKET": os.path.join(run, "bus.sock")}
+        return {"HOME": self.home, "SWARMBOX_HC_AUTOSTART": "0", "SB_RUN_DIR": run}
 
 
 

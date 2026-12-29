@@ -1,5 +1,4 @@
-"""Shared bits of the sysop tests: the library path, a scriptable fake of the bus (the socket protocol of swarmbox-bus, in a thread), private
-folders for a service, and the fake claude. Nothing here needs herdr-core, a network or a model."""
+"""Shared bits of the sysop tests: the library path, private folders for a service, and the fake claude. Nothing here needs herdr-core, a network or a model."""
 import json
 import os
 import shutil
@@ -74,15 +73,14 @@ def short_tmp(prefix="sbsy-"):
 
 
 class Env:
-    """private run and state folders and a socket path in one short temporary folder, as an environment mapping"""
+    """private run and state folders in one short temporary folder, as an environment mapping"""
 
     def __init__(self, **extra):
         self.dir = short_tmp()
         self.env = {"SB_RUN_DIR": os.path.join(self.dir, "run"), "SB_STATE_DIR": os.path.join(self.dir, "state"),
-                    "SB_BUS_SOCKET": os.path.join(self.dir, "bus.sock"), "HOME": os.path.join(self.dir, "home"),
+                    "HOME": os.path.join(self.dir, "home"),
                     "PATH": FAKE_BIN + ":" + os.environ.get("PATH", "/usr/bin:/bin"),
-                    # never the herdr-core of whoever runs the suite: a service started here with --dock runs headless, and an hc it might
-                    # still call does not exist
+                    # never the herdr-core of whoever runs the suite: an hc a service started here might call does not exist
                     "SWARMBOX_MUX": "none", "SWARMBOX_TEST_HC_BIN": os.path.join(self.dir, "no-hc"), "TMPDIR": os.path.join(self.dir, "sb-tmp"),
                     # a closed agent is shut in in the tests too; the fake claude writes its records in this scratch folder
                     "SWARMBOX_TEST_ENCLOSE_DIRS": self.dir,
@@ -104,157 +102,6 @@ class Env:
 
     def cleanup(self):
         shutil.rmtree(self.dir, ignore_errors=True)
-
-
-class FakeBus:
-    """The socket protocol of swarmbox-bus for goals: sub (a topic, a group), pub (counted, round robin inside a group), ping. No tabs: those are
-    FakeTabs.
-
-    sub_reqs    [(topic, group)] of every subscription accepted (the service must ask for the topic and the group of its settings)
-    pubs        [(topic, source, body)] of every publication accepted
-    subs        the connections that listen now (same order as sub_info: [(topic, group)])
-    """
-
-    def __init__(self, path):
-        self.path = path
-        self.lock = threading.Lock()
-        self.subs, self.sub_info, self.conns = [], [], []
-        self.sub_reqs, self.pubs = [], []
-        self.rr = {}
-        self.srv = None
-        self.thread = None
-        self.up = False
-        self.counter = 0
-        self.start()
-
-    # ---- life
-    def start(self):
-        try:
-            os.unlink(self.path)
-        except FileNotFoundError:
-            pass
-        self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.srv.bind(self.path)
-        os.chmod(self.path, 0o600)
-        self.srv.listen(16)
-        self.up = True
-        self.thread = threading.Thread(target=self._accept, args=(self.srv,), daemon=True)
-        self.thread.start()
-
-    def stop(self):
-        """the broker goes away: the listener and every connection close, the socket file is removed"""
-        self.up = False
-        close_listener(self.srv, self.thread)
-        with self.lock:
-            conns, self.conns, self.subs, self.sub_info = self.conns, [], [], []
-        for c in conns:
-            try:
-                c.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            c.close()
-        try:
-            os.unlink(self.path)
-        except FileNotFoundError:
-            pass
-
-    def _accept(self, srv):
-        while self.up:
-            try:
-                c, _ = srv.accept()
-            except OSError:
-                return
-            with self.lock:
-                self.conns.append(c)
-            threading.Thread(target=self._conn, args=(c,), daemon=True).start()
-
-    def _conn(self, c):
-        f = c.makefile("rb")
-        try:
-            line = f.readline()
-            if not line:
-                return
-            req = json.loads(line)
-            op = req.get("op")
-            if op == "sub":
-                topic, group = req.get("topic"), req.get("group")
-                self._send(c, {"ok": True, "subscribed": topic, "group": group})
-                with self.lock:
-                    self.subs.append(c)
-                    self.sub_info.append((topic, group))
-                    self.sub_reqs.append((topic, group))
-                while f.readline():
-                    pass
-                return
-            self._send(c, self.reply(req))
-        except (OSError, ValueError):
-            pass
-        finally:
-            with self.lock:
-                if c in self.subs:
-                    i = self.subs.index(c)
-                    self.subs.pop(i)
-                    self.sub_info.pop(i)
-                if c in self.conns:
-                    self.conns.remove(c)
-            try:
-                c.close()
-            except OSError:
-                pass
-
-    @staticmethod
-    def _send(c, obj):
-        c.sendall((json.dumps(obj) + "\n").encode())
-
-    # ---- the protocol
-    def reply(self, req):
-        op, topic = req.get("op"), req.get("topic", "")
-        if op == "ping":
-            return {"ok": True, "v": 1, "pid": os.getpid()}
-        if op == "pub":
-            self.counter += 1
-            env = {"v": 1, "id": "fb-%d" % self.counter, "topic": topic, "source": str(req.get("source") or "cli"), "peer": {"pid": 1, "uid": os.getuid()},
-                   "time": "now", "body": req.get("body")}
-            r = self.deliver(env)
-            if r.get("ok"):
-                self.pubs.append((topic, env["source"], req.get("body")))
-            return r
-        return {"ok": False, "err": "bad_request"}
-
-    def deliver(self, env):
-        """to every subscriber of the topic that has no group, and to ONE member (round robin) of each group"""
-        with self.lock:
-            mine = [(c, g) for c, (t, g) in zip(self.subs, self.sub_info) if t == env["topic"]]
-        targets, seen = [], set()
-        for c, g in mine:
-            if g is None:
-                targets.append(c)
-            elif g not in seen:
-                seen.add(g)
-                members = [x for x, gg in mine if gg == g]
-                k = self.rr.get((env["topic"], g), 0)
-                self.rr[(env["topic"], g)] = k + 1
-                targets.append(members[k % len(members)])
-        n = 0
-        for c in targets:
-            try:
-                self._send(c, env)
-                n += 1
-            except OSError:
-                pass
-        if not n:
-            return {"ok": False, "err": "no_subscriber", "msg": "nobody is subscribed to %s" % env["topic"]}
-        return {"ok": True, "id": env["id"], "delivered": n}
-
-    def publish_goal(self, text, source="cli", body=None, topic="goal"):
-        """a goal as the broker delivers it; returns the reply"""
-        self.counter += 1
-        env = {"v": 1, "id": "fb-%d" % self.counter, "topic": topic, "source": source, "peer": {"pid": 1, "uid": os.getuid()}, "time": "now",
-               "body": body if body is not None else {"text": text}}
-        return self.deliver(env)
-
-    def wait_subscriber(self, n=1, seconds=10):
-        return wait_for(lambda: len(self.subs) >= n, seconds)
 
 
 class FakeTabs:
@@ -292,8 +139,7 @@ class FakeTabs:
 
     @property
     def cmd_env(self):
-        # the Studio a prompt is told to (tabsclient.record_prompt): a closed port, never the box's own Web Studio
-        return {"SWARMBOX_TEST_CORE_SOCKET": self.path, "SWARMBOX_SYSOP_STUDIO_URL": "http://127.0.0.1:9"}
+        return {"SWARMBOX_TEST_CORE_SOCKET": self.path}
 
     def client(self, **kw):
         from swarmbox_sysop import tabsclient

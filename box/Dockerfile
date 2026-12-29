@@ -246,14 +246,15 @@ COPY container/scripts/swarmbox-disk.py /usr/local/lib/swarmbox/bin/swarmbox-dis
 # What every agent session is told about showing the user a file or a server (swarmbox_agents.py _sb_with_notes).
 COPY container/config/agent-notes.md /usr/local/share/swarmbox/agent-notes.md
 COPY container/scripts/swarmbox-addon.sh /usr/local/lib/swarmbox/bin/swarmbox-addon
-COPY container/scripts/swarmbox-bus.py /usr/local/lib/swarmbox/bin/swarmbox-bus
+# What an agent that begins in a repository can read first, asked of the bots of the box (swarmbox_agents.py _sb_context).
+COPY container/scripts/swarmbox-context.py /usr/local/lib/swarmbox/bin/swarmbox-context
 # Socket activation of the nested Podman service: started at the first connection, gone when idle (entrypoint step 8).
 COPY container/scripts/swarmbox-sockact.py /usr/local/lib/swarmbox/bin/swarmbox-sockact
 # An MCP server of the registry with "lazy": true starts at its first tool call, not with every agent session (swarmbox-mcp).
 COPY container/scripts/swarmbox-mcp-lazy.py /usr/local/lib/swarmbox/bin/swarmbox-mcp-lazy
 # The shared headless Chromium (docs/browser.md): started at its first use, stopped when idle; `swarmbox-browser mode shared`.
 COPY container/scripts/swarmbox-browser.py /usr/local/lib/swarmbox/bin/swarmbox-browser
-# The tabs of the box (list, active, screen, send): a capability of the host with its own command, separate from the bus.
+# The tabs of the box (list, active, screen, send): a capability of the host with its own command.
 COPY container/scripts/swarmbox-tabs.py /usr/local/lib/swarmbox/bin/swarmbox-tabs
 COPY container/scripts/swarmbox_tabs_base.py container/scripts/swarmbox_chats.py /usr/local/lib/swarmbox/
 # The engine of the Chat: the conversations whose agents run in program mode (docs/chat-mode.md).

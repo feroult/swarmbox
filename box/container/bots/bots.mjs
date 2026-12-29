@@ -71,8 +71,25 @@ export function createBots({
     return (all.find((d) => d.main === true) || all[0] || { id: null }).id;
   }
 
+  /** Who writes what an agent reads first: the main bot when it does, or the first one that does. */
+  const writer = () => { const all = [...bots.values()].filter((b) => b.def.blocks.includes('repositories')); return all.find((b) => b.def.id === mainBot()) || all[0]; };
+  /** What it says, or that there is nothing: an agent starts all the same when the bot is away, or does not write now. */
+  async function contextOf(how) {
+    const b = writer();
+    try { if (b) return { by: b.def.name, ...await how(b.engine.contexts) }; } catch (err) { if (!['unavailable', 'off'].includes(err.code)) throw err; }
+    return { state: 'none', by: null, file: null, repository: '', reason: null };
+  }
+
   return {
     journal, bots,
+    contexts: {
+      ask: (body) => contextOf((c) => c.ask(body)),
+      now: (commit) => contextOf((c) => c.now(commit)),
+      began: (body) => once.do(body.request, ['context-began', { ...body, request: null }], () => null, async () => {
+        await contextOf((c) => c.began(body));
+        return { thread_id: null, turn_id: null, cursor: null };
+      }),
+    },
     hello: () => ({
       api: 'bots-v1', version: VERSION, draft: true, main_bot: mainBot(), bots: [...bots.values()].map(cardOf),
       journal: { head: journal.cursor(), oldest: journal.cursor(journal.oldest) }, now: new Date(now()).toISOString(),

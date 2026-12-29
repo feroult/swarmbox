@@ -347,7 +347,7 @@ def run_node(test, body, cwd=APP):
     home = tempfile.mkdtemp(prefix="swarmbox-test-wt-node.")
     test.addCleanup(shutil.rmtree, home, True)
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home, "XDG_CONFIG_HOME": os.path.join(home, ".config"),
-           "XDG_DATA_HOME": os.path.join(home, ".local", "share"), "SB_RUN_DIR": home, "SB_BUS_SOCKET": os.path.join(home, "bus.sock")}
+           "XDG_DATA_HOME": os.path.join(home, ".local", "share"), "SB_RUN_DIR": home}
     r = subprocess.run(["node", "--input-type=module", "-e", body + "\nprocess.exit(0);\n"], cwd=cwd, env=env,
                        capture_output=True, text=True, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)

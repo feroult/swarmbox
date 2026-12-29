@@ -2,7 +2,7 @@
 
 The convention (tests/fast/test_cli_help.py): `--help`, `-h` and `help` print the help on stdout and exit 0; an unknown option prints one
 line and "try: swarmbox-sysop --help" on stderr and exits 2. Help and parse errors end before any bus call: the service is never started,
-and SB_RUN_DIR, SB_STATE_DIR and SB_BUS_SOCKET point at a temporary folder anyway.
+and SB_RUN_DIR and SB_STATE_DIR point at a temporary folder anyway.
 """
 import os
 import re
@@ -28,7 +28,7 @@ class Help(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "LANG": "C.UTF-8", "PYTHONPATH": LIB,
                "XDG_STATE_HOME": os.path.join(tmp, "state"), "SB_RUN_DIR": os.path.join(tmp, "run"),
-               "SB_STATE_DIR": os.path.join(tmp, "state"), "SB_BUS_SOCKET": os.path.join(tmp, "run", "bus.sock")}
+               "SB_STATE_DIR": os.path.join(tmp, "state")}
         for word in WORDS:
             r = subprocess.run([sys.executable, "-B", "-m", "swarmbox_sysop", word], env=env, cwd=tmp, capture_output=True, text=True,
                                stdin=subprocess.DEVNULL, timeout=30)

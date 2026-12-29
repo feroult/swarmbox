@@ -53,7 +53,6 @@ AREAS = {
         "test_sysop_addon.py",
         "test_sysop_automations.py",
         "test_sysop_autoname_worktree.py",
-        "test_sysop_bus.py",
         "test_sysop_cli.py",
         "test_sysop_config_file.py",
         "test_sysop_crash_files.py",
@@ -131,13 +130,9 @@ AREAS = {
         "test_state.py",
         "test_stuck_detector.py",
     ),
-    "bus": (
-        "test_bus.py",
-        "test_bus_cli.py",
-        "test_bus_serve.py",
+    "start": (
         "test_serve_logs.py",
         "test_serve_steps.py",
-        "test_sysop_bus.py",
     ),
     "worktree": (
         "test_worktree.py",
@@ -346,7 +341,6 @@ PATH_RULES = (
     ("container/scripts/swarmbox_tabs_base.py", "areas", ("tabs", "chat")),
     ("container/scripts/swarmbox_chats.py", "areas", ("tabs", "chat")),
     ("container/scripts/swarmbox-state.py", "areas", ("tabs",)),
-    ("container/scripts/swarmbox-bus.py", "areas", ("bus",)),
     ("container/scripts/swarmbox-worktree.py", "areas", ("worktree", "core")),
     ("container/scripts/swarmbox-stack.py", "areas", ("stack",)),
     ("container/stack/", "areas", ("stack",)),

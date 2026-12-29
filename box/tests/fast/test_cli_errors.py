@@ -35,7 +35,7 @@ class CliCase(unittest.TestCase):
         self.state = os.path.join(self.tmp, "state")
         self.env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.tmp, "XDG_STATE_HOME": self.state,
                     "XDG_CONFIG_HOME": os.path.join(self.tmp, ".config"), "XDG_DATA_HOME": os.path.join(self.tmp, ".local", "share"),
-                    "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SB_BUS_SOCKET": os.path.join(self.tmp, "bus.sock"),
+                    "SB_RUN_DIR": os.path.join(self.tmp, "run"), 
                     "SWARMBOX_TEST_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_WEB_HOST": "127.0.0.1",
                     "SWARMBOX_TEST_WEB_PORT": "1", "LANG": "C.UTF-8"}
 
@@ -84,11 +84,11 @@ class Open(CliCase):
         clip = os.path.join(self.tmp, "tty")
         rc, shown = self.run_tty_stderr(OPEN, "https://example.com/", SWARMBOX_TEST_TTY=clip)
         self.assertEqual(rc, 1)
-        self.assertIn("swarmbox-open: no Web Studio or cockpit is connected; the URL was copied to the clipboard", shown)
+        self.assertIn("swarmbox-open: nobody has the box open; the URL was copied to the clipboard", shown)
         # no clipboard written: the line does not claim it
         rc, shown = self.run_tty_stderr(OPEN, "https://example.com/", SWARMBOX_TEST_TTY=os.path.join(self.tmp, "no", "tty"))
         self.assertEqual(rc, 1)
-        self.assertEqual(shown.strip(), "swarmbox-open: no Web Studio or cockpit is connected")
+        self.assertEqual(shown.strip(), "swarmbox-open: nobody has the box open")
         # a program reading stderr gets nothing new
         p = self.run_cli(OPEN, "https://example.com/", SWARMBOX_TEST_TTY=clip)
         self.assertEqual((p.returncode, p.stderr), (1, ""))

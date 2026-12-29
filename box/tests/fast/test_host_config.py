@@ -49,8 +49,6 @@ KEYS = {
     "voice.stt.model": ("parakeet-v3", "medium", "auto", ["small.en", "Small", "-x", "a b", ".x", "a/b"]),
     "voice.stt.device": ("auto", "cpu", "gpu", ["GPU", "cuda", "both", "0", "a b"]),
     "voice.stt.vocabulary": (None, "kubectl, podman, tmux", "SwarmBox", ["x" * 501]),
-    "sysop.topic": ("goal", "ops", "a-b_c.d", ["Goal", "-x", "a b", "a/b", "x" * 64, ".x"]),
-    "sysop.group": ("sysop", "ops2", "g-1", ["Sysop", "-x", "a b", "a/b", "x" * 64, "_x"]),
     "sysop.brain": ("auto", "claude", "antigravity", ["a\nb", "foo bar", "gemini -p {mcp_config}", "-x", "Claude"]),
     "sysop.model": ("auto", "haiku", "claude-sonnet-4-5", ["a b", "-x", "a;b", "$(x)"]),
     "sysop.autonomy": ("full-auto", "auto", "confirm-all", ["yes", "Auto", "confirm", "full", "fullauto"]),

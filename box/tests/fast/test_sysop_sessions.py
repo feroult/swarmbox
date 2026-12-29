@@ -102,9 +102,6 @@ class TestParallelSessionsExecution(unittest.TestCase):
     def setUp(self):
         self.e = sup.Env()
         self.addCleanup(self.e.cleanup)
-        self.bus_srv = sup.FakeBus(self.e.paths.socket)
-        self.bus_srv.start()
-        self.addCleanup(self.bus_srv.stop)
         self.gate_a = os.path.join(self.e.dir, "gate_a")
         self.started_a = os.path.join(self.e.dir, "started_a")
         self.started_b = os.path.join(self.e.dir, "started_b")
@@ -118,12 +115,11 @@ class TestParallelSessionsExecution(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         cfg = self.e.cfg(autonomy="confirm-risky")
-        self.svc = service.Service(cfg, self.e.paths, backoff=(0.02, 0.05), log=lambda m: None, core=InProcess(self.tabs))
+        self.svc = service.Service(cfg, self.e.paths, log=lambda m: None, core=InProcess(self.tabs))
         self.thr = threading.Thread(target=self.svc.run, daemon=True)
         self.thr.start()
         self.addCleanup(self._stop_svc)
         self.assertTrue(self.svc.wait_ready(5))
-        self.assertTrue(_wait_for(lambda: self.svc.bus_state == "connected", 5))
 
     def _stop_svc(self):
         open(self.gate_a, "w").close()
@@ -132,14 +128,13 @@ class TestParallelSessionsExecution(unittest.TestCase):
 
     def test_two_sessions_run_in_parallel_and_stop_is_isolated(self):
         billing = sessions.create(self.e.paths, "billing", scope="repo/billing", autonomy="full-auto")
-        bus = self.svc.bus
 
         # Start a blocking goal in `default`
-        gid_a, _ = actions.publish_goal(bus, "HOLD_A in default", source="web", session="default")
+        gid_a = self.svc.accept("HOLD_A in default", "web", session="default").id
         self.assertTrue(_wait_for(lambda: os.path.exists(self.started_a), 5))
 
         # While `default` is blocked, send a goal to `billing` — it must complete in parallel!
-        gid_b, _ = actions.publish_goal(bus, "RUN_B in billing", source="web", session=billing["id"])
+        gid_b = self.svc.accept("RUN_B in billing", "web", session=billing["id"]).id
         self.assertTrue(_wait_for(lambda: os.path.exists(self.started_b), 5))
         self.assertTrue(_wait_for(lambda: (ipc.read_json(os.path.join(self.e.paths.goal_dir(gid_b), "state.json")) or {}).get("state") == "done", 5))
 
@@ -166,7 +161,7 @@ class TestParallelSessionsExecution(unittest.TestCase):
 
         # Verify archived session rejects new goals
         sessions.archive(self.e.paths, "billing", archived=True)
-        gid_c, _ = actions.publish_goal(bus, "after archive", source="web", session="billing")
+        gid_c = self.svc.accept("after archive", "web", session="billing").id
         self.assertTrue(_wait_for(lambda: (ipc.read_json(os.path.join(self.e.paths.goal_dir(gid_c), "state.json")) or {}).get("state") == "failed", 5))
         st_c = ipc.read_json(os.path.join(self.e.paths.goal_dir(gid_c), "state.json"))
         self.assertIn("archived", st_c["error"])

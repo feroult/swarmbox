@@ -871,116 +871,26 @@ FUNC_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 # NAME=value variables of its YOLO_ENV (unless SWARMBOX_YOLO=0; a variable the environment already has, even empty, keeps its value:
 # NAME=0 passed with `swarmbox env add NAME` opts out of one), the words that give it the box's MCP servers (always: they are not a
 # permission) and, for a session started in a Git
-# repository whose commit has a digest (the sysop's autocontext writes $SB_STATE_DIR/sysop/digests/<commit>.md), its CONTEXT_ARGS with
-# the digest in the form the agent takes best (docs/addons.md): {context_file} the file (Claude Code:
+# repository about which a bot of the box wrote (the Sysop's autocontext), its CONTEXT_ARGS with
+# that text in the form the agent takes best (docs/addons.md): {context_file} the file (Claude Code:
 # --append-system-prompt-file, its system prompt), {context_dir} a folder holding it as AGENTS.md (Antigravity: --add-dir, its rules;
-# digests/dirs/<commit>/), {context_toml} its text as a TOML string (Codex: -c developer_instructions=, a developer message). No file,
-# no words: the agent starts as it would without the sysop. The commit is read after the guard, which may have moved the shell into a
+# agent-context/dirs/<commit>/), {context_toml} its text as a TOML string (Codex: -c developer_instructions=, a developer message). No file,
+# no words: the agent starts as it would anywhere. The commit is read after the guard, which may have moved the shell into a
 # new worktree. TRUST is the agent's agent/trust.sh (none: NTRUST 0): in auto-approve mode it runs with the folder the session starts
 # in, after the guard, so the agent does not ask whether it trusts that folder. An addon with a shell.sh of its own calls _sb_context
 # itself (OpenCode).
-# _sb_context ID: when the digests folder exists (autocontext is on) the session is told to the box on tab.events (swarmbox-bus, source
-# launcher): a commit without a file, or whose file is marked <commit>.wait, first publishes `prepare` and, when somebody received it,
-# waits for the file (_sb_wait: the sysop carries the repository's digest forward at once; the first time in a repository, or when the
-# digest is far behind the commit, the model writes it, about 10 s, shown on the terminal, and Enter skips: without context the first
-# time, with the carried file when it is behind); then `session` says which file the agent got (or none, and whether the user skipped), in the background,
-# for the panel and the mark on the tab. SWARMBOX_CONTEXT=0 (the Web Studio's New agent box, unticked) starts without the context and
-# says so (`off`). No folder, no bus: nothing is published and nothing waits. It sets _sb_context_file (empty: no context).
+# _sb_context ID: in a repository with a commit, swarmbox-context asks the bots of the box what there is to read first (bots-v1, contexts), waits
+# on the terminal while the first text of the repository is written (Enter skips), says how the agent began, and prints the file, or nothing.
+# SWARMBOX_CONTEXT=0 (the Web Studio's New agent box, unticked) starts without it. It sets _sb_context_file (empty: none).
 # `command CMD` reaches the program (or its shim), not the function. Written for bash and zsh.
 # SWARMBOX_LAUNCH_WORDS=1 (the Chat, chat/launch.mjs): everything above happens, then instead of running the program its words are printed,
 # each ended by a NUL: CMD, then NENV ENV... NYOLO YOLO... NMCP MCP... NCTX CTX..., so a chat and a tab start an agent by the same rules.
-SHELL_HELPER = r"""_sb_wait() (
-    # _sb_wait DIR COMMIT: after a `prepare`, wait for DIR/COMMIT.md. Up to 2 s for a carry-forward or a mark of the sysop; while the mark
-    # is COMMIT.wait (the model is writing the first digest of the repository, or a new one: the carried COMMIT.md beside it is far behind)
-    # it says so in one still line on the terminal (cut to the terminal's real width, so it never wraps: a redrawn line that wraps floods
-    # the screen), up to 30 s, and Enter starts the agent at once (without context, or with the carried file). The Web Studio shows its
-    # own loader over the terminal. COMMIT.none, or no mark after 2 s (an older sysop), starts at once. 1 when the user skipped.
-    # a subshell: the echo it turns off while its line shows is the terminal's again whatever ends it (a Ctrl-C kills the subshell, and
-    # the interactive shell puts back the terminal modes it had before that job)
-    local _w_i=0 _w_shown= _w_repo= _w_why= _w_raw= _w_line _w_k _w_cols _w_tty=
-    while [ "$_w_i" -lt 300 ]; do
-        if [ ! -e "$1/$2.wait" ]; then
-            [ -s "$1/$2.md" ] && break
-            [ -e "$1/$2.none" ] && break
-        fi
-        if [ -e "$1/$2.wait" ]; then
-            # behind: the sysop writes the mark, then the carried file; without a terminal the launcher starts with that file at once
-            if ! { [ -t 0 ] && [ -t 2 ]; }; then
-                [ -s "$1/$2.md" ] && break
-                IFS="$(printf '\t')" read -r _w_repo _w_raw < "$1/$2.wait" || :
-                [ "$_w_raw" = behind ] && [ "$_w_i" -lt 20 ] || break
-                command sleep 0.1
-                _w_i=$((_w_i + 1))
-                continue
-            fi
-            if [ -z "$_w_shown" ]; then
-                IFS="$(printf '\t')" read -r _w_repo _w_raw < "$1/$2.wait" || :
-                _w_repo=${_w_repo//[[:cntrl:]]/}
-                case "$_w_raw" in prefetch|new) _w_why='first time' ;; behind) _w_why='many files or its docs changed since the last one' ;; stale) _w_why='the last one is old' ;; changed) _w_why='many files changed' ;; *) _w_why='' ;; esac
-                _w_cols=$(command stty size <&2 2>/dev/null) || _w_cols=
-                _w_cols=${_w_cols##* }
-                case "$_w_cols" in ""|*[!0-9]*) _w_cols=${COLUMNS:-80} ;; esac
-                if [ "$_w_raw" = behind ]; then
-                    _w_line="sysop: rewriting the context of ${_w_repo:-this repository} ($_w_why) - Enter starts with the last one"
-                else
-                    _w_line="sysop: preparing the context of ${_w_repo:-this repository}${_w_why:+ ($_w_why)} - Enter starts without it"
-                fi
-                [ "$_w_cols" -gt 1 ] && _w_line=${_w_line:0:$((_w_cols - 1))}
-                _w_tty=$(command stty -g 2>/dev/null) && command stty -echo 2>/dev/null || _w_tty=
-                printf '\r\033[2K\033[2m%s\033[0m' "$_w_line" >&2
-                _w_shown=1
-            fi
-            # Enter skips. bash's `read -t 0.1` drops a key that comes as its timeout fires (measured: 3 of 24 under load), so bash
-            # asks `read -t 0` (is a line there? it reads nothing) and reads only then; zsh's -t tests before it reads
-            if [ -n "${ZSH_VERSION-}" ]; then
-                read -rs -t 0.1 _w_k 2>/dev/null && _w_k=1 || _w_k=
-            elif read -t 0 2>/dev/null; then
-                read -rs _w_k 2>/dev/null; _w_k=1
-            else
-                command sleep 0.1; _w_k=
-            fi
-            if [ -n "$_w_k" ]; then
-                [ -z "$_w_tty" ] || command stty "$_w_tty" 2>/dev/null
-                printf '\r\033[2K' >&2
-                return 1
-            fi
-        else
-            [ "$_w_i" -ge 20 ] && break
-            command sleep 0.1
-        fi
-        _w_i=$((_w_i + 1))
-    done
-    [ -z "$_w_tty" ] || command stty "$_w_tty" 2>/dev/null
-    [ -z "$_w_shown" ] || printf '\r\033[2K' >&2
-    return 0
-)
-_sb_bus() ( PATH=$PATH:${SWARMBOX_BIN_DIR:-/usr/local/lib/swarmbox/bin}; exec swarmbox-bus "$@" )
-_sb_context() {
-    # _sb_context ID: the digest of the commit a session of agent ID starts on, in _sb_context_file (empty: none), told to the box
-    local _c_head _c_dir _c_file _c_cwd _c_tab _c_msg _c_skip=
+SHELL_HELPER = r"""_sb_context() {
+    # _sb_context ID: what an agent ID that starts here reads first, in _sb_context_file (empty: nothing)
+    local _c_head
     _sb_context_file=
     _c_head=$(command git rev-parse --verify -q HEAD 2>/dev/null) || return 0
-    case "$_c_head" in ""|*[!0-9a-f]*) return 0 ;; esac
-    _c_dir="${SB_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/swarmbox}/sysop/digests"
-    [ -d "$_c_dir" ] || return 0
-    _c_file="$_c_dir/$_c_head.md"
-    _c_cwd=${PWD//[[:cntrl:]]/}
-    _c_cwd=${_c_cwd//\\/\\\\}
-    _c_cwd=${_c_cwd//\"/\\\"}
-    _c_tab=${HC_TERMINAL_ID:-}
-    case "$_c_tab" in *[!A-Za-z0-9_.:@-]*) _c_tab= ;; esac
-    _c_msg="\"tab\":\"$_c_tab\",\"cwd\":\"$_c_cwd\",\"agent\":\"$1\",\"commit\":\"$_c_head\""
-    if [ "${SWARMBOX_CONTEXT:-1}" = 0 ]; then
-        _c_file=
-        _c_msg="$_c_msg,\"off\":true"
-    elif { [ ! -s "$_c_file" ] || [ -e "$_c_dir/$_c_head.wait" ]; } && _sb_bus pub --source launcher tab.events "{\"event\":\"prepare\",$_c_msg}" >/dev/null 2>&1; then
-        _sb_wait "$_c_dir" "$_c_head" || _c_skip=1
-    fi
-    [ -n "$_c_file" ] && [ -f "$_c_file" ] && [ -s "$_c_file" ] || _c_file=
-    _c_msg="$_c_msg,\"context\":\"$_c_file\""
-    [ -z "$_c_skip" ] || _c_msg="$_c_msg,\"skipped\":true"
-    ( _sb_bus pub --allow-none --source launcher tab.events "{\"event\":\"session\",$_c_msg}" >/dev/null 2>&1 & ) 2>/dev/null
-    _sb_context_file=$_c_file
+    _sb_context_file=$(PATH=$PATH:${SWARMBOX_BIN_DIR:-/usr/local/lib/swarmbox/bin} swarmbox-context "$1" "$_c_head") || _sb_context_file=
 }
 _sb_with_notes() {
     # _sb_with_notes: the box's notes for agents (how to show the user a file or a server: agent-notes.md, SWARMBOX_AGENT_NOTES in
@@ -1000,8 +910,8 @@ _sb_with_notes() {
     command mv -f "$_f.$$" "$_f" 2>/dev/null && _sb_context_file=$_f
 }
 _sb_context_dir() {
-    # _sb_context_dir FILE: a folder that holds FILE (DIR/<commit>.md) as AGENTS.md, DIR/dirs/<commit> (the sysop prunes it with FILE)
-    local _d="${1%/*}/dirs/${1##*/}"
+    # _sb_context_dir FILE: a folder that holds FILE (<commit>.md) as AGENTS.md, $SB_RUN_DIR/agent-context/dirs/<commit>
+    local _d="${SB_RUN_DIR:-/tmp/swarmbox}/agent-context/dirs/${1##*/}"
     _d=${_d%.md}
     command mkdir -p "$_d" 2>/dev/null && command cp -f "$1" "$_d/AGENTS.md.$$" 2>/dev/null && command mv -f "$_d/AGENTS.md.$$" "$_d/AGENTS.md" 2>/dev/null || return 1
     printf '%s' "$_d"
@@ -1244,7 +1154,7 @@ def _main(argv=None):
 
 
 def run_main(fn, *args):
-    """Run a command's main as the box's commands end: `| head` that leaves early is not an error (exit 0, as swarmbox-bus does),
+    """Run a command's main as the box's commands end: `| head` that leaves early is not an error (exit 0),
     and Ctrl-C exits 130 without a traceback."""
     try:
         rc = fn(*args)

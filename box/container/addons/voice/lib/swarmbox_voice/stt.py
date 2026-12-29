@@ -119,7 +119,7 @@ def loudest(data):
 
 def check_speech(data):
     """Raise no_speech when the recording has no sound in it. Whisper does not say 'nothing': given silence or a little noise it writes a word of its own
-    ('you', a bracketed note such as [MUSICA DE FUNDO], 'Thank you.'), and that would become a goal on the bus. The page and the microphone are not trusted to send
+    ('you', a bracketed note such as [MUSICA DE FUNDO], 'Thank you.'), and that would become a message to an agent. The page and the microphone are not trusted to send
     only speech (a button pressed and released, a muted or noise-suppressed microphone), so the quiet recording is stopped here, before the recognizer."""
     if loudest(data) < MIN_RMS:
         raise SttError("no_speech", "the recording has no sound in it")

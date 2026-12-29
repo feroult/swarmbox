@@ -84,8 +84,7 @@ class Harness(unittest.TestCase):
         script = os.path.join(self.tmp, "harness.mjs")
         with open(script, "w") as f:
             f.write(APP_AND_PROXY)
-        env = dict(os.environ, XDG_STATE_HOME=os.path.join(self.tmp, "state"), HOME=self.tmp, SB_RUN_DIR=os.path.join(self.tmp, "run"),
-                   SB_BUS_SOCKET=os.path.join(self.tmp, "run", "bus.sock"))
+        env = dict(os.environ, XDG_STATE_HOME=os.path.join(self.tmp, "state"), HOME=self.tmp, SB_RUN_DIR=os.path.join(self.tmp, "run"))
         self.proc = subprocess.Popen(["node", script, os.path.join(GATEWAY, "previews.mjs"), os.path.join(self.tmp, "routes.json"),
                                       str(self.CONNECT_MS), str(self.HEADER_MS),
                                       os.path.join(GATEWAY, "routes.mjs")],

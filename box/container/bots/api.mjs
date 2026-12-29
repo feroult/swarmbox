@@ -4,6 +4,7 @@ import { badRequest, notFound } from '../api/refusal.mjs';
 import { createServer as serverOf } from '../api/server.mjs';
 
 const THREAD = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const WORD = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,63}$/;
 
 // what is changed -> [method, schema, the block it belongs to, its name in the engine]
@@ -18,6 +19,10 @@ export function createServer(bots, options) {
     if (rest !== undefined) throw notFound('address');
     if (!kind) return bots.hello();
     if (kind === 'events' && !id) return pageOf(bots.journal, q);
+    if (kind === 'contexts' && !id) {
+      if (!COMMIT.test(q.get('commit') || '')) throw badRequest('commit says which text');
+      return bots.contexts.now(q.get('commit'));
+    }
     if (kind !== 'bots' || !id) throw notFound('address');
     if (!what) return bots.view(id);
     if (what === 'memory' && name && THREAD.test(name)) return bots.note(id, name);
@@ -38,6 +43,7 @@ export function createServer(bots, options) {
     if (method === 'GET') return read(parts, query);
     if (!parts.length && method === 'PATCH') return bots.setMain(await body('main'));
     const [kind, id, what, name, more, rest] = parts;
+    if (kind === 'contexts' && method === 'POST' && what === undefined && [undefined, 'began'].includes(id)) return id ? bots.contexts.began(await body('context-began')) : bots.contexts.ask(await body('context-ask'));
     const [how, schema, block, does] = (kind === 'bots' && id && rest === undefined
       && (more ? what === 'threads' && Object.hasOwn(OF_THREAD, more) && OF_THREAD[more] : name ? Object.hasOwn(OF_ONE, what) && OF_ONE[what] : Object.hasOwn(OF_BOT, what || '') && OF_BOT[what])) || [];
     if (how !== method || (name && !WORD.test(name))) throw notFound('address');

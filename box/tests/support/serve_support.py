@@ -96,20 +96,7 @@ echo start >> "$FAKE_DIR/gateway.starts"
 echo $$ > "$FAKE_DIR/gateway.pid"
 mode=run
 [ -f "$FAKE_DIR/gateway.mode" ] && mode=$(cat "$FAKE_DIR/gateway.mode")
-if [ "$mode" = crash ]; then echo "    at boot (/fake/main.mjs:1:1)"; echo "Error: listen EADDRINUSE: address already in use" >&2; echo "Node.js v24"; exit 1; fi
-exec sleep 1000
-"""
-
-# the fake bus broker: `serve` records itself and runs (or exits with the status in bus.exit when bus.mode is crash); `ping` is
-# answered unless bus.noping exists. SB_BUS_SOCKET is recorded, to see what the entrypoint passes.
-FAKE_BUS = """#!/bin/bash
-if [ "$1" = ping ]; then [ -f "$FAKE_DIR/bus.noping" ] && exit 4; exit 0; fi
-echo "swarmbox-bus $* [$SB_BUS_SOCKET]" >> "$FAKE_DIR/calls.log"
-echo start >> "$FAKE_DIR/bus.starts"
-echo $$ > "$FAKE_DIR/bus.pid"
-mode=run
-[ -f "$FAKE_DIR/bus.mode" ] && mode=$(cat "$FAKE_DIR/bus.mode")
-[ "$mode" = crash ] && exit "$(cat "$FAKE_DIR/bus.exit" 2>/dev/null || echo 1)"
+if [ "$mode" = crash ]; then echo "    at boot (/fake/main.mjs:1:1)"; echo "Error: listen EADDRINUSE: address already in use" >&2; echo "Node.js v24"; exit "$(cat "$FAKE_DIR/gateway.exit" 2>/dev/null || echo 1)"; fi
 exec sleep 1000
 """
 
@@ -181,7 +168,6 @@ class ServeCase(unittest.TestCase):
         write_exec(os.path.join(self.fake, "hc"), FAKE_HC)
         write_exec(os.path.join(self.fake, "swarmbox-gateway"), FAKE_GATEWAY)
         write_exec(os.path.join(self.fake, "podman"), FAKE_PODMAN)
-        write_exec(os.path.join(self.fake, "swarmbox-bus"), FAKE_BUS)
         for p in self.PROGRAMS:
             write_exec(os.path.join(self.fake, p), FAKE_PROG)
         self.state = os.path.join(self.home, ".local", "state", "swarmbox")

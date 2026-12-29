@@ -29,7 +29,7 @@ def server_env(ctx_path, paths, libdir, base=None):
     library. Not the brain's secrets: it never runs the brain's program."""
     base = os.environ if base is None else base
     env = {k: base[k] for k in BASE_ENV if base.get(k)}
-    for k in BOX_ENV + ("SB_BUS_SOCKET", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "HC_SOCKET"):
+    for k in BOX_ENV + ("XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "HC_SOCKET"):
         if base.get(k):
             env[k] = base[k]
     for k, v in base.items():

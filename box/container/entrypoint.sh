@@ -2,7 +2,7 @@
 # swarmbox-entrypoint: the image's entry point.
 #
 #   serve     the box's main process: the ordered startup, the readiness marker and health file,
-#             PID 1 signal handling, and the supervisors of the bus broker and of the blocks
+#             PID 1 signal handling, and the supervisors of the blocks
 #   attach    forwards to swarmbox-attach (the session of each tab, the idle window, `swarmbox <command>` of the host)
 #   install   forwards to swarmbox-install
 #   addon     forwards to swarmbox-addon: what the host asks before there is a core to ask (prefetch, status)
@@ -15,8 +15,8 @@
 # /tmp/swarmbox), SWARMBOX_TEST_NIX_DIR (replaces /nix), SWARMBOX_TEST_TUN (replaces /dev/net/tun), SWARMBOX_TEST_PODMAN_RUNROOT and SWARMBOX_TEST_NO_STATE_SOCKET=1 and SWARMBOX_TEST_FALLBACK_SOCK (the state folder cannot hold a socket; where the service listens then), SWARMBOX_TEST_PODMAN_LIBPOD_RUN (the folders serve clears before the nested service), SWARMBOX_TEST_PODMAN_GRAPHROOT (the graph root whose stale fuse-overlayfs marker serve removes), SWARMBOX_TEST_FUSE (replaces /dev/fuse), SWARMBOX_TEST_NO_NESTED=1 (no nested Podman: a warning
 # instead of a failure for step 2 and no service at step 8), SWARMBOX_TEST_BACKOFF_SCALE (integer multiplier of the
 # backoff of both supervisors, 0 for none), SWARMBOX_TEST_BACKOFF_MS (milliseconds the supervisors wait per second of backoff, default 1000: the log still
-# says the seconds), SWARMBOX_TEST_BUS_WAIT (seconds to wait for the bus to answer, default 2), SWARMBOX_TEST_SERVICE_WAIT (seconds to wait for the nested service, default 10), SWARMBOX_TEST_LOG_EVERY (seconds between two looks of the log trimmer, default 300), SWARMBOX_TEST_LOG_MAX (bytes past which it trims a log, default 4194304),
-# SWARMBOX_TEST_POLL_HZ (looks per second of the waits for the bus and the nested service, and how soon a stop sends its TERM again: 10 looks; 2 to 1000, default 5: the timeouts stay in seconds).
+# says the seconds), SWARMBOX_TEST_SERVICE_WAIT (seconds to wait for the nested service, default 10), SWARMBOX_TEST_LOG_EVERY (seconds between two looks of the log trimmer, default 300), SWARMBOX_TEST_LOG_MAX (bytes past which it trims a log, default 4194304),
+# SWARMBOX_TEST_POLL_HZ (looks per second of the wait for the nested service, and how soon a stop sends its TERM again: 10 looks; 2 to 1000, default 5: the timeouts stay in seconds).
 
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
 # The box's own programs are not on the PATH of the people and the agents (they have `swarmbox`): only what starts here finds them, last, and
@@ -31,7 +31,6 @@ PATH=$PATH:$SB_PROGRAMS
 
 EARLY_LOG=""   # log lines written before the state folder exists (steps 0 to 2); flushed at step 3
 WARNINGS=0
-BUSSUP=""
 JANITOR=""
 BLOCKSUPS=""
 SVC=""
@@ -95,7 +94,7 @@ trim_log() {
     return 0
 }
 
-# log_trimmer: runs in a subshell. The logs of the box (serve.log, bus.log, gateway.log, podman-service.log) are written by `>>` redirections of processes that
+# log_trimmer: runs in a subshell. The logs of the box (serve.log, core.log, gateway.log, podman-service.log) are written by `>>` redirections of processes that
 # stay up for weeks (a block logs what it is told of), so nothing else would ever shorten them. The local models' two
 # logs join them: swarmbox-models appends to serve.log and hands llama-server its log as an appending stdout, so a rotation by rename
 # (as the sysop's) would leave llama-server writing to the old file, and a cut in place reaches both writers.
@@ -106,7 +105,7 @@ log_trimmer() {
         sleep "${SWARMBOX_TEST_LOG_EVERY:-300}" &
         sp=$!
         wait "$sp" 2>/dev/null
-        for f in "$SERVE_LOG" "$SB_STATE_DIR/bus.log" "$SB_STATE_DIR/chat.log" "$SB_STATE_DIR/core.log" "$SB_STATE_DIR/bots.log" "$SB_STATE_DIR/t3.log" "$SB_STATE_DIR/gateway.log" "$SB_STATE_DIR/speech.log" "$SB_STATE_DIR/podman-service.log" \
+        for f in "$SERVE_LOG" "$SB_STATE_DIR/chat.log" "$SB_STATE_DIR/core.log" "$SB_STATE_DIR/bots.log" "$SB_STATE_DIR/t3.log" "$SB_STATE_DIR/gateway.log" "$SB_STATE_DIR/speech.log" "$SB_STATE_DIR/podman-service.log" \
             "$SB_STATE_DIR/local-models/serve.log" "$SB_STATE_DIR/local-models/llama-server.log"; do
             trim_log "$f" "${SWARMBOX_TEST_LOG_MAX:-4194304}"
         done
@@ -145,12 +144,12 @@ start_block() {
     BLOCKSUPS="$! $BLOCKSUPS"
 }
 
-# stop_children: the bus and blocks' supervisors (which stop what they supervise), the installer job, the nested Podman service.
+# stop_children: the blocks' supervisors (which stop what they supervise), the installer job, the nested Podman service.
 # The multiplexer backend is left to end with the container.
 stop_children() {
     local p
     # shellcheck disable=SC2086 # numbers with spaces between them; the last one started goes first
-    for p in $BLOCKSUPS "$BUSSUP" "$INST" "$JANITOR"; do
+    for p in $BLOCKSUPS "$INST" "$JANITOR"; do
         if [ -n "$p" ]; then
             stop_pid "$p"
         fi
@@ -158,7 +157,7 @@ stop_children() {
     if [ -n "$SVC" ]; then
         stop_pid "$SVC"
     fi
-    BLOCKSUPS=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
+    BLOCKSUPS=""; INST=""; JANITOR=""; SVC=""
     [ -z "${SB_RUN_DIR:-}" ] || rm -f "$SB_RUN_DIR"/*-supervisor.pid 2>/dev/null
     return 0
 }
@@ -230,7 +229,7 @@ sup_exit_desc() {
 }
 
 # supervise_one NAME HEALTH-LINE LOGFILE RESTART-COMMAND STOP-STATUS COMMAND [ARGS...]: the restart policy of a long-running child
-# (a block, the bus broker). Runs in a subshell. Restarts it after 1, 2, 4 ... 30 s; after 5 exits within 60 s it records HEALTH-LINE and
+# (a block). Runs in a subshell. Restarts it after 1, 2, 4 ... 30 s; after 5 exits within 60 s it records HEALTH-LINE and
 # idles (alive) until RESTART-COMMAND sends USR1; TERM stops it. A child that exits with STOP-STATUS (empty: none) is not restarted and
 # the supervisor ends: someone else runs that service. Each exit leaves a marker in LOGFILE, where the child's own lines are
 # ("... supervisor[7]: core exited (code 1, signal -) after 42 s; restart 3 in the last hour; last error: ..."): `swarmbox doctor` counts them,
@@ -331,20 +330,6 @@ poll_tick() {
     printf -v tick '0.%03d' $((1000 / n_per_s))
 }
 
-# wait_for_bus SECONDS: 0 when `swarmbox-bus ping` answers, 1 when the time ran out or the supervisor is gone.
-wait_for_bus() {
-    local n_per_s tick
-    poll_tick
-    local n=$(( $1 * n_per_s ))
-    while [ "$n" -gt 0 ]; do
-        SB_BUS_SOCKET=$SB_BUS_SOCK swarmbox-bus ping > /dev/null 2>&1 && return 0
-        kill -0 "$BUSSUP" 2>/dev/null || return 1
-        sleep "$tick"
-        n=$((n - 1))
-    done
-    SB_BUS_SOCKET=$SB_BUS_SOCK swarmbox-bus ping > /dev/null 2>&1
-}
-
 # socket_works_in DIR: 0 when DIR is a place where the nested Podman socket can live. SWARMBOX_TEST_NO_STATE_SOCKET=1 says no (tests).
 # A socket is only kept in the workspace so that a Linux/WSL2 host can reach it (`podman -c <box>`). Two things make that wrong:
 #  - the folder is on a file system shared from another machine (the macOS workspace is a virtiofs share, shown as "fuse"; also 9p, nfs,
@@ -404,7 +389,6 @@ serve() {
     # shellcheck source=/dev/null
     . "$SB_LIB/dirs.sh" || { echo "swarmbox serve: cannot read $SB_LIB/dirs.sh" >&2; exit 1; }
     SB_RUN_DIR=${SWARMBOX_TEST_RUN_DIR:-$SB_RUN_DIR}
-    SB_BUS_SOCK=$SB_RUN_DIR/bus.sock   # dirs.sh's value, recomputed because the test switch may have moved the run folder
     SERVE_LOG=$SB_STATE_DIR/serve.log
     # the settings chosen in the box (Settings of the Web Studio) over the host's, for everything serve starts
     # shellcheck source=/dev/null
@@ -488,18 +472,6 @@ serve() {
         if [ -n "${SWARMBOX_AGENT:-}" ] && ! swarmbox-agents resolve "$SWARMBOX_AGENT" >/dev/null 2>&1; then
             warn "AGENT=$SWARMBOX_AGENT is not an agent of this box (no agent/ in its addon); yolo runs $(swarmbox-agents default 2>/dev/null || echo nothing)"
         fi
-    fi
-
-    # step 6b [W]: the bus broker, supervised, before step 7 because the prepare.sh of an addon may start subscribers and publishers.
-    # It needs only the run folder (step 3): the bus knows nothing about the multiplexer. Nothing of the box depends on it.
-    if ! have swarmbox-bus; then
-        warn "the bus was not started: swarmbox-bus not found"
-    else
-        log "step 6b: starting the bus broker supervisor"
-        SUP_PIDFILE="$SB_RUN_DIR/bus-supervisor.pid" supervise_one bus "the bus keeps crashing; see bus.log" "$SB_STATE_DIR/bus.log" "$SB_PROGRAMS/swarmbox-bus restart" 8 \
-            env "SB_BUS_SOCKET=$SB_BUS_SOCK" swarmbox-bus serve &
-        BUSSUP=$!
-        wait_for_bus "${SWARMBOX_TEST_BUS_WAIT:-2}" || warn "the bus did not answer on $SB_BUS_SOCK; see bus.log"
     fi
 
     # step 6d [W]: the host's GPU (docs/gpu.md), before step 8 because the nested Podman service reads the CDI spec and the drop-in

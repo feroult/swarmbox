@@ -46,8 +46,7 @@ call, or an earlier send to the same tab still running).
 
 Tabs.  A tab is a live terminal of herdr-core. The address is its terminal address "t3" (stable, never reused), and the label
 "index:name" is accepted too, as is a bare index (1, 2 ... in the order the terminals were created) or a bare name; a name used by two
-tabs is the error ambiguous_tab that lists the candidates. Terminals labelled swarmbox.role=sysop (HIDDEN_HERDR_ROLES) are never listed and
-never a target. The active tab is the one named in <run folder>/herdr-active-tab (written by whoever opens or focuses a tab: the web
+tabs is the error ambiguous_tab that lists the candidates. The active tab is the one named in <run folder>/herdr-active-tab (written by whoever opens or focuses a tab: the web
 studio, the cockpit, `open --focus` and `focus` here), or the first tab when that file names none of them.
   list:    one object per tab: tab "t3" (the address), session (its name in the core, docs/core.md), label "1:name", index, name, dir, cmd, pane (the address again), panes, active (true
            for exactly one), and status when the program reported one (OSC 7501: state, progress, msg, app)
@@ -109,7 +108,6 @@ import swarmbox_agents  # noqa: E402  - the agent registry: which programs are a
 import swarmbox_chats  # noqa: E402  - the conversations of the Chat, as tabs (docs/chat-mode.md)
 from swarmbox_tabs_base import ScreenCapture, Tab, TabsBackend, TabsError  # noqa: E402
 
-HIDDEN_HERDR_ROLES = ("sysop",)                   # herdr-core labels["swarmbox.role"] values hidden from normal tab lists
 PAUSE = 0.15
 SHELLS = ("bash", "sh", "dash", "zsh", "fish", "ash")
 MAX_STEPS = 100          # steps (texts and keys) of one send: each key costs PAUSE plus an hc process (about 0.15 s)
@@ -730,36 +728,15 @@ class HerdrBackend(TabsBackend):
             return os.path.basename(str(argv[0]))
         return ""
 
-    def _hidden_addresses(self):
-        """Return addresses of live terminals carrying a hidden swarmbox.role label.
-
-        `hc ls --json` returns compact summaries without `labels`, so we query server-side with
-        `--label swarmbox.role=<role>`.
-        """
-        hidden = set()
-        for role in HIDDEN_HERDR_ROLES:
-            res = self.hc("ls", "--json", "--label", "swarmbox.role=%s" % role, check=False)
-            if isinstance(res, dict):
-                for e in res.get("terminals") or []:
-                    if isinstance(e, dict) and e.get("address"):
-                        hidden.add(str(e["address"]))
-        return hidden
-
     def list_tabs_raw(self):
         if self._live is None:
             res = self.hc("ls", "--json")
             if not isinstance(res, dict):
                 raise TabsError("backend_error", "unexpected answer from hc ls --json")
-            said, hidden = res.get("terminals") or [], self._hidden_addresses()
+            said = res.get("terminals") or []
         else:
-            said, hidden = [dict(t) for t in self._live.values()], set()
-        entries = [
-            e for e in said
-            if isinstance(e, dict)
-            and e.get("state", "live") == "live"
-            and str(e.get("address") or "") not in hidden
-            and not (isinstance(e.get("labels"), dict) and e["labels"].get("swarmbox.role") in HIDDEN_HERDR_ROLES)
-        ]
+            said = [dict(t) for t in self._live.values()]
+        entries = [e for e in said if isinstance(e, dict) and e.get("state", "live") == "live"]
         entries.sort(key=lambda e: (e.get("created_ms", 0), str(e.get("address", ""))))
         home = os.path.expanduser("~")
         tabs = []

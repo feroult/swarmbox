@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Refusal, badRequest, notFound, unavailable } from '../../api/refusal.mjs';
-import { pathOf } from '../../api/words.mjs';
+import { pathOf, placeOf } from '../../api/words.mjs';
 import { ask } from './control.mjs';
 import { Files } from './files.mjs';
 import { Live } from './live.mjs';
@@ -134,9 +134,16 @@ export function createGoals({ definition, env, stateDir, runDir, now = Date.now,
     async summary(tab) { await tell({ op: 'summarize', tab }); },
   };
 
+  const contextOf = (o) => ({ state: o.state, file: o.file ? placeOf(o.file, { home }) : null, repository: String(o.repository || ''), reason: o.reason ? word(o.reason) : null });
+
   return {
     live,
     look,
+    contexts: {
+      ask: async ({ agent, tab, folder }) => contextOf(await tell({ op: 'context_ask', agent, tab, dir: pathOf(folder, { home }) })),
+      now: async (commit) => contextOf(await tell({ op: 'context_now', commit })),
+      began: ({ agent, tab, folder, commit, given, outcome }) => tell({ op: 'context_began', agent, tab, dir: pathOf(folder, { home }), commit, given, outcome }),
+    },
     get now() { return last; },
     start(f) { changed = f; look(); timer = setInterval(look, lookMs); timer.unref(); },
     stop() {

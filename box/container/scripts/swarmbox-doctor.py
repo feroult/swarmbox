@@ -3,8 +3,8 @@
 
 usage: swarmbox-doctor [--json] [--no-color]
 
-Checks: nested Podman, workspace disk, memory, the box's health file, the gateway (its port) and the bus (how often
-their supervisor restarted them in the last hour, from its markers in gateway.log and bus.log), addons (swarmbox addon check), agents
+Checks: nested Podman, workspace disk, memory, the box's health file, the gateway (its port), the core, the bots and the Chat (how often
+their supervisor restarted them in the last hour, from its markers in gateway.log, core.log...), addons (swarmbox addon check), agents
 (swarmbox-agents), stacks (swarmbox stack check --json), worktrees (swarmbox-worktree scan: orphan folders) and previews (the
 registry's ports that nothing listens on) and usage (swarmbox-usage --check: an agent whose transcripts its adapter no longer
 reads). Read-only: it changes nothing; the fixes are commands for you to run.
@@ -227,8 +227,8 @@ def check_gateway():
     return restart_warning("gateway", "gateway.log", "gateway", now) or check("gateway", PASS, now)
 
 
-def check_bus():
-    return restart_warning("bus", "bus.log", "bus") or check("bus", PASS, "no restarts in the last hour")
+def of_block(name):
+    return lambda: restart_warning(name, name + ".log", name) or check(name, PASS, "no restarts in the last hour")
 
 
 def check_addons():
@@ -334,7 +334,7 @@ def check_usage():
     return check("usage", PASS, "requests in the ledger: %s" % (", ".join(counted) or "none yet"))
 
 
-CHECKS = (check_podman, check_disk, check_memory, check_health, check_gateway, check_bus, check_addons, check_agents, check_stacks,
+CHECKS = (check_podman, check_disk, check_memory, check_health, check_gateway, of_block("core"), of_block("bots"), of_block("chat"), check_addons, check_agents, check_stacks,
           check_worktrees, check_previews, check_usage)
 
 

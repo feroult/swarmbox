@@ -1,4 +1,4 @@
-"""Mux-agnostic control actions of the sysop: reading a pending action, writing veto/approve decisions, requesting stop, and publishing goals.
+"""Mux-agnostic control actions of the sysop: reading a pending action, writing veto/approve decisions, requesting stop, and giving goals.
 
 Any front-end (terminal keybindings, panel, web gateway, mobile client, CLI) calls these directly without depending on the multiplexer.
 """
@@ -7,7 +7,7 @@ import re
 import time
 from collections import namedtuple
 
-from . import config, ipc, sessions
+from . import ipc, sessions
 
 ActionResult = namedtuple("ActionResult", "ok rc message")
 STOP_POLL = 0.05        # seconds between two looks of stop() at the stop request (the tests make it shorter)
@@ -112,23 +112,17 @@ def stop(pth, goal_id=None, wait=5.0, session=None, all=False):
     return ActionResult(False, 1, "stop requested, the service has not taken it yet")
 
 
-def publish_goal(bus, text, source="cli", topic=None, client_id=None, session=None):
-    """Publish a goal on the bus. Returns (goal_id, None) or raises BusError / ConfigError / ValueError."""
+def send_goal(pth, text, source="cli", client_id=None, session=None):
+    """Give the running service a goal. Its id; raises ValueError or ipc.ServiceError."""
     text = text.strip()
     if not text:
         raise ValueError("no text")
     if len(text) > ipc.MAX_GOAL_TEXT:
         raise ValueError("%d characters, at most %d" % (len(text), ipc.MAX_GOAL_TEXT))
-    body = {"text": text}
-    if client_id is not None:
-        cid = str(client_id).strip()
-        if not CLIENT_ID_RE.fullmatch(cid):
-            raise ValueError("invalid client_id")
-        body["client_id"] = cid
-    if session is not None and str(session).strip():
-        body["session"] = sessions.normalize_id(session)
-    rep = bus.pub(topic or config.goal_topic(), body, source)
-    return ipc.sanitize(rep.get("id"), ""), rep
+    if client_id is not None and not CLIENT_ID_RE.fullmatch(str(client_id)):
+        raise ValueError("invalid client_id")
+    return ipc.ask_service(pth, {"op": "goal", "text": text, "source": source, "client_id": client_id,
+                                 "session": sessions.normalize_id(session) if session else None})["goal"]
 
 
 def question_of(pth, session=None):

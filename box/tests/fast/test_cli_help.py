@@ -32,7 +32,7 @@ OTHERS = {
 USAGE_64 = {"swarmbox-addon.sh"}
 # the commands whose subcommands are checked too
 WITH_SUBCOMMANDS = ("swarmbox-addon.sh", "swarmbox-tabs.py", "swarmbox-stack.py",
-                    "swarmbox-bus.py", "swarmbox-box.py", "swarmbox-podman.py", "swarmbox-disk.py")
+                    "swarmbox-box.py", "swarmbox-podman.py", "swarmbox-disk.py")
 WORDS = ("--help", "-h", "help", "--bogus")
 # a plural written as word(s) or word(es); code such as len(s) and the http(s) of a URL are not plurals
 PLURAL = re.compile(r"(?<![\w.])(?!len\(|https?\()[a-z]+\((?:s|es)\)(?=[ :\"',])")
@@ -65,7 +65,7 @@ class Help(unittest.TestCase):
                "XDG_CONFIG_HOME": os.path.join(tmp, "config"), "XDG_DATA_HOME": os.path.join(tmp, "data"),
                "XDG_STATE_HOME": os.path.join(tmp, "state"), "XDG_RUNTIME_DIR": os.path.join(tmp, "run"),
                "SB_RUN_DIR": os.path.join(tmp, "run"), "SWARMBOX_TEST_RUN_DIR": os.path.join(tmp, "run"),
-               "SB_BUS_SOCKET": os.path.join(tmp, "run", "bus.sock"), "SWARMBOX_TEST_LIB": SCRIPTS}
+               "SWARMBOX_TEST_LIB": SCRIPTS}
 
     def run_all(self, items):
         def run(item):

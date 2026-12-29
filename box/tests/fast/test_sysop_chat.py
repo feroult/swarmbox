@@ -28,7 +28,6 @@ class SysopOnAChat(CoreWorld):
         p.start()
         self.addCleanup(p.stop)
         self.tabs = tabsclient.Tabs(env=self.env)
-        self.tabs.record_prompt = lambda *a: True       # the Studio's, which is not here
         session = self.change("/sessions", agent="demo", view="chat", folder={"root": "box", "path": self.dir[1:] + "/work"}, worktree=None, mode=None, model=None,
                               title="The api", resume=None, context=True, keep=True, message=None)["session"]["id"]
         self.tab = next(r["tab"] for r in self.tabs.list_tabs() if r.get("session") == session)

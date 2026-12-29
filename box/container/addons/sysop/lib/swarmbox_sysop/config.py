@@ -6,9 +6,6 @@ The ranges below are the ones `swarmbox config set` enforces (swarmbox-host, val
 in brackets. APPROVAL_TIMEOUT and MAX_GOALS are not `swarmbox config` keys: only load() checks them.
 
   SWARMBOX_SYSOP_BRAIN             the agent the sysop thinks with: `auto` (default: agents.pick) or the name of one that can be closed (model.py)
-  SWARMBOX_SYSOP_TOPIC             the bus topic the sysop listens on for goals (default goal). 1 to 63 characters of a-z 0-9 . _ -
-                                   (a digit or a letter first)
-  SWARMBOX_SYSOP_GROUP             the group the sysop subscribes with (default sysop; same characters): sysops of one group share the goals, one gets each
   SWARMBOX_SYSOP_MODEL             model name for the brain (default auto: the MODEL of the brain's agent, sonnet for Claude Code)
   SWARMBOX_SYSOP_AUTONOMY          full-auto (default) | auto | confirm-risky | confirm-all, see policy.py. The default only: the `autonomy` of
                                    <state>/sysop/config.json (what was chosen in the box), when valid, wins at each goal (file_autonomy)
@@ -16,7 +13,7 @@ in brackets. APPROVAL_TIMEOUT and MAX_GOALS are not `swarmbox config` keys: only
 <state>/sysop/config.json (what was chosen in Settings › Sysop) also holds brain, model, countdown, max_steps,
 max_seconds, autoname, autocontext and summaries; each valid one wins over its variable (file_settings, with_file): brain, model, countdown
 and the two limits from the next goal, autoname, autocontext and summaries as soon as the service sees the file change.
-  SWARMBOX_SYSOP_AUTONAME          1 (default): name the tabs from what is asked in them (autoname.py, with `serve --dock`) | 0: leave them
+  SWARMBOX_SYSOP_AUTONAME          1 (default): name the tabs from what is asked in them (autoname.py) | 0: leave them
                                    [load() also takes true and false]
   SWARMBOX_SYSOP_AUTOCONTEXT       1 (default): a digest of each repository an agent works in (digest.py) | 0: none, and the digests are
                                    removed [load() also takes true and false]
@@ -33,8 +30,6 @@ import re
 from collections import namedtuple
 
 DEFAULTS = {
-    "topic": "goal",
-    "group": "sysop",
     "brain": "auto",
     "model": "auto",
     "autonomy": "full-auto",
@@ -68,18 +63,6 @@ def _number(name, raw, lo, hi, integer):
     return v
 
 
-def goal_topic(env=None):
-    """The topic goals are published on (what the service listens to): SWARMBOX_SYSOP_TOPIC, default `goal`. Raises ConfigError. For the publishers
-    (the web panel, the key g, `swarmbox bot ask`), which read one setting and not all of them."""
-    import os
-    env = os.environ if env is None else env
-    raw = env.get(ENV["topic"], "")
-    raw = raw if raw.strip() != "" else DEFAULTS["topic"]
-    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,62}", raw):
-        raise ConfigError("%s: a name of 1 to 63 characters (a-z 0-9 . _ -, a letter or a digit first)" % ENV["topic"])
-    return raw
-
-
 def load(env):
     """Config from a mapping (pass os.environ, or an explicit dict in tests); numbers are converted."""
     raw = {}
@@ -89,10 +72,6 @@ def load(env):
         if any(c in raw[key] for c in "\0\n\r"):
             raise ConfigError("%s: no line breaks or NUL allowed" % ENV[key])
     v = {}
-    for key in ("topic", "group"):
-        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,62}", raw[key]):
-            raise ConfigError("%s: a name of 1 to 63 characters (a-z 0-9 . _ -, a letter or a digit first)" % ENV[key])
-        v[key] = raw[key]
     brain = raw["brain"].strip()
     if not BRAIN_NAME_RE.fullmatch(brain):     # whether that agent can be it is asked at each goal: the agents of the box may change
         raise ConfigError("%s: auto or the name of an agent" % ENV["brain"])

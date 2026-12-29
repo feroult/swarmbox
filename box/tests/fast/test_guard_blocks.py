@@ -33,7 +33,6 @@ BLOCKS = (
     ("container/scripts/swarmbox_tabs", "terminals"),
     ("container/scripts/swarmbox_chats.py", "terminals"),
     ("container/scripts/mux/", "terminals"),
-    ("container/scripts/swarmbox-bus", "bus"),
     ("container/cli/", "command"),
     ("container/scripts/swarmbox-worktree.py", "worktrees"),
     ("container/scripts/swarmbox-state.py", "state"),
@@ -49,9 +48,7 @@ KEPT = {b: re.compile(r"""(?i)(?:state|run)_?(?:dir|root)?\w*\b[^\n;]{0,40}['"`/
 # the bytes of the terminals, which the core gives to its clients: the only part of another block that speaks to the multiplexer
 STREAMS = "container/core/terminals/"
 
-KNOWN = {
-    ("container/addons/sysop/lib/swarmbox_sysop/agent.py", "speaks to the multiplexer"),
-}
+KNOWN = set()
 
 
 def block_of(rel):

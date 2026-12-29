@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/context-ask.schema.json",
+  "title": "An agent is about to begin in a folder",
+  "description": "POST contexts, asked by who starts it: is there something for it to read first? What is missing begins to be written. Asked twice it does nothing more.",
+  "type": "object",
+  "required": ["request", "agent", "tab", "folder", "commit"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "agent": { "description": "Its id in the box.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
+    "tab": { "description": "Where it runs; null when it has no tab.", "anyOf": [{ "type": "string", "pattern": "^[A-Za-z0-9_.:@-]{1,64}$" }, { "type": "null" }] },
+    "folder": { "$ref": "common.schema.json#/$defs/place" },
+    "commit": { "description": "The one the folder is at.", "$ref": "common.schema.json#/$defs/commit" }
+  },
+  "additionalProperties": false
+}

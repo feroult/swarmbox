@@ -1,5 +1,5 @@
 """swarmbox-tabs (container/scripts/swarmbox-tabs.py) against a FAKE herdr-core hc (tests/support/tabs_support.py): the tab fields, the active tab,
-addressing, the hidden sysop terminals, the screen pipeline (markers, last N lines, clip, secrets), the typing rules (pause, separate Enter, dialog,
+addressing, the screen pipeline (markers, last N lines, clip, secrets), the typing rules (pause, separate Enter, dialog,
 busy, queue, slash, verify, braces), errors, timeouts, the lock between sends, open/focus/close, and the command line (JSON, exit codes, stdin,
 the framed text of `hc connect`). No herdr-core, network or model. Run with: python3 tests/fast/test_tabs.py"""
 import contextlib
@@ -65,16 +65,6 @@ class TestTabs(Base):
         ft.state["terminals"][2].update(reported=True, status={"state": "working", "progress": 40.7, "msg": "m" * 300, "app": "a" * 50})
         st = ft.save().driver().list_tabs()[2]["status"]
         self.assertEqual(st, {"state": "working", "progress": 40, "msg": "m" * 160, "app": "a" * 32})
-
-    def test_sysop_terminals_are_hidden_and_never_a_target_and_never_active(self):
-        ft = self.three()
-        ft.term("t4", "sysop", labels={"swarmbox.role": "sysop"})
-        d = ft.save().active("t4").driver()
-        tabs = d.list_tabs()
-        self.assertEqual([t["tab"] for t in tabs], ["t1", "t2", "t3"])
-        self.assertEqual(sum(t["active"] for t in tabs), 1)
-        self.assertEqual(self.code(d.resolve, "t4")[0], "no_such_tab")
-        self.assertEqual(self.code(d.send_body, "sysop", {"run": "x"})[0], "no_such_tab")
 
     def test_a_finished_terminal_is_no_tab(self):
         ft = self.three()
@@ -1536,14 +1526,6 @@ class TestImage(unittest.TestCase):
         with open(os.path.join(ROOT, "Dockerfile")) as f:
             d = f.read()
         self.assertIn("COPY container/scripts/swarmbox-tabs.py /usr/local/lib/swarmbox/bin/swarmbox-tabs\n", d)
-        self.assertNotIn("swarmbox-bus-tmux", d)
-
-    def test_the_bus_knows_nothing_of_the_multiplexer_or_tabs(self):
-        with open(os.path.join(ROOT, "container", "scripts", "swarmbox-bus.py")) as f:
-            src = f.read()
-        code = src.split('"""', 2)[2]
-        for word in ("tmux", "herdr", "tab/", "Driver", "driver", "no_screen"):
-            self.assertNotIn(word, code)
 
     def test_tabs_has_no_trace_of_tmux(self):
         with open(os.path.join(ROOT, "container", "scripts", "swarmbox-tabs.py")) as f:

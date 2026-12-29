@@ -1,6 +1,6 @@
 """The MCP server of the sysop (stdio, JSON-RPC 2.0, one JSON object per line, standard library only). The brain starts it from its MCP config
 (`swarmbox-sysop mcp`, one process per goal) and talks to it; every tool acts on the box through the TABS (asked of the core, see
-tabsclient.py), never through herdr-core directly. The model never sees the bus.
+tabsclient.py), never through herdr-core directly.
 
 Tools (tab is the `tab` of list_tabs, a herdr terminal address such as t3; the label 1:name, a bare index or a unique name are accepted; omitted = the active tab):
   list_tabs                      the tabs: tab, label, dir, cmd, active
@@ -51,7 +51,7 @@ AGENT_CAP = 1.5         # the settle of an agent's tab: enough to see it take th
 WAIT_MAX = 10.0
 WAIT_GOAL = 20.0
 MAX_RESULT = 20000
-MAX_LINE = 1 << 20      # characters in one JSON-RPC line, as busclient.MAX_LINE
+MAX_LINE = 1 << 20      # characters in one JSON-RPC line
 MAX_SAY = 800
 SUMMARY_MAX = 200      # the start of a call's result the panel shows under its step (the same live and after the goal: it never rewrites)
 DONE_MAX = 8000        # rich Markdown reply or structured multi-tab summary; longer is refused once to summarize cleanly
@@ -723,11 +723,6 @@ class Server:
         self.typed_tab = tab
         if kind == "run" and policy.kind_of(tab) == "shell":
             self.shell_runs[tab["tab"]] = str(tab.get("label") or tab["tab"])
-        if kind == "run" and policy.kind_of(tab) == "agent":
-            # a prompt to an agent: the Studio's last-prompt bar shows it, as one the user typed there (it sees no key of it)
-            record = getattr(self.tabs, "record_prompt", None)
-            if record:
-                record(tab["tab"], text)
         if isinstance(sent, dict) and sent.get("verified") is False:
             return UNVERIFIED_NOTE + self.settled(tab)
         return self.settled(tab)
@@ -1528,7 +1523,7 @@ class Server:
         return bad(-32601, "method not found")
 
     def serve(self, fin, fout):
-        """Answer one JSON-RPC message per line, each at most MAX_LINE characters (the bus client's limit): a longer one is read to its end,
+        """Answer one JSON-RPC message per line, each at most MAX_LINE characters: a longer one is read to its end,
         dropped and answered with -32600, and the next line is answered as usual."""
         while True:
             raw = fin.readline(MAX_LINE + 1)

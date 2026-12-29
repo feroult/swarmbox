@@ -482,7 +482,7 @@ def reserve_port():
 
 def isolated_child_env(tmp, base=None, **extra):
     """The environment for a child the test starts: `base` (default: this process's environment) without any SWARMBOX_VOICE_* the user
-    set, with HOME, the XDG_* folders, SB_RUN_DIR and SB_BUS_SOCKET all inside `tmp` (created), then `extra`. A child started with it
+    set, with HOME, the XDG_* folders, and SB_RUN_DIR all inside `tmp` (created), then `extra`. A child started with it
     reads no setting of the user's and can reach neither the live run folder nor the live bus."""
     env = {k: v for k, v in (os.environ if base is None else base).items() if not k.startswith("SWARMBOX_VOICE_")}
     run = os.path.join(tmp, "run")
@@ -491,7 +491,7 @@ def isolated_child_env(tmp, base=None, **extra):
             "XDG_RUNTIME_DIR": os.path.join(tmp, "xdg-run"), "SB_RUN_DIR": run}
     for path in dirs.values():
         os.makedirs(path, mode=0o700, exist_ok=True)
-    env.update(dirs, SB_BUS_SOCKET=os.path.join(run, "bus.sock"))
+    env.update(dirs)
     env.update(extra)
     return env
 

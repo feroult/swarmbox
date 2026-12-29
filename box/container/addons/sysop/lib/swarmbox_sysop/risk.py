@@ -45,12 +45,12 @@ _SENSITIVE_NAME = re.compile(r"(^|/)(\.bashrc|\.zshrc|\.profile|\.bash_profile|a
 # What reaches the box's own controls: the files of the sysop (an approval is a file any process of the user can write), herdr-core (`hc send`,
 # `hc keys`, `hc kill` ... type into any terminal, the sysop's hidden one included, and end them; a tmux the user installed by hand, likewise),
 # the command of the box where it acts and does not only look (`swarmbox session send ses_2 ls` types into any session, `swarmbox bot allow` is an
-# approval), the box's own programs and its sockets, the bus and the sysop commands.
+# approval), the box's own programs and its sockets and the sysop commands.
 # Matched on the text as a whole, quoted or not, so a payload in a quoted argument does not hide.
 _SELF = re.compile(r"(?i)decision\.json|pending_action|events\.jsonl|stop\.request|/sysop\b|\bsysop/|swarmbox[-_ ]?sysop|(?<![\w-])tmux(?![\w-])|"
                    r"(?<![\w-])herdr(?:-core)?(?![\w-])|(?<![\w-])hc\s+(?:send|keys|kill|run|interrupt|connect|server|rm|attach|read|exec|file)\b|"
-                   r"swarmbox\s+(?:session|bot|box|setting|agent|power)\s+(?!(?:list|show|asked|screen|history|wait|about|check|get|log|key|--help)\b)\w|/swarmbox/bin/|\b(?:core/box|bots/bots)\.sock|"
-                   r"swarmbox[-_]tabs|SB_TABS_|swarmbox[-_]bus|swarmbox\s+bus\b|\bbus\s+(pub|sub|serve|stop|tabs|screen)\b|bus\.sock")
+                   r"swarmbox\s+(?:session|bot|box|setting|agent|power)\s+(?!(?:list|show|asked|screen|history|wait|about|check|get|log|key|--help)\b)\w|/swarmbox/bin/|\bswarmbox/[\w./-]{0,80}\.sock\b|\b(?:core/box|bots/bots|gateway/gateway)\.sock\b|"
+                   r"swarmbox[-_]tabs|SB_TABS_")
 # files that hold secrets: reading them is at least medium (a screen is redacted by patterns only)
 _SECRET_BASE = (r"(?i)(^|[/=~])\.(ssh|gnupg|aws|docker|kube)(/|$)|(^|/)id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|kdbx)$|(^|/)\.(env|netrc|pgpass|npmrc|git-credentials)\b|"
                 r"(^|/)(credentials|secrets?)(\.[a-z]+)?$|(^|/)\.credentials\.json$|(^|/)\.config/(gh|gcloud)(/|$)|^/proc/(\d+|self|thread-self|\*)/(environ|cmdline|mem|fd(/|$))|^/proc/self/")
@@ -529,7 +529,7 @@ def classify_command(text):
         acc.add("high", "a function that calls itself in the background (fork bomb)")
     flat = re.sub(r"\\\r?\n", "", _normalize(text))
     if _SELF.search(flat) or _SELF.search(flat.replace("\\", "").replace("'", "").replace('"', "")):
-        acc.add("high", "touches the controls of the box or of the sysop itself (herdr-core, the bus, the sysop's files)")
+        acc.add("high", "touches the controls of the box or of the sysop itself (herdr-core, the sysop's files)")
     if _SECRET_ENV.search(flat):
         acc.add("medium", "names the login of the box (an environment variable that holds a token)")
     if re.search(r"/dev/(tcp|udp)/", flat):

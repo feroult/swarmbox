@@ -22,8 +22,8 @@ class Asked:
     def __init__(self):
         self.asks = []
 
-    def handle_ask(self, env):
-        self.asks.append(env["body"]["tab"])
+    def ask(self, tab):
+        self.asks.append(tab)
 
 
 class ControlSocket(unittest.TestCase):
@@ -146,7 +146,7 @@ class ControlSocket(unittest.TestCase):
     def test_what_it_does_not_know_and_what_breaks_are_answers_too(self):
         for line in (b"\n", b"[]\n", b"{\n", b'{"op": "__init__"}\n', b'{"op": null}\n'):
             self.assertIn(self.say(line)["code"], ("bad_request",), line)
-        self.svc.accept = lambda env: 1 / 0
+        self.svc.accept = lambda *a, **k: 1 / 0
         self.assertEqual(self.refused("goal", text="x"), "internal")
         self.assertTrue(any("ZeroDivisionError" in x for x in self.lines))
         with socket.socket(socket.AF_UNIX) as slow:            # one that says nothing holds nobody

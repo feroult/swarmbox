@@ -43,6 +43,26 @@ test('a bot answers with all that a screen of it shows, each part as the contrac
   assert.equal((await api.get(`/v1/bots/sysop/repositories?id=${'a'.repeat(16)}`)).text, 'What app is.');
 });
 
+test('who starts an agent is told what there is to read first, by whoever writes it, and tells how the agent began', async (t) => {
+  const { E, api } = await world(t, null, tempDir(t));
+  const commit = 'a'.repeat(40);
+  const here = { agent: 'claude', tab: 't1', folder: { root: 'home', path: 'work' }, commit };
+  const nothing = { state: 'none', by: null, file: null, repository: '', reason: null };
+  E.does = (q) => (q.op === 'context_ask' ? { state: 'writing', file: null, repository: 'app', reason: 'new' } : q.op === 'context_now' ? { state: 'ready', file: `${E.env.HOME}/d/x.md`, repository: 'app', reason: null } : {});
+  assert.deepEqual(await api.post('/v1/contexts', ask(here)), { state: 'writing', by: 'Sysop', file: null, repository: 'app', reason: 'new' });
+  assert.deepEqual(await api.get(`/v1/contexts?commit=${commit}`), { state: 'ready', by: 'Sysop', file: { root: 'home', path: 'd/x.md' }, repository: 'app', reason: null });
+  const began = ask({ ...here, given: true, outcome: 'skipped' });
+  assert.deepEqual([(await api.post('/v1/contexts/began', began)).repeated, (await api.post('/v1/contexts/began', began)).repeated], [false, true]);
+  assert.deepEqual(E.asked, [{ op: 'context_ask', agent: 'claude', tab: 't1', dir: `${E.env.HOME}/work` }, { op: 'context_now', commit }, { op: 'context_began', agent: 'claude', tab: 't1', dir: `${E.env.HOME}/work`, commit, given: true, outcome: 'skipped' }]);
+  await api.bad('GET', '/v1/contexts?commit=../x');
+  E.does = null;
+  E.refuses = { code: 'off', message: 'it does not write now' };
+  assert.deepEqual(await api.post('/v1/contexts', ask(here)), nothing);
+  await E.close();
+  assert.deepEqual(await api.post('/v1/contexts', ask(here)), nothing);
+  assert.equal((await api.post('/v1/contexts/began', ask({ ...here, given: false, outcome: null }))).repeated, false);
+});
+
 test('what changes is told in parts, and a client that comes back goes on from where it was', async (t) => {
   const { E, api, listen } = await world(t, null, tempDir(t));
   const ws = await listen();

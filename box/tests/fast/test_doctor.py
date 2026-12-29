@@ -198,12 +198,12 @@ class RestartMarkers(unittest.TestCase):
         self.assertEqual(r["status"], "warn")
         self.assertRegex(r["detail"], r"^listening on port \d+, but restarted 3 times in the last hour; last error: .* boom 3 ")
         self.assertIn(os.path.join(self.state, "gateway.log"), r["fix"])
-        self.assertEqual(doctor.check_bus()["status"], "pass", "no bus.log: nothing to say")
+        self.assertEqual(doctor.of_block("core")()["status"], "pass", "no core.log: nothing to say")
 
     def test_a_stable_service_passes(self):
         self.log("gateway.log", 90, 70, 5, 1)    # two in the last hour
-        self.log("bus.log", 3, 2, 1)                  # markers of another service do not count for the bus
-        self.assertEqual((doctor.check_gateway()["status"], doctor.check_bus()["status"]), ("pass", "pass"))
+        self.log("core.log", 3, 2, 1)                 # markers of another service do not count for the core
+        self.assertEqual((doctor.check_gateway()["status"], doctor.of_block("core")()["status"]), ("pass", "pass"))
 
 
 class HostReport(unittest.TestCase):

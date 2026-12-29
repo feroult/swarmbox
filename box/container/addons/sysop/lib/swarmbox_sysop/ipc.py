@@ -3,7 +3,7 @@ then rename), mode 0600, so a reader sees the old file or the new one, never hal
 treats it as "not there".
 
 In the run folder (paths.Paths.run):
-  status.json        written by the service: {"pid", "started", "updated", "bus": "connected"|"down", "current": goal id or null,
+  status.json        written by the service: {"pid", "started", "updated", "current": goal id or null,
                      "queue": [{"id", "source", "text", "queued"}], "settings": {...}, "rejected": N, "version"}
   stop.request       written by `swarmbox bot stop` and by the panel's stop key: {"goal": id or null (the running one and the queue), "time"}.
                      The service takes it (reads and deletes it) within 0.2 s, kills the process group of the brain and ends the goal as `stopped`.
@@ -49,12 +49,14 @@ import fcntl
 import json
 import os
 import re
+import socket
 import tempfile
 import time
 
-# Shared with the light readers (state.py, actions.py and the agent bridge), which must not import service.py and all it pulls in:
+# Shared with the light readers (state.py, actions.py), which must not import service.py and all it pulls in:
 # the bridge is a resident process and the whole package costs it ~12 MB.
 MAX_GOAL_TEXT = 4000
+CONTROL = "control.sock"       # in the run folder: what the service is asked (control.py)
 RECENT_CALLS = 12
 
 
@@ -272,3 +274,29 @@ def take_stop(paths):
     if isinstance(req, dict):
         return req
     return {"goal": None, "all": True} if exists else None
+
+
+class ServiceError(Exception):
+    """A request the service refused or did not hear. code: control.py's, or `not_running`."""
+
+    def __init__(self, code, message):
+        Exception.__init__(self, message)
+        self.code = code
+
+
+def ask_service(paths, request, timeout=30.0):
+    """One request to the running service by its control socket (control.py); its answer."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    try:
+        s.connect(os.path.join(paths.run, CONTROL))
+        s.sendall(json.dumps(request).encode() + b"\n")
+        with s.makefile("rb") as f:
+            got = json.loads(f.readline())
+    except (OSError, ValueError):
+        raise ServiceError("not_running", "the sysop is not running")
+    finally:
+        s.close()
+    if not got.get("ok"):
+        raise ServiceError(str(got.get("code") or "refused"), str(got.get("message") or "it was refused"))
+    return got

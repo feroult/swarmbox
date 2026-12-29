@@ -1,6 +1,6 @@
-"""The resident subscriber of the sysop and the CLI around it: goals from the bus, the queue and its limit, the states, the stop, a brain that
-crashes, a bus that restarts, a service that is killed and started again, the private folders, swarmbox-sysop goal | status | stop.
-A fake bus and the fake claude (tests/support/fixtures/sysop); no model, no multiplexer.
+"""The resident service of the sysop and the CLI around it: the goals it is given, the queue and its limit, the states, the stop, a brain that
+crashes, a service that is killed and started again, the private folders, swarmbox-sysop goal | status | stop.
+The fake claude (tests/support/fixtures/sysop); no model, no multiplexer.
 Run with: python3 -W error tests/fast/test_sysop_service.py
 """
 import contextlib
@@ -17,13 +17,14 @@ import sys
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
 
 from sysop_model import InProcess  # noqa: E402
-from swarmbox_sysop import audit, automations, cli, events, ipc, mcphost, mcpserver, model, paths, service, tabsclient  # noqa: E402
+from swarmbox_sysop import actions, audit, automations, cli, control, events, ipc, mcphost, mcpserver, model, paths, service, tabsclient  # noqa: E402
 
 DONE = [{"tool": "say", "args": {"text": "working"}}, {"tool": "done", "args": {"summary": "finished it"}}]
 # for a goal of the real fake claude () when the test only needs a goal that ends well
@@ -217,9 +218,6 @@ class Base(unittest.TestCase):
         self.addCleanup(self.e.cleanup)
         self.saved = dict(os.environ)
         self.addCleanup(self.restore_env)
-        self.bus = ss.FakeBus(self.e.env["SB_BUS_SOCKET"])
-        self.bus.wait_subscriber = lambda n=1, seconds=10: _wait_for(lambda: len(self.bus.subs) >= n, seconds)
-        self.addCleanup(self.bus.stop)
         self.tabs = ss.FakeTabs(os.path.join(self.e.dir, "tabs.sock"))
         self.addCleanup(self.tabs.stop)
         self.out = os.path.join(self.e.dir, "out.jsonl")
@@ -256,15 +254,16 @@ class Base(unittest.TestCase):
     def start(self, clock=time.time, core=None, **over):
         replace = {k: over.pop(k) for k in ("max_seconds", "approval_timeout") if isinstance(over.get(k), float) and over[k] < 5}   # below what a setting may be
         kw = dict(dict(self.cfg_over, countdown=0), **over)
-        self.svc = service.Service(self.e.cfg(**kw)._replace(**replace), self.e.paths, clock=clock, backoff=(0.01, 0.05),
+        self.svc = service.Service(self.e.cfg(**kw)._replace(**replace), self.e.paths, clock=clock,
                                    log=(lambda m: print("sysop:", m, file=sys.stderr)) if os.environ.get("SBDBG") else (lambda m: None), core=core or InProcess(self.tabs))
         if self.fast_loop:
             ss.fast_cond(self.svc, cap=0.005)
         self.thread = threading.Thread(target=self.svc.run, daemon=True)
         self.thread.start()
         self.assertTrue(self.svc.wait_ready(10))
-        # to its goal topic
-        self.assertTrue(_wait_for(lambda: (self.svc.cfg.topic, self.svc.cfg.group) in self.bus.sub_info, 10), "the service did not subscribe")
+        asked = control.Control(self.svc, log=lambda m: None)
+        asked.start()
+        self.addCleanup(asked.stop)
         self.addCleanup(self.end)
         return self.svc
 
@@ -275,9 +274,12 @@ class Base(unittest.TestCase):
             self.thread.join(15)
 
     def goal(self, text="do it", source="cli", **kw):
-        r = self.bus.publish_goal(text, source, **kw)
-        self.assertTrue(r.get("ok"), r)
-        return r["id"]
+        """A goal as `swarmbox-sysop goal` and the bots service give it to the service, here or in its own process. Its id."""
+        if self.svc:
+            goal = self.svc.accept(text, source, **kw)
+            self.assertNotEqual(goal.state, "failed", goal.error)
+            return goal.id
+        return actions.send_goal(self.e.paths, text, source, **kw)
 
     def heard(self):
         """What the model was given last."""
@@ -713,7 +715,7 @@ class Automations(Base):
         return self.add(make)
 
     def test_a_message_typed_during_a_timer_run_is_answered_in_its_own_turn_while_the_run_goes_on(self):
-        mine = "fb-%d" % (self.bus.counter + 1)       # the id the user's goal will get (the fake bus numbers them)
+        mine = "g-mine"       # the id the user's goal will get
         step, release = self.gate()
         open(step["waitfile"] + ".x", "w").close()       # the next gate gets another name (gate() names one by the files of the folder)
         step2, release2 = self.gate()
@@ -723,8 +725,8 @@ class Automations(Base):
         self.due_schedule()
         self.assertTrue(_wait_for(lambda: os.path.exists(self.out) and "box_state" in read(self.out), 10))
         run = self.auto_goals("schedule")[0]["id"]
-        b = self.goal("how many tabs are open?", "web")
-        self.assertEqual(b, mine)
+        with mock.patch.object(self.svc, "new_id", return_value=mine):
+            b = self.goal("how many tabs are open?", "web")
         steer = os.path.join(self.e.paths.goals, run, "steer.jsonl")
         self.assertTrue(_wait_for(lambda: os.path.exists(steer) and b in read(steer), 10), "it was given to the run, not queued")
         release()
@@ -948,10 +950,9 @@ class Flow(Base):
 
     def test_status_json(self):
         self.start()
-        self.assertTrue(_wait_for(lambda: self.status()["bus"] == "connected", 5))
         st = self.status()
         self.assertEqual(st["pid"], os.getpid())
-        self.assertEqual((st["bus"], st["current"], st["queue"]), ("connected", None, []))
+        self.assertEqual((st["stopped"], st["current"], st["queue"]), (False, None, []))
         self.assertEqual(st["settings"]["autonomy"], "full-auto")
         self.assertEqual(st["settings"]["max_goals"], 5)
         self.assertEqual(st["version"], "1.0.0")
@@ -1119,30 +1120,26 @@ class BareToolNames(Base):
 
 
 class Accept(Base):
-    """What the reader does with an envelope (Service.accept): the label of the source, the goals that are refused, the queue limit. No brain runs."""
+    """What the service does with a goal it is given (Service.accept): the label of the source, the goals that are refused, the queue limit. No
+    brain runs."""
 
     def setUp(self):
         super().setUp()
         self.svc = service.Service(self.e.cfg(max_goals=2), self.e.paths, log=lambda m: None)
         self.e.paths.make()
-        self.n = 0
 
-    def accept(self, body="x", source="cli", **env):
-        self.n += 1
-        self.svc.accept(dict({"v": 1, "id": "e%d" % self.n, "topic": "goal", "source": source, "body": body}, **env))
-        return self.state("e%d" % self.n)
+    def accept(self, text="x", source="cli"):
+        return self.state(self.svc.accept(text, source).id)
 
     def test_the_source_is_a_clean_label(self):
         for src, want in (("VOICE", "voice"), ("evil\nsource", "evil_source"), ("", "unknown"), ("x" * 100, "x" * 32)):
             self.assertEqual(self.accept(source=src)["source"], want)
 
-    def test_a_plain_text_body_is_a_goal_and_the_text_is_stripped(self):
+    def test_the_text_is_stripped(self):
         self.assertEqual(self.accept("  run the tests ")["text"], "run the tests")
-        self.assertEqual(self.accept({"text": "from a map"})["text"], "from a map")
 
     def test_bad_goals_fail_with_their_reason_and_keep_no_big_text(self):
-        cases = [({"text": ""}, "no text"), ({"text": "   "}, "no text"), ({"nope": 1}, "no text"), (5, "no text"), (None, "no text"), (["a"], "no text"),
-                 ({"text": 5}, "no text"), ({"text": "x" * 5000}, "5000 characters")]
+        cases = [("", "no text"), ("   ", "no text"), (5, "no text"), (None, "no text"), (["a"], "no text"), ("x" * 5000, "5000 characters")]
         for body, why in cases:
             st = self.accept(body)
             self.assertEqual(st["state"], "failed", body)
@@ -1151,62 +1148,11 @@ class Accept(Base):
         self.assertEqual(len(self.svc.queue), 0)
 
     def test_the_queue_limit_drops_the_goals_over_it_and_counts_them(self):
-        got = [self.accept("g%d" % i)["state"] for i in range(5)]
-        self.assertEqual(got, ["queued", "queued", "failed", "failed", "failed"])
-        self.assertIn("queue is full", self.state("e3")["error"])
+        got = [self.accept("g%d" % i) for i in range(5)]
+        self.assertEqual([g["state"] for g in got], ["queued", "queued", "failed", "failed", "failed"])
+        self.assertIn("queue is full", got[2]["error"])
         self.assertEqual(self.svc.rejected, 3)
         self.assertEqual(len(self.events("rejected")), 3)
-
-    def test_a_newer_envelope_version_and_garbage_are_ignored(self):
-        for env in ({"v": 2, "id": "x", "topic": "goal", "body": {"text": "hi"}}, {"_bad": True}, [1, 2], "text", {"v": "1", "body": "x"}):
-            self.svc.accept(env)
-        self.assertEqual(len(self.events("rejected")), 5)
-        self.assertEqual(len(self.svc.queue), 0)
-
-
-class TopicAndGroup(Base):
-    def test_the_defaults_are_the_topic_goal_and_the_group_sysop(self):
-        self.start()
-        self.assertEqual(self.bus.sub_reqs, [("goal", "sysop")])
-        self.assertEqual(self.status()["settings"]["topic"], "goal")
-        self.assertEqual(self.status()["settings"]["group"], "sysop")
-
-    def test_the_service_listens_where_its_settings_say(self):
-        self.start(topic="ops.goals", group="night")
-        self.assertEqual(self.bus.sub_reqs, [("ops.goals", "night")])
-        r = self.bus.publish_goal("on the default topic", topic="goal")
-        self.assertEqual(r.get("err"), "no_subscriber", "nobody listens on `goal` now")
-        gid = self.goal("on the topic of the setting", topic="ops.goals")
-        self.assertEqual(self.wait_state(gid)["state"], "done")
-
-    def test_a_reconnect_asks_for_the_same_topic_and_group(self):
-        self.start(topic="ops", group="g")
-        self.bus.stop()
-        self.assertTrue(_wait_for(lambda: self.status()["bus"] == "down", 10))
-        self.bus.start()
-        self.assertTrue(self.bus.wait_subscriber(1, 10))
-        self.assertEqual(set(self.bus.sub_reqs), {("ops", "g")})
-        self.assertEqual(self.wait_state(self.goal("again", topic="ops"))["state"], "done")
-
-    def test_two_sysops_of_a_group_share_the_goals_one_each(self):
-        self.start()
-        e2 = ss.Env()
-        self.addCleanup(e2.cleanup)
-        e2.env["SB_BUS_SOCKET"] = self.e.env["SB_BUS_SOCKET"]
-        svc2 = service.Service(e2.cfg(countdown=0), e2.paths, backoff=(0.01, 0.05), log=lambda m: None, core=InProcess(self.tabs))
-        ss.fast_cond(svc2, cap=0.01)
-        t2 = threading.Thread(target=svc2.run, daemon=True)
-        t2.start()
-        self.addCleanup(lambda: (svc2.shutdown(), t2.join(15)))
-        self.assertTrue(svc2.wait_ready(10))
-        self.assertTrue(self.bus.wait_subscriber(2, 10))
-        ids = [self.goal("goal %d" % i) for i in range(4)]
-        self.assertTrue(_wait_for(lambda: all((self.state(i) or {}).get("state") in TERMINAL for i in ids) or
-                                    len([1 for x in audit.read(self.e.paths.audit) if x["event"] == "goal"]) +
-                                    len([1 for x in audit.read(e2.paths.audit) if x["event"] == "goal"]) == 4, 20))
-        mine = len([1 for x in audit.read(self.e.paths.audit) if x["event"] == "goal"])
-        theirs = len([1 for x in audit.read(e2.paths.audit) if x["event"] == "goal"])
-        self.assertEqual((mine, theirs), (2, 2), "round robin inside the group: each goal went to ONE sysop")
 
 
 class Survival(Base):
@@ -1261,42 +1207,6 @@ class Survival(Base):
         last = [x for x in ipc.read_jsonl(os.path.join(self.e.paths.goals, a, "events.jsonl")) if x.get("type") == "state"][-1]
         self.assertEqual(last["error_code"], "internal")
         self.assertEqual(self.wait_state(self.goal("b"))["state"], "done")
-
-    def test_the_bus_goes_away_and_comes_back(self):
-        self.start()
-        self.bus.stop()
-        self.assertTrue(_wait_for(lambda: self.status()["bus"] == "down", 10), self.status())
-        self.bus.start()
-        self.assertTrue(self.bus.wait_subscriber(1, 10), "the service must reconnect by itself")
-        self.assertTrue(_wait_for(lambda: self.status()["bus"] == "connected", 5))
-        self.assertEqual(self.wait_state(self.goal("after the restart"))["state"], "done")
-
-    def test_the_bus_is_not_there_at_the_start(self):
-        self.bus.stop()
-        self.svc = service.Service(self.e.cfg(countdown=0), self.e.paths, backoff=(0.01, 0.05), log=lambda m: None, core=InProcess(self.tabs))
-        ss.fast_cond(self.svc, cap=0.01)
-        self.thread = threading.Thread(target=self.svc.run, daemon=True)
-        self.thread.start()
-        self.addCleanup(self.end)
-        self.assertTrue(self.svc.wait_ready(10))
-        self.assertEqual(self.status()["bus"], "down")
-        self.bus.start()
-        self.assertTrue(self.bus.wait_subscriber(1, 10))
-        self.assertEqual(self.wait_state(self.goal("late"))["state"], "done")
-
-    def test_the_bus_dies_in_the_middle_of_a_goal(self):
-        hold, release = self.gate()
-        self.script([hold, {"tool": "box_state"}, {"tool": "say", "args": {"text": "x"}}] + DONE)
-        self.start()
-        gid = self.goal("long")
-        self.wait_state(gid, ("running",))
-        self.bus.stop()
-        self.assertTrue(_wait_for(lambda: self.status()["bus"] == "down", 10))
-        self.bus.start()
-        release()
-        st = self.wait_state(gid)
-        self.assertEqual(st["state"], "done", st)
-        self.assertTrue(_wait_for(lambda: self.bus.wait_subscriber(1, 1), 10))
 
     def test_the_audit_survives_the_service_and_is_appended_to(self):
         self.start()
@@ -1461,9 +1371,9 @@ class Stopping(Base):
         real_accept = self.svc.accept
         reached = threading.Event()
 
-        def accept(env):
-            reached.set()                   # the reader has the goal and begins its admission
-            return real_accept(env)
+        def accept(*a, **kw):
+            reached.set()                   # the service has the goal and begins its admission
+            return real_accept(*a, **kw)
         self.svc.accept = accept
 
         def take_stop(pth):
@@ -1472,7 +1382,7 @@ class Stopping(Base):
                 t = threading.Thread(target=lambda: sent.append(self.goal("sent after the stop was taken")))
                 t.start()
                 # the old code: the goal reaches the queue now, and this stop drops it; the fixed one holds the queue until the stop is applied.
-                # Wait for the reader to have the goal (not a fixed time a loaded machine may not deliver it in), then give its admission a moment.
+                # Wait for the service to have the goal (not a fixed time a loaded machine may not deliver it in), then give its admission a moment.
                 reached.wait(10)
                 _wait_for(lambda: self.svc.queue, 0.05)
             return req
@@ -1554,9 +1464,6 @@ class Folders(Base):
         self.assertEqual(paths.state_root({"HOME": "/h", "XDG_STATE_HOME": "/x/"}), "/x/swarmbox")
         self.assertEqual(paths.state_root({"SB_STATE_DIR": "/s"}), "/s")
         self.assertEqual(paths.run_root({}), "/tmp/swarmbox")
-        self.assertEqual(paths.bus_socket({}), "/tmp/swarmbox/bus.sock")
-        self.assertEqual(paths.bus_socket({"SB_RUN_DIR": "/r"}), "/r/bus.sock")
-        self.assertEqual(paths.bus_socket({"SB_BUS_SOCKET": "/z.sock", "SB_RUN_DIR": "/r"}), "/z.sock")
 
     def test_a_goal_id_cannot_leave_the_folder(self):
         for bad, ok in (("../../etc", "etc"), ("a/b", "a_b"), ("..", "g"), ("", "g"), ("a b\n", "a_b_")):
@@ -1628,8 +1535,13 @@ class _ServiceProcess(Base):
                 s.close()
 
     def up(self, p):
-        # the goal topic
-        self.assertTrue(_wait_for(lambda: service.running(self.e.paths) and ("goal", "sysop") in self.bus.sub_info, 15), "the service did not start")
+        self.assertTrue(_wait_for(lambda: service.running(self.e.paths) and self.answers(), 15), "the service did not start: " + read(self.e.paths.log)[-3000:])
+
+    def answers(self):
+        try:
+            return ipc.ask_service(self.e.paths, {"op": "context_now", "commit": "0" * 40}, 5)
+        except ipc.ServiceError as e:
+            return e.code != "not_running"
 
 
 class OwnProcess(_ServiceProcess):
@@ -1658,8 +1570,6 @@ class OwnProcess(_ServiceProcess):
         os.unlink(self.logf)
         step, release = self.gate()
         self.script([step] + DONE_ONLY)
-        self.bus.stop()
-        self.bus.start()
         p2 = self.spawn(stop_wait=0.05)      # the turn it had left is stopped, and stopped again when it goes on
         self.up(p2)
         st = self.state(gid)
@@ -1713,7 +1623,7 @@ class OwnProcessEnd(_ServiceProcess):
         self.assertEqual([s.state for s in self.tabs.model.sessions.values()], ["idle"], "nothing of it goes on")
         self.assertFalse(os.path.exists(self.e.paths.pidfile))
         self.assertFalse(service.running(self.e.paths))
-        self.assertEqual(ipc.read_json(self.e.paths.status)["bus"], "stopped")
+        self.assertEqual(ipc.read_json(self.e.paths.status)["stopped"], True)
 
     def test_detached_mode_writes_its_log_and_holds_no_inherited_descriptor(self):
         r, w = os.pipe()
@@ -1739,8 +1649,7 @@ class OwnProcessEnd(_ServiceProcess):
 
     def test_bad_settings_stop_it_with_a_clear_line(self):
         cases = (("SWARMBOX_SYSOP_AUTONOMY", "yolo"), ("SWARMBOX_SYSOP_COUNTDOWN", "x"), ("SWARMBOX_SYSOP_MAX_STEPS", "-1"),
-                 ("SWARMBOX_SYSOP_BRAIN", "b {nope}"), ("SWARMBOX_SYSOP_MODEL", "a b"),
-                 ("SWARMBOX_SYSOP_TOPIC", "Goal"), ("SWARMBOX_SYSOP_TOPIC", "a/b"), ("SWARMBOX_SYSOP_GROUP", "x" * 64), ("SWARMBOX_SYSOP_GROUP", "-g"))
+                 ("SWARMBOX_SYSOP_BRAIN", "b {nope}"), ("SWARMBOX_SYSOP_MODEL", "a b"))
         # the first as a real process (its exit status and standard error); the others run the same `serve` (cli.main) in this process: it
         # reads its settings before anything else, and the exit status and the line are the same
         var, val = cases[0]
@@ -1763,21 +1672,6 @@ class OwnProcessEnd(_ServiceProcess):
 
 
 class Settings(unittest.TestCase):
-    def test_topic_and_group_defaults_and_values(self):
-        from swarmbox_sysop import config
-        c = config.load({})
-        self.assertEqual((c.topic, c.group), ("goal", "sysop"))
-        c = config.load({"SWARMBOX_SYSOP_TOPIC": "ops.night-1", "SWARMBOX_SYSOP_GROUP": "g_2"})
-        self.assertEqual((c.topic, c.group), ("ops.night-1", "g_2"))
-        self.assertEqual(config.load({"SWARMBOX_SYSOP_TOPIC": "  "}).topic, "goal", "empty means the default")
-        self.assertEqual(config.goal_topic({}), "goal")
-        self.assertEqual(config.goal_topic({"SWARMBOX_SYSOP_TOPIC": "ops"}), "ops")
-        for bad in ("Goal", "a b", "a/b", ".x", "-x", "x" * 64, "a\nb"):
-            for fn in (lambda: config.load({"SWARMBOX_SYSOP_TOPIC": bad}), lambda: config.load({"SWARMBOX_SYSOP_GROUP": bad}),
-                       lambda: config.goal_topic({"SWARMBOX_SYSOP_TOPIC": bad})):
-                with self.assertRaises(config.ConfigError, msg=bad):
-                    fn()
-
     def test_a_line_break_or_a_nul_in_any_setting_is_refused_by_name(self):
         from swarmbox_sysop import config
         for key, bad in (("model", "haiku\nx"), ("model", "haiku\rx"), ("model", "a\0b"), ("autonomy", "auto\n"), ("brain", "a\0b")):
@@ -1869,14 +1763,10 @@ class Cli(Base):
         j = json.loads(self.run_cli("status", "--json").stdout)
         self.assertEqual((j["running"], j["status"]), (False, None))
 
-    def test_goal_without_a_service_exits_3_and_without_a_bus_4(self):
+    def test_goal_without_a_service_exits_3(self):
         p = self.run_cli("goal", "hello")
         self.assertEqual(p.returncode, 3, p.stderr)
         self.assertIn("the sysop is not running", p.stderr)
-        self.bus.stop()
-        p = self.run_cli("goal", "hello")
-        self.assertEqual(p.returncode, 4)
-        self.assertIn("the bus is not answering", p.stderr)
 
     def test_goal_status_stop(self):
         self.script([{"sleep": 30}])
@@ -1941,11 +1831,10 @@ class Cli(Base):
 
     def test_the_command_shape_and_self_test(self):
         h = self.run_cli("--help")
-        for word in ("serve", "goal", "status", "stop", "mcp", "agent", "veto", "approve"):
+        for word in ("serve", "goal", "status", "stop", "mcp", "veto", "approve"):
             self.assertIn(word, h.stdout)
         commands = re.search(r"\{([a-z,-]+)\}", h.stdout).group(1).split(",")
         self.assertNotIn("panel", commands)
-        self.assertNotIn("dock", commands)
         p = self.run_cli("--self-test")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("self-test ok", p.stderr)
@@ -1984,18 +1873,15 @@ class CliText(unittest.TestCase):
 
 
 class Flood(Base):
-    def accept(self, svc, i, text):
-        svc.accept({"v": 1, "id": "f%d" % i, "topic": "goal", "source": "cli", "peer": {}, "body": {"text": text}})
-
     def test_rejected_goals_keep_little_and_the_folders_are_pruned_while_it_runs(self):
         svc = service.Service(self.e.cfg(), self.e.paths, log=lambda m: None)
         self.e.paths.make()
-        self.accept(svc, 0, "keep me")                 # queued: its folder must survive the pruning
-        for i in range(1, 80):
-            self.accept(svc, i, "x" * (service.MAX_GOAL_TEXT + 5000))
+        kept = svc.accept("keep me", "cli").id                 # queued: its folder must survive the pruning
+        for _ in range(1, 80):
+            svc.accept("x" * (service.MAX_GOAL_TEXT + 5000), "cli")
         names = os.listdir(self.e.paths.goals)
         self.assertLessEqual(len(names), service.KEEP_GOALS + 1)
-        self.assertIn("f0", names, "a queued goal is never pruned")
+        self.assertIn(kept, names, "a queued goal is never pruned")
         sizes = [os.path.getsize(os.path.join(self.e.paths.goals, n, "state.json")) for n in names]
         self.assertLess(max(sizes), 2000, "a rejected goal does not keep its text")
         self.assertLess(os.path.getsize(self.e.paths.audit), 80 * 3000)
@@ -2104,27 +1990,6 @@ class StopDuringAdmission(Base):
         self.assertEqual([e["state"] for e in self.events("state", b)], ["queued", "stopped"], "the audit says queued, then stopped")
 
 
-class ShutdownRace(Base):
-    def test_a_shutdown_between_the_ack_and_the_assignment_does_not_leave_the_stream_open(self):
-        svc = service.Service(self.e.cfg(), self.e.paths, backoff=(0.05, 0.3), log=lambda m: None)
-        real = svc.bus.subscribe
-        subs = []
-
-        def subscribe(topic, group=None):
-            sub = real(topic, group)
-            subs.append(sub)
-            svc.shutdown()                  # the stop arrives when the broker has acknowledged and svc.sub is not set yet,
-            t.join(10)                      # and the service has ended its main loop (its own shutdown found no stream to close)
-            return sub
-        svc.bus.subscribe = subscribe
-        t = threading.Thread(target=svc.run, daemon=True)
-        t.start()
-        t.join(15)
-        self.assertFalse(t.is_alive())
-        self.assertTrue(subs)
-        self.assertTrue(_wait_for(lambda: subs[0].sock.fileno() == -1, 5), "the goal stream was left open")
-
-
 class Surrogates(Base):
     def test_a_goal_with_a_byte_that_is_not_utf8_does_not_kill_the_service(self):
         self.start()
@@ -2132,7 +1997,6 @@ class Surrogates(Base):
         st = self.wait_state(first)
         self.assertIn(st["state"], ("done", "failed"))
         self.assertTrue(self.thread.is_alive(), "the service is still running")
-        self.assertTrue(self.svc.reader.is_alive(), "and still reads goals")
         self.assertEqual(self.wait_state(self.goal("second goal"))["state"], "done")
 
     def test_whatever_accept_or_the_end_of_a_goal_raises_the_service_goes_on(self):
@@ -2140,20 +2004,20 @@ class Surrogates(Base):
         real_accept, real_final = self.svc.accept, self.svc.refresh_final
         calls = []
 
-        def accept(env):
+        def accept(*a, **kw):
             calls.append(1)
             if len(calls) == 1:
                 raise RuntimeError("bug in accept")
-            return real_accept(env)
+            return real_accept(*a, **kw)
 
         def final(goal):
             if len(calls) == 2:
                 raise RuntimeError("bug at the end")
             return real_final(goal)
         self.svc.accept, self.svc.refresh_final = accept, final
-        self.goal("lost goal")                                # accept raises: the reader must live on
-        self.assertTrue(_wait_for(lambda: len(calls) >= 1, 5))
-        self.assertTrue(self.svc.reader.is_alive())
+        with self.assertRaises(ipc.ServiceError) as cm:
+            actions.send_goal(self.e.paths, "lost goal")      # accept raises: who sent it is told, and the service lives on
+        self.assertEqual(cm.exception.code, "internal")
         second = self.goal("second")                          # the end of this goal raises: the loop must live on
         self.assertTrue(_wait_for(lambda: self.events("brain", second), 30))
         third = self.goal("third")

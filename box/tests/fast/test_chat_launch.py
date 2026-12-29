@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from contexts_fake import Contexts  # noqa: E402
 from helpers import ROOT  # noqa: E402
 
 sys.path.insert(0, os.path.join(ROOT, "container", "scripts"))
@@ -35,12 +36,14 @@ class Launch(unittest.TestCase):
         for d in (self.bin, self.work):
             os.makedirs(d)
         self.write("bin/swarmbox-agents", '#!/bin/sh\nexec python3 %s "$@"\n' % AGENTS_CLI)
-        self.write("bin/swarmbox-bus", "#!/bin/sh\nexit 1\n")
+        os.symlink(os.path.join(ROOT, "container", "scripts", "swarmbox-context.py"), os.path.join(self.bin, "swarmbox-context"))
         self.write("notes.md", "the box's notes\n")
         subprocess.run(["git", "init", "-q", self.work], check=True)
         subprocess.run(["git", "-C", self.work, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], check=True)
         self.head = subprocess.run(["git", "-C", self.work, "rev-parse", "HEAD"], stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout.strip()
-        self.write("state/swarmbox/sysop/digests/%s.md" % self.head, "the digest\n")
+        self.write("digests/%s.md" % self.head, "the digest\n")
+        bots = Contexts(os.path.join(self.home, "run"), lambda commit: os.path.join(self.home, "digests", commit + ".md"))
+        self.addCleanup(bots.stop)
 
     def write(self, name, text):
         path = os.path.join(self.home, name)
@@ -113,7 +116,7 @@ class Launch(unittest.TestCase):
             if os.path.basename(d) in ("bin", "work") or ".git" in d:
                 continue
             for f in files:
-                if f in ("argv", "env"):
+                if f in ("argv", "env", "bots.sock"):
                     continue
                 with open(os.path.join(d, f), errors="replace") as h:
                     n += h.read().count(self.work)

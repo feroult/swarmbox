@@ -59,5 +59,5 @@ def _daemonize(pth):
 
 def cmd_watch(args, pth):
     """serve --watch: the watcher (watch.py) runs `serve` (the same options, without --watch) as a child and starts it again when it dies."""
-    argv = [sys.executable, "-B", "-m", "swarmbox_sysop", "serve"] + (["--log"] if args.log else []) + (["--dock"] if args.dock else [])
+    argv = [sys.executable, "-B", "-m", "swarmbox_sysop", "serve"] + (["--log"] if args.log else [])
     return watch.Watcher(pth, argv).run()

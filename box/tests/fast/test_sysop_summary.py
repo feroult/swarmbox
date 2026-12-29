@@ -21,7 +21,7 @@ if SYSOP_LIB not in sys.path:
     sys.path.insert(0, SYSOP_LIB)
 
 from swarmbox_sysop import audit as auditmod  # noqa: E402
-from swarmbox_sysop import autoname, busclient, cli, feed, summary, tabsclient  # noqa: E402
+from swarmbox_sysop import autoname, cli, control, feed, summary, tabsclient  # noqa: E402
 from swarmbox_sysop import config as sysop_config  # noqa: E402
 from swarmbox_sysop import paths as sysop_paths  # noqa: E402
 
@@ -77,7 +77,7 @@ class Base(unittest.TestCase):
 
     def make(self, setting="auto", **kw):
         kw.setdefault("requests", lambda agent, cwd: list(self.reqs.get({"/home/a/api": "t1", "/home/a/web": "t2"}.get(cwd, ""), [])))
-        return summary.Summarizer(None, None, self.paths, setting=setting, audit=self.audit, tabs=self.tabs, reader=self.reader,
+        return summary.Summarizer(None, self.paths, setting=setting, audit=self.audit, tabs=self.tabs, reader=self.reader,
                                   clock=lambda: self.now, log=self.logs.append, env=self.env, **kw)
 
     def watch(self, until=None):
@@ -456,7 +456,7 @@ class AskTest(Base):
         s.handle_event(ev("status"))
         s.tick()
         # gate 3 (same input) and gate 4 (20 s) do not hold an asked summary
-        self.assertEqual(s.handle_ask({"body": {"tab": "t1", "source": "cli"}}), "asked")
+        self.assertEqual(s.ask("t1"), "asked")
         [got] = s.tick()
         self.assertEqual(got["trigger"], "asked")
         self.assertEqual(len(self.calls), 2)
@@ -470,76 +470,42 @@ class AskTest(Base):
         self.unwatch()
         self.assertIsNone(s.ask("t2"))
         self.assertIn("summary t2: skip on asked, nobody watches (sysop.summaries auto)", self.logs)
-        self.assertIsNone(s.handle_ask({"body": {"tab": "../x y"}}))
 
-    def test_the_cli_publishes_the_ask_and_answers_at_once(self):
-        published = []
-
-        class Bus:
-            def __init__(self, err=None):
-                self.err = err
-
-            def pub(self, topic, body, source="cli"):
-                if self.err:
-                    raise busclient.BusError(self.err, "x")
-                published.append((topic, body))
-                return {"ok": True, "id": "1", "delivered": 1}
-
-        def run(tab, bus, env=None):
-            import io
-            from contextlib import redirect_stdout
-            buf = io.StringIO()
-            old = dict(os.environ)
-            os.environ.update(env or {})
-            try:
-                with redirect_stdout(buf):
-                    rc = cli.cmd_summarize(types.SimpleNamespace(tab=tab), bus=bus)
-            finally:
-                os.environ.clear()
-                os.environ.update(old)
-            return rc, json.loads(buf.getvalue())
-
-        self.assertEqual(run("t1", Bus()), (0, {"ok": True}))
-        self.assertEqual(published, [(summary.ASK_TOPIC, {"tab": "t1", "source": "cli"})])
-        rc, out = run("t1", Bus("no_subscriber"))
-        self.assertEqual((rc, out["ok"], out["err"]), (3, False, "not_running"))
-        rc, out = run("t1", Bus(), {"SWARMBOX_SYSOP_SUMMARIES": "off"})
-        self.assertEqual((rc, out["err"]), (2, "off"))
-        rc, out = run("a b", Bus())
-        self.assertEqual((rc, out["err"]), (2, "bad_tab"))
-        self.assertEqual(len(published), 1)
-        # what the CLI publishes is what the service takes
-        s = self.make()
-        self.watch()
-        self.assertEqual(s.handle_ask({"topic": summary.ASK_TOPIC, "body": published[0][1]}), "asked")
-        self.assertIsNotNone(s.tick()[0])
-
-    def test_the_service_threads_over_the_feed_and_the_bus(self):
-        """started, the summarizer takes the feed's events and the CLI's ask from the bus and writes summaries.json on its worker thread"""
+    def test_the_command_asks_the_running_service(self):
+        """started, the summarizer takes the feed's events and what `summarize TAB` asks, and writes summaries.json on its worker thread"""
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
         import sysop_support
         e = sysop_support.Env()
         self.addCleanup(e.cleanup)
-        bus = sysop_support.FakeBus(e.env["SB_BUS_SOCKET"])
-        self.addCleanup(bus.stop)
         pth = e.paths.make()
+
+        def run(tab):
+            buf = io.StringIO()
+            with mock.patch.dict(os.environ, e.env), redirect_stdout(buf):
+                rc = cli.cmd_summarize(types.SimpleNamespace(tab=tab))
+            return rc, json.loads(buf.getvalue()).get("err")
+
+        self.assertEqual(run("t2"), (3, "not_running"))
         os.makedirs(os.path.dirname(pth.watching), exist_ok=True)
         with open(pth.watching, "w") as f:
             json.dump({"until": 4e9}, f)
         events = feed.Feed(pth, core=None)
-        s = summary.Summarizer(events, busclient.Bus(e.env["SB_BUS_SOCKET"]), pth, tabs=self.tabs, reader=self.reader,
-                               requests=lambda a, c: [], log=self.logs.append, env=e.env, poll=0.05)
+        s = summary.Summarizer(events, pth, tabs=self.tabs, reader=self.reader, requests=lambda a, c: [], log=self.logs.append, env=e.env, poll=0.05)
         s.start()
         self.addCleanup(s.stop)
-        self.assertTrue(bus.wait_subscriber(1))
-        self.assertEqual(bus.sub_reqs, [(summary.ASK_TOPIC, summary.GROUP)])
+        on = [None]
+        asked = control.Control(types.SimpleNamespace(paths=pth, log=self.logs.append), summarizer=lambda: on[0])
+        asked.start()
+        self.addCleanup(asked.stop)
+        self.assertEqual(run("t2")[1], "off")
+        on[0] = s
+        self.assertEqual(run("a b"), (2, "bad_request"))
         for part, _shells in events.parts:
             part(ev("status"))
         self.assertTrue(sysop_support.wait_for(lambda: "t1" in summary.load(pth.summaries)), self.logs)
-        import io
-        from contextlib import redirect_stdout
-        with redirect_stdout(io.StringIO()):
-            rc = cli.cmd_summarize(types.SimpleNamespace(tab="t2"), bus=busclient.Bus(e.env["SB_BUS_SOCKET"]))
-        self.assertEqual(rc, 0)
+        self.assertEqual(run("t2"), (0, None))
         self.assertTrue(sysop_support.wait_for(lambda: summary.load(pth.summaries).get("t2", {}).get("trigger") == "asked"), self.logs)
 
     def test_the_setting(self):

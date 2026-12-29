@@ -20,7 +20,7 @@ import sysop_support as ss  # noqa: E402
 import test_sysop_mcp as tm  # noqa: E402
 import test_sysop_service as tss  # noqa: E402
 
-from swarmbox_sysop import audit, busclient, cli, ipc, mcpserver, model, service, watch  # noqa: E402
+from swarmbox_sysop import actions, audit, ipc, mcpserver, model, service, watch  # noqa: E402
 
 WRITER = r"""
 import sys
@@ -155,8 +155,10 @@ class ServiceOnAFullDisk(tss.Base):
         with mock.patch.object(ipc, "write_json", write_json), mock.patch.object(audit.os, "write", side_effect=OSError(errno.ENOSPC, "No space left on device")), \
                 mock.patch.object(sys, "stderr", io.StringIO()):
             broken.set()
-            ids = [self.goal("goal %d" % i) for i in range(3)]
-            ss.wait_for(lambda: not svc.queue and svc.current is None, 20, 0.01)
+            for i in range(3):          # who sends one is told why it was not taken
+                with self.assertRaises(ipc.ServiceError) as cm:
+                    actions.send_goal(self.e.paths, "goal %d" % i)
+                self.assertEqual(cm.exception.code, "disk_full")
             self.assertTrue(self.thread.is_alive(), "the service is still running")
             broken.clear()
         gid = self.goal("after the disk had room")
@@ -293,35 +295,14 @@ class GoalClock(tss.Base):
 
 
 class Words(unittest.TestCase):
-    def test_a_goal_that_was_not_sent_is_said_in_words_not_codes_or_paths(self):
-        for code, text in (("no_subscriber", "sysop is not running"), ("bus_down", "starts it again within seconds"), ("bus_closed", "starts it again within seconds"),
-                           ("busy", "busy with another goal"), ("timeout", "did not answer in time")):
-            w = busclient.words(busclient.BusError(code, "the bus is not running (/tmp/swarmbox/bus.sock)"))
-            self.assertIn(text, w)
-            if "_" in code:
-                self.assertNotIn(code, w)
-            self.assertNotIn("/tmp", w)
-        self.assertEqual(busclient.words(busclient.BusError("too_large", "the request is longer than the bus accepts")), "too_large: the request is longer than the bus accepts")
-
-    def test_the_key_g_says_it(self):
-        class Down:
-            def pub(self, *a, **k):
-                raise busclient.BusError("bus_down", "the bus is not running (/tmp/swarmbox/bus.sock)")
-        out = io.StringIO()
-        rc = cli.prompt_goal(Down(), "panel", inp=io.StringIO("list the tabs\n\n"), out=out, topic="goal")
-        self.assertEqual(rc, 3)
-        self.assertIn("the goal was not sent: the bus is not answering (the box starts it again within seconds). Press Enter.", out.getvalue())
-
     def test_goal_on_the_command_line_names_what_to_do(self):
         e = ss.Env()
         self.addCleanup(e.cleanup)
         env = dict(os.environ, **e.env)
         env["PYTHONPATH"] = ss.LIB
         r = subprocess.run([sys.executable, "-B", "-m", "swarmbox_sysop", "goal", "list the tabs"], env=env, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
-        self.assertEqual(r.returncode, 4)
-        self.assertIn("the bus is not answering", r.stderr)
-        self.assertNotIn("bus_down", r.stderr)
-        self.assertIn("swarmbox-bus restart", r.stderr)
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("the goal was not sent: the sysop is not running", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
 
 
@@ -363,7 +344,7 @@ class LogOnAFullDisk(tss.Base):
     earlier failure)"""
 
     def test_a_log_that_cannot_be_written_does_not_end_the_service(self):
-        svc = ss.fast_cond(service.Service(self.e.cfg(countdown=0), self.e.paths, backoff=(0.01, 0.02)), cap=0.005)     # the default log: standard error
+        svc = ss.fast_cond(service.Service(self.e.cfg(countdown=0), self.e.paths), cap=0.005)     # the default log: standard error
         self.svc = svc
         real = svc.poll_stop
         calls = [0]
@@ -479,12 +460,6 @@ class FailedGoalOnAFullDisk(tss.Base):
             st = self.wait_state(self.goal("this one works on a full disk"))
         self.assertEqual(st["state"], "done")
         self.assertNotIn("almost full", st["error"])
-
-
-class Backoff(unittest.TestCase):
-    def test_the_reconnect_delay_is_short_at_most_five_seconds(self):
-        self.assertEqual(service.BACKOFF[0], 1.0)
-        self.assertLessEqual(service.BACKOFF[1], 5.0, "the bus is on a unix socket of the same box, and a supervisor that gave up is restarted by hand")
 
 
 class BrainWords(unittest.TestCase):

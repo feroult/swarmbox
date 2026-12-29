@@ -1,5 +1,5 @@
 """`swarmbox-entrypoint serve`: the ordered steps, failures, readiness marker, health file, PID 1 signals and the two supervisors (the
-gateway, the bus broker), all against the fake environment of tests/support/serve_support.py.
+gateway), all against the fake environment of tests/support/serve_support.py.
 
 A start of `serve` costs a fraction of a second, so the checks of one ordinary start share it (DefaultRun) and the other classes start
 it again only with the one thing that is different.
@@ -16,7 +16,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from serve_support import ENTRYPOINT, ServeCase, alive, put, read, wait_for, write_exec  # noqa: E402,F401  (bus_serve imports these from here)
+from serve_support import ENTRYPOINT, ServeCase, alive, put, read, wait_for, write_exec  # noqa: E402,F401
 from helpers import child_argvs  # noqa: E402
 
 
@@ -55,8 +55,7 @@ class DefaultRun(unittest.TestCase):
         write_exec(os.path.join(cls.c.fake, "sudo"), '#!/bin/bash\necho "sudo $*" >> "$FAKE_DIR/calls.log"\nexit 1\n')
         p = cls.c.run_ready()
         wait_for(lambda: read(os.path.join(cls.c.fake, "gateway.pid")).strip())
-        cls.bus_pid = int(wait_for(lambda: read(os.path.join(cls.c.fake, "bus.pid")).strip()))
-        cls.bus_sup = int(read(os.path.join(cls.c.run_dir, "bus-supervisor.pid")).strip())
+        cls.sup = int(read(os.path.join(cls.c.run_dir, "gateway-supervisor.pid")).strip())
         cls.marker = cls.c.marker()
         cls.health = cls.c.health_lines()
         cls.live_pids = [int(read(os.path.join(cls.c.fake, n)).strip()) for n in ("gateway.pid", "service.pid")]
@@ -72,20 +71,19 @@ class DefaultRun(unittest.TestCase):
                 return i
         self.fail("no call starting with %r in %r" % (prefix, self.calls))
 
-    def test_the_marker_is_ok_with_no_health_line_and_the_broker_gets_the_socket_of_the_run_folder(self):
+    def test_the_marker_is_ok_with_no_health_line(self):
         self.assertEqual(self.marker, "ok")
         self.assertEqual(self.health, [])
-        self.assertIn("swarmbox-bus serve [%s]" % os.path.join(self.c.run_dir, "bus.sock"), self.calls)
 
-    def test_the_steps_run_in_order_and_the_broker_does_not_wait_for_the_multiplexer(self):
-        order = [self.first("swarmbox-pubkey"), self.first("swarmbox-addon link --user"), self.first("swarmbox-bus serve"),
+    def test_the_steps_run_in_order(self):
+        order = [self.first("swarmbox-pubkey"), self.first("swarmbox-addon link --user"),
                  self.first("swarmbox-addon prepare"), self.first("podman system service"), self.first("hc server start"),
                  self.first("swarmbox-gateway run")]
         self.assertEqual(order, sorted(order), self.calls)
         self.assertFalse([c for c in self.calls if c.startswith("hc run")], "the first shell is the core's to open")
 
     def test_the_serve_log_records_the_steps(self):
-        for n in (1, 2, 3, 5, 6, "6b", 7, 8, 9, 10, 11):
+        for n in (1, 2, 3, 5, 6, 7, 8, 9, 10, 11):
             self.assertIn("step %s" % n, self.log)
 
     def test_nothing_is_said_or_done_when_there_is_nothing_to_fix(self):
@@ -100,8 +98,8 @@ class DefaultRun(unittest.TestCase):
     def test_sigterm_gives_143_promptly_and_stops_the_children_and_the_supervisors(self):
         self.assertEqual(self.rc, 143)
         self.assertLess(self.stop_seconds, 8.0, "a stop that waits for a child takes the 10 s of the container's grace; a second on a quiet machine")
-        self.assertEqual([p for p in self.live_pids + [self.bus_pid, self.bus_sup] if alive(p)], [])
-        self.assertFalse(os.path.exists(os.path.join(self.c.run_dir, "bus-supervisor.pid")))
+        self.assertEqual([p for p in self.live_pids + [self.sup] if alive(p)], [])
+        self.assertFalse(os.path.exists(os.path.join(self.c.run_dir, "gateway-supervisor.pid")))
 
 
 SIGINT_LIMIT = 5.0
@@ -430,22 +428,16 @@ class WarnSteps(ServeCase):
         self.assertTrue(any("updating codex to its newest release failed" in l for l in lines), lines)
 
 
-class SupervisorCase(ServeCase):
-    """The policy both supervisors share (supervise_one): five exits within a minute and it gives up, idle, until USR1 restarts it by hand."""
-    NAME = ""      # the fake's file prefix: gateway or bus
+class Supervisor(ServeCase):
+    """The policy of every supervisor (supervise_one), at the gateway's: five exits within a minute and it gives up, idle, until USR1 restarts it
+    by hand."""
 
     def starts(self):
-        return len(read(os.path.join(self.fake, self.NAME + ".starts")).split())
+        return len(read(os.path.join(self.fake, "gateway.starts")).split())
 
     def sup_pid(self):
-        s = read(os.path.join(self.run_dir, self.SUP_PID)).strip()
+        s = read(os.path.join(self.run_dir, "gateway-supervisor.pid")).strip()
         return int(s) if s.isdigit() else None
-
-
-class Supervisor(SupervisorCase):
-    """The gateway's supervisor."""
-    NAME = "gateway"
-    SUP_PID = "gateway-supervisor.pid"
 
     def test_crash_loop_gives_up_after_five_exits_stays_alive_and_a_restart_by_hand_starts_it_again(self):
         put(os.path.join(self.fake, "gateway.mode"), "crash")
@@ -479,141 +471,27 @@ class Supervisor(SupervisorCase):
         self.stop(p)
 
 
-class BusStep(SupervisorCase):
-    """Step 6b: the bus broker under supervise_one (the same policy as the gateway's), a W step."""
-    NAME = "bus"
-    SUP_PID = "bus-supervisor.pid"
-    BACKOFF_MS = 250       # one second of the supervisor's backoff, for s_backoff
+    def test_a_service_that_says_another_one_runs_is_not_started_again_and_the_pid_file_goes(self):
+        # `swarmbox-gateway restart` sends USR1 to the pid in that file, and USR1 kills a process that does not handle it
+        put(os.path.join(self.fake, "gateway.mode"), "crash")
+        put(os.path.join(self.fake, "gateway.exit"), "3")
+        p = self.run_ready()
+        self.assertTrue(wait_for(lambda: "another one is running" in self.serve_log(), 5, 0.01))
+        self.assertTrue(wait_for(lambda: not os.path.exists(os.path.join(self.run_dir, "gateway-supervisor.pid")), 3, 0.01), self.sup_pid())
+        self.assertEqual((self.starts(), self.health_lines()), (1, []))
+        self.stop(p)
 
-    @classmethod
-    def _run_case(cls, fn):
-        c = ServeCase()
-        c.setUp()
-        try:
-            return fn(c)
-        finally:
-            c.doCleanups()
-
-    @classmethod
-    def _starts(cls, c):
-        return len(read(os.path.join(c.fake, "bus.starts")).split())
-
-    @classmethod
-    def _sup_pid(cls, c):
-        s = read(os.path.join(c.run_dir, "bus-supervisor.pid")).strip()
-        return int(s) if s.isdigit() else None
-
-    @classmethod
-    def setUpClass(cls):
-        def s_noping(c):
-            put(os.path.join(c.fake, "bus.noping"), "")
-            p = c.run_ready(SWARMBOX_TEST_BUS_WAIT="0")
-            gateway_ok = wait_for(lambda: any(x.startswith("swarmbox-gateway ") for x in c.calls()), 10, 0.01)
-            res = (c.marker(), c.health_lines(), gateway_ok)
-            c.stop(p)
-            return res
-
-        def s_missing(c):
-            os.unlink(os.path.join(c.fake, "swarmbox-bus"))
-            p = c.run_ready()
-            res = (c.marker(), c.health_lines(), os.path.exists(os.path.join(c.run_dir, "bus-supervisor.pid")))
-            c.stop(p)
-            return res
-
-        def s_crash_loop(c):
-            put(os.path.join(c.fake, "bus.mode"), "crash")
-            p = c.run_ready()
-            gave_up = wait_for(lambda: "the bus keeps crashing; see bus.log" in c.health_lines(), 10, 0.01)
-            h_before = c.health_lines()
-            went_idle = wait_for(lambda: idle(cls._sup_pid(c)), 10, 0.01)
-            starts_5 = cls._starts(c)
-            log = c.serve_log()
-            poll_up = p.poll()
-            put(os.path.join(c.fake, "bus.mode"), "run")
-            os.kill(cls._sup_pid(c), signal.SIGUSR1)
-            restarted = wait_for(lambda: cls._starts(c) == 6, 5, 0.01)
-            cleared = wait_for(lambda: not c.health_lines(), 3, 0.01)
-            h_after = c.health_lines()
-            c.stop(p)
-            return (gave_up, h_before, went_idle, starts_5, log, poll_up, restarted, cleared, h_after)
-
-        def s_exit_8(c):
-            put(os.path.join(c.fake, "bus.mode"), "crash")
-            put(os.path.join(c.fake, "bus.exit"), "8")
-            p = c.run_ready()
-            saw_msg = wait_for(lambda: "another one is running" in c.serve_log(), 5, 0.01)
-            pid_gone = wait_for(lambda: not os.path.exists(os.path.join(c.run_dir, "bus-supervisor.pid")), 3, 0.01)
-            pid_content = read(os.path.join(c.run_dir, "bus-supervisor.pid"))
-            res = (saw_msg, pid_gone, pid_content, cls._starts(c), c.health_lines())
-            c.stop(p)
-            return res
-
-        def s_backoff(c):
-            # the real backoff code (scale 1: the first retry is "1 s"), with a second of 250 ms (SWARMBOX_TEST_BACKOFF_MS)
-            p = c.run_ready(SWARMBOX_TEST_BACKOFF_SCALE="1", SWARMBOX_TEST_BACKOFF_MS=str(cls.BACKOFF_MS))
-            pid = int(wait_for(lambda: read(os.path.join(c.fake, "bus.pid")).strip(), 10, 0.01))
-            t0 = time.time()
-            os.kill(pid, signal.SIGKILL)
-            restarted = wait_for(lambda: cls._starts(c) == 2, 5, 0.01)
-            dt = time.time() - t0
-            log = c.serve_log()
-            bus_log = read(os.path.join(c.state, "bus.log"))
-            c.stop(p)
-            return restarted, dt, log, bus_log
-
-        tasks = {"noping": s_noping, "missing": s_missing, "crash_loop": s_crash_loop, "exit_8": s_exit_8}
-        # the backoff start is mostly the wait of the backoff: always in a thread of its own, beside the other starts
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as bg:
-            f_backoff = bg.submit(cls._run_case, s_backoff)
-            if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-                cls._res = {k: cls._run_case(fn) for k, fn in tasks.items()}
-            else:
-                with concurrent.futures.ThreadPoolExecutor(max_workers=len(tasks)) as ex:
-                    futs = {k: ex.submit(cls._run_case, fn) for k, fn in tasks.items()}
-                    cls._res = {k: f.result() for k, f in futs.items()}
-            cls._res["backoff"] = f_backoff.result()
-
-    def setUp(self):
-        pass
-
-    def test_a_broker_that_does_not_answer_is_one_warning_and_serve_goes_on(self):
-        marker, health, gateway_ok = self._res["noping"]
-        self.assertEqual(marker, "warnings=1")
-        self.assertEqual(len(health), 1, health)
-        self.assertIn("the bus did not answer", health[0])
-        self.assertTrue(gateway_ok, "the gateway must still start")
-
-    def test_a_missing_program_is_one_warning(self):
-        marker, health, pid_exists = self._res["missing"]
-        self.assertEqual(marker, "warnings=1")
-        self.assertIn("swarmbox-bus not found", health[0])
-        self.assertFalse(pid_exists)
-
-    def test_crash_loop_gives_up_with_a_health_line_and_restart_by_signal_starts_again(self):
-        gave_up, h_before, went_idle, starts_5, log, poll_up, restarted, cleared, h_after = self._res["crash_loop"]
-        self.assertTrue(gave_up, h_before)
-        self.assertTrue(went_idle, "the supervisor never went idle")
-        self.assertEqual(starts_5, 5)
-        self.assertIn("swarmbox-bus restart'", log)
-        self.assertIsNone(poll_up, "the box stays up")
-        self.assertTrue(restarted)
-        self.assertTrue(cleared, h_after)
-
-    def test_exit_8_means_another_broker_runs_and_is_not_restarted_and_the_pid_file_goes(self):
-        # `swarmbox-bus restart` sends USR1 to the pid in that file, and USR1 kills a process that does not handle it
-        saw_msg, pid_gone, pid_content, starts, health = self._res["exit_8"]
-        self.assertTrue(saw_msg)
-        self.assertTrue(pid_gone, "bus-supervisor.pid is still there: %r" % pid_content)
-        self.assertEqual(starts, 1)
-        self.assertEqual(health, [])
-
-    def test_a_killed_broker_is_started_again_with_the_backoff(self):
-        # the first backoff of one second (of BACKOFF_MS here: the scale 0 of the other starts restarts at once)
-        restarted, dt, log, bus_log = self._res["backoff"]
-        self.assertTrue(restarted, "the broker was not restarted")
-        self.assertGreaterEqual(dt, 0.9 * self.BACKOFF_MS / 1000, "the first retry is after 1 s")
-        self.assertIn("bus exited; restarting in 1 s", log)
-        self.assertRegex(bus_log, r"supervisor\[\d+\]: bus exited \(code -, signal KILL\) after \d+ s; restart 1 in the last hour\n")
+    def test_a_killed_service_is_started_again_with_the_backoff(self):
+        # the real backoff (scale 1: the first retry is "1 s"), with a second of 250 ms
+        p = self.run_ready(SWARMBOX_TEST_BACKOFF_SCALE="1", SWARMBOX_TEST_BACKOFF_MS="250")
+        pid = int(wait_for(lambda: read(os.path.join(self.fake, "gateway.pid")).strip(), 10, 0.01))
+        t0 = time.time()
+        os.kill(pid, signal.SIGKILL)
+        self.assertTrue(wait_for(lambda: self.starts() == 2, 5, 0.01), "it was not restarted")
+        self.assertGreaterEqual(time.time() - t0, 0.9 * 0.25, "the first retry is after 1 s")
+        self.assertIn("gateway exited; restarting in 1 s", self.serve_log())
+        self.assertRegex(read(os.path.join(self.state, "gateway.log")), r"supervisor\[\d+\]: gateway exited \(code -, signal KILL\) after \d+ s; restart 1 in the last hour\n")
+        self.stop(p)
 
 
 class StaticOrder(unittest.TestCase):
@@ -621,7 +499,7 @@ class StaticOrder(unittest.TestCase):
 
     def test_step_markers_are_in_the_serve_function_in_order(self):
         text = read(ENTRYPOINT)
-        pos = [text.index("# step %s [" % n) for n in ("0", "1", "2", "3", "5", "6", "6b", "7", "8", "9", "10", "11", "12")]   # step 4 (migration) was removed
+        pos = [text.index("# step %s [" % n) for n in ("0", "1", "2", "3", "5", "6", "7", "8", "9", "10", "11", "12")]   # step 4 (migration) was removed
         self.assertEqual(pos, sorted(pos))
         self.assertLess(text.index("trap "), pos[0], "the handlers are installed before the first step")
 

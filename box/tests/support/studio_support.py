@@ -1,7 +1,7 @@
 """An isolated Web Studio stack for browser tests: a private herdr-core, the worktree's services and pages, and a headless Chromium.
 
 Nothing of it can reach the box it runs beside. Every process gets an environment built from nothing (never a copy of the caller's):
-HOME, every XDG_* folder, SB_RUN_DIR, SB_BUS_SOCKET and SB_STATE_DIR inside one short `mktemp -d` folder; no HC_* variable (with
+HOME, every XDG_* folder, SB_RUN_DIR and SB_STATE_DIR inside one short `mktemp -d` folder; no HC_* variable (with
 HC_TERMINAL_SOCKET the core's `hc connect` would talk to the live core); a PATH of a private folder plus /usr/bin:/bin, where every
 `swarmbox-*` program is a fake that exits 127, and every SWARMBOX_TEST_*_BIN the services read names that fake (or the worktree's own
 stdlib script for the usage ledger). The trap this guards against: a stack that changes only XDG_* still reaches the LIVE sysop through
@@ -41,7 +41,7 @@ CHROMIUM_NAMES = ("chromium", "chromium-browser", "google-chrome", "google-chrom
 # fake (exit 127, as in a box without them) for the others
 OWN_PROGRAMS = ("swarmbox-usage", "swarmbox-box", "swarmbox-agent-auth", "swarmbox-mcp", "swarmbox-browser", "swarmbox-tabs", "swarmbox-agents", "swarmbox-state",
                 "swarmbox-worktree")
-FAKED_PROGRAMS = ("swarmbox-sysop", "swarmbox-bus", "swarmbox-addon", "swarmbox-stack", "swarmbox-previews",
+FAKED_PROGRAMS = ("swarmbox-sysop", "swarmbox-addon", "swarmbox-stack", "swarmbox-previews",
                   "swarmbox-models", "swarmbox-voice", "swarmbox-podman", "swarmbox-chat")
 FAKED_BIN_VARS = ("SWARMBOX_TEST_SYSOP_BIN", "SWARMBOX_TEST_ADDON_BIN", "SWARMBOX_TEST_TABS_BIN")
 
@@ -187,7 +187,6 @@ class StudioStack:
             "LANG": "C.UTF-8",
             "TERM": "xterm-256color",
             "SHELL": "/bin/bash",
-            "SB_BUS_SOCKET": os.path.join(dirs["SB_RUN_DIR"], "bus.sock"),
             "SB_STATE_DIR": os.path.join(dirs["XDG_STATE_HOME"], "swarmbox"),
             "SB_DATA_DIR": os.path.join(dirs["XDG_DATA_HOME"], "swarmbox"),   # with the worktrees
             "SWARMBOX_TEST_RUN_DIR": dirs["SB_RUN_DIR"],
@@ -229,7 +228,7 @@ class StudioStack:
         """Raise unless `env` (a process's environment) keeps the stack's folders and never names the live box's run folder."""
         d = self.dir + "/"
         problems = []
-        for k in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "SB_RUN_DIR", "SB_BUS_SOCKET",
+        for k in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "SB_RUN_DIR", 
                   "SB_STATE_DIR"):
             if not (env.get(k) or "").startswith(d):
                 problems.append("%s=%r is outside the stack" % (k, env.get(k)))

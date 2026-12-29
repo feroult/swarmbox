@@ -27,7 +27,7 @@ real-stop row of the sysop has no guard since its only test drove a real tmux.
 | the disk full: the service, its log, the end of a goal and the watcher no longer die | `fast/test_sysop_soak.py::ServiceOnAFullDisk`, `fast/test_sysop_soak.py::LogOnAFullDisk`, `fast/test_sysop_soak.py::FullDiskEnds`, `fast/test_sysop_soak.py::FailedGoalOnAFullDisk`, `fast/test_sysop_soak.py::McpWithoutAudit` | fast |
 | the burst Enter: a burst of sends failed; the Enter is its own step after a pause, a swallowed Enter is pressed once more | `fast/test_tabs.py::TestSend::test_run_is_text_then_a_separate_enter_after_the_pause`, `fast/test_tabs.py::TestSend::test_a_swallowed_enter_is_pressed_once_more_and_the_text_is_not_typed_again` | fast |
 
-## Sysop, bus, tabs and voice (the other findings of the soak and e2e runs)
+## Sysop, tabs and voice (the other findings of the soak and e2e runs)
 
 | Bug | Test | Layer |
 |---|---|---|
@@ -42,16 +42,14 @@ real-stop row of the sysop has no guard since its only test drove a real tmux.
 | a goal admitted while a stop-all was taken: it was started after the stop said the queue was dropped, or a goal for the running goal went back to `queued` | `fast/test_sysop_service.py::StopDuringAdmission` | fast |
 | two prepares at once: the second watcher's SIGUSR1 reached the first before its handler was set and killed it, so no sysop service came up | `fast/test_sysop_addon.py::PrepareRace::test_a_watcher_poked_the_moment_it_takes_its_lock_lives_and_starts_the_service` | fast |
 | the service died and nothing started it again: the watcher restarts it after 1, 2, 4 ... 30 s, gives up on a status 2, the goals in flight are marked `failed`, and (G32) the queued ones run again | `fast/test_sysop_watch.py::Scripted`, `fast/test_sysop_watch.py::RealService`, `fast/test_sysop_service.py::OwnProcess::test_kill_and_restart_loses_the_goal_in_flight_runs_the_queued_ones_and_tells_the_next_goal` | fast |
-| the locks of `swarmbox-tabs` (one per tab) and the bus survive a killed holder | `fast/test_tabs_locks.py::Locks`, `fast/test_bus.py::SingleInstance` | fast |
+| the locks of `swarmbox-tabs` (one per tab) survive a killed holder | `fast/test_tabs_locks.py::Locks` | fast |
 | the log of a daemon grew; output must follow the rotated file | `fast/test_sysop_soak.py::LogRotation` | fast |
 | two SIGTERMs in a row left a traceback (voice) | `fast/test_voice_soak.py::TwoSigterms` | fast |
+| the end of a digest was told before its file was there: who starts an agent began without it | `fast/test_sysop_digest.py::EventsTest::test_nobody_is_told_that_none_comes_between_the_new_file_and_the_end_of_the_wait` | fast |
 | a burst of recordings: at most N recognizers, a fixed busy answer, the places come back | `fast/test_voice_soak.py::Burst` | fast |
 | the body that trickles in held a place for ever | `fast/test_gateway_door.mjs::a request that never comes whole is let go` | fast |
 | a framed page must not get the voice controls (frame-ancestors, X-Frame-Options) | `fast/test_gateway_studio.mjs::a page runs only the scripts of the Studio, and talks only to the address it was asked at` | fast |
 | a turn of the model left running after an error of the service, or its death | `fast/test_sysop_model.py::OnTheFake`, `fast/test_sysop_service.py::OwnProcess` | fast |
-| a bus supervisor kill or restart in a burst; the stale socket | `fast/test_bus_serve.py`, `fast/test_bus_cli.py::NotRunning` | fast |
-| the bus: a group whose members are all stuck is busy, a busy group does not stop the others, `--allow-none` does not hide it | `fast/test_bus.py::Groups`, `fast/test_bus.py::Receivers::test_allow_none_does_not_hide_a_busy_group` | fast |
-| `pub` with invalid UTF-8 or NaN/Infinity reached a subscriber as bare JSON | `fast/test_bus_cli.py::Pub::test_invalid_utf8_on_stdin_is_6`, `fast/test_bus_cli.py::Pub::test_nan_and_infinity_are_text_and_never_reach_a_subscriber_as_bare_json` | fast |
 | tabs: a busy agent is refused unless `--queue`; Esc interrupts a busy agent | `fast/test_tabs.py::TestSend::test_a_busy_agent_is_refused_unless_queue` | fast |
 | tabs: locks per tab survive a killed holder | `fast/test_tabs_locks.py` | fast |
 | the risk of a text typed into a shell or an agent (slash and bang, hooks, readline, history expansion, state builtins, reads of the login) | `fast/test_sysop_policy.py::RiskTable`, `fast/test_sysop_policy.py::HooksReadlineAndDialogs`, `fast/test_sysop_policy.py::ShellInput`, `fast/test_sysop_policy.py::LineEnds` | fast |
@@ -63,7 +61,7 @@ real-stop row of the sysop has no guard since its only test drove a real tmux.
 | a host reboot left the runtime folder of the nested Podman with the old boot ID | `fast/test_serve_steps.py::NestedPodmanState::test_a_stale_runtime_folder_of_nested_podman_is_removed_before_the_service_starts` | fast |
 | after a reboot the run folder was not writable, no ready marker, `up` timed out | `fast/test_serve_steps.py::RunFolderNotWritable` | fast |
 | the logs of the box grew for ever (cut to the last megabyte past 4 MiB) | `fast/test_serve_logs.py::Trimmer` | fast |
-| a bus supervisor that ended by itself left a pid file whose USR1 kills; crash loops of ttyd and the bus give up after five exits | `fast/test_serve_steps.py::BusStep`, `fast/test_serve_steps.py::Supervisor` | fast |
+| a supervisor that ended by itself left a pid file whose USR1 kills; a crash loop gives up after five exits | `fast/test_serve_steps.py::Supervisor` | fast |
 | the glint of the banner left letters behind and rewrote whole rows | *(retired — `banner.sh` was removed)* | — |
 | security review SR-01: an image reference that starts with `-` | `fast/test_security_review.py::ImageReferenceTest` | fast |
 | SR-02, SR-03: private folders, no write through a planted symlink at a predictable temporary name, a lock released by a signal | `fast/test_security_review.py::TempFileTest`, `fast/test_security_review.py::ModeTest`, `fast/test_security_review.py::CleanupTest` | fast |

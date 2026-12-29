@@ -125,7 +125,7 @@ in_world() {
         GROK_HOME="$w/home/.grok" XAI_API_KEY=not-a-real-key \
         OPENCODE_CONFIG="$w/home/.config/opencode/opencode.json" \
         ${SWARMBOX_TEST_CHAT_TRIM_BYTES:+SWARMBOX_TEST_CHAT_TRIM_BYTES="$SWARMBOX_TEST_CHAT_TRIM_BYTES"} CHAT_STATE="$w/state/swarmbox/chat" MODELS_DUMP="$w/models.log" \
-        XDG_RUNTIME_DIR="$w/rt" SB_BUS_SOCKET="$w/run/bus.sock" SB_STATE_DIR="$w/state/swarmbox" SHELL=/bin/bash CHAT_TERMINAL="${CHAT_TERMINAL:-0}" \
+        XDG_RUNTIME_DIR="$w/rt" SB_STATE_DIR="$w/state/swarmbox" SHELL=/bin/bash CHAT_TERMINAL="${CHAT_TERMINAL:-0}" \
         SWARMBOX_AGENTS_BIN="$w/home/.local/bin/swarmbox-agents" SWARMBOX_IMAGE_ADDONS_DIR="$root/container/addons" SWARMBOX_WORKTREE_GUARD=0 "$@"
 }
 main=$root/container/chat/main.mjs

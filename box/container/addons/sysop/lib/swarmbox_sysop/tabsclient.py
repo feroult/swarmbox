@@ -6,22 +6,17 @@
   send(tab, run=T | input=T)   -> {"ok": true, "tab", "submitted"} (+ "verified": False when an agent did not show that it took it)
   open_tab(...) / focus_tab / rename_tab / close_tab / worktree
   parked()                     -> the parked sessions; resume(session) -> the tab it is again
-  record_prompt(tab, text)     -> bool: tells the Web Studio a prompt was typed into an agent tab (its last-prompt bar), over loopback HTTP
 
 The sysop says a tab as a person does (t3, c3); a session is found by it at each call. A failure is TabsError(code, msg), in the words of the core, but for
 those the model is told about (WORDS).
 """
-import json
 import os
 import urllib.parse
-import urllib.request
 
 from .agents import core
 
 READ_TIMEOUT = 20.0        # list, screen, state
 SEND_TIMEOUT = 120.0       # send: the wait for an earlier one (30 s), the pauses between keys and the check that the text left the input box
-ENV_STUDIO_URL = "SWARMBOX_SYSOP_STUDIO_URL"     # the Web Studio's base URL (tests); else http://127.0.0.1:<SWARMBOX_WEB_PORT or 7681>
-STUDIO_TIMEOUT = 2.0
 WORDS = {"unavailable": "tabs_unavailable", "timeout": "tabs_timeout", "not_found": "no_such_tab", "busy": "busy_tab", "bad_request": "usage"}
 
 
@@ -152,24 +147,3 @@ class Tabs:
             return self.read("worktrees/status", worktree=path)
         args = {"clean": True} if action == "merge" and clean else {"force": True} if action == "remove" and force else {}
         return self.act("worktrees", action, path, timeout=self.send_timeout, **args)
-
-    # ---- the Web Studio
-    def studio_url(self):
-        base = self.env.get(ENV_STUDIO_URL)
-        if base:
-            return base.rstrip("/")
-        port = self.env.get("SWARMBOX_WEB_PORT") or "7681"
-        return "http://127.0.0.1:%s" % (port if port.isdigit() else "7681")
-
-    def record_prompt(self, tab, text):
-        """Tell the Web Studio that `text` was submitted to the agent of `tab` (POST /api/tabs/<tab>/prompts), so its last-prompt bar
-        shows it: the Studio sees no key of it. Best effort: False when the Studio does not answer."""
-        url = "%s/api/tabs/%s/prompts" % (self.studio_url(), urllib.parse.quote(str(tab), safe=""))
-        data = json.dumps({"text": text, "src": "sysop"}).encode("utf-8")
-        req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
-        try:
-            # no proxy: an http_proxy of the environment must not carry a loopback call away
-            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=STUDIO_TIMEOUT) as resp:
-                return bool(json.loads(resp.read().decode("utf-8", "replace") or "{}").get("recorded"))
-        except (OSError, ValueError):
-            return False

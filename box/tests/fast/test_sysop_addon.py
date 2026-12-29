@@ -182,7 +182,7 @@ class Install(Tree):
         r = self.install(keep_service=True)
         self.assertIn("self-test ok", r.stderr)
         # prepare.sh says "started" only once this command's `status -q` said 0
-        self.assertIn("started the goal subscriber", r.stderr, "the install runs prepare.sh, which starts the service")
+        self.assertIn("started the service", r.stderr, "the install runs prepare.sh, which starts the service")
         self.assertTrue(ss.wait_for(lambda: all(os.path.exists(f) for f in (self.paths.pidfile, self.paths.watch_pidfile)), 10, step=0.005))
         self.kill_service()           # it waits until both processes are gone: `status` below must say "not running" at once
         # the install writes only under the addon folder of the home (and uses no network: the scripts have no network word, Manifest)
@@ -276,9 +276,6 @@ class PrepareRestart(PrepareTree):
         self.assertTrue(ss.wait_for(lambda: not self.alive(pid), 5, step=0.005))
         self.assertIn("started", self.prepare().stderr)
         self.assertTrue(ss.wait_for(lambda: os.path.exists(self.paths.pidfile) and self.pid() != pid and self.alive(self.pid()), 10, step=0.005))
-        bus = ss.FakeBus(os.path.join(self.base, "run", "bus.sock"))          # a bus that was not there when it started
-        self.addCleanup(bus.stop)
-        self.assertTrue(bus.wait_subscriber(1, 15), "the service reconnects by itself")
 
     def test_prepare_of_an_addon_that_is_not_installed_does_nothing(self):
         r = self.prepare()
@@ -290,7 +287,7 @@ class PrepareRestart(PrepareTree):
 
 
 class PrepareDetached(PrepareTree):
-    def test_prepare_refreshes_the_library_and_starts_the_subscriber_detached_and_returns_at_once(self):
+    def test_prepare_refreshes_the_library_and_starts_the_service_detached_and_returns_at_once(self):
         """one prepare of an install whose library is older than the image's: it refreshes the library, then starts the service"""
         self.install()
         cli = os.path.join(self.prefix, "lib", "swarmbox_sysop", "cli.py")
@@ -307,7 +304,7 @@ class PrepareDetached(PrepareTree):
         self.assertEqual(rd(cli), rd(os.path.join(ADDON, "lib", "swarmbox_sysop", "cli.py")))
         self.assertFalse(os.path.exists(extra))
         self.assertEqual([n for n in os.listdir(self.prefix) if n.startswith(".")][:1], [".swarmbox-env"] if os.path.exists(os.path.join(self.prefix, ".swarmbox-env")) else [])
-        self.assertIn("started the goal subscriber", r.stderr)
+        self.assertIn("started the service", r.stderr)
         self.assertTrue(ss.wait_for(lambda: self.command("status", "-q").returncode == 0, 10, step=0.005))
         pid = self.pid()
         self.assertTrue(self.alive(pid))
@@ -390,7 +387,7 @@ class PrepareRefused(unittest.TestCase):
         with open(os.path.join(ss.SYSOP, "prepare.sh")) as f:
             script = f.read()
         self.assertIn('"$bin" status -q', script.split("setsid nohup", 1)[1], "prepare.sh checks that the service came up after starting it")
-        self.assertLess(script.index("did not come up"), script.index("started the goal subscriber"))
+        self.assertLess(script.index("did not come up"), script.index("started the service"))
 
 
 if __name__ == "__main__":

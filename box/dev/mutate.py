@@ -23,7 +23,7 @@ Commands
     mutate.py tests  FILE...                                                    the test files that cover a product file
 
 Choice of mutants: ~250 by default, spread over the product files in TARGETS in proportion to the weight of each (the logic that can
-regress: risk classifier and policy, the bus, tabs guards and redaction, the host settings and create-flags, the addon manager, the
+regress: risk classifier and policy, tabs guards and redaction, the host settings and create-flags, the addon manager, the
 entrypoint, the release scripts), by a seeded random choice: the same seed and the same sources give
 the same plan. A plan file records each mutant as an exact text replacement, so `run --plan plan.json` replays the SAME mutants later
 (after the suite was reorganised): a mutant whose original text is no longer in the file is reported as stale and skipped.
@@ -72,8 +72,8 @@ TARGETS = [
     (SYSOP + "risk.py", 30), (SYSOP + "policy.py", 20), (SYSOP + "brain.py", 8), (SYSOP + "service.py", 10),
     (SYSOP + "mcpserver.py", 10), (SYSOP + "watch.py", 6),
     (SYSOP + "audit.py", 8), (SYSOP + "ipc.py", 3), (SYSOP + "config.py", 3),
-    (SYSOP + "busclient.py", 3), (SYSOP + "tabsclient.py", 3), (SYSOP + "cli.py", 4),
-    ("container/scripts/swarmbox-bus.py", 25), ("container/scripts/swarmbox-tabs.py", 35),
+    (SYSOP + "tabsclient.py", 3), (SYSOP + "cli.py", 4),
+    ("container/scripts/swarmbox-tabs.py", 35),
     ("container/host/swarmbox-host", 28), ("container/scripts/swarmbox-addon.sh", 25), ("container/entrypoint.sh", 22),
     ("container/scripts/swarmbox-block.sh", 7), ("container/scripts/swarmbox-attach.sh", 6), ("container/scripts/swarmbox-shim.sh", 2),
     ("container/scripts/swarmbox-install.sh", 3), ("container/scripts/swarmbox_mcp.py", 3),

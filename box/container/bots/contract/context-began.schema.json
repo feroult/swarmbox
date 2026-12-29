@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/bots-v1/context-began.schema.json",
+  "title": "An agent began in a folder, with this to read or without",
+  "description": "POST contexts/began, told by who started it.",
+  "type": "object",
+  "required": ["request", "agent", "tab", "folder", "commit", "given", "outcome"],
+  "properties": {
+    "request": { "$ref": "common.schema.json#/$defs/request" },
+    "agent": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
+    "tab": { "anyOf": [{ "type": "string", "pattern": "^[A-Za-z0-9_.:@-]{1,64}$" }, { "type": "null" }] },
+    "folder": { "$ref": "common.schema.json#/$defs/place" },
+    "commit": { "$ref": "common.schema.json#/$defs/commit" },
+    "given": { "description": "It began by reading the text of that commit.", "type": "boolean" },
+    "outcome": {
+      "description": "skipped: the person did not wait for the new text. off: the person wanted none.",
+      "anyOf": [{ "enum": ["skipped", "off"] }, { "type": "null" }]
+    }
+  },
+  "additionalProperties": false
+}

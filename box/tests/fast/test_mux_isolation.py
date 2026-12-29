@@ -1,5 +1,5 @@
 """Mux isolation tests: prove the SwarmBox core (entrypoint serve, swarmbox-attach, swarmbox-tabs,
-and sysop state/actions/ui_host) operates cleanly against a synthetic backend: the multiplexer is only reached through mux/ and TabsBackend.
+and sysop state/actions) operates cleanly against a synthetic backend: the multiplexer is only reached through mux/ and TabsBackend.
 
 Run with: python3 -W error tests/fast/test_mux_isolation.py
 """
@@ -22,7 +22,7 @@ import sysop_support as ss  # noqa: E402
 import tabs_support as ts  # noqa: E402
 from helpers import ROOT  # noqa: E402
 
-from swarmbox_sysop import actions, busclient, config, ipc, state, ui_host  # noqa: E402
+from swarmbox_sysop import actions, ipc, state  # noqa: E402
 
 MUX_SH = os.path.join(ROOT, "container", "scripts", "mux", "mux.sh")
 
@@ -294,7 +294,7 @@ class SysopMuxAgnostic(unittest.TestCase):
         self.assertEqual(d["goal_id"], "g1")
         self.assertIsNotNone(d["pending"])
 
-    def test_actions_approve_veto_and_publish_goal_work_without_tmux(self):
+    def test_actions_approve_and_veto_work_without_tmux(self):
         self.svc.goal("deploy")
         self.svc.pending("approve", "high")
         r = actions.approve(self.pth, by="web")
@@ -306,31 +306,6 @@ class SysopMuxAgnostic(unittest.TestCase):
         r = actions.veto(self.pth, by="web")
         self.assertTrue(r.ok)
         self.assertEqual(self.svc.decision(), {"id": "p1", "decision": "veto", "by": "web"})
-
-        bus = ss.FakeBus(self.e.env["SB_BUS_SOCKET"])
-        self.addCleanup(bus.stop)
-        import socket
-        sub = socket.socket(socket.AF_UNIX)
-        sub.connect(bus.path)
-        sub.sendall(b'{"op":"sub","topic":"goal"}\n')
-        f = sub.makefile("rb")
-        self.addCleanup(sub.close)
-        f.readline()
-        self.assertTrue(ss.wait_for(lambda: bus.subs, 5))
-        gid, _ = actions.publish_goal(busclient.Bus(self.e.env["SB_BUS_SOCKET"]), "run checks", source="web", topic="goal")
-        self.assertTrue(gid)
-        env = json.loads(f.readline())
-        self.assertEqual((env["source"], env["body"]), ("web", {"text": "run checks"}))
-
-    def test_ui_host_headless_and_unknown_mux_never_start_a_ui(self):
-        cfg = config.load({})
-        logs = []
-        for mux in ("none", "custom-mux"):
-            sess = ui_host.start_ui(self.pth, cfg, log=logs.append, enabled=True, mux=mux)
-            sess.shutdown(unset=True)
-        self.assertTrue(any("custom-mux" in m for m in logs))
-        self.assertFalse(any("herdr" in m for m in logs), "no agent bridge is started")
-        self.assertEqual(ui_host.mux_name({}), "herdr", "herdr is the default (the only multiplexer of the box)")
 
 
 if __name__ == "__main__":

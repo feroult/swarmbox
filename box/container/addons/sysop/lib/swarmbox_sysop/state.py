@@ -15,7 +15,7 @@ PREFIX = "sysop"
 MAX_TEXT = 140
 SHOW_END = 10.0
 
-Snap = namedtuple("Snap", "up bus gid goal pending queue settings")
+Snap = namedtuple("Snap", "up gid goal pending queue settings")
 
 
 def clean(text, limit=4000):
@@ -83,7 +83,7 @@ def snapshot(pth, last_gid=None):
             p = ipc.read_json(os.path.join(gdir, "pending_action.json"))
             pending = p if isinstance(p, dict) and p.get("id") else None
     queue = st.get("queue") if isinstance(st.get("queue"), list) else []
-    return Snap(up, str(st.get("bus", "")), gid if goal else "", goal, pending, [q for q in queue if isinstance(q, dict)],
+    return Snap(up, gid if goal else "", goal, pending, [q for q in queue if isinstance(q, dict)],
                 st.get("settings") if isinstance(st.get("settings"), dict) else {})
 
 
@@ -141,7 +141,6 @@ def state_dict(snap, wall=0.0):
     ln = line_of(snap, wall)
     return {
         "up": bool(snap.up),
-        "bus": snap.bus,
         "state": ln[0] if ln else "off",
         "sentence": ln[1] if ln else "",
         "goal_id": snap.gid,
