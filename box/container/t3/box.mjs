@@ -17,6 +17,11 @@ export class Session {
   get model() { return this.row.agent; }
   get gone() { return this.row.state === 'closed'; }
   get away() { return this.row.view === 'terminal'; }
+  /** Nobody wrote in it, as far as can be seen from here: of a terminal nothing is. One that T3 opened has its thread. */
+  get bare() {
+    if (this.row.opened_by && this.row.opened_by.client === this.side.name) return false;
+    return this.away || Boolean(this.conv && !this.conv.live.turn && !this.conv.queue.length && !this.conv.items.some((i) => i.type === 'user'));
+  }
 
   /** What was said, in order: { id, at, words, mine, ready, over, stop, updates }. */
   exchanges() {

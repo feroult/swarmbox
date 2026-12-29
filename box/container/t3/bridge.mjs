@@ -16,8 +16,10 @@ const RETRY_MS = 3000;      // T3 is down or not ready
 const ARRIVES_MS = 20000;
 const BUSY_MS = 20000;
 const REST_MS = 15000;     // T3 asks for the rest of an answer by itself after it fell; not when it was the bridge that did
+const OPENED_MS = 3000;    // a session with no message for this long has its thread without one
 const KNOWN = 50;           // names kept for a room
 const REST = 'Here is the rest of that answer.';
+const OPENED = 'Opened in SwarmBox';
 const GOES_ON = /^Continue where you left off/; // T3 after a restart in the middle of a turn
 
 const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -45,7 +47,7 @@ export class Bridge {
   /** `t3`: its commands (t3.mjs). `sides`: where conversations come from. `file`: what is remembered. */
   constructor({ sides, t3, file, log = () => {}, times = {} }) {
     const memory = readJson(file) || {};
-    Object.assign(this, { sides, t3, file, log, times: { together: TOGETHER_MS, steer: STEER_MS, retry: RETRY_MS, arrives: ARRIVES_MS, busy: BUSY_MS, rest: REST_MS, ...times }, rooms: new Map(), peers: new Set(), waiting: [], starts: Promise.resolve(), stopped: false });
+    Object.assign(this, { sides, t3, file, log, times: { together: TOGETHER_MS, steer: STEER_MS, retry: RETRY_MS, arrives: ARRIVES_MS, busy: BUSY_MS, rest: REST_MS, opened: OPENED_MS, ...times }, rooms: new Map(), peers: new Set(), waiting: [], starts: Promise.resolve(), stopped: false });
     this.memory = { rooms: memory.rooms || {}, mine: memory.mine || [] };
     for (const s of sides) s.on('change', (talk) => this.changed(talk));
   }
@@ -73,12 +75,18 @@ export class Bridge {
     r.news.emit('news');
     if (!r.seen) {
       const all = talk.exchanges().filter((x) => x.ready || x.over);
-      if (!all.length) return;
-      r.seen = true;
+      if (all.length) r.seen = true; else if (!this.bare(r)) return;
       // the first time a conversation is seen, T3 gets its last message: the thread is there and goes on; what was before stays in the box
       if (!r.mem.known.length && !r.mem.at && all.length > 1) { r.mem.at = all.at(-1).at; r.before = all.length - 1; this.save(); }
     }
     if (!r.pushing && (r.due || this.next(r))) { r.pushing = true; this.push(r).catch((err) => this.log(`to T3: ${err.stack}`)).finally(() => { r.pushing = false; if (!this.stopped && (r.due || this.next(r))) this.changed(talk); }); }
+  }
+
+  /** One that nobody wrote in, or that is open as a terminal: whether its thread is to begin now. It waits a moment, for the message it may be opened with. */
+  bare(r) {
+    if (!r.talk.bare || r.mem.thread) return false;
+    if (!r.opens) { r.opens = setTimeout(() => { r.opening = true; if (!this.stopped) this.changed(r.talk); }, this.times.opened); r.opens.unref(); }
+    return r.opening;
   }
 
   // an answer was cut in T3, and nobody asked for what is left of it
@@ -89,6 +97,7 @@ export class Bridge {
   }
 
   over(r) {
+    clearTimeout(r.opens);
     r.news.emit('news');
     this.rooms.delete(r.talk.key);
     delete this.memory.rooms[r.talk.key];
@@ -99,7 +108,9 @@ export class Bridge {
   next(r) {
     const all = r.talk.exchanges();
     const x = all.find((e) => e.ready && !r.has(e));
-    if (x || !r.due) return x; // what is new brings the rest with it
+    if (x) return x; // what is new brings the rest with it
+    if (r.opening && r.talk.bare && !r.mem.thread) return { words: OPENED, opening: true };
+    if (!r.due) return null;
     r.due = false;
     const cut = all.findLast((e) => r.open.includes(e.id));
     return cut && r.mem.thread ? { ...cut, words: REST, rest: true } : null;
@@ -117,7 +128,7 @@ export class Bridge {
       try {
         if (r.mem.thread && !await this.t3.send(r.mem.thread, x.words)) r.mem.thread = null; // T3 has it no more: a new one
         if (!r.mem.thread) await this.begin(r, x, came);
-        if (!x.rest) r.knows(x);
+        if (!x.rest && !x.opening) r.knows(x);
         this.log(`${r.talk.key}: given to T3`);
       } catch (err) {
         drop();
@@ -131,7 +142,7 @@ export class Bridge {
   // A thread is known only by its words until T3 says its name: one begins at a time
   begin(r, x, came) {
     const mine = this.starts.then(async () => {
-      r.mem.thread = await this.t3.start({ folder: r.talk.folder, owner: r.talk.name || '', model: r.talk.model, title: r.talk.title, words: x.words });
+      r.mem.thread = await this.t3.start({ folder: r.talk.folder, owner: r.talk.name || '', model: r.talk.model, title: r.talk.title || (x.opening ? this.nameOf(r.talk.model) : ''), words: x.words });
       r.mem.session = null;
       this.save();
       let timer;
@@ -145,6 +156,7 @@ export class Bridge {
   // ---- from T3 (acp.mjs)
 
   models() { return this.sides.flatMap((s) => s.models()); }
+  nameOf(model) { return (this.models().find((m) => m.id === model) || { name: model }).name; }
 
   // T3 takes this list as that of the whole provider, from whatever thread it came: it is always whole
   options(peer, sid, chosen) {
@@ -183,10 +195,12 @@ export class Bridge {
     const i = this.waiting.findIndex((w) => flat(w.words) === flat(words) && (r ? w.room === r : !w.room.mem.thread));
     let target = null;
     let name = null;
+    let opening = false;
     if (i >= 0) {
       const [w] = this.waiting.splice(i, 1);
       r = w.room;
       target = w.x.id;
+      opening = w.x.opening;
       w.arrived();
     } else if (r && GOES_ON.test(words) && this.last(r)) target = this.last(r).id;
     else if (!r) {
@@ -214,6 +228,11 @@ export class Bridge {
     r.mem.session = sid;
     r.peer = peer;
     this.save();
+    if (opening) {
+      peer.say(sid, r.talk.away ? `_${this.nameOf(r.talk.model)} is open in a terminal of SwarmBox. Write here to bring it to the Chat: you are asked first._` : '_Nothing was said in it yet. Write here to begin._');
+      peer.end(sid);
+      return;
+    }
     if (r.before) { peer.say(sid, `_What was said before (${r.before}) is in SwarmBox._`); r.before = 0; }
     if (r.other) { peer.say(sid, `_This conversation stays with who began it. To talk to ${r.other}, begin a new thread._`); r.other = null; }
     if (r.talk.note) { peer.say(sid, `_${r.talk.note}_`); r.talk.note = null; }
@@ -232,7 +251,11 @@ export class Bridge {
     const a = await peer.ask('elicitation/create', { sessionId: sid, ...form.params });
     if (!peer.during(sid, mark)) return false;
     peer.state(sid, 'running');
-    if (a.action === 'accept' && (a.content || {}).choice === 'Bring it here') { await r.talk.back(); return true; }
+    if (a.action === 'accept' && (a.content || {}).choice === 'Bring it here') {
+      await r.talk.back();
+      if (!r.seen) { r.seen = true; r.mem.at = Date.now(); } // what was said in the terminal stays in the box
+      return true;
+    }
     peer.say(sid, '_Not sent: it stays in the terminal._');
     peer.end(sid);
     return false;

@@ -167,3 +167,36 @@ test('two sessions that begin with the same words have a thread each', async () 
   assert.ok(b);
   t3.slow = 0;
 });
+
+test('a session opened with no message has its thread, and what is written later goes on in it', async () => {
+  const { session: s } = await api.post('/v1/sessions', opening({ mode: 'default', title: 'Opened empty' }));
+  const t = await until(() => [...t3.threads.values()].find((x) => x.title === 'Opened empty' && x.turn), 'its thread');
+  await t.over();
+  assert.match(t.reply, /Nothing was said in it yet/);
+  await api.act(s.id, 'messages', say('the first words'));
+  assert.equal(await t3.of('the first words'), t);
+  await t.over(await t.say('and from T3'));
+  assert.deepEqual([t.turns.length, t.reply, await said(s.id)], [3, 'You said: and from T3', ['the first words', 'and from T3']]);
+});
+
+test('an agent opened in a terminal has its thread, a shell has none', async () => {
+  const before = t3.threads.size;
+  await api.post('/v1/sessions', opening({ view: 'terminal', agent: null, title: 'A shell' }));
+  await api.post('/v1/sessions', opening({ view: 'terminal', title: 'In a terminal' }));
+  const t = await until(() => [...t3.threads.values()].find((x) => x.title === 'In a terminal' && x.turn), 'its thread');
+  await t.over();
+  assert.match(t.reply, /Demo is open in a terminal of SwarmBox/);
+  const turn = await t.say('are you there');
+  await until(() => turn.form, 'the question before it leaves the terminal');
+  t.answer({ choice: 'Leave it there' });
+  await t.over(turn);
+  assert.equal(t3.threads.size, before + 1);
+});
+
+test('a session opened with its message has one thread, which begins with it', async () => {
+  await open('with its message', { title: 'Opened with words' });
+  const t = await t3.of('with its message');
+  await t.over();
+  await sleep(150); // longer than a session with no message waits
+  assert.deepEqual([[...t3.threads.values()].filter((x) => x.title === 'Opened with words').length, t.turns.length], [1, 1]);
+});
