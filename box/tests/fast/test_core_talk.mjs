@@ -48,6 +48,19 @@ test('words that grow are told as they come, and an item whole when more than it
   assert.deepEqual(next({ op: 'wipe' }), [{ op: 'cleared' }]);
   assert.deepEqual(t.whole().items, []);
   assert.deepEqual(next({ op: 'news of tomorrow' }), []);
+  E.told({ ...structuredClone(ALL), before: 'a' });
+  assert.equal(t.whole().older, 'a');
+  E.told({ op: 'wipe' });
+  assert.equal(t.whole().older, 0, 'nor is there anything before them');
+});
+
+test('an output that grows past what is kept is told whole, with that it was cut', async () => {
+  const { E, t } = await following();
+  E.told({ op: 'set', id: 'b', patch: { type: 'tool', at: T, kind: 'execute', name: 'Bash', status: 'running', output: 'x'.repeat(59998) } });
+  const n = t.n;
+  E.told({ op: 'append', id: 'b', field: 'output', text: 'x' });
+  E.told({ op: 'append', id: 'b', field: 'output', text: 'xx' });
+  assert.deepEqual(changes(t, n).map((c) => [c.op, c.item && [c.item.output.length, c.item.output_cut]]), [['append', undefined], ['item', [60001, true]]]);
 });
 
 test('asks, messages for later and the state come and go once', async () => {
@@ -72,6 +85,8 @@ test('who is too far behind, or comes from another life of it, gets the whole; w
   assert.ok(t.since(at).conversation, 'what it needs is gone');
   assert.ok(t.since(null).conversation && t.since(t.n + 1).conversation);
   assert.deepEqual(t.since(t.n), { changes: [], n: t.n });
+  const { t: fresh } = await following();
+  assert.deepEqual(fresh.since(fresh.n), { changes: [], n: fresh.n }, 'also before anything changed');
   const oldest = t.changes[0].n;
   assert.equal(t.since(oldest - 1).changes.length, t.changes.length, 'the one before the oldest kept is enough');
   assert.ok(t.since(oldest - 2).conversation);
@@ -104,6 +119,8 @@ test('who changed something waits until it is here, for this life of the engine,
   await sleep(0);
   assert.equal(there, false);
   E.told({ op: 'info', n: 3, patch: {} });
+  await sleep(0);
+  assert.equal(there, true, 'at once');
   await wait;
   await t.reach({ boot: 'b1', n: 1 });
   await t.reach({ boot: 'another', n: 1 }, 5);

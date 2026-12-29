@@ -25,6 +25,21 @@ test('an answer is the last text after the last prompt, in the transcript of eit
   assert.deepEqual(lastReply(['not json', '', ...J([asked('a'), said('b')])]), { text: 'b', at: Date.parse('2026-12-11T10:00:00Z') });
 });
 
+test('a line of a transcript that is odd is passed over, in either format', () => {
+  const odd = ['{', '[]', 'null', '"x"', ...J([
+    { type: 'assistant' }, { type: 'assistant', message: 'x' }, { type: 'assistant', message: { content: [null, { type: 'text' }, { type: 'image', text: 'seen' }] } }, { type: 'user', message: null }, { type: 'user', message: { content: [null] } },
+    { type: 'event_msg' }, { type: 'event_msg', payload: 'x' }, { type: 'event_msg', payload: { type: 'task_complete', last_agent_message: null } }, { type: 'other', payload: { type: 'task_complete', last_agent_message: 'no' } },
+    { type: 'response_item' }, { type: 'response_item', payload: { type: 'reasoning', role: 'assistant', content: 'thinks' } }, { type: 'other', payload: { type: 'message', role: 'user', content: 'no prompt' } },
+    { type: 'event_msg', payload: { type: 'token_count', last_agent_message: 'no' } }, { type: 'summary', message: { content: 'no' } },
+  ]), undefined, null];
+  for (const answer of [said('Done [x](/x).'), cxDone('Done [x](/x).'), cxSaid('Done [x](/x).')]) {
+    assert.equal(lastReply([...odd, ...J([answer]), ...odd]).text, 'Done x.');
+  }
+  assert.deepEqual(linksOf([...odd, ...J([said('[x](/x)'), { type: 'assistant', message: { content: [null, { type: 'text' }] }, x: '](' }]), 'see ](here)', '{ ](']), [{ label: 'x', target: '/x' }]);
+  assert.deepEqual([lastReply(odd), lastReply([]), lastReply(undefined), linksOf(undefined)], [null, null, null, []]);
+  assert.equal(lastReply(J([{ ...said('no time'), timestamp: 'x' }])).at, 0);
+});
+
 test('the marks of Markdown go, and a long answer is cut', () => {
   assert.equal(cleanReply('## Title\n\n**bold** and `code` and [link](http://x)\n\n- one\n- two\n```js\nconst a = 1;\n```'), 'Title\nbold and code and link\n• one\n• two\nconst a = 1;');
   assert.equal(cleanReply('x'.repeat(9000)).length, 4000);
@@ -84,6 +99,63 @@ test('whose transcript it is: the one its status line names, else the newest of 
   bind('t1', path.join(elsewhere, 'e.jsonl'));
   assert.equal(replies({ CLAUDE_CONFIG_DIR: path.join(home, 'config') }).last([all[0]], all).get('t1').text, 'From the other folder.');
   assert.equal(replies({ CLAUDE_CONFIG_DIR: 'relative' }).last([all[0]], all).size, 0);
+});
+
+test('of a long transcript only the end is read, and never from the middle of a line', (t) => {
+  const home = fs.realpathSync(tempDir(t));
+  const run = path.join(home, 'run');
+  for (const d of [path.join(run, 'tabs'), path.join(home, 'x')]) fs.mkdirSync(d, { recursive: true });
+  const file = path.join(home, 'x/a.jsonl');
+  const at = (lines) => { fs.writeFileSync(file, lines.join('\n')); fs.writeFileSync(path.join(run, 'tabs/t1.session.json'), JSON.stringify({ transcript_path: file })); return new Replies({ env: {}, home, run, agentOf: () => ({ reply: { format: 'claude-jsonl', dir: 'x' } }) }); };
+  const row = { tab: 't1', agent: 'a', dir: '/w', created_ms: 1 };
+  assert.equal(at(J([said('first line')])).last([row], [row]).get('t1').text, 'first line', 'the first line of a short one counts');
+  const noise = J([{ type: 'other', x: 'y'.repeat(1 << 20) }]);
+  assert.equal(at([...J([said('long ago')]), ...noise, ...J([said('now')])]).last([row], [row]).get('t1').text, 'now');
+  assert.equal(at([...J([said('long ago')]), ...noise]).last([row], [row]).size, 0);
+});
+
+test('an agent whose folder of transcripts is odd has no last answer', (t) => {
+  const home = fs.realpathSync(tempDir(t));
+  const run = path.join(home, 'me/run');
+  fs.mkdirSync(path.join(run, 'tabs'), { recursive: true });
+  const file = path.join(home, 'me/a.jsonl');
+  fs.writeFileSync(file, J([said('answer')]).join('\n'));
+  const texts = (reply, to = file) => {
+    fs.writeFileSync(path.join(run, 'tabs/t1.session.json'), JSON.stringify({ transcript_path: to }));
+    const row = { tab: 't1', agent: 'a', dir: '/w', created_ms: 1 };
+    return new Replies({ env: { ELSEWHERE: '' }, home: `${home}/me/sub`, run, agentOf: () => ({ reply }) }).last([row], [row]).size;
+  };
+  fs.mkdirSync(`${home}/me/sub/ok`, { recursive: true });
+  fs.writeFileSync(`${home}/me/sub/ok/b.jsonl`, J([said('answer')]).join('\n'));
+  const inside = `${home}/me/sub/ok/b.jsonl`;
+  assert.deepEqual([texts({ format: 'claude-jsonl', dir: 'ok' }, inside), texts({ format: 'claude-jsonl', dir: 'ok', dir_env: 'ELSEWHERE' }, inside)], [1, 1]);
+  for (const [reply, to] of [[{ format: 'claude-jsonl', dir: '..' }, file], [{ format: 'claude-jsonl', dir: 'ok/..' }, inside], [{ format: 'claude-jsonl', dir: '/' }, inside], [{ format: '', dir: 'ok' }, inside], [{ format: 'claude-jsonl', dir: 'ok' }, 5], [undefined, inside]]) assert.equal(texts(reply, to), 0, JSON.stringify([reply, to]));
+});
+
+test('a rollout is looked for in the days since the terminal began, the newest first, whatever its hour', (t) => {
+  const home = fs.realpathSync(tempDir(t));
+  const now = new Date(2026, 11, 11, 0, 30).getTime();
+  const put = (back, name, cwd, ago) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() - back);
+    const day = path.join(home, 's', String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0'));
+    fs.mkdirSync(day, { recursive: true });
+    const f = path.join(day, `${name}.jsonl`);
+    fs.writeFileSync(f, J([ev('session_meta', { cwd }), cxDone(name)]).join('\n'));
+    fs.utimesSync(f, (now - ago) / 1000, (now - ago) / 1000);
+  };
+  const text = (created) => {
+    const row = { tab: 't1', agent: 'a', dir: '/w', created_ms: created };
+    const r = new Replies({ env: {}, home, run: home, now: () => now, agentOf: () => ({ reply: { format: 'codex-rollout', dir: 's' } }) });
+    return r.last([row], [row]).get('t1')?.text;
+  };
+  put(1, 'yesterday', '/w', 3600000);
+  put(0, 'other', '/elsewhere', 1000);
+  assert.deepEqual([text(now - 7200000), text(now - 60000)], ['yesterday', undefined], 'one of before the terminal is not its own');
+  put(0, 'older', '/w', 900000);
+  put(1, 'going on', '/w', 60000);
+  assert.equal(text(now - 7200000), 'going on', 'the one written last, though it began the day before');
+  assert.equal(text(undefined), 'older', 'of a terminal whose start is not known, one of today');
 });
 
 test('the first answer of a new agent is there at the next look, and a rollout that comes later a moment after', (t) => {

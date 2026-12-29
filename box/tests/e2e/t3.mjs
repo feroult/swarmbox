@@ -181,6 +181,7 @@ await step('the Sysop is in T3: what is said to it anywhere is in one thread, an
   await page.sees(/Nairobi/, LONG);
   await until(async () => (await sysop.view()).turns.every((t) => t.ended_at), 'the turn over', LONG); // its words are on the page before it ends
   assert.deepEqual((await sysop.view()).turns.map((t) => [t.reply.match(/tokyo|nairobi/i)?.[0].toLowerCase()]), [['tokyo'], ['nairobi']]);
+  assert.deepEqual(saidIn(await rest(th.threadId, /nairobi/i), 'assistant').map((x) => x.match(/tokyo|nairobi/i)?.[0].toLowerCase()), ['tokyo', 'nairobi'], 'said twice in T3');
   await page.shot(`${SHOTS}/sysop.png`);
   return th.title;
 });

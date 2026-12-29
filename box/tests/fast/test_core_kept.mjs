@@ -115,8 +115,9 @@ test('a terminal that is not kept ends with the box; a shell stands where it was
   const [shell, once, later] = [await w.open({ agent: null }), await w.open({ keep: false }), await w.open()];
   assert.deepEqual([shell.kept, once.kept, later.kept], [true, false, true]);
   assert.equal((await w.api.good('PATCH', `/v1/sessions/${later.id}`, ask({ kept: false }))).session.kept, false);
+  await w.open({ agent: null, keep: false });
   await w.reboot();
-  await until(async () => (await w.list()).length === 1, 'the two to close');
+  await until(async () => (await w.list()).length === 1, 'the three to close');
   assert.deepEqual([(await w.list())[0].id, (await w.list())[0].state, w.tabs.rows.length], [shell.id, 'idle', 1]);
 });
 

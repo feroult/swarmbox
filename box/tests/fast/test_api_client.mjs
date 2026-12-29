@@ -1,10 +1,11 @@
 // One block asking another (container/api/client.mjs), and the door it knocks at (server.mjs), over a real unix socket and an odd server where it takes one.
 // Run with: node --test tests/fast/test_api_client.mjs
 import http from 'node:http';
+import net from 'node:net';
 import test from 'node:test';
 import { Client } from '../../container/api/client.mjs';
-import { Refusal } from '../../container/api/refusal.mjs';
-import { createServer, wordsOf } from '../../container/api/server.mjs';
+import { Refusal, unavailable } from '../../container/api/refusal.mjs';
+import { bytesOf, createServer, wordsOf } from '../../container/api/server.mjs';
 import { assert, fs, path, tempDir, until } from '../support/api/kit.mjs';
 
 const up = async (t, server, sock) => {
@@ -88,13 +89,14 @@ test('the door: a file, bytes, a refusal with its fields, and addresses that are
   const dir = tempDir(t, 'sbcl-');
   const sock = path.join(dir, 's');
   fs.writeFileSync(path.join(dir, 'f'), 'the file');
+  fs.writeFileSync(path.join(dir, 'locked'), 'x', { mode: 0 });
   const logged = [];
   const file = (name) => ({ status: 206, headers: { 'X-A': 'b' }, stream: () => fs.createReadStream(path.join(dir, name)) });
   await up(t, createServer({
     log: (l) => logged.push(l), check: (schema, o) => (o.bad ? 'bad is not known' : null), journal: { cursor: () => 'x' },
     answer: async ({ method, parts, query, body }) => {
       switch (parts[0]) {
-        case 'file': return file('f'); case 'gone': return file('none'); case 'empty': return { status: 304, headers: { ETag: 'e' }, stream: null };
+        case 'file': return file('f'); case 'gone': return file('none'); case 'locked': return file('locked'); case 'empty': return { status: 304, headers: { ETag: 'e' }, stream: null };
         case 'bytes': return { type: 'image/png', raw: Buffer.from('png') }; case 'fields': throw Object.assign(new Refusal('no_room', 'full', 507), { fields: { mb: 3 } });
         case 'crash': throw new TypeError('oops'); case 'body': return { got: await body('x') }; default: return { method, parts, q: query.get('q') };
       }
@@ -107,6 +109,7 @@ test('the door: a file, bytes, a refusal with its fields, and addresses that are
   });
   let r = await ask('/v1/file'); assert.deepEqual([r.status, r.headers['x-a'], r.text], [206, 'b', 'the file']);
   r = await ask('/v1/gone'); assert.deepEqual([r.status, r.text], [404, '']);
+  if (process.getuid() !== 0) assert.equal((await ask('/v1/locked')).status, 403);
   r = await ask('/v1/empty'); assert.deepEqual([r.status, r.headers.etag], [304, 'e']);
   r = await ask('/v1/bytes'); assert.deepEqual([r.headers['content-type'], r.text], ['image/png', 'png']);
   r = await ask('/v1/fields'); assert.deepEqual([r.status, r.json.error], [507, { code: 'no_room', message: 'full', retryable: r.json.error.retryable, request_id: null, fields: { mb: 3 } }]);
@@ -120,4 +123,36 @@ test('the door: a file, bytes, a refusal with its fields, and addresses that are
   const ws = { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' };
   for (const where of ['/v1/other', '/v2/listen', '/v1/listen/more']) { r = await ask(where, { headers: ws }); assert.deepEqual([r.status, r.json.error.code], [404, 'not_found'], where); }
   assert.throws(() => wordsOf('/%'), { code: 'bad_request' });
+});
+
+test('what is sent is taken up to a size, and more is refused before it is read whole', async () => {
+  assert.equal(String(await bytesOf([Buffer.from('a'), Buffer.from('b')])), 'ab');
+  await assert.rejects(bytesOf([{ length: 30 << 20 }, { length: 30 << 20 }]), { code: 'too_big', status: 413 });
+});
+
+test('the door for what is upgraded: what a client says at once is heard, and a refusal comes as an answer, logged when it is a mistake of the block', async (t) => {
+  const sock = path.join(tempDir(t, 'sbcl-'), 's');
+  const logged = [];
+  const heard = [];
+  await up(t, createServer({
+    log: (l) => logged.push(l), answer: () => ({}), check: () => '',
+    sockets({ parts: [kind], query }) {
+      if (kind === 'away') throw unavailable('later');
+      if (kind === 'crash') throw new TypeError('oops');
+      if (kind === 'joined') return { joins: ({ socket, head, failed }) => (query.has('no') ? failed(unavailable('nobody there')) : socket.end(`HTTP/1.1 101 x\r\n\r\n${head}`)) };
+      return (ws) => ws.on('message', (m) => { heard.push(m); ws.close(); });
+    },
+  }), sock);
+  const ask = (where, more = '') => new Promise((ok, no) => {
+    let s = '';
+    const c = net.connect(sock, () => c.write(Buffer.concat([Buffer.from(`GET /v1/${where} HTTP/1.1\r\nHost: box\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`), Buffer.from(more)])));
+    c.on('data', (d) => { s += d; }).on('close', () => ok(s)).on('error', no);
+  });
+  assert.match(await ask('talk', [0x81, 0x82, 0, 0, 0, 0, 104, 105]), /^HTTP\/1\.1 101 /);
+  assert.deepEqual(heard, ['hi']);
+  assert.match(await ask('joined', 'first words'), /first words$/);
+  for (const where of ['away', 'joined?no=1']) assert.match(await ask(where), /^HTTP\/1\.1 503 Service Unavailable\r\n[^]*"code":"unavailable"[^]*"retryable":true/, where);
+  assert.deepEqual(logged, []);
+  assert.match(await ask('crash'), /^HTTP\/1\.1 500 /);
+  assert.match(logged[0], /oops/);
 });

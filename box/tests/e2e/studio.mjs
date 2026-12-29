@@ -74,9 +74,11 @@ await step('a chat opened elsewhere is on the page, and what is written there is
 });
 
 await step('the gateway falls: the page comes back by itself with the same session before it', async () => {
-  execFileSync('sh', ['-c', "kill $(ps -eo pid=,args= | grep '[g]ateway/main.mjs' | awk '{print $1}')"]);
-  await until(() => page.eval("document.getElementById('conn-card').dataset.state !== 'none'"), 'the page to say that the box does not answer');
-  await until(() => page.eval("document.getElementById('conn-card').dataset.state === 'none'"), 'the page connected again', 60000);
+  const pid = () => execFileSync('sh', ['-c', "ps -eo pid=,args= | grep '[g]ateway/main.mjs' | awk '{print $1}'"], { encoding: 'utf8' }).trim();
+  const was = pid();
+  process.kill(Number(was));
+  await until(() => pid() && pid() !== was, 'another gateway', 60000);
+  await until(() => page.eval("document.getElementById('conn-card').dataset.state === 'none'"), 'the page connected again', 60000); // one that is back at once is not even told
   assert.match(await answers(), /pineapple/i);
   await page.eval(`${PANE}.querySelector('textarea').focus()`);
   await type('And now that fruit in capital letters. One word.');

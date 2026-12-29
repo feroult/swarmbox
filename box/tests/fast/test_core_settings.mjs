@@ -2,6 +2,7 @@
 // and two clients that change them at the same time.
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
+import { Settings, hostEnv } from '../../container/core/settings.mjs';
 import { assert, fakeTabs, fs, path, programs, serve, tempDir } from '../support/core/kit.mjs';
 
 async function world(t, { bodies = {}, env = {}, dir = tempDir(t) } = {}) {
@@ -111,4 +112,42 @@ test('a program that did not start again is told, and what was chosen stays', as
   const w = await world(t, { bodies: { 'swarmbox-chat': 'echo "swarmbox-chat: nobody watches it" >&2; exit 1' } });
   assert.deepEqual((await w.set({ YOLO: false })).result.failed, [{ what: 'chat', message: 'nobody watches it' }]);
   assert.equal((await w.item('YOLO')).value, false);
+});
+
+test('a value at the edge of what is allowed is taken, and one past it is not', async (t) => {
+  const w = await world(t);
+  for (const values of [{ 'chat.keep_days': 3650 }, { 'chat.keep_days': 0 }, { BROWSER_URL: '65535' }, { 'voice.stt.vocabulary': 'x'.repeat(500) }, { 'voice.stt.vocabulary': '' }, { 'voice.language': 'auto' }, { 'voice.language': 'por' }]) {
+    const { result } = await w.set(values);
+    for (const [id, v] of Object.entries(values)) assert.equal(result.items.find((i) => i.id === id).value, v);
+  }
+  for (const values of [{ 'chat.keep_days': 3651 }, { BROWSER_URL: '65536' }, { 'voice.stt.vocabulary': 'x'.repeat(501) }, { 'voice.language': 'portuguese' }, { 'voice.language': 'PT' }, { theme: 5 }]) assert.equal((await w.refused(values)).code, 'bad_setting', JSON.stringify(values));
+  const [words, name] = [await w.item('voice.stt.vocabulary'), await w.item('AGENT')];
+  assert.deepEqual([words.empty, name.empty, (await w.item('WEB_PORT')).rule], [true, false, null], 'an empty text is a choice only where it says so');
+  assert.equal((await w.refused({ AGENT: 'yolo' })).fields.rule, name.rule);
+  for (const values of [{ nothing: 1 }, { WEB_PORT: 80 }]) assert.equal((await w.refused(values)).retryable, false);
+  assert.deepEqual([(await w.refused({ AGENT: 'yolo' })).retryable, (await w.refused({ theme: 'nord' }, 'old')).retryable], [false, true], 'only one who read older ones may ask again');
+});
+
+test('the host says a value as it says it to a shell, and only of its own box', (t) => {
+  const dir = tempDir(t);
+  const file = path.join(dir, 'environ');
+  fs.writeFileSync(file, 'HOME=/home/me\0SWARMBOX_YOLO=1\0SWARMBOX_BROWSER_URL=http://a/?x=1\0odd\0');
+  assert.deepEqual(hostEnv({ HOME: '/home/me' }, file), { HOME: '/home/me', SWARMBOX_YOLO: '1', SWARMBOX_BROWSER_URL: 'http://a/?x=1' });
+  assert.deepEqual([hostEnv({ HOME: '/other' }, file), hostEnv({ HOME: '/other' }, '/nowhere')], [{ HOME: '/other' }, { HOME: '/other' }]);
+  const of = (id, host) => { const s = new Settings({ env: {}, host, dir }); return [s.get(id), s.shown().items.find((i) => i.id === id).from]; };
+  assert.deepEqual([of('worktrees.copy_env', { SWARMBOX_WORKTREES_COPY_ENV: '0' }), of('chat.enabled', { SWARMBOX_CHAT_ENABLED: '1' }), of('chat.enabled', { SWARMBOX_CHAT_ENABLED: 'yes' }), of('chat.keep_days', { SWARMBOX_CHAT_KEEP_DAYS: '1e2' })], [[false, 'host'], [true, 'host'], [false, 'default'], [30, 'default']]);
+});
+
+test('what is in the file and is no setting of the box, or not one of these, is as if it was not there', (t) => {
+  const dir = tempDir(t);
+  const file = path.join(dir, 'settings.json');
+  fs.writeFileSync(file, JSON.stringify({ values: { theme: 'nord', AGENT: 5, WEB_PORT: 80, gone: 1 } }));
+  const s = new Settings({ env: {}, host: {}, dir });
+  assert.deepEqual([s.values, s.get('WEB_PORT'), fs.existsSync(path.join(dir, 'settings.env'))], [{ theme: 'nord' }, 7681, true]);
+  fs.rmSync(path.join(dir, 'settings.env'));
+  for (const [text, damaged] of [['{"values": {}}', false], ['{"values": 5}', true], ['x', true]]) {
+    fs.writeFileSync(file, text);
+    assert.equal(new Settings({ env: {}, host: {}, dir }).damaged, damaged, text);
+    assert.equal(fs.existsSync(path.join(dir, 'settings.env')), false, 'nothing was chosen, nothing is written');
+  }
 });

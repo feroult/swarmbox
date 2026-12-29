@@ -2,27 +2,12 @@
 // meanwhile. The Chat engine is in memory here: its answers come exactly when a test wants them.
 import { test } from 'node:test';
 import { agentsIn, ask, assert, doing, fakeTabs, fs, opening, path, serve, tempDir } from '../support/core/kit.mjs';
+import { fakeChats } from '../support/core/chats.mjs';
 
 const MODES = [{ id: 'careful', role: 'ask' }, { id: 'quick', role: 'edits' }, { id: 'yolo', role: 'bypass' }];
-function fakeChats() {
-  const no = (code) => { throw Object.assign(new Error(code), { code, status: 404 }); };
-  const e = {
-    here: true, list: [], posts: [], on: {},
-    follow(f) { e.told = f; }, stop() {},
-    async get(where) {
-      if (where === 'agents') return { agents: [{ id: 'demo', modes: MODES }] };
-      if (where === 'chats') return { chats: e.list };
-      const chat = e.list.find((c) => where.startsWith(`chats/${c.id}/`));
-      return chat ? { chat: { ...chat }, facts: [], boot: 'b', n: 0 } : no('no_such_chat');
-    },
-    async post(where, body = {}) { e.posts.push([where, body]); return (e.on[where.split('/').at(-1)] || (() => ({})))(body); },
-    chat(more) { const c = { id: `c${e.list.length + 1}`, agent: 'demo', cwd: '/', place: 'chat', status: 'idle', proc: true, asks: [], fact: '', title: '', labels: {}, created: Date.now() + 1000, ...more }; e.list.push(c); return c; },
-  };
-  return e;
-}
 async function world(t) {
   const dir = tempDir(t);
-  const [tabs, chats] = [fakeTabs(), fakeChats()];
+  const [tabs, chats] = [fakeTabs(), fakeChats([{ id: 'demo', modes: MODES }])];
   const C = await serve(t, dir, { tabs, chats, env: { SWARMBOX_AGENTS_CMD: agentsIn(dir) } });
   const quiet = () => C.core.sessions.then(() => {});
   const { api } = C;

@@ -62,6 +62,20 @@ class PartialJson(unittest.TestCase):
         self.assertEqual(p('{"summary":"fim","text":"n"}', "summary"), "fim")
 
 
+class TheOrder(unittest.TestCase):
+    def test_no_piece_of_a_text_comes_after_the_whole(self):
+        """in T3 each reply of the Sysop was there twice: the last piece of its writing came after `done`, and was taken for another reply"""
+        with tempfile.TemporaryDirectory() as d:
+            log = events.EventLog(os.path.join(d, "events.jsonl"))
+            log.emit("reply.delta", block="A", text="Par")
+            log.emit("call", id="A", fn="done", args={})
+            log.emit("done", summary="Paris")
+            log.emit("reply.delta", block="A", text="is")
+            log.emit("say.delta", block="B", text="more")
+            log.close()
+            self.assertEqual([(e["seq"], e["type"]) for e in events.read(log.path)], [(1, "reply.delta"), (2, "call"), (3, "done"), (4, "say.delta")])
+
+
 class Turn(unittest.TestCase):
     def test_a_say_streams_its_text_and_an_action_its_choice_then_its_arguments(self):
         t = Told(call("old", "mcp__sysop__say", "done", "{}")["item"])

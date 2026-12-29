@@ -487,7 +487,7 @@ def covering_tests(root, product, durations=None, override=None):
     if override:
         names = set(override)
         return [t for t in all_tests if os.path.basename(t) in names]
-    for block, tests in ((CORE, ("test_core_",)), (BOTS, ("test_bots_",)), (T3, ("test_t3_",)), (API, ("test_core_", "test_t3_rules"))):
+    for block, tests in ((CORE, ("test_core_",)), (BOTS, ("test_bots_",)), (T3, ("test_t3_",)), (GATEWAY, ("test_gateway_",)), (API, ("test_api_", "test_core_", "test_t3_rules"))):
         if product.startswith(block):     # its tests drive it whole, by its API
             return [t for t in all_tests if os.path.basename(t).startswith(tests)]
     cache = {}

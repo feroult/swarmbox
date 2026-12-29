@@ -1,0 +1,1 @@
+- Fixed: a reply of the Sysop is in T3 Code once, not twice.

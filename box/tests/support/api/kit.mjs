@@ -107,16 +107,18 @@ export class Listener {
       this.rest = b.subarray(at + n);
       const op = b[0] & 15;
       if (op === 1) this.heard.push(this.valid('told', JSON.parse(data)));
-      else if (op === 8) this.closed = data.length ? data.readUInt16BE(0) : 1005;
+      else if (op === 8) { this.closed = data.length ? data.readUInt16BE(0) : 1005; this.why = data.subarray(2).toString(); }
       else if (op === 9) { this.pings = (this.pings || 0) + 1; this.frame(10, data); }
+      else if (op === 10) this.pong = data;
     }
   }
 
-  frame(op, data, first = 0x80 | op) {
+  frame(op, words, first = 0x80 | op) {
     const mask = randomBytes(4);
+    const data = Buffer.from(words);
     const n = data.length;
     const head = n < 126 ? Buffer.from([first, 0x80 | n]) : Buffer.from([first, 0x80 | 126, n >> 8, n & 255]);
-    this.socket.write(Buffer.concat([head, mask, Buffer.from(data.map((x, i) => x ^ mask[i & 3]))]));
+    this.socket.write(Buffer.concat([head, mask, data.map((x, i) => x ^ mask[i & 3])]));
   }
 
   send(o) { this.frame(1, Buffer.from(typeof o === 'string' ? o : JSON.stringify(o))); return this; }

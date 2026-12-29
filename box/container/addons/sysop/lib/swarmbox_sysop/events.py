@@ -51,6 +51,7 @@ class EventLog:
         self.lock = threading.Lock()
         self.seq = 0
         self.bytes = 0
+        self.called = set()      # the calls that came: their words are told whole
         self.f = None
         try:
             ipc.repair_tail(path)            # a goal's log reopened after a crash (a resumed goal) starts its next line on its own
@@ -63,6 +64,11 @@ class EventLog:
     def emit(self, type_, **fields):
         with self.lock:
             if self.bytes >= self.MAX_BYTES and type_.endswith(".delta"):
+                return None
+            # the call and its writing come by two ways: a piece that comes after the whole would be said a second time
+            if type_ == "call":
+                self.called.add(fields.get("id"))
+            elif type_ in ("say.delta", "reply.delta") and fields.get("block") in self.called:
                 return None
             self.seq += 1
             ev = {"seq": self.seq, "t": round(self.clock(), 3), "type": type_}

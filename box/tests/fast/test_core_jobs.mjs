@@ -2,7 +2,8 @@
 // core leaves of them.
 import test from 'node:test';
 import { assert, ask, fakeTabs, fs, path, programs, serve, tempDir, until } from '../support/core/kit.mjs';
-import { reader } from '../../container/core/jobs.mjs';
+import { spawn } from 'node:child_process';
+import { KEEP, Jobs, bornAt, reader } from '../../container/core/jobs.mjs';
 
 const SLOW = `echo $$ > "$0.pid"; echo "swarmbox-disk: half way" >&2; trap 'echo "swarmbox-disk: cut" >&2; exit 1' TERM; while [ ! -f "$0.go" ]; do sleep 0.02; done; echo "swarmbox-disk: freed 2 GB" >&2`;
 const world = (t, bodies) => { const dir = tempDir(t); return { dir, p: programs(dir, { 'swarmbox-disk': SLOW, ...bodies }) }; };
@@ -117,6 +118,41 @@ test('the lines of a program: the last whole one, without colours, and its detai
   take(' and a half\r\x1b[32m40%\x1b[0m\r');
   take('x: @tune {"n": 1}\n@tune {broken}\n\n');
   take('y'.repeat(500) + '\n');
-  assert.deepEqual(lines, ['one', '40%', 'y'.repeat(400)]);
+  take('done\nal');
+  take('most\n');
+  assert.deepEqual(lines, ['one', '40%', 'y'.repeat(400), 'done', 'almost']);
   assert.deepEqual(details, [{ n: 1 }]);
+});
+
+test('after a fall only the program of the job is stopped, not another one that has its number now', async (t) => {
+  const dir = tempDir(t);
+  const p = spawn('sleep', ['60']);
+  t.after(() => p.kill('SIGKILL'));
+  const born = await until(() => bornAt(p.pid));
+  const view = (id) => ({ id, kind: 'k', target: '', state: 'running', started_at: '2026-01-01T00:00:00.000Z', ended_at: null });
+  const after = (its) => {
+    fs.writeFileSync(path.join(dir, 'jobs.json'), JSON.stringify({ run: 'a', jobs: [{ view: view('j'), lane: 'l', pid: p.pid, born: its }] }));
+    const jobs = new Jobs({ dir, told() {}, boxRun: 'a' });
+    jobs.start();
+    return jobs.get('j').problem.code;
+  };
+  assert.deepEqual([after('1'), after(null), alive(p.pid), p.killed], ['interrupted', 'interrupted', true, false]);
+  await new Promise((ok) => { setImmediate(ok); });
+  assert.equal(p.signalCode, null);
+  after(born);
+  await until(() => p.signalCode === 'SIGTERM');
+});
+
+test('the list has what runs first, then the newest; of those that ended only the last ones are kept', async (t) => {
+  const clock = { now: 1e12 };
+  const jobs = new Jobs({ dir: tempDir(t), told() {}, now: () => (clock.now += 1000) });
+  const begin = (id, work) => jobs.begin({ id, lane: id, kind: 'k', request: { id: 'r', author: null }, work });
+  let end;
+  begin('runs', () => new Promise((ok) => { end = ok; }));
+  for (let i = 0; i < KEEP + 2; i += 1) { begin(`j${i}`, async () => ({ message: 'ok' })); await jobs.byId.get(`j${i}`).over; }
+  const ids = jobs.list().map((j) => j.id);
+  assert.deepEqual([ids.length, ids.slice(0, 3), ids.at(-1)], [KEEP + 1, ['runs', `j${KEEP + 1}`, `j${KEEP}`], 'j2']);
+  end({});
+  await jobs.byId.get('runs').over;
+  assert.equal(jobs.list().at(-1).id, 'runs', 'it began first and ended last');
 });

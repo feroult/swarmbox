@@ -177,6 +177,12 @@ class StudioStack:
             self._program(bindir, name)
         for name in FAKED_PROGRAMS:
             os.symlink(fake, os.path.join(bindir, name))
+        # an agent that is there and says nothing: a terminal where none runs is a shell, whatever its label says
+        with open(os.path.join(bindir, "claude"), "w") as f:
+            f.write("#!/bin/sh\nstty -echo 2>/dev/null\nprintf '\\033]7501;state=idle:app=claude-code\\007'\nexec cat > /dev/null\n")
+        os.chmod(os.path.join(bindir, "claude"), 0o755)
+        with open(os.path.join(dirs["HOME"], ".bash_profile"), "w") as f:     # a login shell takes the PATH of the system
+            f.write("export PATH=%s:/usr/bin:/bin\n" % bindir)
         for name in ("hc", "herdr-core", "node"):
             real = shutil.which(name)
             if real:

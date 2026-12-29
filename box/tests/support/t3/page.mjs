@@ -54,7 +54,8 @@ export class Page {
     await until(() => this.eval(`(() => { const e = document.querySelector('[data-testid="composer-editor"]'); if (!e) return false; e.focus(); return document.activeElement === e || e.contains(document.activeElement); })()`), 'the composer');
     await this.call('Input.insertText', { text: words });
     await sleep(150);
-    if (enter) await this.key('Enter');
+    // a page that has just opened keeps the words in its field: a person sees it and presses again
+    if (enter) await until(async () => { await this.key('Enter'); await sleep(400); return !(await this.eval(`document.querySelector('[data-testid="composer-editor"]')?.innerText || ''`)).includes(words.slice(0, 20)); }, 'the words to leave the field', 20000);
   }
 
   async shot(file) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.from((await this.call('Page.captureScreenshot', { format: 'png' })).data, 'base64')); }

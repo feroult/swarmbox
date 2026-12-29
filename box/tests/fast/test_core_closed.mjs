@@ -17,7 +17,12 @@ const profile = (more = {}) => ({ kind: 'closed', instructions: 'You keep the ho
 const service = (more = {}) => opening({ agent: 'demo', folder: { root: 'session', path: '' }, context: false, owner: { service: 'house', id: 'keeper' }, listed: false, profile: profile(), ...more });
 const open = async (more) => (await api.post('/v1/sessions', service(more))).session;
 const settled = (id) => until(async () => { const s = await api.session(id); return !['starting', 'working'].includes(s.state) && s; }, 'the end of the turn');
-const answer = async (id, text) => { await api.act(id, 'messages', say(text)); return (await settled(id)).last_reply; };
+const answer = async (id, text) => { // the end of its turn, not a state: it may still be idle when the message was taken
+  const { cursor } = await api.get('/v1/sessions');
+  await api.act(id, 'messages', say(text));
+  await until(async () => (await api.get(`/v1/events?after=${cursor}`)).events.some((e) => e.session_id === id && e.type === 'session.turn_ended'), 'the end of the turn');
+  return (await api.session(id)).last_reply;
+};
 
 test('it has its servers and its own environment, and nothing of the box', async () => {
   const s = await open();

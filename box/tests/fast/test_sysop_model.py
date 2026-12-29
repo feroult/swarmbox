@@ -38,8 +38,11 @@ class Scenarios:
         blocks = [(e["block"], e["fn"]) for e in of(evs, "action.start")]
         self.assertEqual([b[1] for b in blocks], ["say", "box_state", "done"])
         self.assertEqual([(e["id"], e["fn"]) for e in of(evs, "call")], blocks, "the server's call and the block of the conversation are joined by the agent's own id")
-        self.assertEqual("".join(e["text"] for e in of(evs, "say.delta")), "looking at the tabs")
-        self.assertEqual("".join(e["text"] for e in of(evs, "reply.delta")), "ready")
+        for piece, whole, field, text in (("say.delta", "say", "text", "looking at the tabs"), ("reply.delta", "done", "summary", "ready")):
+            self.assertEqual([e[field] for e in of(evs, whole)], [text])
+            pieces = of(evs, piece)     # none when the call was faster than its writing, and none after the whole
+            self.assertTrue(text.startswith("".join(e["text"] for e in pieces)), pieces)
+            self.assertTrue(all(e["seq"] < of(evs, whole)[0]["seq"] for e in pieces), pieces)
         self.assertEqual([e["args"] for e in of(evs, "action.args")][0], {"text": "looking at the tabs"})
         self.assertEqual([e["cost"] for e in of(evs, "usage")], [0.0012])
         self.assertTrue(w.model.fresh)

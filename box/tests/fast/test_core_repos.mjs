@@ -86,3 +86,41 @@ test('a prompt says who sent it, what was merged, and in which language to answe
   assert.match(p.hook, /pre-push hook \(\.githooks\/pre-push\): "tests failed"/);
   assert.match(p.resolve, /git merge develop/);
 });
+
+test('a repository in use only by a worktree has the branch of its main checkout, and one whose main checkout is gone is none', (t) => {
+  const { top, home } = tree(t);
+  const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+  const far = `${top}/far/main`;
+  write(`${far}/.git/HEAD`, 'ref: refs/heads/trunk\n');
+  write(`${far}/.git/worktrees/w/HEAD`, 'ref: refs/heads/side\n');
+  write(`${top}/far/w/.git`, `gitdir: ${far}/.git/worktrees/w\n`);
+  write(`${top}/far/orphan/.git`, `gitdir: ${top}/nowhere/.git/worktrees/orphan\n`);
+  const found = projectsOf({ home: `${home}/group`, folders: [`${top}/far/w`, `${top}/far/w`, `${top}/far/orphan`] });
+  assert.deepEqual(found.map((r) => [r.path, r.branch]), [[`${home}/group/beta`, 'feat'], [`${home}/group/deep/gamma`, 'main'], [far, 'trunk']]);
+  write(`${far}/.git/HEAD`, 'c0ffee\n');
+  const later = Date.now() + 60000;
+  assert.deepEqual([repoOf(far).branch, repoOf(far, later).branch], ['trunk', ''], 'read again after a while; on no branch it has no name');
+});
+
+test('a part brings its programs only with both of its files, as near as two folders down', (t) => {
+  const dir = tempDir(t);
+  const part = (rel, ...files) => { fs.mkdirSync(path.join(dir, rel), { recursive: true }); for (const f of files) fs.writeFileSync(path.join(dir, rel, f), ''); };
+  part('b/api', '.envrc', 'devenv.nix');
+  part('app', '.envrc', 'devenv.nix');
+  part('app/inner', '.envrc', 'devenv.nix'); // of the part above it
+  part('direnv', '.envrc');
+  part('nix', 'devenv.nix');
+  part('b/too/deep', '.envrc', 'devenv.nix');
+  assert.deepEqual(partsOf(dir).map((p) => [p.name, p.summary]), [['app', 'stack'], ['b/api', 'stack']]);
+});
+
+test('a prompt says how many more there are only when there are', () => {
+  const { verify } = prompts(chosen({}));
+  const shown = (n) => verify({ base: 'main', merged: { branches: ['a'], commits: Array.from({ length: n }, (_, i) => `c${i};`), files: [] } });
+  for (let n = 1; n < 12; n += 1) {
+    const [, more = 0] = /\(\+(\d+) more\)/.exec(shown(n)) || [];
+    assert.equal((shown(n).match(/c\d+;/g) || []).length + Number(more), n);
+    assert.doesNotMatch(shown(n), /\+0/);
+  }
+  assert.doesNotMatch(shown(0), /Commits|Changed files/);
+});

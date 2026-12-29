@@ -2,7 +2,10 @@
 // its repository, a shell that loads its programs, who put it in front; how an agent is allowed or denied; the agents of the box. The terminals are in memory.
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-import { AUTHOR, agentsIn, ask, assert, fakeTabs, fs, opening, path, serve, sleep, tempDir, until } from '../support/core/kit.mjs';
+import { AUTHOR, agentsIn, ask, assert, fakeTabs, fs, opening, path, say, serve, sleep, tempDir, until } from '../support/core/kit.mjs';
+import { uuidOf } from '../../container/api/ids.mjs';
+import { Screens } from '../../container/core/screens.mjs';
+import { fakeChats } from '../support/core/chats.mjs';
 
 const DEMO = {
   id: 'demo', label: 'Demo', installed: true, aliases: ['demo-code'], color: '#123456', reserved_prefixes: ['/'], answer: { allow: ['1'], deny: ['esc'] }, addon: 'demo', hooks: { icon: true },
@@ -203,4 +206,124 @@ test('a program puts a terminal in front that the person was just in, too quickl
   w.tabs.change();
   await until(() => w.core.screens.front.tab === b);
   assert.equal(w.core.screens.front.by, null);
+});
+
+test('a word of the terminals from before the last one of the core is old, and one that the core could not write is nobody\'s', async (t) => {
+  const w = await world(t);
+  await w.open();
+  await w.open();
+  const [a, b] = w.tabs.rows.map((r) => r.tab);
+  const { front, screens } = w.core;
+  w.tabs.change = () => {}; // between two looks
+  await front.put(a, 'me');
+  const late = { ...await w.tabs.now(), at: 0 }; // it began before either
+  await front.put(b, 'me');
+  screens.sawTabs(late);
+  assert.deepEqual(screens.front, { tab: b, by: 'me' });
+  screens.sawTabs(await w.tabs.now());
+  w.tabs.fails = new Error('no');
+  await assert.rejects(front.put(a, 'me'), /no/);
+  w.tabs.fails = null;
+  await front.put(b, 'me');
+  screens.sawTabs({ ...await w.tabs.now(), at: 0, front: a }); // a program put there the one that the core could not
+  assert.deepEqual(screens.front, { tab: a, by: null });
+});
+
+test('a chat is a row as a terminal is: where it is, what it does, what was asked by whom and what it answered', async (t) => {
+  const chats = fakeChats();
+  const w = await world(t, { chats });
+  const at = Date.parse('2026-12-29T10:00:00Z');
+  await w.open();
+  chats.on.chats = (body) => chats.chat({ labels: body.labels, cwd: path.join(w.home, 'shop'), created: at });
+  const { session } = await w.api.post('/v1/sessions', opening({ folder: { root: 'home', path: '' } }));
+  const c = { ...chats.list[0] };
+  const tell = (more) => { chats.list[0] = { ...c, ...more }; chats.told({ op: 'chat', chat: chats.list[0] }); };
+  const row = async (more) => { tell(more); await w.core.sessions.then(() => {}); return (await w.api.group('screens')).screens.find((s) => s.kind === 'chat'); };
+  const fresh = await row({});
+  assert.deepEqual([fresh.session, fresh.tab, fresh.label, fresh.dir, fresh.opened_at], [session.id, 'c1', '2:c1', '~/shop', '2026-12-29T10:00:00.000Z']);
+  assert.deepEqual([fresh.status, fresh.title, fresh.title_source, fresh.worktree, fresh.asked, fresh.replied, fresh.runs], [{ state: 'idle', since: '2026-12-29T10:00:00.000Z', app: 'demo' }, null, null, null, null, null, false]);
+  chats.on.messages = () => ({});
+  const send = async (actor) => (await w.api.act(session.id, 'messages', { ...say('go'), request: { ...ask().request, author: { client: 'cli', device: null, actor } } })).message_id;
+  const prompt = async (actor, n) => ({ id: uuidOf(await send(actor)), text: 'go', at, n });
+  const mine = await prompt(null, 1);
+  const done = await row({ prompt: mine, last: 'Done.', last_ms: at + 1000, tasks: 2, title: 'Till', labels: { ...c.labels, 'swarmbox.title_source': 'user', 'swarmbox.worktree': '/w', 'swarmbox.branch': 'b', 'swarmbox.base': 'main', 'swarmbox.repo': '/r' } });
+  assert.deepEqual([done.asked, done.replied], [{ text: 'go', at: '2026-12-29T10:00:00.000Z', by: 'person', count: 1, item_id: mine.id }, { text: 'Done.', at: '2026-12-29T10:00:01.000Z' }]);
+  assert.deepEqual([done.status, done.title, done.title_source, done.worktree], [{ state: 'done', since: '2026-12-29T10:00:01.000Z', app: 'demo', background: 2 }, 'Till', 'user', { path: '/w', branch: 'b', base: 'main', repo: '/r' }]);
+  const works = await row({ prompt: await prompt('sysop', 2), status: 'working', since: at + 5000, last: 'Done.', tasks: 2 });
+  assert.deepEqual([works.asked.by, works.replied, works.status], ['program', null, { state: 'working', since: '2026-12-29T10:00:05.000Z', app: 'demo' }]);
+  const says = async (more) => { const { state, msg, kind } = (await row({ prompt: mine, ...more })).status; return [state, msg, kind]; };
+  assert.deepEqual([
+    await says({ status: 'needs', asks: [{ kind: 'permission', title: 'Run\nit?' }, { kind: 'question', questions: [] }] }), await says({ status: 'needs', asks: [{ kind: 'question', title: 'no', questions: [{ text: 'Which?' }, { text: 'And?' }] }] }), await says({ status: 'needs', asks: [{ kind: 'question', questions: [] }] }),
+    await says({ status: 'error', error: 'no money' }), await says({ status: 'login', error: 'old' }),
+  ], [['blocked', 'Run it?', 'permission'], ['blocked', 'Which?', 'question'], ['blocked', undefined, 'question'], ['error', 'no money', undefined], ['blocked', undefined, 'auth']]);
+  tell({ place: 'terminal', status: 'terminal' });
+  await w.core.sessions.then(() => {});
+  assert.deepEqual((await w.api.group('screens')).screens.map((s) => s.kind), ['terminal'], 'one that went to a terminal is that terminal');
+});
+
+test('what was asked in a chat is the engine\'s to say, and who asked the core\'s', async (t) => {
+  const chats = fakeChats();
+  const w = await world(t, { chats });
+  chats.on.chats = (body) => chats.chat({ labels: body.labels });
+  chats.on.messages = () => ({});
+  const { session } = await w.api.post('/v1/sessions', opening());
+  const sent = async (actor) => uuidOf((await w.api.act(session.id, 'messages', { ...say('go'), request: { ...ask().request, author: { client: 'cli', device: null, actor } } })).message_id);
+  const ids = [await sent(null), await sent('sysop'), 'from-before-the-core'];
+  chats.list[0].prompts = ids.map((id, i) => ({ id, text: `t${i}`, at: 1e12 }));
+  w.tabs.run = async (args, stdin) => ({ text: stdin.trim() });
+  const { requests } = await w.api.group(`screens/asked?session=${session.id}`);
+  assert.deepEqual(requests.map((r) => [r.text, r.by, r.item_id]), [['t0', 'person', ids[0]], ['t1', 'program', ids[1]], ['t2', 'person', ids[2]]]);
+});
+
+test('an agent has its chat as soon as the engine that was away answers', async (t) => {
+  const chats = fakeChats();
+  const w = await world(t, { chats });
+  chats.fails = Object.assign(new Error('away'), { away: true });
+  const views = async () => (await w.api.get('/v1')).agents.find((a) => a.id === 'demo').views;
+  assert.deepEqual(await views(), ['terminal']);
+  chats.fails = null;
+  assert.deepEqual(await views(), ['chat', 'terminal']);
+});
+
+test('the chats come after the terminals, in the order they were made', async (t) => {
+  const chats = fakeChats();
+  for (let i = 0; i < 11; i += 1) chats.chat({ prompt: null });
+  const w = await world(t, { chats });
+  await w.open();
+  for (const chat of [...chats.list].reverse()) chats.told({ op: 'chat', chat });
+  await w.core.sessions.then(() => {});
+  assert.deepEqual((await w.api.group('screens')).screens.map((s) => s.label), ['1:n1', ...Array.from({ length: 11 }, (_, i) => `${i + 2}:c${i + 1}`)]);
+});
+
+test('what a terminal says of itself is told only when it is something', async (t) => {
+  const w = await world(t);
+  await w.open();
+  const [row] = w.tabs.rows;
+  const told = async (status, more = {}) => { Object.assign(row, more); w.tabs.set(row.tab, status); await w.core.sessions.then(() => {}); return (await w.api.group('screens')).screens[0]; };
+  assert.deepEqual((await told({ state: 'odd', background: 0, progress: 0 })).status, { state: 'idle', progress: 0 });
+  assert.deepEqual((await told({ state: 'done', background: 1, progress: 'x' })).status, { state: 'done', background: 1 });
+  assert.deepEqual([(await told({ state: 'idle' }, { size: [0, 24] })).size, (await told({ state: 'idle' }, { size: [80, 0] })).size, (await told({ state: 'idle' }, { size: null })).size, (await told({ state: 'idle' }, { size: [80, 24] })).size], [null, null, null, { cols: 80, rows: 24 }]);
+  assert.deepEqual([(await told({ state: 'idle' }, { dir: w.home })).dir, (await told({ state: 'idle' }, { bare: true })).agent], [w.home, null]);
+});
+
+test('who comes back is told what changed and what went since, once each, or all of it when too much went', async (t) => {
+  const dir = tempDir(t);
+  const s = new Screens({ sessions: { byId: new Map(), byAddress: new Map() }, registry: { said: { agents: [] } }, asked: { list: () => [] }, author: () => null, home: dir, run: dir, env: {} });
+  const rows = (n, from = 0) => Array.from({ length: n }, (_, i) => ({ tab: `t${from + i}`, name: 'n', dir: '~', created_ms: 1 }));
+  const see = async (tabs) => { s.sawTabs({ at: 1, tabs }); await s.look(); return s.since(null).n; };
+  const first = await see(rows(3));
+  const [a, b, c] = rows(3);
+  const second = await see([a, c]);
+  await see([a, { ...b, name: 'again' }, c]);
+  const now = await see([a, { ...b, name: 'again' }]);
+  const brief = ({ whole, none, screens, gone }) => [Boolean(whole), Boolean(none), (screens || []).map((x) => x.tab), gone];
+  assert.deepEqual([brief(s.since(first)), brief(s.since(second)), brief(s.since(now)), brief(s.since(null))], [[false, false, ['t1'], ['t2']], [false, false, ['t1'], ['t2']], [false, true, [], undefined], [true, false, ['t0', 't1'], []]]);
+  await see(rows(1000, 10));
+  const many = await see(rows(1000, 10));
+  assert.equal(many, s.since(null).n, 'the same ones again are nothing new');
+  await see([]);
+  assert.deepEqual([s.since(first).whole, s.since(many).whole, s.since(s.n).none], [true, true, true]);
+  const last = await see([a]);
+  await see([]);
+  assert.deepEqual(brief(s.since(last)), [false, false, [], ['t0']]);
 });

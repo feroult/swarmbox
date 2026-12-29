@@ -73,9 +73,14 @@ class LinksUnderAFinger(unittest.TestCase):
         ls = json.loads(s._hc("ls", "--json").stdout.decode())
         terms = ls.get("terminals", ls) if isinstance(ls, dict) else ls
         addr = terms[0].get("address") or terms[0]["id"]
-        r = s._hc("label", addr, "swarmbox.agent=claude")
-        if r.returncode:
-            raise studio_support.StackError(r.stderr.decode())
+        # the agent: a program in front of the shell (a label alone makes none), that prints when it is told to
+        with open(os.path.join(s.dir, "work", "agent.sh"), "w") as f:
+            f.write("touch ready\nread -r _\nstty size > size\ncat show.txt\nsleep 600\n")
+        for args in (("send", addr, "bash agent.sh"), ("label", addr, "swarmbox.agent=claude")):
+            r = s._hc(*args)
+            if r.returncode:
+                raise studio_support.StackError(r.stderr.decode())
+            studio_support.wait_until(lambda: os.path.exists(os.path.join(s.dir, "work", "ready")), 10)
         proj = os.path.join(home, ".claude", "projects", "-w")
         os.makedirs(proj)
         answer = "[README.md](file://%s/README.md), [before](file://%s/one.md) and [before](file://%s/two.md)" % (out, out, out)
@@ -147,7 +152,7 @@ class LinksUnderAFinger(unittest.TestCase):
     def test_a_tap_opens_a_link_live_and_after_a_reload_and_types_only_in_the_input_box(self):
         page = self.open_page()
         size = os.path.join(self.stack.dir, "work", "size")
-        r = self.stack._hc("send", self.address, "stty size > size; cat show.txt; sleep 600")
+        r = self.stack._hc("send", self.address, "go")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(studio_support.wait_until(lambda: os.path.isfile(size) and os.path.getsize(size), 10), "the tab ran nothing")
         time.sleep(1)

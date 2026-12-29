@@ -171,8 +171,8 @@ test('title, model and mode change, and only what was given', async () => {
   assert.equal((await since(c, s.id)).find((e) => e.data.session.title === 'New name').request_id, body.request.id);
   await until(async () => (await api.get(`/v1/sessions/${s.id}/conversation`)).live.models.length, 'the settings of the agent');
   await api.good('PATCH', `/v1/sessions/${s.id}`, ask({ model: 'm2', mode: 'edits' }));
-  const { live } = await until(async () => { const x = await api.get(`/v1/sessions/${s.id}/conversation`); return x.live.mode === 'edits' && x; }, 'the mode');
-  assert.deepEqual([live.model, live.models.map((m) => m.id)], ['m2', ['m1', 'm2']]);
+  const { live } = await until(async () => { const x = await api.get(`/v1/sessions/${s.id}/conversation`); return x.live.mode === 'edits' && x.live.model === 'm2' && x; }, 'the mode and the model');
+  assert.deepEqual(live.models.map((m) => m.id), ['m1', 'm2']);
   assert.equal((await api.bad('PATCH', `/v1/sessions/${s.id}`, ask({ mode: 'fly' }))).code, 'bad_request');
 });
 

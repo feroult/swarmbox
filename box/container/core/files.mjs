@@ -47,6 +47,9 @@ function head(file, n) {
   try { const b = Buffer.alloc(n); return b.subarray(0, fs.readSync(fd, b, 0, n, 0)); } finally { fs.closeSync(fd); }
 }
 
+/** A link that leads nowhere, to itself or where nobody may look is no reason to refuse the folder it is in. */
+const leadsToFolder = (p) => { try { return fs.statSync(p).isDirectory(); } catch (_) { return false; } };
+
 export class Files {
   constructor({ home, run, now = Date.now }) {
     Object.assign(this, { home, pictures: path.join(run, 'paste'), now, roots: [...new Set([real(home), real('/tmp')])] });
@@ -95,7 +98,7 @@ export class Files {
       for (let e = open.readSync(); e; e = open.readSync()) {
         if (names.length >= NAMES) { more = true; break; }
         const full = path.join(dir, e.name);
-        names.push({ name: e.name, full, isDir: e.isDirectory() || (e.isSymbolicLink() && Boolean(fs.statSync(full, { throwIfNoEntry: false })?.isDirectory())) });
+        names.push({ name: e.name, full, isDir: e.isDirectory() || (e.isSymbolicLink() && leadsToFolder(full)) });
       }
     } catch (err) { throw err.code === 'ENOTDIR' ? badRequest('it is not a folder') : refusal(err); } finally { open?.closeSync(); }
     names.sort((a, b) => b.isDir - a.isDir || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));

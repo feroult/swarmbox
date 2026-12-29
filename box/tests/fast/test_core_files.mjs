@@ -3,6 +3,7 @@ import http from 'node:http';
 import net from 'node:net';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
+import { Files } from '../../container/core/files.mjs';
 import { connect } from '../../container/api/ws.mjs';
 import { AUTHOR, agentsIn, ask, assert, fakeTabs, fs, path, programs, serve, tempDir, until } from '../support/core/kit.mjs';
 
@@ -23,13 +24,19 @@ test('a file is found as a person writes it, and said what it is', async (t) => 
   const w = await world(t);
   const md = w.put('shop/README.md', '# Shop\n');
   w.put('shop/run', '#!/bin/sh\n');
-  w.put('shop/blob', Buffer.from([1, 0, 2]));
+  w.put('shop/blob', Buffer.from([0, 66, 67]));
+  w.put('shop/odd', Buffer.from([1, 66, 67]));
   for (const q of [{ path: '~/shop/README.md' }, { path: 'README.md', in: '~/shop' }, { path: md }]) assert.equal((await w.read('stat', q)).path, md);
   const kinds = {};
-  for (const n of ['README.md', 'run', 'blob', '.']) { const o = await w.read('stat', { path: n, in: '~/shop' }); kinds[n] = [o.kind, o.category]; }
-  assert.deepEqual(kinds, { 'README.md': ['file', 'markdown'], run: ['file', 'text'], blob: ['file', 'binary'], '.': ['dir', 'dir'] });
+  for (const n of ['README.md', 'run', 'blob', 'odd', '.']) { const o = await w.read('stat', { path: n, in: '~/shop' }); kinds[n] = [o.kind, o.category]; }
+  assert.deepEqual(kinds, { 'README.md': ['file', 'markdown'], run: ['file', 'text'], blob: ['file', 'binary'], odd: ['file', 'text'], '.': ['dir', 'dir'] });
   assert.equal((await w.read('text', { path: md })).content, '# Shop\n');
-  assert.deepEqual(await w.read('text', { path: '~/shop/blob' }).then((o) => [o.binary, o.content]), [true, '']);
+  assert.deepEqual(await w.read('text', { path: '~/shop/blob' }).then((o) => [o.binary, o.content, o.truncated]), [true, '', false]);
+  fs.truncateSync(w.put('huge.txt', 'x'), 40 << 20);
+  const huge = await w.read('stat', { path: '~/huge.txt' });
+  assert.equal(huge.size, 40 << 20);
+  assert.equal((await w.read('text', { path: '~/huge.txt' })).truncated, true, 'only its start is read');
+  for (const p of ['', 'a\0b']) assert.equal((await w.wrong('stat', { path: p })).code, 'bad_request');
 });
 
 test('nothing outside is shown, nor a key, by any way to it', async (t) => {
@@ -49,6 +56,15 @@ test('nothing outside is shown, nor a key, by any way to it', async (t) => {
   assert.equal((await w.read('stat', { path: '~/.sshd-notes' })).name, '.sshd-notes');
 });
 
+test('a folder whose name begins as the home folder does is another one', (t) => {
+  const [home, other] = ['me-', 'me-old-'].map((n) => fs.mkdtempSync(`/dev/shm/swarmbox-test-${n}`)); // /tmp is shown whole
+  t.after(() => { for (const d of [home, other, `${home}2`]) fs.rmSync(d, { recursive: true, force: true }); });
+  fs.mkdirSync(`${home}2`);
+  const files = new Files({ home, run: home });
+  assert.equal(files.place('~'), home);
+  for (const p of [`${home}2`, other]) assert.throws(() => files.place(p), { code: 'outside' });
+});
+
 test('a folder has its folders first, and says when there is more', async (t) => {
   const w = await world(t);
   for (const n of ['b10.txt', 'b9.txt', 'z/x']) w.put(`d/${n}`);
@@ -56,6 +72,13 @@ test('a folder has its folders first, and says when there is more', async (t) =>
   const o = await w.read('list', { path: '~/d' });
   assert.deepEqual([o.entries.map((e) => [e.name, e.kind]), o.parent, o.truncated], [[['z', 'dir'], ['b9.txt', 'file'], ['b10.txt', 'file'], ['pipe', 'other']], w.home, false]);
   assert.equal((await w.wrong('text', { path: '~/d/pipe' })).code, 'bad_request');
+  assert.equal((await w.wrong('list', { path: '~/d/b9.txt' })).code, 'bad_request');
+  w.put('links/a.odd');
+  fs.symlinkSync('/nowhere', path.join(w.home, 'links/lost'));
+  fs.symlinkSync(path.join(w.home, 'd'), path.join(w.home, 'links/to-d'));
+  fs.symlinkSync(path.join(w.home, 'd/pipe'), path.join(w.home, 'links/to-pipe'));
+  fs.symlinkSync('round', path.join(w.home, 'links/round'));
+  assert.deepEqual((await w.read('list', { path: '~/links' })).entries.map((e) => [e.name, e.kind, e.category]), [['to-d', 'dir', 'dir'], ['a.odd', 'file', 'text'], ['to-pipe', 'other', 'binary']], 'a link to nothing is left out');
   for (let i = 0; i < 501; i++) w.put(`many/${i}`);
   const many = await w.read('list', { path: '~/many' });
   assert.deepEqual([many.entries.length, many.truncated], [500, true]);
@@ -72,6 +95,8 @@ test('the bytes of a file, whole or a part; a page runs in a sandbox', async (t)
   assert.deepEqual(await part('bytes=2-4'), [206, '234', 'bytes 2-4/10']);
   assert.deepEqual(await part('bytes=-3'), [206, '789', 'bytes 7-9/10']);
   assert.deepEqual(await part('bytes=8-'), [206, '89', 'bytes 8-9/10']);
+  assert.deepEqual(await part('bytes=3-3'), [206, '3', 'bytes 3-3/10']);
+  assert.deepEqual(await part('bytes=-30'), [206, '0123456789', 'bytes 0-9/10']);
   assert.deepEqual(await part('bytes=20-'), [416, '', 'bytes */10']);
   assert.deepEqual(await w.raw(at, { method: 'HEAD' }).then((r) => [r.status, r.text, r.headers['content-length']]), [200, '', '10']);
   assert.equal((await w.raw(`box${w.home}/a%20b/clip.txt`)).text, '0123456789');
@@ -82,7 +107,7 @@ test('the bytes of a file, whole or a part; a page runs in a sandbox', async (t)
 
 test('files are found by letters, those git ignores left out', async (t) => {
   const w = await world(t);
-  for (const f of ['src/till.py', 'src/deep/till_test.py', 'skip/till.log', '.gitignore']) w.put(`shop/${f}`, 'skip\n');
+  for (const f of ['src/till.py', 'src/deep/till_test.py', 'skip/till.log', '.gitignore', '.venv/till.py', 'node_modules/till.js']) w.put(`shop/${f}`, 'skip\n.venv\nnode_modules\n');
   assert.deepEqual((await w.read('find', { in: '~/shop', q: 'TILL' })).files, ['skip/till.log', 'src/till.py', 'src/deep/till_test.py'].sort((a, b) => a.length - b.length));
   execFileSync('git', ['init', '-q'], { cwd: path.join(w.home, 'shop') });
   assert.deepEqual((await w.read('find', { in: '~/shop', q: 'TILL' })).files, ['src/till.py', 'src/deep/till_test.py']);
@@ -148,7 +173,10 @@ test('the picture of a tab of the browser is joined to Chromium, which is told n
   const ws = await connect(w.sock, '/v1/browser/picture/ABCDEF12', { headers: { Origin: 'https://evil.example', Cookie: 'a=1', 'X-SwarmBox-Client': '1.2.3.4' } });
   t.after(() => ws.socket.destroy());
   assert.match(asked, /^GET \/devtools\/page\/ABCDEF12 HTTP\/1\.1\r\nHost: 127\.0\.0\.1:/);
+  assert.match(asked, /\r\nUpgrade: websocket\r\n(.*\r\n)*\r\n$/i);
   assert.doesNotMatch(asked, /evil|cookie|1\.2\.3\.4/i);
-  chromium.close();
+  ws.socket.destroy();
+  await new Promise((ok) => { chromium.close(ok); });
+  await assert.rejects(connect(w.sock, '/v1/browser/picture/ABCDEF12'), /503/, 'Chromium went away');
   await assert.rejects(connect(w.sock, '/v1/browser/picture/..'), /404/);
 });
