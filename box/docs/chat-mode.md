@@ -4,8 +4,8 @@ A design record: what the Chat of the Web Studio is made of, the rules that keep
 `swarmbox config set chat.enabled 1`, or Settings.
 
 An agent runs in its **program mode**: a process that exchanges structured messages, not a screen. The same conversation has two views, **Chat**
-(ours, the same for every agent) and **Terminal** (the agent's own). Claude Code and Antigravity have a Chat; the other agents and plain
-shells have a terminal only.
+(ours, the same for every agent) and **Terminal** (the agent's own). All six coding agents of the box — Claude Code, Antigravity, Codex,
+GitHub Copilot, OpenCode and Grok — have a Chat; plain shells have a terminal only.
 
 ## The parts
 
@@ -142,7 +142,11 @@ The rules that keep it calm:
   in view, the one that runs included, and a step that went behind the line does not come back by itself. Edits show their change, in the colors of the language; a command that failed keeps its line and says so.
 - The top bar's **Chat** over a terminal of an agent that has one closes the terminal and goes on with its conversation here
   (`POST /v1/chats/adopt`). It waits for a terminal that works or asks, and a terminal that asks before it acts gives a chat that asks.
-  A conversation that cannot be found from the terminal's folder is refused, with its terminal left open.
+  A conversation that cannot be found from the terminal's folder is refused, with its terminal left open. Only Claude Code and Antigravity name
+  their conversation in the tab; for the others it is the one on the command line, or the only one written in that folder since the terminal
+  opened. With two that could be it, or another terminal of the agent in the folder, it is refused too (`not_told`).
+- A chat nobody wrote in starts new in the terminal when its agent has not saved it yet (Codex and Copilot save at the first message); what is
+  said there comes back with it.
 - The end holds a reader who is there, and lets go at the first pixel up. Page Up and Page Down move the conversation from the composer too.
 - The last-prompt bar (`docs/last-prompt.md`) is over a chat as over a terminal: the person's messages, and the way to each.
 - On a phone Enter is a new line and the button sends; the keys of the terminal and its Sysop bar make room, with the Sysop in the top bar.
@@ -185,7 +189,8 @@ Claude Code answers `get_usage` on its control channel in about 1 ms. Antigravit
 the conversation (`session/fork`) is faster, but the copy stays in its history and cannot be deleted through ACP.
 
 **No pass, no Chat:** `tests/support/chat/real.sh AGENT` runs the same cases for every agent, against its real program and a scripted model.
-CI runs it every week with the newest agents (`tests/slow/test_chat_real.py`); the fast tests fold recordings of it.
+CI runs it every week with the newest agents (`tests/slow/test_chat_real.py`); the fast tests fold recordings of it. `CHAT_TERMINAL=1` adds the way
+to the terminal and back, in a `herdr-core` of its own (inside a box): run it for any change to `terminal`, `past` or `kept`. (Claude Code and Antigravity stop there at the first-run screens of an empty home.)
 
 ### Claude Code
 
@@ -197,12 +202,57 @@ CI runs it every week with the newest agents (`tests/slow/test_chat_real.py`); t
 - Its transcript has almost the same words, so one reader serves live messages, old conversations and what happened in the terminal.
 - `/clear` changes the conversation's id.
 
+### The agents that speak ACP
+
+Back from the terminal the agent tells its history again. The chat keeps its own items (the agents' records have no answers, no hours and
+not every picture), tells the messages it knows by their words, in order, and adds only what comes after them. A history that does not match
+takes the place of the chat's.
+
 ### Antigravity
 
 `agy acp`, an ACP server.
 
 - Auto-approve is a flag of the process: changing it starts the process again, about 0.3 s.
-- `session/load` replays the history, `session/resume` does not. It loads after a visit to the terminal, and wipes first.
+- `session/load` replays the history, `session/resume` does not. It loads after a visit to the terminal.
 - A refusal comes back as `failed`; the adapter remembers that the person refused.
 - Given a second prompt during a turn it ends the first at once and goes on writing its answer: the end of a prompt does not end its message.
 - It gives no cost. It does not ask before it writes in the system's temporary folder.
+- `past(cwd)` asks its ACP server (`session/list` with the folder): `agy conversations list` gives every folder's, to the minute. A used-up quota comes as words of the answer (`⚠ Individual quota reached…`): the adapter makes it an error.
+
+### Codex
+
+`codex app-server --stdio`, a bidirectional JSON-RPC 2.0 server.
+
+- Modes (`untrusted`, `on-request`, `never`), model, and reasoning effort switch live on `turn/start` without restarting the process; the box is the sandbox (`danger-full-access`).
+- Mid-turn prompts wait in `wants` until the active turn ends so `turn/start` never steers or cuts off an answer in flight.
+- Its server reads no `/` in a message: `/compact` and `/review` are requests of their own, and a skill typed as `/name` goes beside the words.
+- Its screen refuses the `untrusted` policy, so Ask opens there as `-a on-request -s read-only`: it asks before anything that writes.
+- A message of the agent may carry questions while it goes on working (`delivery: async`): the adapter makes them a `question` request, answered with `turn/steer` during the turn. One nobody answered stays as the agent's words.
+- Rollout transcripts under `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*-<id>.jsonl` serve `past(cwd)`, `kept(S)`, and Chat <-> Terminal handoff (`codex resume <id>`).
+- `/usage` combines live `thread/tokenUsage/updated` context with `account/rateLimits/read`.
+
+### GitHub Copilot
+
+`copilot --acp`, an ACP server (`clientCapabilities._meta["github.com/copilot"].interactive: true`).
+
+- Modes (`ask`, `plan`, `assisted`, `bypass`) switch live via `session/set_mode` and `session/set_config_option` (`allow_all`), with no process restart.
+- Advertises `session/load` without `session/resume`: waking from sleep calls `session/load` while skipping replayed chunks so the log stays single-copy.
+- Mid-turn prompts use ACP `_session/steering` (falling back to `session/prompt` on `promptRequired`).
+- `$COPILOT_HOME/session-state/<id>/{workspace.yaml,events.jsonl}` serves `past(cwd)`, `kept(S)`, and instant `/usage`.
+
+### OpenCode
+
+`opencode acp`, an ACP server.
+
+- Exposes models, reasoning effort, and modes through ACP `configOptions` (model switches use `session/set_config_option`).
+- Permission tiers (`ask`, `edits`) are merged into `OPENCODE_CONFIG_CONTENT` alongside any repository context `instructions`; changing permission tier restarts the process and calls `session/resume` (about 0.2 s), while `plan` switches live from `ask`. Auto-approve adds no rule: the adapter allows what OpenCode asks, so what the user's config denies stays denied, as with `--auto`.
+- `$XDG_DATA_HOME/opencode/opencode.db` (read-only via `node:sqlite`) serves `past(cwd)`, `kept(S)`, and instant `/usage`; `terminal(S)` resumes with `--session <id>`.
+
+### Grok
+
+`grok agent --no-leader stdio`, an ACP server with `_x.ai/*` extensions.
+
+- `default` (Ask) and `plan` switch live; `auto` (`--permission-mode auto`) and `bypassPermissions` (`--always-approve`) restart the process and resume via `session/resume`.
+- It gets no repository context: `--add-dir` makes its terminal refuse to start ("additionalDirectories is not supported") and `--rules` does not reach `grok agent`.
+- Handles `_x.ai/ask_user_question`, `_x.ai/exit_plan_mode`, nested `spawn_subagent` child updates, and `_meta.details` diff context lines cleanly inside the addon adapter.
+- `$GROK_HOME/sessions/<encoded-cwd>/<id>/{summary.json,usage.json}` serves `past(cwd)`, `kept(S)`, and instant `/usage`; `terminal(S)` resumes with `--resume <id>`.

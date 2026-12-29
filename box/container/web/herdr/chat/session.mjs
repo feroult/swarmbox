@@ -161,7 +161,7 @@ export class Session {
         this.settle();
         this.patch({ proc: false, turn: false, activity: '', tasks: [] });
         if (lost) this.notice('died', `The agent's process ended in the middle of a turn (${v.signal || `code ${v.code}`}).`, { level: 'error', why: String(v.signal || v.code) });
-        else if (v.code && !v.asked && !this.info.nativeId) {
+        else if (v.code && !v.asked && !this.info.login && !(this.info.nativeId && this.adapter.ready(this))) { // it never came to listen
           const why = this.stderr || `code ${v.code}`;
           this.patch({ error: why });
           this.notice('no_start', `The agent did not start: ${why}`, { level: 'error', why });
@@ -193,7 +193,8 @@ export class Session {
         break;
       case 'unwant': if (this.wants.delete(v.id)) this.op({ op: 'unwant', id: v.id }); break;
       case 'place':
-        this.patch({ place: v.place, tab: v.tab || null, ...(v.nativeId ? { nativeId: v.nativeId } : {}) });
+        this.patch({ place: v.place, tab: v.tab || null, ...(v.nativeId || v.nativeId === null ? { nativeId: v.nativeId } : {}) });
+        this.placed = this.now;
         if (v.place === 'terminal') this.notice('to_terminal', 'Opened in the terminal.');
         else if (v.back) this.notice('to_chat', 'Back in the chat.');
         break;

@@ -24,6 +24,7 @@ import { usageText } from './usage.mjs';
 const HOLDER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'holder.mjs');
 const DAY = 86400000;
 const START_MS = 15000;
+const WAKE_MS = 1500;                  // how long a message waits to know that the agent woke
 const TRIM_BYTES = Number(process.env.SWARMBOX_TEST_CHAT_TRIM_BYTES || 256 * 1024); // a log is trimmed when it grew by this much since the last time
 const FORCE_STOP_MS = 3000;            // a second Stop this long after the first ends the process
 const ASIDE_MS = 20000;                // a command of the adapter with no answer by then has failed
@@ -231,7 +232,7 @@ export function createEngine(options = {}) {
       const yolo = S.info.mode === S.adapter.bypass;
       const given = await launch(agent, { cwd: S.info.cwd, yolo, env, chat: S.id, context: S.meta.context !== false });
       const resume = id ? { id, load: load || Boolean(S.meta.load) } : null;
-      const own = S.adapter.command(S, given, resume);
+      const own = await S.adapter.command(S, given, resume);
       const sock = sockOf(S);
       try { fs.unlinkSync(sock); } catch (_) {}
       fs.writeFileSync(fileOf(S, 'start.json'), JSON.stringify({
@@ -325,9 +326,11 @@ export function createEngine(options = {}) {
   function until(S, test, ms) {
     return new Promise((resolve) => {
       if (test()) { resolve(true); return; }
-      let timer = null;
-      const look = () => { if (test()) { S.subs.delete(look); clearTimeout(timer); resolve(true); } };
-      timer = setTimeout(() => { S.subs.delete(look); resolve(false); }, ms);
+      const end = Date.now() + ms;
+      // looked at by the clock too: an agent that wakes as it slept becomes ready with no change to tell
+      const timer = setInterval(() => { if (test()) done(true); else if (Date.now() >= end) done(false); }, 50);
+      const look = () => { if (test()) done(true); };
+      const done = (v) => { S.subs.delete(look); clearInterval(timer); resolve(v); };
       S.subs.add(look);
     });
   }
@@ -389,14 +392,38 @@ export function createEngine(options = {}) {
 
   // A conversation that began in a terminal of the box goes on here. `argv`: the words its program runs with, when the caller knows them; a
   // terminal that asks before it acts gives a chat that asks.
-  async function adopt({ tab, argv }) {
+  // The one conversation of `list` (an adapter's past) written since `at` that no chat and no other tab has: '' for none, null for several.
+  async function onlySince(list, at) {
+    const open = new Set([...chats.values()].map((S) => S.info.nativeId));
+    const free = [];
+    const since = (t) => (t % 1000 ? t >= at : t >= Math.floor(at / 1000) * 1000); // some agents write whole seconds
+    for (const c of list) if (since(c.at) && !open.has(c.id) && !(await tabs.holding(c.id))) free.push(c.id);
+    return free.length > 1 ? null : free[0] || '';
+  }
+
+  // The conversation a terminal shows. Only some agents name it in the tab; for the others it is the one it was started with, or the only one
+  // written in that folder since the terminal is there. When it cannot be told, the terminal is left alone.
+  async function shownIn(row, { adapter, agent, cwd, words, created }) {
+    const named = tabs.sessionOf(row.tab);
+    if (named) return named;
+    const list = await adapter.past(cwd, agent.cmd);
+    const asked = list.find((c) => words.includes(c.id));
+    if (asked) return asked.id;
+    const only = await onlySince(list, Number(created) || 0);
+    const twin = async () => ((await tabs.list()) || []).some((t) => t.tab !== row.tab && t.agent === row.agent && t.dir === row.dir && !tabs.sessionOf(t.tab));
+    const older = !only && list.length && words.some((w) => /^(resume|--(resume|continue|session)\b)/.test(w));
+    if (only === null || older || (only && await twin())) throw new ChatError('not_told', `which conversation of ${cwd} is open in ${row.tab} cannot be told`);
+    return only;
+  }
+
+  async function adopt({ tab, argv, created }) {
     const row = await tabs.find(String(tab));
     if (!row) throw new ChatError('no_such_tab', `no tab ${tab}`, 404);
     const { agent, adapter } = await adapterOf(row.agent);
     needsQuietTab(row);
     let cwd = path.resolve(String(row.dir || home).replace(/^~(?=\/|$)/, home));
     try { cwd = fs.realpathSync(cwd); } catch (_) { throw new ChatError('no_folder', `the folder is gone: ${cwd}`, 400); }
-    const nativeId = tabs.sessionOf(row.tab);
+    const nativeId = await shownIn(row, { adapter, agent, cwd, words: Array.isArray(argv) ? argv.map(String) : [], created });
     // A terminal nobody wrote in yet has nothing to go on with: the chat starts new. One whose conversation is not where the chat would look
     // for it stays open: an empty chat in its place looks like a conversation that was lost.
     let kept = false;
@@ -475,12 +502,18 @@ export function createEngine(options = {}) {
   async function give(S, want) {
     await write(S, 'want', want);
     if (S.sock && S.adapter.stuck && S.adapter.stuck(S)) await down(S); // it could not start: try it afresh
-    try { await up(S); } catch (err) {
+    const wakes = !S.sock && Boolean(S.info.nativeId);
+    try {
+      await up(S);
+      pump(S);
+      // one that cannot start again says so at once, and the message goes back to who wrote it
+      if (wakes) await until(S, () => S.adapter.ready(S) || !S.sock || S.info.login || !S.wants.has(want.id), WAKE_MS);
+      if (wakes && !S.sock && S.info.error && S.wants.has(want.id)) throw new ChatError('no_start', S.info.error, 502);
+    } catch (err) {
       await write(S, 'unwant', { id: want.id });
       if (!S.info.error) S.patch({ error: err.message });
       throw err;
     }
-    pump(S);
     return { id: want.id };
   }
 
@@ -512,14 +545,15 @@ export function createEngine(options = {}) {
     },
     async answer(S, r) {
       const a = S.asks.get(r.ask);
-      if (!a || S.answered.has(r.ask)) throw new ChatError('answered', 'it was already answered');
+      const once = `${S.info.run}:${r.ask}`; // an agent that starts again counts its requests from zero again
+      if (!a || S.answered.has(once)) throw new ChatError('answered', 'it was already answered');
       const choice = r.option;
       if (choice !== undefined && choice !== 'cancel' && !(a.options || []).some((o) => o.id === choice) && !(a.kind === 'question' && choice === 'deny')) {
         throw new ChatError('bad_option', 'not one of the options', 400);
       }
       if (choice === undefined && a.kind !== 'question') throw new ChatError('bad_option', 'choose one of the options', 400);
       if (choice === undefined && !a.questions.every((q) => [].concat((r.answers || {})[q.id] ?? []).join(''))) throw new ChatError('bad_option', 'a question has no answer', 400);
-      S.answered.add(r.ask);
+      S.answered.add(once);
       send(S, [S.adapter.answer(S, a, r)]);
       return {};
     },
@@ -586,10 +620,13 @@ export function createEngine(options = {}) {
     }
     await down(S);
     const { agent } = await adapterOf(S.info.agent);
+    // Some agents write a conversation down at its first message only: before it there is nothing to open there, and the terminal starts new.
+    const fresh = Boolean(S.info.nativeId) && !S.items.some((i) => i.type === 'user' && !i.aside) && !S.adapter.kept(S);
+    if (fresh) S.info.nativeId = null;
     const own = S.adapter.terminal(S);
     S.tail = tailOf(S);
     const tab = await tabs.open({ agent: agent.id, cwd: S.info.cwd, title: S.title(), args: own.args, yolo: own.yolo, chat: S.id, labels: S.meta.labels });
-    await write(S, 'place', { place: 'terminal', tab });
+    await write(S, 'place', { place: 'terminal', tab, ...(fresh ? { nativeId: null } : {}) });
     return { tab };
   }
 
@@ -597,12 +634,13 @@ export function createEngine(options = {}) {
     if (S.info.place !== 'terminal') return {};
     const { tab } = S.info;
     if (!gone) needsQuietTab(await tabs.find(tab));
-    const now = tabs.sessionOf(tab);
-    if (!gone) await tabs.close(tab);
     const known = S.info.nativeId;
+    let now = tabs.sessionOf(tab);
+    if (!gone) await tabs.close(tab);
+    if (!now && !known) now = await onlySince(await S.adapter.past(S.info.cwd, (await adapterOf(S.info.agent)).agent.cmd), S.placed) || '';
     if (now && now !== known) { // a /clear or a /resume there: another conversation
       await write(S, 'wipe', null);
-      S.info.nativeId = now;
+      S.patch({ nativeId: now });
       S.tail = tailOf(S, 0);
     }
     await follow(S);
@@ -691,7 +729,7 @@ export function createEngine(options = {}) {
     const open = new Set([...chats.values()].map((S) => S.info.nativeId));
     let real = cwd;
     try { real = fs.realpathSync(cwd); } catch (_) {}
-    return adapter.past(real, a.cmd).sort((x, y) => y.at - x.at).slice(0, 40).map((c) => ({ ...c, open: open.has(c.id) }));
+    return (await adapter.past(real, a.cmd)).sort((x, y) => y.at - x.at).slice(0, 40).map((c) => ({ ...c, open: open.has(c.id) }));
   }
 
   return {

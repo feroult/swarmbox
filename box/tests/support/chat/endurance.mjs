@@ -17,7 +17,8 @@ async function boot(env = {}) {
 }
 const kill = async () => { engine.kill('SIGKILL'); await sleep(150); };
 const open = async (id) => new Window(a, id).open();
-const fresh = async (agent, o = {}) => open((await a.post('/v1/chats', { agent, cwd: lab, mode: 'default', ...o })).id);
+const about = new Map();
+const fresh = async (agent, o = {}) => open((await a.post('/v1/chats', { agent, cwd: lab, mode: (about.get(agent) || {}).ask || 'default', ...o })).id);
 const starts = (id) => fs.readFileSync(`${STATE}/${id}/log.jsonl`, 'utf8').split('\n').filter((l) => l.includes('"d":"start"')).map((l) => JSON.parse(l).v);
 
 // what the process and its children keep in memory, in MB
@@ -39,7 +40,8 @@ async function run(name, f) {
 }
 
 await boot();
-const agents = (await a.get('/v1/agents')).agents.map((x) => x.id);
+for (const x of (await a.get('/v1/agents')).agents) about.set(x.id, x);
+const agents = [...about.keys()];
 for (const agent of agents) {
   await run(`${agent}: the engine killed in the middle of an answer`, async () => {
     const { id } = await fresh(agent);
@@ -60,7 +62,7 @@ for (const agent of agents) {
   });
   await run(`${agent}: the engine killed with a request open`, async () => {
     let c = await fresh(agent);
-    await c.say('run touch kept.txt; echo kept');
+    await c.say('run echo kept > kept.txt && cat kept.txt');
     await c.asked();
     await kill();
     await boot();
@@ -73,7 +75,7 @@ for (const agent of agents) {
   });
   await run(`${agent}: two answers to one request`, async () => {
     const c = await fresh(agent);
-    await c.say('run touch once.txt; echo once');
+    await c.say('run echo once > once.txt && cat once.txt');
     const q = await c.asked();
     const option = q.options.find((o) => o.role === 'allow').id;
     const r = await Promise.allSettled([0, 1].map(() => c.answer(q, { option })));
@@ -135,18 +137,33 @@ await run('nobody else on the computer can order', async () => {
 await kill();
 const home = `${process.env.TMPDIR}/nobody`;
 fs.mkdirSync(`${home}/w`, { recursive: true });
-fs.mkdirSync(`${home}/.local`);
+fs.mkdirSync(`${home}/.codex`, { recursive: true });
+fs.mkdirSync(`${home}/.local/share/swarmbox`, { recursive: true });
+fs.mkdirSync(`${home}/.config`, { recursive: true });
+fs.mkdirSync(`${home}/.cache`, { recursive: true });
 fs.cpSync(`${process.env.HOME}/.claude/mcp-servers.json`, `${home}/.claude/mcp-servers.json`);
 fs.cpSync(`${process.env.HOME}/.claude/swarmbox-settings.json`, `${home}/.claude/swarmbox-settings.json`);
 fs.symlinkSync(`${process.env.HOME}/.local/bin`, `${home}/.local/bin`);
-await boot({ HOME: home, GEMINI_API_KEY: '', GOOGLE_GEMINI_BASE_URL: '', ANTHROPIC_AUTH_TOKEN: '', ANTHROPIC_BASE_URL: '' });
+if (fs.existsSync(`${process.env.HOME}/.local/share/swarmbox/addons`)) {
+  fs.symlinkSync(`${process.env.HOME}/.local/share/swarmbox/addons`, `${home}/.local/share/swarmbox/addons`);
+}
+await boot({
+  HOME: home, XDG_CONFIG_HOME: `${home}/.config`, XDG_DATA_HOME: `${home}/.local/share`, XDG_CACHE_HOME: `${home}/.cache`,
+  GEMINI_API_KEY: '', GOOGLE_GEMINI_BASE_URL: '', ANTHROPIC_AUTH_TOKEN: '', ANTHROPIC_BASE_URL: '',
+  OPENAI_API_KEY: '', CODEX_HOME: `${home}/.codex`,
+  COPILOT_HOME: `${home}/.copilot`, COPILOT_OFFLINE: '', COPILOT_PROVIDER_TYPE: '', COPILOT_PROVIDER_BASE_URL: '', COPILOT_PROVIDER_API_KEY: '', COPILOT_MODEL: '',
+  COPILOT_GITHUB_TOKEN: '', GH_TOKEN: '', GITHUB_TOKEN: '',
+  GROK_HOME: `${home}/.grok`, XAI_API_KEY: '', OPENCODE_CONFIG: '',
+});
 for (const agent of agents) {
   await run(`${agent}: nobody signed in`, async () => {
+    if (agent === 'opencode') return 'skipped (free built-in model)';
     const c = await fresh(agent, { cwd: `${home}/w` });
     await c.call('prompt', { text: 'hello' }).catch(() => {});
-    await c.until((x) => x.info.login, 15000, 'word of it');
-    need((await a.get(`/v1/chats/${c.id}`)).status === 'login', 'another status');
-    const said = (c.items.findLast((i) => i.level === 'error') || {}).text;
+    await c.until((x) => x.info.login || x.info.error, 15000, 'word of it');
+    const st = (await a.get(`/v1/chats/${c.id}`)).status;
+    const said = (c.items.findLast((i) => i.level === 'error') || {}).text || c.info.error;
+    need(st === 'login', `another status: ${st} (${said})`);
     await c.call('close');
     return JSON.stringify(said);
   });

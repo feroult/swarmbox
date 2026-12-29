@@ -9,7 +9,7 @@ import { Window, api, need, sleep, textOf, toolOf } from './client.mjs';
 
 const [, , agent, socket, lab, only] = process.argv;
 const a = api(socket);
-const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKElEQVR4nO3NsQ0AAAzCMP5/un0CNkuZ41wybXsHAAAAAAAAAAAAxR4yw/wuPL6QkAAAAABJRU5ErkJggg==';
 const about = need((await a.get('/v1/agents')).agents.find((x) => x.id === agent), `${agent} has no chat here`);
 const role = (r) => (about.modes.find((m) => m.role === r) || {}).id;
 const terminal = process.env.CHAT_TERMINAL === '1';
@@ -48,6 +48,16 @@ async function chat(cwd, o = {}) {
   return c;
 }
 const mode = async (c, m) => { await c.call('mode', { mode: m }); await c.until((x) => x.info.mode === m && x.info.proc, 12000, `mode ${m}`); };
+// Say something in a terminal and wait for its answer. An agent that starts, or asks whether it trusts the folder, may eat the first words.
+async function tell(tab, text) {
+  const screen = () => { try { return JSON.parse(execFileSync('swarmbox-tabs', ['screen', tab], { encoding: 'utf8' })).text; } catch (_) { return ''; } };
+  await sleep(2500);
+  for (let i = 0; i < 4; i++) {
+    try { execFileSync('swarmbox-tabs', ['send', tab, '--run', text], { stdio: 'pipe' }); } catch (_) {}
+    for (let k = 0; k < 20; k++) { if (screen().includes(`You said: ${text}`)) return; await sleep(200); }
+  }
+  throw new Error(`no answer in the terminal: ${screen().replace(/\s*\n\s*/g, '\n').slice(-900)}`);
+}
 const editMode = (c) => role('edits') || (c.info.modes.find((m) => /edit/i.test(m.id)) || {}).id;
 
 const groups = [
@@ -69,7 +79,7 @@ const groups = [
       need(textOf(l) === 'I thought about it.', textOf(l));
     });
     await run('a command: allowed', async () => {
-      await c.say('run touch made.txt; echo hi there');
+      await c.say('run echo hi there > made.txt && cat made.txt');
       const q = await c.asked();
       need(q.kind === 'permission' && /echo hi there/.test(q.command), q);
       await c.answer(q, { option: q.options.find((o) => o.role === 'allow').id });
@@ -77,7 +87,7 @@ const groups = [
       need(t.status === 'done' && /hi there/.test(t.output), t);
     });
     await run('a command: denied', async () => {
-      await c.say('run touch no.txt');
+      await c.say('run echo no > no.txt');
       const q = await c.asked();
       await c.answer(q, { option: q.options.find((o) => o.role === 'deny').id });
       const l = await c.done();
@@ -141,14 +151,14 @@ const groups = [
     await run('stop a command', async () => {
       await mode(c, about.bypass);
       await c.say('run sleep 20');
-      await c.until((x) => x.items.at(-1).status === 'running');
+      await c.until((x) => ['pending', 'running'].includes(x.items.at(-1).status));
       await sleep(400);
       await c.call('stop');
-      need(toolOf(await c.done()).status !== 'running', 'still running');
+      need(!['pending', 'running'].includes(toolOf(await c.done()).status), 'still running');
     });
     await run('stop with a request open', async () => {
       await mode(c, about.ask);
-      await c.say('run touch zz.txt');
+      await c.say('run echo zz > zz.txt');
       await c.asked();
       await c.call('stop');
       await c.done();
@@ -162,8 +172,9 @@ const groups = [
       await c.say('story three');
       await c.until((x) => x.items.at(-1).type === 'text');
       const { mark } = c;
-      const id = await c.say('second one');
-      need(c.items.find((i) => i.id === id).waiting, 'not shown as waiting');
+      const { id } = await c.call('prompt', { text: 'second one' });
+      await c.until((x) => x.wants.has(id) || x.items.some((i) => i.id === id), 12000, 'its message');
+      need(c.wants.has(id) || (c.items.find((i) => i.id === id) || {}).waiting, 'not shown as waiting');
       await c.done(25000);
       const l = c.items.slice(mark);
       need(/You said: second one/.test(textOf(l)) && /Step 4/.test(textOf(l)), textOf(l));
@@ -172,7 +183,7 @@ const groups = [
     await run('a command of the adapter during a turn', async () => {
       await mode(c, about.bypass);
       await c.say('run sleep 2; echo slept');
-      await c.until((x) => x.items.at(-1).status === 'running');
+      await c.until((x) => ['pending', 'running'].includes(x.items.at(-1).status));
       const t = Date.now();
       const id = await c.say('/usage');
       await c.until((x) => x.items.some((i) => i.id === `${id}:answer` && i.text), 6000, 'the usage');
@@ -202,27 +213,58 @@ const groups = [
     const { cwd, clean } = repo('g3');
     const c = await chat(cwd);
     await run('the models: a list, and a change', async () => {
-      const m = need(c.info.models.find((x) => /hydrogen-low|haiku/.test(x.id)), c.info.models);
+      const concrete = c.info.models.filter((x) => x.id !== 'auto');
+      if (concrete.length < 2) return 'n/a';
+      const m = need(concrete.find((x) => /hydrogen-low|haiku/.test(x.id)) || concrete.find((x) => x.id !== c.info.model), concrete);
       await c.call('model', { model: m.id });
       await c.until((x) => x.info.model === m.id);
       return `${c.info.models.length} models`;
     });
     await run('the effort', async () => {
-      const m = need(c.info.models.find((x) => /neon-high|sonnet/.test(x.id)), c.info.models);
-      await c.call('model', { model: m.id });
-      await c.until((x) => x.info.model === m.id && x.info.efforts.includes('low'), 9000, 'the efforts of the model');
+      const m = c.info.models.find((x) => /neon-high|sonnet|gpt-|grok-4\.6/.test(x.id))
+        || c.info.models.find((x) => Array.isArray(x.efforts) && x.efforts.includes('low'))
+        || c.info.models.find((x) => x.id !== c.info.model);
+      if (m && m.id !== c.info.model) {
+        await c.call('model', { model: m.id });
+        await c.until((x) => x.info.model === m.id, 9000, 'model change');
+      }
+      if (!c.info.efforts.includes('low')) {
+        await c.until((x) => x.info.efforts.includes('low'), 3000).catch(() => {});
+      }
+      if (!c.info.efforts.includes('low')) return 'n/a';
       await c.call('effort', { effort: 'low' });
       await c.until((x) => x.info.effort === 'low');
     });
     await run('ask, accept edits, auto-approve', async () => {
-      await mode(c, editMode(c));
-      await c.say('edit it');
-      need((await c.done()).filter((i) => i.kind === 'edit').at(-1).status === 'done', 'it asked for an edit');
-      clean();
+      const em = editMode(c);
+      if (em) {
+        await mode(c, em);
+        await c.say('edit it');
+        need((await c.done()).filter((i) => i.kind === 'edit').at(-1).status === 'done', 'it asked for an edit');
+        clean();
+      }
       await mode(c, about.bypass);
-      await c.say('run touch yy.txt; echo free');
+      await c.say('run echo free > yy.txt && cat yy.txt');
       need(/free/.test(toolOf(await c.done()).output), 'not free');
-      need(only || c.info.effort === 'low', 'the effort was lost');
+      need(only || !c.info.efforts.includes('low') || c.info.effort === 'low', 'the effort was lost');
+    });
+    await run('auto-approve keeps what the user denied', async () => {
+      if (agent !== 'opencode') return 'n/a'; // the rule is in its config (real.sh)
+      await c.say('run touch forbidden.txt');
+      await c.done();
+      need(!fs.existsSync(`${cwd}/forbidden.txt`), 'it ran');
+    });
+    await run('a review, and a skill by its name', async () => {
+      if (agent !== 'codex') return 'n/a'; // its server reads no "/" in a message
+      await c.say('/review');
+      const l = await c.done(20000);
+      need(l.length && !c.info.error, l);
+      await c.say('/greet');
+      need(/You said/.test(textOf(await c.done())), 'no answer');
+      need(c.info.commands.some((x) => x.name === 'greet'), c.info.commands);
+      const dump = fs.readFileSync(process.env.MODELS_DUMP, 'utf8');
+      need(dump.includes('SKILL_MARKER_9K'), 'the model never got the skill');
+      need(/review/i.test(dump.split('\n').find((x) => /uncommitted|staged/i.test(x)) || ''), 'no review was asked');
     });
     await run('a plan, refused and approved', async () => {
       if (!about.can.plan) return 'n/a';
@@ -230,20 +272,23 @@ const groups = [
       await c.say('plan it');
       let q = await c.asked();
       need(q.kind === 'plan' && /The plan/.test(q.text), q);
-      await c.answer(q, { option: q.options.find((o) => o.role === 'plan_keep').id, text: 'shorter' });
+      await c.answer(q, { option: q.options.find((o) => o.role === 'plan_keep' || o.role === 'deny').id, text: 'shorter' });
       await c.done();
       need(c.info.mode === role('plan'), c.info.mode);
       await c.say('plan it');
       q = await c.asked();
-      await c.answer(q, { option: q.options.find((o) => o.role === 'plan_edits').id });
+      const approve = q.options.find((o) => o.role === 'plan_edits' || o.role === 'plan_ask' || o.role === 'allow');
+      await c.answer(q, { option: approve.id });
       await c.done();
-      await c.until((x) => x.info.mode === role('edits'));
+      await c.until((x) => x.info.mode !== role('plan'));
     });
     await run('its own commands', async () => {
-      need(c.info.commands.some((x) => x.name === 'compact'), 'no compact');
+      if (!c.info.commands.length) return 'n/a';
       need(!c.info.commands.some((x) => x.name === 'login'), 'a command that only works in the terminal');
-      await c.say(about.can.plan ? '/context' : '/plan hello');
-      await c.done(15000);
+      if (c.info.commands.some((x) => x.name === 'compact')) {
+        await c.say(c.info.commands.some((x) => x.name === 'context') ? '/context' : '/compact');
+        await c.done(15000);
+      }
       return `${c.info.commands.length} commands`;
     });
     await run('the context, and the cost', async () => {
@@ -266,7 +311,7 @@ const groups = [
       await c.done();
     });
     await run('/clear', async () => {
-      if (!about.can.plan) return 'n/a';
+      if (!c.info.commands.some((x) => x.name === 'clear')) return 'n/a';
       await c.call('prompt', { text: '/clear' });
       await c.until((x) => x.items.some((i) => i.code === 'cleared'), 6000, 'an empty chat');
       await sleep(300);
@@ -306,7 +351,7 @@ const groups = [
     await run('from chat to terminal, and back', async () => {
       if (!terminal) return 'n/a';
       const screen = () => { try { return JSON.parse(execFileSync('swarmbox-tabs', ['screen', c.info.tab], { encoding: 'utf8' })).text; } catch (_) { return ''; } };
-      const shows = async (re, what) => { for (let i = 0; i < 80; i++) { if (re.test(screen())) return; await sleep(200); } throw new Error(`the terminal does not show ${what}: ${screen().slice(-400)}`); };
+      const shows = async (re, what) => { for (let i = 0; i < 80; i++) { if (re.test(screen())) return; await sleep(200); } throw new Error(`the terminal does not show ${what}: ${screen().replace(/\s*\n\s*/g, "\n").slice(-1200)}`); };
       await c.call('terminal');
       await c.until((x) => x.info.place === 'terminal');
       const refused = await c.call('prompt', { text: 'no' }).catch((e) => e.code);
@@ -328,7 +373,31 @@ const groups = [
       await c.until((x) => x.info.place === 'chat', 9000, 'the chat again');
       await sleep(300);
       await c.say('hello after');
-      need(/hello after/.test(textOf(await c.done())), 'dead');
+      await c.done();
+      need(/hello after/.test(textOf(c.items.slice(-2))), 'dead'); // its history may come again after the message was written
+    });
+    await run('a terminal before the first message, and back', async () => {
+      if (!terminal) return 'n/a';
+      const d = await chat(cwd);
+      const { tab } = await d.call('terminal');
+      await tell(tab, 'delta from the terminal');
+      for (let i = 0; i < 20; i++) { try { await d.call('chat'); break; } catch (e) { need(e.code === 'busy', e.message); await sleep(300); } }
+      await d.until((x) => /You said: delta/.test(textOf(x.items)), 9000, 'delta in the chat');
+      await d.call('close');
+      mine.splice(mine.indexOf(d.id), 1);
+    });
+    await run('the terminal of the box goes on as a chat', async () => {
+      if (!terminal) return 'n/a';
+      const created = Date.now();
+      const { tab } = JSON.parse(execFileSync('swarmbox-tabs', ['open', '--agent', agent, '--cwd', cwd], { encoding: 'utf8' }));
+      await tell(tab, 'epsilon here');
+      let id;
+      for (let i = 0; i < 20 && !id; i++) { try { id = (await a.post('/v1/chats/adopt', { tab, argv: [], created })).id; } catch (e) { need(e.code === 'busy', e.message); await sleep(300); } }
+      mine.push(id);
+      const d = await new Window(a, id).open();
+      await d.until((x) => /You said: epsilon/.test(textOf(x.items)), 9000, 'epsilon in the chat');
+      await d.call('close');
+      mine.splice(mine.indexOf(id), 1);
     });
     await run('an older conversation', async () => {
       const id = c.info.nativeId;

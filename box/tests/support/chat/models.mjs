@@ -152,6 +152,294 @@ async function geminiAnswer(req, body, res) {
   res.end();
 }
 
+// ---- OpenAI Responses API (Codex) & Chat Completions API (Copilot, Grok, OpenCode)
+const OPENAI_MODELS = [
+  { id: 'grok-4.6', object: 'model', created: 1700000000, owned_by: 'xai', context_window: 500000, supports_reasoning_effort: true, reasoning_efforts: ['low', 'medium', 'high'] },
+  { id: 'grok-4.5', object: 'model', created: 1700000000, owned_by: 'xai', context_window: 500000, supports_reasoning_effort: false },
+];
+const toolSpec = (tools, names) => {
+  for (const name of names) {
+    const t = (tools || []).find((x) => (x.function ? x.function.name : x.name) === name);
+    if (t) {
+      const fn = t.function || t;
+      return { name, type: t.type, props: Object.keys((fn.parameters && fn.parameters.properties) || {}) };
+    }
+  }
+  return null;
+};
+const pickKey = (props, candidates) => candidates.find((k) => props.includes(k)) || candidates[0];
+const cleanUser = (t) => {
+  const uq = t.match(/<user_query>\s*([\s\S]*?)\s*<\/user_query>/);
+  const s = (uq ? uq[1] : t).replace(/<(?:system-reminder|current_datetime|environment_context|permissions|collaboration_mode|app-context|INSTRUCTIONS|user_instructions)[\s\S]*?<\/[a-zA-Z_-]+>/g, '').trim();
+  return s;
+};
+const labDirOf = (body) => (JSON.stringify(body).match(/[^"\s\\]*\/lab\/g\d/g) || ['/tmp']).at(-1);
+
+function responsesPlan(body) {
+  const input = body.input || [];
+  const dir = labDirOf(body);
+  const asks = input.filter((m) => m.type === 'message' && m.role === 'user')
+    .flatMap((m) => (typeof m.content === 'string' ? [m.content] : (m.content || []).filter((b) => b.type === 'input_text' || b.type === 'text').map((b) => b.text)))
+    .map(cleanUser).filter((t) => t && !/^(#+ AGENTS|<|\[Request)/.test(t));
+  const said = asks.at(-1) || '';
+  const last = input.at(-1) || {};
+  if (last.type === 'function_call_output' || last.type === 'custom_tool_call_output') {
+    return [{ text: `Done. The tool said: ${String(last.output || '').slice(0, 160)}` }];
+  }
+  if (last.type === 'message' && Array.isArray(last.content) && last.content.some((b) => b.type === 'input_image')) {
+    return [{ text: 'I can see the picture you sent.' }];
+  }
+  if (/^both/.test(said)) {
+    const sh = toolSpec(body.tools, ['bash', 'run_terminal_command', 'shell', 'exec_command']);
+    if (sh) {
+      const k = pickKey(sh.props, ['command', 'cmd']);
+      const desc = (d) => (sh.props.includes('description') ? { description: d } : {});
+      return [{ text: 'Two at once.' }, { tool: sh.name, input: { [k]: 'echo one', ...desc('One') } }, { tool: sh.name, input: { [k]: 'echo two', ...desc('Two') } }];
+    }
+  }
+  if (/^run /.test(said)) {
+    const sh = toolSpec(body.tools, ['exec_command', 'shell_command', 'shell']) || { name: 'exec_command', props: ['cmd', 'workdir'] };
+    const args = { [pickKey(sh.props, ['cmd', 'command'])]: said.slice(4) };
+    if (sh.props.includes('workdir')) args.workdir = dir;
+    return [{ text: 'I will run it.' }, { tool: sh.name, input: args }];
+  }
+  if (/^edit/.test(said)) {
+    const patch = `*** Begin Patch\n*** Update File: ${dir}/calc.py\n@@\n def add(a, b):\n-${BEFORE}\n+${AFTER.split('\n').join('\n+')}\n*** End Patch\n`;
+    const ap = toolSpec(body.tools, ['apply_patch']);
+    return [{ text: 'I will add a check to it.' }, ap && ap.type === 'function' ? { tool: 'apply_patch', input: { input: patch } } : { customTool: 'apply_patch', input: patch }];
+  }
+  if (/^create/.test(said)) {
+    const patch = `*** Begin Patch\n*** Add File: ${dir}/hello-${stamp()}.py\n+${REPORT.trimEnd().split('\n').join('\n+')}\n*** End Patch\n`;
+    const ap = toolSpec(body.tools, ['apply_patch']);
+    return [ap && ap.type === 'function' ? { tool: 'apply_patch', input: { input: patch } } : { customTool: 'apply_patch', input: patch }];
+  }
+  if (/^ask/.test(said)) {
+    return [{ tool: 'request_user_input', input: { questions: [{ id: 'color', header: 'Color', question: QUESTION, options: [{ label: 'Blue', description: 'Matches the logo' }, { label: 'Green', description: 'Says go' }] }] } }];
+  }
+  return words(said, asks) || back(said);
+}
+
+async function responsesAnswer(body, res) {
+  const parts = responsesPlan(body);
+  if (parts[0].status) {
+    res.writeHead(400, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: 'the scripted model refused this', type: 'invalid_request_error', code: 'invalid_request_error' } }));
+    return;
+  }
+  const rid = `resp_${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const model = body.model || 'gpt-6.3-astra';
+  const usage = { input_tokens: 120, input_tokens_details: { cached_tokens: 0 }, output_tokens: 40, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: 160 };
+  const output = [];
+  res.writeHead(200, { 'content-type': 'text/event-stream' });
+  const ev = (type, o) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...o })}\n\n`);
+  ev('response.created', { response: { id: rid, object: 'response', status: 'in_progress', model, output: [] } });
+  for (const [idx, p] of parts.entries()) {
+    if (p.thinking) {
+      const id = `rs_${rid}_${idx}`;
+      ev('response.output_item.added', { output_index: idx, item: { id, type: 'reasoning', summary: [] } });
+      ev('response.reasoning_summary_part.added', { item_id: id, output_index: idx, summary_index: 0, part: { type: 'summary_text', text: '' } });
+      for (const w of p.thinking.match(/\S+\s*/g)) {
+        ev('response.reasoning_summary_text.delta', { item_id: id, output_index: idx, summary_index: 0, delta: w });
+        await sleep(5);
+        if (res.destroyed) return;
+      }
+      ev('response.reasoning_summary_text.done', { item_id: id, output_index: idx, summary_index: 0, text: p.thinking });
+      const item = { id, type: 'reasoning', summary: [{ type: 'summary_text', text: p.thinking }] };
+      output.push(item);
+      ev('response.output_item.done', { output_index: idx, item });
+    } else if (p.tool) {
+      const id = `fc_${rid}_${idx}`;
+      const call_id = `call_${rid}_${idx}`;
+      const args = JSON.stringify(p.input);
+      ev('response.output_item.added', { output_index: idx, item: { id, type: 'function_call', call_id, name: p.tool, arguments: '', status: 'in_progress' } });
+      ev('response.function_call_arguments.delta', { item_id: id, output_index: idx, delta: args });
+      const item = { id, type: 'function_call', call_id, name: p.tool, arguments: args, status: 'completed' };
+      output.push(item);
+      ev('response.output_item.done', { output_index: idx, item });
+    } else if (p.customTool) {
+      const id = `ctc_${rid}_${idx}`;
+      const call_id = `call_${rid}_${idx}`;
+      ev('response.output_item.added', { output_index: idx, item: { id, type: 'custom_tool_call', call_id, name: p.customTool, input: '', status: 'in_progress' } });
+      ev('response.custom_tool_call_input.delta', { item_id: id, output_index: idx, delta: p.input });
+      const item = { id, type: 'custom_tool_call', call_id, name: p.customTool, input: p.input, status: 'completed' };
+      output.push(item);
+      ev('response.output_item.done', { output_index: idx, item });
+    } else {
+      const id = `msg_${rid}_${idx}`;
+      ev('response.output_item.added', { output_index: idx, item: { id, type: 'message', role: 'assistant', status: 'in_progress', content: [] } });
+      ev('response.content_part.added', { item_id: id, output_index: idx, content_index: 0, part: { type: 'output_text', text: '', annotations: [] } });
+      for (const w of p.text.match(/\S+\s*/g)) {
+        ev('response.output_text.delta', { item_id: id, output_index: idx, content_index: 0, delta: w });
+        await sleep(p.slow ? 25 : 5);
+        if (res.destroyed) return;
+      }
+      ev('response.output_text.done', { item_id: id, output_index: idx, content_index: 0, text: p.text });
+      const item = { id, type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: p.text, annotations: [] }] };
+      output.push(item);
+      ev('response.output_item.done', { output_index: idx, item });
+    }
+  }
+  ev('response.completed', { response: { id: rid, object: 'response', status: 'completed', model, output, usage } });
+  res.end();
+}
+
+function chatCompletionsPlan(body) {
+  const msgs = body.messages || [];
+  const last = msgs.at(-1) || {};
+  const dir = labDirOf(body);
+  const asks = msgs.filter((m) => m.role === 'user')
+    .flatMap((m) => (typeof m.content === 'string' ? [m.content] : (m.content || []).filter((b) => b.type === 'text').map((b) => b.text)))
+    .map(cleanUser).filter((t) => t && !/^(#+ |<|\[Request)/.test(t));
+  const said = asks.at(-1) || '';
+  if (!(body.tools || []).length) return [{ text: 'Scripted title' }];
+  if (last.role === 'user' && /<subagent_result>|background subagent completed/.test(JSON.stringify(last.content))) {
+    return [{ text: 'I heard that the helper finished.' }];
+  }
+  if (last.role === 'tool') {
+    const prevAsst = msgs.findLast((m) => m.role === 'assistant' && m.tool_calls && m.tool_calls.length);
+    const call = prevAsst && prevAsst.tool_calls.at(-1);
+    const cname = call && call.function && call.function.name;
+    if (/^edit/.test(said) && /^(view|read_file|read)$/.test(cname || '')) {
+      const ed = toolSpec(body.tools, ['edit', 'search_replace', 'str_replace_editor']);
+      if (ed) {
+        const input = {
+          [pickKey(ed.props, ['path', 'file_path', 'filePath'])]: `${dir}/calc.py`,
+          [pickKey(ed.props, ['old_str', 'old_string', 'oldString'])]: BEFORE,
+          [pickKey(ed.props, ['new_str', 'new_string', 'newString'])]: AFTER,
+        };
+        return [{ text: 'I will add a check to it.' }, { tool: ed.name, input }];
+      }
+    }
+    if (/^plan/.test(said) && /^(write|write_file|create)$/.test(cname || '')) {
+      const pl = toolSpec(body.tools, ['exit_plan_mode']);
+      if (pl) return [{ tool: pl.name, input: {} }];
+    }
+    const content = typeof last.content === 'string' ? last.content : JSON.stringify(last.content);
+    return [{ text: `Done. The tool said: ${content.slice(0, 160)}` }];
+  }
+  if (last.role === 'user' && Array.isArray(last.content) && last.content.some((b) => b.type === 'image_url' || b.type === 'image')) {
+    return [{ text: 'I can see the picture you sent.' }];
+  }
+  if (/^sub: /.test(said)) {
+    const sh = toolSpec(body.tools, ['bash', 'run_terminal_command', 'shell', 'exec_command']);
+    if (sh) return [{ text: 'I am the helper.' }, { tool: sh.name, input: { [pickKey(sh.props, ['command', 'cmd'])]: 'echo from the helper' } }];
+    return [{ text: 'The helper is done.' }];
+  }
+  if (/^both/.test(said)) {
+    const sh = toolSpec(body.tools, ['bash', 'run_terminal_command', 'shell', 'exec_command']);
+    if (sh) {
+      const k = pickKey(sh.props, ['command', 'cmd']);
+      const desc = (d) => (sh.props.includes('description') ? { description: d } : {});
+      return [{ text: 'Two at once.' }, { tool: sh.name, input: { [k]: 'echo one', ...desc('One') } }, { tool: sh.name, input: { [k]: 'echo two', ...desc('Two') } }];
+    }
+  }
+  if (/^run /.test(said)) {
+    const sh = toolSpec(body.tools, ['bash', 'run_terminal_command', 'shell', 'exec_command']);
+    if (sh) {
+      const input = { [pickKey(sh.props, ['command', 'cmd'])]: said.slice(4) };
+      if (sh.props.includes('description')) input.description = 'Run what was asked';
+      return [{ text: 'I will run it.' }, { tool: sh.name, input }];
+    }
+  }
+  if (/^edit/.test(said)) {
+    const rd = toolSpec(body.tools, ['view', 'read_file', 'read']);
+    if (rd) return [{ tool: rd.name, input: { [pickKey(rd.props, ['path', 'file_path', 'filePath'])]: `${dir}/calc.py` } }];
+  }
+  if (/^create/.test(said)) {
+    const wr = toolSpec(body.tools, ['create', 'write', 'write_file']);
+    if (wr) {
+      const input = {
+        [pickKey(wr.props, ['path', 'file_path', 'filePath'])]: `${dir}/hello-${stamp()}.py`,
+        [pickKey(wr.props, ['file_text', 'content'])]: REPORT,
+      };
+      return [{ tool: wr.name, input }];
+    }
+  }
+  if (/^ask/.test(said)) {
+    const q = toolSpec(body.tools, ['ask_user', 'ask_user_question', 'question']);
+    if (q && q.name === 'ask_user') {
+      if (q.props.includes('requestedSchema')) {
+        return [{ tool: 'ask_user', input: { message: QUESTION, requestedSchema: { type: 'object', properties: { color: { title: QUESTION, type: 'string', enum: ['Blue', 'Green'] }, color_other: { type: 'string' } }, required: ['color'] } } }];
+      }
+      return [{ tool: 'ask_user', input: { question: QUESTION, choices: ['Blue', 'Green'], allow_freeform: true } }];
+    }
+    if (q && q.name === 'question') {
+      return [{ tool: q.name, input: { questions: [{ question: QUESTION, header: 'Color', multiple: false, options: [{ label: 'Blue', description: 'Matches the logo' }, { label: 'Green', description: 'Says go' }] }] } }];
+    }
+    if (q) {
+      return [{ tool: q.name, input: { questions: [{ question: QUESTION, header: 'Color', multiSelect: false, options: [{ label: 'Blue', description: 'Matches the logo' }, { label: 'Green', description: 'Says go' }] }] } }];
+    }
+  }
+  if (/^plan/.test(said)) {
+    const pl = toolSpec(body.tools, ['exit_plan_mode']);
+    const planPath = (JSON.stringify(body).match(/\/[^"\\\s]*\/plan\.md/) || [])[0];
+    const wr = planPath && toolSpec(body.tools, ['write', 'write_file', 'create']);
+    if (wr) {
+      return [{ tool: wr.name, input: { [pickKey(wr.props, ['file_path', 'path', 'filePath'])]: planPath, [pickKey(wr.props, ['content', 'file_text'])]: '# The plan\n\n1. Read `calc.py`.\n2. Add a check.\n3. Run the tests.\n' } }];
+    }
+    if (pl) {
+      const key = pickKey(pl.props, ['plan', 'planContent', 'plan_content']);
+      return [{ tool: pl.name, input: { [key]: '# The plan\n\n1. Read `calc.py`.\n2. Add a check.\n3. Run the tests.' } }];
+    }
+  }
+  if (/^helper/.test(said)) {
+    const sp = toolSpec(body.tools, ['spawn_subagent', 'task']);
+    if (sp) {
+      const input = { [pickKey(sp.props, ['prompt', 'task', 'instructions'])]: 'sub: say hello' };
+      if (sp.props.includes('description')) input.description = 'A helper';
+      return [{ tool: sp.name, input }];
+    }
+  }
+  return words(said, asks) || back(said);
+}
+
+async function chatCompletionsAnswer(body, res) {
+  const parts = chatCompletionsPlan(body);
+  if (parts[0].status) {
+    res.writeHead(400, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: 'the scripted model refused this', type: 'invalid_request_error' } }));
+    return;
+  }
+  const id = `chatcmpl_${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const model = body.model || 'scripted';
+  const created = Math.floor(Date.now() / 1000);
+  const usage = { prompt_tokens: 120, completion_tokens: 40, total_tokens: 160 };
+  const tools = parts.filter((p) => p.tool);
+  const finish = tools.length ? 'tool_calls' : 'stop';
+  if (!body.stream) {
+    const text = parts.filter((p) => p.text).map((p) => p.text).join('');
+    const reasoning = parts.filter((p) => p.thinking).map((p) => p.thinking).join('');
+    const message = {
+      role: 'assistant', content: text || null, ...(reasoning ? { reasoning_content: reasoning } : {}),
+      ...(tools.length ? { tool_calls: tools.map((p, i) => ({ id: `call_${id}_${i}`, type: 'function', function: { name: p.tool, arguments: JSON.stringify(p.input) } })) } : {}),
+    };
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ id, object: 'chat.completion', created, model, choices: [{ index: 0, message, finish_reason: finish }], usage }));
+    return;
+  }
+  res.writeHead(200, { 'content-type': 'text/event-stream' });
+  const send = (delta, finish_reason = null, extra = {}) => {
+    res.write(`data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: delta ? [{ index: 0, delta, finish_reason }] : [], ...extra })}\n\n`);
+  };
+  send({ role: 'assistant', content: '' });
+  let toolIdx = 0;
+  for (const p of parts) {
+    if (p.thinking) {
+      for (const w of p.thinking.match(/\S+\s*/g)) { send({ reasoning_content: w }); await sleep(5); if (res.destroyed) return; }
+    } else if (p.text) {
+      for (const w of p.text.match(/\S+\s*/g)) { send({ content: w }); await sleep(p.slow ? 25 : 5); if (res.destroyed) return; }
+    } else if (p.tool) {
+      const idx = toolIdx++;
+      send({ tool_calls: [{ index: idx, id: `call_${id}_${idx}`, type: 'function', function: { name: p.tool, arguments: JSON.stringify(p.input) } }] });
+      await sleep(5);
+      if (res.destroyed) return;
+    }
+  }
+  send({}, finish, { usage });
+  res.write('data: [DONE]\n\n');
+  res.end();
+}
+
 const serve = (port, answer) => new Promise((ok) => {
   const s = http.createServer(async (req, res) => {
     let raw = '';
@@ -168,6 +456,13 @@ const gemini = await serve(process.argv[4], async (req, raw, res) => {
   if (!/enerateContent/.test(req.url)) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(/countTokens/.test(req.url) ? '{"totalTokens":10}' : '{"models":[]}'); return; }
   await geminiAnswer(req, JSON.parse(raw), res);
 });
+const openai = await serve(process.argv[5], async (req, raw, res) => {
+  if (/\/responses(\?|$)/.test(req.url)) { await responsesAnswer(JSON.parse(raw), res); return; }
+  if (/\/chat\/completions(\?|$)/.test(req.url)) { await chatCompletionsAnswer(JSON.parse(raw), res); return; }
+  if (/\/models(\?|$)/.test(req.url)) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ object: 'list', data: OPENAI_MODELS })); return; }
+  res.writeHead(200, { 'content-type': 'application/json' });
+  res.end('{}');
+});
 const file = path.join(process.argv[2], 'ports.json');
-fs.writeFileSync(`${file}.tmp`, JSON.stringify({ claude, gemini }));
+fs.writeFileSync(`${file}.tmp`, JSON.stringify({ claude, gemini, openai }));
 fs.renameSync(`${file}.tmp`, file);
