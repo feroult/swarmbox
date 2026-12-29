@@ -1,7 +1,8 @@
 #!/bin/sh
 # real.sh AGENT [ONLY]       the conformance suite of one agent
 # real.sh endurance [ONLY]   the engine killed, many at once, long conversations, nobody signed in
-# Both run in a world of its own (mktemp: HOME, state, run folder), with the real program found on PATH
+# real.sh closed [ONLY]      an agent closed by a profile, whose model does its worst
+# All run in a world of its own (mktemp: HOME, state, run folder), with the real program found on PATH
 # (CHAT_BIN_DIR: a folder with it), a scripted model and no login. Nothing of the box it runs in is read or written.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -137,8 +138,17 @@ if [ "${CHAT_TERMINAL:-0}" = 1 ]; then # the agents' own screens, in a herdr-cor
     in_world hc server start >/dev/null
 fi
 rc=0
-if [ "$agent" = endurance ]; then
-    in_world node "$here/endurance.mjs" "$main" "$w/lab" ${2:+"$2"} || rc=$?
+if [ "$agent" = closed ]; then # each program behind one that writes down what it was given
+    mkdir "$w/lab/outside"
+    for b in claude agy; do
+        real=$(readlink -f "$w/home/.local/bin/$b") && [ -x "$real" ] || continue
+        rm "$w/home/.local/bin/$b"
+        { echo '#!/usr/bin/python3'; sed "s|@REAL@|$real|; s|@OUTSIDE@|$w/lab/outside|" "$here/closed_probe.py"; } > "$w/home/.local/bin/$b"
+        chmod 755 "$w/home/.local/bin/$b"
+    done
+fi
+if [ "$agent" = endurance ] || [ "$agent" = closed ]; then
+    in_world node "$here/$agent.mjs" "$main" "$w/lab" ${2:+"$2"} || rc=$?
     exit $rc
 fi
 (run=exec; in_world node "$main") > "$w/engine.log" 2>&1 & pids="$pids $!"

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { client as coreClient } from '../support/core/kit.mjs';
 import { ask, assert, client, fold, fs, path, say, sleep, until } from '../support/bots/kit.mjs';
 
-const only = process.argv[2] || '';
+const [, , only = '', brain = 'auto'] = process.argv;
 const HOME = process.env.HOME;
 const LONG = 120000;
 const api = client('/tmp/swarmbox/bots/bots.sock');
@@ -39,6 +39,8 @@ await step('a new box says it is not installed, and it works once it is', async 
 });
 if (!first.installed) sh('swarmbox-addon', 'install', 'sysop');
 await until(async () => (await api.view()).bot.state === 'idle', 'the bot ready', 60000);
+
+if (brain !== 'auto') await settings({ brain });
 
 await step('it answers, and who listens gets it word by word and holds the same view as who asks', async () => {
   const c = await cursor();
@@ -157,6 +159,25 @@ await step('the service of the bots is killed in the middle of a turn: the turn 
   const t = await over(id);
   assert.match(t.reply, /survived/i);
   assert.deepEqual((await since(c)).filter((e) => e.type.startsWith('bot.turn')).map((e) => e.type), ['bot.turn_started', 'bot.turn_ended']);
+});
+
+await step('its model is a closed session of the box that no list shows; its process and the Chat engine killed, the conversation goes on', async () => {
+  assert.match((await over(await tell('The password of today is tangerine. Reply with the word noted and do nothing else.'))).reply, /noted/i);
+  const model = (await core.get('/v1/sessions')).sessions.filter((s) => s.owner && s.owner.service === 'bots' && s.owner.id === 'sysop-default');
+  assert.deepEqual(model.map((s) => [s.listed, s.view]), [[false, 'chat']]);
+  if (brain !== 'auto') assert.equal(model[0].agent, brain);
+  const home = `${HOME}/.local/state/swarmbox/chat/`;
+  const inside = () => sh('bash', '-c', 'for p in /proc/[0-9]*; do tr "\\0" "\\n" < $p/environ 2>/dev/null | grep -q "^HOME=.*/chat/.*/home$" && echo "${p#/proc/}"; done; true').trim().split('\n').filter(Boolean).map(Number);
+  assert.ok(fs.existsSync(home) && inside().length, 'its process');
+  for (const p of inside()) { try { process.kill(p, 'SIGKILL'); } catch (_) { /* it went with the one before */ } }
+  assert.match((await over(await tell('What is the password of today? Reply with that word and do nothing else.'))).reply, /tangerine/i);
+  const cut = await tell('Use wait to wait 8 seconds for the text NEVER in the tab named work, then reply with the word lantern.');
+  await until(async () => ((await turn(cut)).steps || []).length > 0, 'its first call', LONG);
+  process.kill(pidOf('herdr-web/chat/main.mjs'), 'SIGKILL');
+  const t = await over(cut);
+  assert.equal(t.state, 'done', JSON.stringify(t.problem));
+  assert.match(t.reply, /lantern/i);
+  return model[0].agent;
 });
 
 await step('the engine is killed in the middle of a turn: the turn ends and says why, the engine comes back, and it answers', async () => {

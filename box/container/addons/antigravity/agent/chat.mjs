@@ -64,7 +64,7 @@ export default ({ acp, usageText, env }) => {
       const key = given.GEMINI_API_KEY || given.GOOGLE_API_KEY;
       write(path.join('.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify({
         toolPermission: 'request-review', allowNonWorkspaceAccess: false, showFeedbackSurvey: false, ...(key ? { modelProvider: 'gemini' } : {}),
-        permissions: { allow: profile.servers.map((s) => `mcp(${s.name}/*)`), deny: ['write_file(*)', 'command(*)', 'read_url(*)', 'execute_url(*)', 'download_url(*)'] },
+        permissions: { allow: profile.servers.flatMap((s) => s.calls.map((c) => `mcp(${s.name}/${c})`)), deny: ['write_file(*)', 'command(*)', 'read_url(*)', 'execute_url(*)', 'download_url(*)'] },
       }));
       return { args: ['acp', '--add-dir', path.dirname(write(path.join('rules', 'AGENTS.md'), profile.instructions + how))], env: {} };
     },

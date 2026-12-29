@@ -199,13 +199,15 @@ A service of the box can have a conversation of its own with an agent that does 
 `profile`): the instructions, the MCP servers and which of their calls it may use, and the variables. The person's setup, their MCP servers and the box's
 context do not come in. `closed.mjs` builds the start, and any part of it that fails is a start that fails: nothing runs half closed.
 
-- **Its own words take away what it could do**: the adapter's `closed`. What an agent still asks is refused by the engine; nobody is asked.
+- **Its own words take away what it could do**: the adapter's `closed`. What an agent still asks is refused by the engine; nobody is asked. (Antigravity ends
+  its turn there.)
 - **Its environment is built, not inherited**: what a program needs to run, the agent's login, the variables of the profile.
 - **Its home is `home/` in the conversation's folder**, and goes with it. The binding file, the older conversations and the terminal do not know it.
 - **It is shut in before it starts** (`swarmbox_enclose.py`): by Landlock it writes in its home and nowhere else, no file passes 32 MB, and it ends with
   its holder. A kernel without Landlock starts nothing, unless the profile says `"disk": "open"`.
 - **What Landlock does not do**: it stops no read, no network and no connection to a socket. The first line of defence is that the agent has no
   shell and no file calls; this is the second.
+- **Proved with the real programs**: `tests/support/chat/real.sh closed` gives each one a model that does its worst, by script.
 - Its profile can change between two turns: the process starts again with the next message, in the same conversation.
 - A session with `listed: false` is not in the lists of the page nor of `swarmbox session list`; only `?all=1` gives it.
 

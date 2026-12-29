@@ -40,6 +40,7 @@ class ThePanelOfTheBot(unittest.TestCase):
 
     def sysop(self, **env):
         self.stack.start_sysop(**dict(self.tabs.cmd_env, **env))
+        self.tabs.model._env = {"SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT": self.stack.brain_script}
 
     def open(self, size=DESK):
         page = self.stack.browser.new_page(*size)

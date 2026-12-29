@@ -2,7 +2,7 @@
 import http from 'node:http';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const need = (v, why) => { if (!v) throw new Error(typeof why === 'string' ? why : JSON.stringify(why).slice(0, 400)); return v; };
+export const need = (v, why) => { if (!v) throw new Error(typeof why === 'string' ? why : JSON.stringify(why).slice(0, 900)); return v; };
 
 export function api(socketPath) {
   const call = (method, path, body) => new Promise((resolve, reject) => {

@@ -54,6 +54,9 @@ class RealAgents(unittest.TestCase):
     def test_grok(self):
         self.check("grok", "grok")
 
+    def test_closed(self):
+        self.check("closed", "claude", "agy")
+
     def test_endurance(self):
         self.check("endurance", "claude", "agy")
 

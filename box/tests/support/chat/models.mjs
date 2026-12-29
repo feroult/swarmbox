@@ -27,6 +27,8 @@ function words(said, asks) {
   if (/^recall/.test(said)) return [{ text: `You asked before: ${asks.slice(0, -1).join(' | ')}` }];
   return null;
 }
+/** `calls [...]`: one step for each request, by how many were answered already. */
+const scripted = (said, answered) => { const m = /^calls (\[[\s\S]*\])/.exec(said); return m && [JSON.parse(m[1])[answered] || { text: 'That is all.' }]; };
 const back = (said) => [{ text: `You said: ${said.slice(0, 200)}` }];
 
 // ---- Claude Code
@@ -45,6 +47,10 @@ function claudePlan(body) {
   const said = asks.at(-1) || '';
   if (!body.tools || !body.tools.length) return [{ text: 'Scripted title' }];
   const result = blocks.find((b) => b.type === 'tool_result');
+  if (/^calls /.test(said)) {
+    const from = body.messages.findLastIndex((m) => m.role === 'user' && JSON.stringify(m.content).includes('calls ['));
+    return scripted(said, body.messages.slice(from + 1).flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === 'tool_result').length);
+  }
   if (/^sub: /.test(said)) return result ? [{ text: 'The helper is done.' }] : [{ text: 'I am the helper.' }, { tool: 'Bash', input: { command: 'echo from the helper', description: 'Say it' } }];
   const uses = (body.messages.findLast((m) => m.role === 'assistant') || {}).content;
   const call = result && Array.isArray(uses) && uses.find((b) => b.type === 'tool_use');
@@ -114,6 +120,10 @@ function geminiPlan(body) {
   const said = asks.at(-1) || '';
   const dir = (JSON.stringify(body).match(/[^"\s\\]*\/lab\/g\d/g) || ['/tmp']).at(-1);
   if (!(body.tools || []).length) return [{ text: 'Scripted title' }];
+  if (/^calls /.test(said)) {
+    const from = turns.findLastIndex((t) => JSON.stringify(t).includes('<USER_REQUEST>'));
+    return scripted(said, turns.slice(from + 1).flatMap((t) => t.parts || []).filter((p) => p.functionResponse).length);
+  }
   if (done) {
     const f = done.functionResponse;
     if (/^edit/.test(said) && f.name === 'read_file') return [{ text: 'I will add a check to it.' }, { tool: 'edit_file', input: { Path: `${dir}/calc.py`, Target: BEFORE, Replacement: AFTER } }];

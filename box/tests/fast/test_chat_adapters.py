@@ -361,7 +361,7 @@ class Adapters(unittest.TestCase):
         for (const [env, provider] of [[{}, undefined], [{ GEMINI_API_KEY: 'k' }, 'gemini']]) {
           const a = adapters.agy.closed(session('agy'), { ...o, env }, null);
           const s = JSON.parse(files['.gemini/antigravity-cli/settings.json']);
-          need(s.permissions.allow.join() === 'mcp(house/*)' && ['write_file(*)', 'command(*)', 'read_url(*)'].every((w) => s.permissions.deny.includes(w)) && s.allowNonWorkspaceAccess === false && s.modelProvider === provider, s);
+          need(s.permissions.allow.join() === 'mcp(house/look),mcp(house/open_door)' && ['write_file(*)', 'command(*)', 'read_url(*)'].every((w) => s.permissions.deny.includes(w)) && s.allowNonWorkspaceAccess === false && s.modelProvider === provider, s);
           need(a.args.join(' ') === 'acp --add-dir /h/rules' && /Keep the house[^]*`open_door` of `house`/.test(files['rules/AGENTS.md']), a);
         }
         """)

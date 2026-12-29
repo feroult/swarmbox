@@ -151,3 +151,5 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 145 | An agent says where its sign-in is when a copy of it does no harm (`BRAIN_SIGN_IN`); the Studio is told `via: agent` | ask for a key; copy every login | Claude's refresh token rotates, so a copy would log the person out; Google's does not |
 | 146 | The bot state `sleeping` leaves the contract | keep it for later | nobody produces it, and a client would have to draw it |
 | 147 | The words Claude Code uses today for "out of quota" are recognised | only the older ones | found in the real program: the pause of the automations would not have worked |
+| 148 | Antigravity is allowed each call of the profile by its name, not the whole server | `mcp(server/*)` | found by the proof with the real program: a call the profile did not give was answered |
+| 149 | The Sysop keeps its own watcher | the bots service starts and restarts it | an addon may be absent, and its engine must come back when the bots service is the one that fell |

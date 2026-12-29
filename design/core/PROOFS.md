@@ -286,3 +286,31 @@ OpenCode had used up its free allowance: asked by hand at the same hour it says 
 round is its answer. The same steps passed with it in the earlier rounds of both harnesses, above.
 
 Fast suite 269 files, 3569 tests, 0 failed, 29.5 s. Slow suite in its container: 21 files, 169 tests, 0 failed, 151 s. Image smoke test: 20 steps, 6 skipped.
+
+## 4. The Sysop's model, a closed session
+
+### 4.1 The walls, with the real programs
+
+`tests/support/chat/real.sh closed`: Claude Code 2.1.358 and Antigravity 1.6.4, a scripted model that does its worst (a shell, a file, a call its profile does not
+give), hooks and memories planted in the person's home, secrets in the box's environment.
+
+```
+PASS agy: the worst its model can do, and what it was given
+PASS agy: a call its server has and its profile does not give
+PASS agy: its program and its children, shut in 7 variables
+PASS agy: nobody widens it
+PASS agy: the engine killed, then its program killed, and still shut in
+PASS agy: closed, it leaves nothing
+PASS claude: (the same six)
+```
+
+The second line failed the first time: Antigravity had been allowed the whole server. It is allowed each call by name now.
+
+### 4.2 End to end
+
+`tests/e2e/bots_sysop.sh` in a box of its own, with the real models. Antigravity as the brain: 12 steps, ALL PASS. Claude: 11 passed and one failed by the test
+(it looked for the engine by a wrong name); that step passed when run again in the same box. New in it: the process of the model is killed and the
+conversation goes on; the Chat engine is killed in the middle of a goal and the goal ends well.
+
+Fast suite 273 files, 3551 tests, 0 failed. Slow suite 21 files, 169 tests: one file failed (the fake model had no script), fixed and run
+again alone, 4 tests, 0 failed. Image smoke test: 20 steps, 6 skipped.
