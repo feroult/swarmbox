@@ -99,7 +99,7 @@ td:first-child{min-width:125px}.note{border:1px solid var(--line);background:var
 <h3>Três caminhos completos</h3>
 <p><strong>Você escreve para um agente no T3.</strong> T3 → (6) ponte → (7) <code>box-v1</code> → núcleo → (14) motor do Chat → (15) agente. A resposta volta pelas mesmas conexões, e ao mesmo tempo o núcleo a envia ao Studio e ao app (4, 1 e 2).</p>
 <p><strong>O Sysop pede aprovação e você está na rua.</strong> Sysop → <code>bots-v1</code> → (4) gateway → (3) push. Você abre o app e aprova: (2) gateway → (4) <code>bots-v1</code> → Sysop → (11) <code>box-v1</code> → núcleo → agente.</p>
-<p><strong>Você fala com um agente.</strong> App → (2) gateway → (9) Voz. O texto volta, você confere e envia: (2) gateway → (4) <code>box-v1</code> → núcleo → (14) motor do Chat → (15) agente. Para falar com o Sysop, só muda o destino: <code>bots-v1</code>.</p>
+<p><strong>Você fala com um agente.</strong> App → (2) gateway → (9) Voz. O texto volta, você confere e envia: (2) gateway → (4) <code>box-v1</code> → núcleo → (14) motor do Chat → (15) agente. Para falar com um bot, só muda o destino: <code>bots-v1</code>.</p>
 
 <h3 id="eventos">Como funcionam os eventos</h3>
 <p><strong>HTTP para pedir, WebSocket para ouvir, diário para não perder nada.</strong> O núcleo percebe o que aconteceu, grava uma vez no diário e entrega a quem estiver ouvindo. Ele não sabe quem ouve nem o que cada um faz.</p>
@@ -168,9 +168,15 @@ td:first-child{min-width:125px}.note{border:1px solid var(--line);background:var
 <p><strong>O que o desenho fixa</strong>, e só isto:</p>
 <ul><li>Um serviço cuida dos bots, com a API <code>bots-v1</code>, e todo pedido diz de qual bot é.</li>
 <li>O núcleo não conhece bot algum pelo nome.</li>
-<li><strong>O que um bot pode fazer é configuração dele.</strong> Vai de um perfil fechado, como o do Sysop, até o de um agente comum da box, com shell. O perfil fechado é uma escolha do Sysop, não uma regra dos bots.</li></ul>
+<li><strong>O que um bot pode fazer é configuração dele.</strong> Vai de um perfil fechado, como o do Sysop, até o de um agente comum da box, com shell. O perfil fechado é uma escolha do Sysop, não uma regra dos bots.</li>
+<li><strong>Um bot é uma definição, não código:</strong> uma pasta com nome, instruções, perfil, ferramentas, rotinas prontas e blocos de tela. A do Sysop vem na imagem; as suas ficam na sua área. O que você ajusta fica à parte, e atualizar a box não apaga.</li>
+<li><strong>O código pergunta o que o bot tem, nunca quem ele é.</strong> Operar a box, com a avaliação de risco, é um pacote de ferramentas que a definição do Sysop liga.</li>
+<li><strong>Existe uma tela de bot</strong>, igual para todos e montada com os blocos que cada um declara: conversa, aprovações, rotinas, memória, histórico, ajustes. Studio e app conhecem os blocos, não os bots. Um bot não traz a própria tela.</li>
+<li><strong>Existe um bot principal</strong>, um ajuste da box que vem apontando para o Sysop. É ele que recebe a voz quando nenhuma conversa está aberta. A Voz só devolve o texto; quem envia é o cliente.</li></ul>
+<p><strong>O teste de que ficou certo:</strong> renomear o Sysop, desligá-lo ou trocar o bot principal, e tudo continuar funcionando sem mexer em código.</p>
 <p><strong>O que continua em aberto</strong>, para decidir com o primeiro bot de verdade:</p>
-<ul><li>Que perfis existem, e qual um bot novo recebe.</li>
+<ul><li>Os nomes dos arquivos da definição e a lista exata de blocos. Estes se fecham com o <code>bots-v1</code>, já para o Sysop.</li>
+<li>Que perfis existem, e qual um bot novo recebe.</li>
 <li>Se ele pode ver e operar os outros agentes, como o Sysop.</li>
 <li>O que pede aprovação, e onde isso é checado. Num bot com shell, o serviço não vê cada comando antes de ele rodar.</li>
 <li>Rotinas, memória e limites de gasto e de tempo: o formato de cada um.</li>
