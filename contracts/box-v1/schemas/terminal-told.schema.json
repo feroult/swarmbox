@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/terminal-told.schema.json",
+  "title": "What the box says on the socket of a terminal, beside what is drawn",
+  "description": "What the program writes comes as binary messages. The first one is the history and the screen.",
+  "oneOf": [
+    {
+      "description": "The screen is there.",
+      "type": "object",
+      "required": ["type", "cols", "rows", "owner", "tui", "fallback_ms"],
+      "properties": {
+        "type": { "const": "hydrated" },
+        "cols": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "rows": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "owner": { "description": "Whether the size of the terminal is that of this client.", "type": "boolean" },
+        "tui": { "description": "The program draws the whole screen.", "type": "boolean" },
+        "fallback_ms": { "description": "How long the client waits for `resized` before it goes on by itself.", "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The terminal takes another size and its program draws again: what comes until `resized` is one picture.",
+      "type": "object",
+      "required": ["type", "seq", "owner", "tui", "fallback_ms"],
+      "properties": {
+        "type": { "const": "resizing" },
+        "seq": { "type": "integer" },
+        "owner": { "type": "boolean" },
+        "tui": { "description": "The program draws the whole screen.", "type": "boolean" },
+        "fallback_ms": { "description": "How long the client waits for `resized` before it goes on by itself.", "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["type", "seq", "cols", "rows", "owner"],
+      "properties": {
+        "type": { "const": "resized" },
+        "seq": { "type": "integer" },
+        "cols": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "rows": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "owner": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "It is over, and there is nothing to come back to. An open word: ended, chat (the session goes on in a chat).",
+      "type": "object",
+      "required": ["type", "reason"],
+      "properties": { "type": { "const": "closed" }, "reason": { "type": "string" } },
+      "additionalProperties": false
+    },
+    { "type": "object", "required": ["type"], "properties": { "type": { "const": "pong" } }, "additionalProperties": false }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "op": "screens",
+  "id": "screens",
+  "whole": false,
+  "screens": [
+    {
+      "session": "ses_01JGF6Z8M20000000000000002",
+      "tab": "c1",
+      "kind": "chat",
+      "label": "3:c1",
+      "index": 3,
+      "name": "c1",
+      "dir": "~/shop",
+      "cmd": "claude",
+      "active": false,
+      "title": "The till",
+      "title_source": "auto",
+      "past_titles": [
+        "shop"
+      ],
+      "screen_title": "",
+      "agent": "claude",
+      "status": {
+        "state": "blocked",
+        "kind": "permission",
+        "msg": "npm test",
+        "app": "claude"
+      },
+      "runs": false,
+      "worktree": {
+        "path": "/home/agent/.local/share/swarmbox/worktrees/shop/till",
+        "branch": "sb/till",
+        "base": "main",
+        "repo": "/home/agent/shop"
+      },
+      "repository": {
+        "root": "/home/agent/shop",
+        "name": "shop",
+        "branch": "main",
+        "worktree": false
+      },
+      "loading": null,
+      "asked": {
+        "text": "Fix the till",
+        "at": "2026-12-28T10:01:00.000Z",
+        "by": "person",
+        "count": 3,
+        "item_id": "u-7"
+      },
+      "replied": {
+        "text": "The till works.",
+        "at": "2026-12-28T10:00:00.000Z"
+      },
+      "size": null,
+      "opened_at": "2026-12-28T09:58:00.000Z"
+    }
+  ],
+  "gone": [
+    "t4"
+  ],
+  "front": {
+    "tab": null,
+    "by": null
+  }
+}

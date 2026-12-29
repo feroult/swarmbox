@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/box-v1/screen.schema.json",
+  "title": "A session as it is on the screen",
+  "description": "What a list draws beside what the session says of itself. Only what runs has a screen. It changes many times a second and is in no journal: it is given again whole.",
+  "type": "object",
+  "required": [
+    "session",
+    "tab",
+    "kind",
+    "label",
+    "index",
+    "name",
+    "dir",
+    "cmd",
+    "active",
+    "title",
+    "title_source",
+    "past_titles",
+    "screen_title",
+    "agent",
+    "status",
+    "runs",
+    "worktree",
+    "repository",
+    "loading",
+    "asked",
+    "replied",
+    "size",
+    "opened_at"
+  ],
+  "properties": {
+    "session": {
+      "description": "null for a moment, before the box has named it.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/session_id" }, { "type": "null" }]
+    },
+    "tab": {
+      "description": "The address of its terminal (t3) or of its chat (c3), as a person says it.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*$"
+    },
+    "kind": { "enum": ["terminal", "chat"] },
+    "label": { "description": "Its number and name.", "type": "string" },
+    "index": { "type": "integer", "minimum": 1 },
+    "name": { "type": "string" },
+    "dir": { "description": "Where it works now, ~ for the home folder.", "type": "string" },
+    "cmd": { "description": "The program in it now.", "type": "string" },
+    "active": { "description": "Whether it is the one in front of the person.", "type": "boolean" },
+    "title": { "description": "The name a person or a program gave the session.", "anyOf": [{ "type": "string" }, { "type": "null" }] },
+    "title_source": { "enum": ["user", "auto", null] },
+    "past_titles": { "description": "The names it had, the newest first.", "type": "array", "items": { "type": "string" } },
+    "screen_title": { "description": "What the program wrote as the title of its window.", "type": "string" },
+    "agent": { "anyOf": [{ "$ref": "common.schema.json#/$defs/agent_id" }, { "type": "null" }] },
+    "status": {
+      "anyOf": [
+        {
+          "description": "What the program says of itself. done: a turn is over and nobody answered yet.",
+          "type": "object",
+          "required": ["state"],
+          "properties": {
+            "state": { "enum": ["idle", "working", "blocked", "done", "error"] },
+            "since": { "$ref": "common.schema.json#/$defs/timestamp" },
+            "msg": { "type": "string" },
+            "kind": { "description": "What a blocked one waits for: permission, question, auth. An open word.", "type": "string" },
+            "app": { "type": "string" },
+            "progress": { "type": "integer" },
+            "background": { "description": "What it left running.", "type": "integer", "minimum": 1 }
+          },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "runs": { "description": "A plain shell with a command in it.", "type": "boolean" },
+    "worktree": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["path", "branch", "base", "repo"],
+          "properties": { "path": { "type": "string" }, "branch": { "type": "string" }, "base": { "type": "string" }, "repo": { "type": "string" } },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "repository": {
+      "anyOf": [
+        {
+          "description": "The one its folder is in.",
+          "type": "object",
+          "required": ["root", "name", "branch", "worktree"],
+          "properties": {
+            "root": { "description": "The main checkout.", "type": "string" },
+            "name": { "type": "string" },
+            "branch": { "type": "string" },
+            "worktree": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "loading": {
+      "anyOf": [
+        {
+          "description": "Its shell is loading the programs of a project.",
+          "type": "object",
+          "required": ["project", "since"],
+          "properties": { "project": { "type": "string" }, "since": { "$ref": "common.schema.json#/$defs/timestamp" } },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "asked": {
+      "anyOf": [
+        {
+          "description": "The last message of the person, or of who writes for them.",
+          "type": "object",
+          "required": ["text", "at", "by", "count", "item_id"],
+          "properties": {
+            "text": { "type": "string" },
+            "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+            "by": { "enum": ["person", "program"] },
+            "count": { "description": "How many the box kept.", "type": "integer", "minimum": 1 },
+            "item_id": {
+              "description": "Its place in the conversation of a chat.",
+              "anyOf": [{ "$ref": "common.schema.json#/$defs/item_id" }, { "type": "null" }]
+            }
+          },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "replied": {
+      "anyOf": [
+        {
+          "description": "The last answer of an agent that is not at work, without its marks.",
+          "type": "object",
+          "required": ["text", "at"],
+          "properties": { "text": { "type": "string" }, "at": { "$ref": "common.schema.json#/$defs/timestamp" } },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "size": {
+      "anyOf": [
+        {
+          "description": "Of a terminal, in characters.",
+          "type": "object",
+          "required": ["cols", "rows"],
+          "properties": { "cols": { "type": "integer", "minimum": 1 }, "rows": { "type": "integer", "minimum": 1 } },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "opened_at": { "$ref": "common.schema.json#/$defs/timestamp" }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,9 @@
+{
+  "group": "files",
+  "view": "find",
+  "state": {
+    "files": [
+      "src/till.py"
+    ]
+  }
+}

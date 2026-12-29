@@ -1,0 +1,7 @@
+{
+  "type": "resizing",
+  "seq": 3,
+  "owner": false,
+  "tui": true,
+  "fallback_ms": 4200
+}

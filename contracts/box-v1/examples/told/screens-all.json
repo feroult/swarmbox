@@ -1,0 +1,90 @@
+{
+  "op": "screens",
+  "id": "screens",
+  "whole": true,
+  "screens": [
+    {
+      "session": "ses_01JGF6Z8M20000000000000001",
+      "tab": "t3",
+      "kind": "terminal",
+      "label": "1:till",
+      "index": 1,
+      "name": "till",
+      "dir": "~/shop",
+      "cmd": "claude",
+      "active": true,
+      "title": "The till",
+      "title_source": "auto",
+      "past_titles": [
+        "shop"
+      ],
+      "screen_title": "✳ Fix the till",
+      "agent": "claude",
+      "status": {
+        "state": "working",
+        "since": "2026-12-28T10:01:00.000Z",
+        "app": "claude",
+        "msg": "Fixing the till",
+        "progress": 40
+      },
+      "runs": false,
+      "worktree": null,
+      "repository": {
+        "root": "/home/agent/shop",
+        "name": "shop",
+        "branch": "main",
+        "worktree": false
+      },
+      "loading": null,
+      "asked": {
+        "text": "Fix the till",
+        "at": "2026-12-28T10:01:00.000Z",
+        "by": "person",
+        "count": 3,
+        "item_id": null
+      },
+      "replied": null,
+      "size": {
+        "cols": 120,
+        "rows": 40
+      },
+      "opened_at": "2026-12-28T09:58:00.000Z"
+    },
+    {
+      "session": null,
+      "tab": "t4",
+      "kind": "terminal",
+      "label": "2:shell",
+      "index": 2,
+      "name": "shell",
+      "dir": "~",
+      "cmd": "bash",
+      "active": false,
+      "title": null,
+      "title_source": null,
+      "past_titles": [],
+      "screen_title": "",
+      "agent": null,
+      "status": null,
+      "runs": false,
+      "worktree": null,
+      "repository": null,
+      "loading": {
+        "project": "shop",
+        "since": "2026-12-28T10:02:00.000Z"
+      },
+      "asked": null,
+      "replied": null,
+      "size": {
+        "cols": 120,
+        "rows": 40
+      },
+      "opened_at": "2026-12-28T09:58:00.000Z"
+    }
+  ],
+  "gone": [],
+  "front": {
+    "tab": "t3",
+    "by": "page-1"
+  }
+}

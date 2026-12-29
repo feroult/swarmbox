@@ -1,0 +1,8 @@
+{
+  "type": "hydrated",
+  "cols": 120,
+  "rows": 40,
+  "owner": true,
+  "tui": true,
+  "fallback_ms": 4200
+}

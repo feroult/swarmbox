@@ -1,0 +1,8 @@
+{
+  "type": "resize",
+  "cols": 120,
+  "rows": 40,
+  "seq": 4,
+  "claim": true,
+  "view": "tab"
+}

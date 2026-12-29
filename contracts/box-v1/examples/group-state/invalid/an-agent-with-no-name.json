@@ -1,0 +1,13 @@
+{
+  "group": "agents",
+  "view": null,
+  "state": {
+    "default": null,
+    "shells": [],
+    "agents": [
+      {
+        "id": "claude"
+      }
+    ]
+  }
+}

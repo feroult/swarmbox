@@ -1,0 +1,11 @@
+{
+  "cursor": "a1b2:90",
+  "type": "show.asked",
+  "at": "2026-12-28T10:00:00.000Z",
+  "session_id": null,
+  "request_id": null,
+  "data": {
+    "what": "url",
+    "target": "https://example.com/"
+  }
+}

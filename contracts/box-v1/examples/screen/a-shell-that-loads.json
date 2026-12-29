@@ -1,0 +1,31 @@
+{
+  "session": null,
+  "tab": "t4",
+  "kind": "terminal",
+  "label": "2:shell",
+  "index": 2,
+  "name": "shell",
+  "dir": "~",
+  "cmd": "bash",
+  "active": false,
+  "title": null,
+  "title_source": null,
+  "past_titles": [],
+  "screen_title": "",
+  "agent": null,
+  "status": null,
+  "runs": false,
+  "worktree": null,
+  "repository": null,
+  "loading": {
+    "project": "shop",
+    "since": "2026-12-28T10:02:00.000Z"
+  },
+  "asked": null,
+  "replied": null,
+  "size": {
+    "cols": 120,
+    "rows": 40
+  },
+  "opened_at": "2026-12-28T09:58:00.000Z"
+}

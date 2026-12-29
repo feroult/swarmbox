@@ -1,0 +1,13 @@
+{
+  "group": "screens",
+  "view": "links",
+  "state": {
+    "session": "ses_01JGF6Z8M20000000000000001",
+    "links": [
+      {
+        "label": "the page",
+        "target": "https://example.com/"
+      }
+    ]
+  }
+}

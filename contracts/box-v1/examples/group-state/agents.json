@@ -1,0 +1,36 @@
+{
+  "group": "agents",
+  "view": null,
+  "state": {
+    "default": "claude",
+    "shells": [
+      "bash",
+      "sh"
+    ],
+    "agents": [
+      {
+        "id": "claude",
+        "name": "Claude Code",
+        "command": "claude",
+        "aliases": [
+          "claude-code"
+        ],
+        "color": "#d97757",
+        "icon_svg": "<svg viewBox=\"0 0 1 1\"></svg>",
+        "installed": true,
+        "coming": null,
+        "offered": true,
+        "reserved_prefixes": [
+          "/",
+          "!"
+        ],
+        "answers": true,
+        "terminal": {
+          "copy_prompt_glyphs": "❯",
+          "copy_gutter_glyphs": "│",
+          "image_paste": "path"
+        }
+      }
+    ]
+  }
+}

@@ -66,6 +66,24 @@
       "additionalProperties": false
     },
     {
+      "description": "`whole`: all the screens there are, else those that changed and the `tab` of those that are gone.",
+      "type": "object",
+      "required": ["op", "id", "whole", "screens", "gone", "front"],
+      "properties": {
+        "op": { "const": "screens" },
+        "id": {
+          "description": "Made by the client, one for each thing it listens to on this socket.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "whole": { "type": "boolean" },
+        "screens": { "type": "array", "items": { "$ref": "screen.schema.json" } },
+        "gone": { "type": "array", "items": { "type": "string" } },
+        "front": { "$ref": "#/$defs/front" }
+      },
+      "additionalProperties": false
+    },
+    {
       "description": "Events only: there is a gap. The client takes a new snapshot (GET /v1/sessions) and listens again from its cursor. This id is over.",
       "type": "object",
       "required": ["op", "id", "reason"],
@@ -108,5 +126,14 @@
       },
       "additionalProperties": false
     }
-  ]
+  ],
+  "$defs": {
+    "front": {
+      "description": "The screen in front of the person, and the page that put it there; `by` null: a program of the box, or nobody.",
+      "type": "object",
+      "required": ["tab", "by"],
+      "properties": { "tab": { "anyOf": [{ "type": "string" }, { "type": "null" }] }, "by": { "anyOf": [{ "type": "string" }, { "type": "null" }] } },
+      "additionalProperties": false
+    }
+  }
 }

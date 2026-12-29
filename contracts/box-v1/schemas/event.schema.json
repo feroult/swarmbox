@@ -22,6 +22,7 @@
         "job.started",
         "group.changed",
         "job.ended",
+        "show.asked",
         "box.resumed"
       ]
     },
@@ -43,7 +44,12 @@
       "then": {
         "properties": {
           "session_id": { "$ref": "common.schema.json#/$defs/session_id" },
-          "data": { "type": "object", "required": ["session"], "properties": { "session": { "$ref": "session.schema.json" } }, "additionalProperties": false }
+          "data": {
+            "type": "object",
+            "required": ["session"],
+            "properties": { "session": { "$ref": "session.schema.json" } },
+            "additionalProperties": false
+          }
         }
       }
     },
@@ -52,7 +58,12 @@
       "then": {
         "properties": {
           "session_id": { "$ref": "common.schema.json#/$defs/session_id" },
-          "data": { "type": "object", "required": ["session"], "properties": { "session": { "$ref": "session.schema.json" } }, "additionalProperties": false }
+          "data": {
+            "type": "object",
+            "required": ["session"],
+            "properties": { "session": { "$ref": "session.schema.json" } },
+            "additionalProperties": false
+          }
         }
       }
     },
@@ -153,7 +164,12 @@
       "then": {
         "properties": {
           "session_id": { "$ref": "common.schema.json#/$defs/session_id" },
-          "data": { "type": "object", "required": ["session"], "properties": { "session": { "$ref": "session.schema.json" } }, "additionalProperties": false }
+          "data": {
+            "type": "object",
+            "required": ["session"],
+            "properties": { "session": { "$ref": "session.schema.json" } },
+            "additionalProperties": false
+          }
         }
       }
     },
@@ -254,6 +270,24 @@
             "type": "object",
             "required": ["slept_from"],
             "properties": { "slept_from": { "$ref": "common.schema.json#/$defs/timestamp" } },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "show.asked" } } },
+      "then": {
+        "properties": {
+          "session_id": { "type": "null" },
+          "data": {
+            "description": "Something of the box asks whoever looks at it to open this. Of an old one nothing is opened.",
+            "type": "object",
+            "required": ["what", "target"],
+            "properties": {
+              "what": { "enum": ["url", "file"] },
+              "target": { "description": "The address, or the path of the file.", "type": "string", "minLength": 1 }
+            },
             "additionalProperties": false
           }
         }

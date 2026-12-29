@@ -23,6 +23,7 @@ path and the login differ, the messages never do.
 | `GET /v1/sessions/ID/conversation` | `?before=ITEM` | `conversation` |
 | `GET /v1/sessions/ID/changes` | `?after=CURSOR&wait_s=S` | `change-page`, for who has no WebSocket at hand; with nothing new, `wait_s` holds the answer as for events |
 | `GET /v1/sessions/ID/images/IMAGE` | | the picture |
+| `GET /v1/sessions/ID/terminal` (WebSocket) | `terminal-say` | `terminal-told` |
 | `GET /v1/GROUP` | | `group-state` |
 | `GET /v1/GROUP/VIEW` | a question | `group-state` |
 | `POST /v1/GROUP/actions` | `group-action` | `group-done` |
@@ -31,6 +32,8 @@ path and the login differ, the messages never do.
 | `POST /v1/jobs/ID/actions` | `job-action` | `group-done` |
 | `GET /v1/events` | `?after=CURSOR&limit=N&wait_s=S` | `event-page`; with nothing new, `wait_s` holds the answer for that long at most (60) |
 | `GET /v1/listen` (WebSocket) | `listen` | `told` |
+| `GET /v1/files/raw/ROOT/PATH` | `Range`; `?download=1` | the bytes of a file; `ROOT` is `home` or `box` |
+| `GET /v1/browser/picture/TAB` (WebSocket) | | the tab of the browser of the box, as Chromium's DevTools speak |
 
 Anything that is not 2xx carries `error`.
 
@@ -78,7 +81,12 @@ either is done at once (`result`, the state after it) or begins a job (`job`). `
 | `previews` | `address?port=`, `routes` (for the gateway) | `share` (the port; `name`), `stop` (the port, or null for all), `prune` (those nobody listens on); `domain_add`, `domain_remove` (the domain) |
 | `worktrees` | `status?worktree=`, `diff?worktree=&file=`, `old?days=` | `create` (the repository; `base`, `branch`); `commit` (`session`; `then`: merge it after, with the options of `merge`), `resolve` (`session`), `cancel_merge`; `merge` (`squash`, `clean`, `verify`, `push`), `sync` (`rebase`), `remove` (`force`), `tidy` (the worktree, by its path or its `worktree_id`) |
 | `repositories` | `status?path=`, `check?path=` | `merge_all` (as `merge`), `verify` (`push`), `push`, `fix_push`, `commit`, `pull`, `undo_merge` (the main checkout) |
-| `screens` | `text?session=&lines=`, `asked?session=` | `keys` (`text`), `focus` (the session); `redact` (`text`) |
+| `screens` | `text?session=&lines=`, `asked?session=`, `links?session=` | `keys` (`text`), `answer` (`decision`: `allow`, `deny`), `focus` (`by`) (the session); `redact` (`text`) |
+| `agents` | | |
+| `files` | `stat?path=&in=`, `list?path=&in=`, `text?path=&in=`, `find?in=&q=` | `keep_image` (`data`) |
+| `show` | | `url`, `file` (what is to be shown) |
+| `clients` | `kept?client=` | `keep` (the client; `revision`, `value`) |
+| `traces` | | `write` (`voice`, `touch`, `browser`, `terminal`; `entries`) |
 | `overview` | `system` | |
 | `folders` | `in?path=` | `create` (`git`), `used` (the folder) |
 | `box` | `updates`, `about` | `restart`, `reset`, `release`, `update`, `rebuild` (`from`, `no_cache`); `check`; `updates` (`auto`, `skip`) |
@@ -100,10 +108,22 @@ waits for its agent (`waiting`) is made once a turn of it ends with everything c
 (a job) or `nobody` (the project says no check). `repositories/check` says who is at work where a new agent would start (`here`), and in the other checkouts of
 that repository (`beside`).
 
-**Screens.** What a session shows, for who reads and does not look: a program, a bot, a command. `text` gives it as text and `asked` the last messages of the person in a chat, both with
-the secrets removed; `redact` removes them from any other text by the same rule. `keys` types as at the keyboard, with `{Enter}`, `{Esc}`, `{C-c}`, `{Up}` for the keys that are no letters: a message to an
+**Screens.** What each session shows (`screen`), for a list; the channel `screens` gives it as it changes. The other views are for who reads and does not look: a program, a bot, a command. `text` gives it as text and `asked` the last messages of the person there, both with
+the secrets removed; `links` says where the links of its last answers go, which a terminal drawn again from its history no longer knows. `answer` presses the keys with which the agent of a terminal allows or denies (`no_answer_keys` when it says none);
+ `redact` removes them from any other text by the same rule. `keys` types as at the keyboard, with `{Enter}`, `{Esc}`, `{C-c}`, `{Up}` for the keys that are no letters: a message to an
 agent goes by `messages`, which knows whether it can listen. `overview` is the box in one look: the folders with work in them, who works in each, and the worktrees nobody is in.
 A program that names a session after its work says so (`title_by`), and a name a person gave stays.
+`focus` puts a session in front of the person: every client may follow it, and `by` is a word of the client's own by which it knows itself again.
+
+**A terminal** has a socket of its own (`sessions/ID/terminal`), with `?cols=&rows=` of the window, `history=` (lines, 10000 at most), `client=` (a name the client keeps while it is open) and `mode=`:
+`active` (the person opened it: it takes the size and comes in front), `background`, or `again` (a socket that comes back: it takes nothing from who is in use). Binary messages are the bytes of the terminal, both ways. A terminal has one size;
+who types or claims has it, the others are told (`owner`) and draw that size. A slow client is waited for, and holds nobody else. When the session goes on in a chat the socket says `closed`.
+
+**Files.** `files` reads, and never writes but the pictures a person pastes for an agent (`keep_image` gives the `path` to name). A path may begin with `~`, or be relative to `in`. A page made by somebody else is given in a sandbox of the browser. `show` asks
+whoever looks at the box to open an address or a file (`show.asked`), and says how many had the box before them (`seen_by`).
+
+**What a client keeps.** `clients` keeps one JSON (256 KB) for each client that wants the same on every device, the order of its list for example; the box does not read it. A write carries the `revision` it read, as those of the settings. `traces` keeps the
+last lines a client wrote about itself, for who looks for what went wrong.
 
 **Sleep.** A box in a machine of its own may be suspended while nobody needs it. `power` says what keeps it awake and what it must wake for. Who works without a session
 of an agent says so (`hold`) and says it again before `for_s` is over: a hold of somebody who died ends by itself, and the same name takes the place of the one before.
@@ -138,5 +158,4 @@ Those of [../README.md](../README.md), and:
 
 ## Not here yet
 
-- Groups that come with the code that serves them: terminals (binary, a socket of their own), files.
 - How a client learns that the Sysop is still preparing the context of a repository, and the bots themselves: `bots-v1`.

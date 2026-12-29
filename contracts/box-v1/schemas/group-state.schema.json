@@ -1167,60 +1167,21 @@
           "state": {
             "type": "object",
             "required": [
-              "screens"
+              "screens",
+              "front"
             ],
             "properties": {
               "screens": {
                 "type": "array",
                 "items": {
-                  "description": "A session as it is on the screen, at work or parked in no list: only what runs has a screen.",
-                  "type": "object",
-                  "required": [
-                    "session",
-                    "tab",
-                    "kind",
-                    "label",
-                    "dir",
-                    "active"
-                  ],
-                  "properties": {
-                    "session": {
-                      "anyOf": [
-                        {
-                          "$ref": "common.schema.json#/$defs/session_id"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "tab": {
-                      "type": "string",
-                      "description": "The address of its terminal (t3) or of its chat (c3), as a person says it.",
-                      "pattern": "^[a-z][a-z0-9]*$"
-                    },
-                    "kind": {
-                      "enum": [
-                        "terminal",
-                        "chat"
-                      ]
-                    },
-                    "label": {
-                      "type": "string",
-                      "description": "Its number and name."
-                    },
-                    "dir": {
-                      "type": "string",
-                      "description": "Where it works now, ~ for the home folder."
-                    },
-                    "active": {
-                      "description": "Whether it is the one in front of the person.",
-                      "type": "boolean"
-                    }
-                  }
+                  "$ref": "screen.schema.json"
                 }
+              },
+              "front": {
+                "$ref": "told.schema.json#/$defs/front"
               }
-            }
+            },
+            "additionalProperties": false
           }
         }
       }
@@ -1465,6 +1426,471 @@
                 "minLength": 1
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "screens"
+          },
+          "view": {
+            "const": "links"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": [
+              "session",
+              "links"
+            ],
+            "properties": {
+              "session": {
+                "$ref": "common.schema.json#/$defs/session_id"
+              },
+              "links": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "label",
+                    "target"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "agents"
+          },
+          "view": {
+            "const": null
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": [
+              "default",
+              "shells",
+              "agents"
+            ],
+            "properties": {
+              "default": {
+                "anyOf": [
+                  {
+                    "$ref": "common.schema.json#/$defs/agent_id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "shells": {
+                "description": "The programs that are a plain shell.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "agents": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "command",
+                    "aliases",
+                    "color",
+                    "icon_svg",
+                    "installed",
+                    "coming",
+                    "offered",
+                    "reserved_prefixes",
+                    "answers",
+                    "terminal"
+                  ],
+                  "properties": {
+                    "id": {
+                      "$ref": "common.schema.json#/$defs/agent_id"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "command": {
+                      "type": "string"
+                    },
+                    "aliases": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "color": {
+                      "type": "string"
+                    },
+                    "icon_svg": {
+                      "description": "One small <svg> with no script, or nothing.",
+                      "type": "string"
+                    },
+                    "installed": {
+                      "type": "boolean"
+                    },
+                    "coming": {
+                      "description": "Its install at the start of the box.",
+                      "enum": [
+                        "queued",
+                        "installing",
+                        "failed",
+                        null
+                      ]
+                    },
+                    "offered": {
+                      "description": "To begin a session with.",
+                      "type": "boolean"
+                    },
+                    "reserved_prefixes": {
+                      "description": "A message that begins with one is a command for the agent.",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "answers": {
+                      "description": "Whether screens/answer can press for it.",
+                      "type": "boolean"
+                    },
+                    "terminal": {
+                      "description": "What a client has to know to copy from its screen and to paste a picture into it.",
+                      "type": "object",
+                      "required": [
+                        "copy_prompt_glyphs",
+                        "copy_gutter_glyphs",
+                        "image_paste"
+                      ],
+                      "properties": {
+                        "copy_prompt_glyphs": {
+                          "type": "string"
+                        },
+                        "copy_gutter_glyphs": {
+                          "type": "string"
+                        },
+                        "image_paste": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "files"
+          },
+          "view": {
+            "const": "stat"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": [
+              "path",
+              "name",
+              "kind",
+              "size",
+              "modified_at",
+              "mime",
+              "category"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "file",
+                  "dir",
+                  "other"
+                ]
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "modified_at": {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              },
+              "mime": {
+                "type": "string"
+              },
+              "category": {
+                "description": "How to show it: text, markdown, image, html, pdf, audio, video, binary. An open word.",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "files"
+          },
+          "view": {
+            "const": "list"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": [
+              "path",
+              "parent",
+              "entries",
+              "truncated"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "parent": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "path",
+                    "kind",
+                    "size",
+                    "modified_at",
+                    "category"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "file",
+                        "dir",
+                        "other"
+                      ]
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "modified_at": {
+                      "$ref": "common.schema.json#/$defs/timestamp"
+                    },
+                    "category": {
+                      "description": "How to show it: text, markdown, image, html, pdf, audio, video, binary. An open word.",
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "files"
+          },
+          "view": {
+            "const": "text"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": [
+              "path",
+              "name",
+              "kind",
+              "size",
+              "modified_at",
+              "mime",
+              "category",
+              "content",
+              "truncated",
+              "binary"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "file",
+                  "dir",
+                  "other"
+                ]
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "modified_at": {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              },
+              "mime": {
+                "type": "string"
+              },
+              "category": {
+                "description": "How to show it: text, markdown, image, html, pdf, audio, video, binary. An open word.",
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "binary": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "files"
+          },
+          "view": {
+            "const": "find"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": [
+              "files"
+            ],
+            "properties": {
+              "files": {
+                "description": "Relative to `in`, the best first.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "clients"
+          },
+          "view": {
+            "const": "kept"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": [
+              "client",
+              "revision",
+              "value"
+            ],
+            "properties": {
+              "client": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "value": {}
+            },
+            "additionalProperties": false
           }
         }
       }

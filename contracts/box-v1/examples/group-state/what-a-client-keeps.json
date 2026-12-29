@@ -1,0 +1,13 @@
+{
+  "group": "clients",
+  "view": "kept",
+  "state": {
+    "client": "studio",
+    "revision": 4,
+    "value": {
+      "groups": [
+        "/home/agent/shop"
+      ]
+    }
+  }
+}

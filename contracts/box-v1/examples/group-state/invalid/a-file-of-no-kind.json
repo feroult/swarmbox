@@ -1,0 +1,12 @@
+{
+  "group": "files",
+  "view": "stat",
+  "state": {
+    "path": "/home/agent/shop/README.md",
+    "name": "README.md",
+    "size": 120,
+    "modified_at": "2026-12-28T10:00:00.000Z",
+    "mime": "text/markdown",
+    "category": "markdown"
+  }
+}

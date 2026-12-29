@@ -1,0 +1,19 @@
+{
+  "group": "files",
+  "view": "list",
+  "state": {
+    "path": "/home/agent/shop",
+    "parent": "/home/agent",
+    "entries": [
+      {
+        "name": "README.md",
+        "path": "/home/agent/shop/README.md",
+        "kind": "file",
+        "size": 120,
+        "modified_at": "2026-12-28T10:00:00.000Z",
+        "category": "markdown"
+      }
+    ],
+    "truncated": false
+  }
+}
