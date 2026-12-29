@@ -1,10 +1,10 @@
 """The sysop's summary of each tab (docs/sysop-design.md, "Tab summaries"): two or three plain sentences on what a tab did, where it is and whether
 it needs the person, for the app.
 
-Subscribes to `tab.events` on `swarmbox-bus` (as autoname does, with its own group, so both get every event) and to ASK_TOPIC, where
+Follows the feed of the sessions (feed.py), as autoname does, and subscribes to ASK_TOPIC on `swarmbox-bus`, where
 `swarmbox-sysop summarize TAB` asks for a summary now. A worker thread makes the calls, one at a time.
 
-When (3.2): `turn`, `status` (working -> done or idle), `blocked` (working -> blocked) and `cwd` (when the tab is not working) queue a
+When (3.2): `status` (a turn ended), `blocked` (it waits for an answer) and `cwd` (when the tab is not working) queue a
 summary; `start` (the user sent a request) only makes the current one stale, which the app derives from `at`.
 
 Gates (3.5), cheapest first, each skip one `summary <tab>: skip on <trigger>, <why>` line in the service log:
@@ -35,7 +35,6 @@ import time
 
 from . import autoname, busclient, ipc, paths as pathsmod, tabsclient, usermsgs
 
-TOPIC = "tab.events"
 ASK_TOPIC = "sysop.summary"       # {"tab": "t1k", "source": "cli"}: a summary now (swarmbox-sysop summarize)
 GROUP = "sysop-summary"
 PROMPT_VERSION = 1
@@ -54,7 +53,7 @@ HOUR = 3600.0
 
 ATTENTION = ("none", "waiting", "failed", "review")
 STATES = ("idle", "working", "blocked", "done", "error")
-TRIGGERS = {"turn": "turn", "status": "done", "blocked": "blocked", "cwd": "cwd"}   # the event -> the contract's trigger
+TRIGGERS = {"status": "done", "blocked": "blocked", "cwd": "cwd"}   # the event -> the contract's trigger
 TAB_RE = re.compile(r"^[A-Za-z0-9_.:@-]{1,64}$")
 _LANGUAGES = {"en": "English", "pt": "Portuguese", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian", "ja": "Japanese",
               "zh": "Chinese", "ko": "Korean", "ru": "Russian", "nl": "Dutch", "pl": "Polish"}
@@ -176,19 +175,15 @@ def _state(v):
     return v if v in STATES else "idle"
 
 
-def _is_sysop(body):
-    labels = body.get("labels") if isinstance(body.get("labels"), dict) else {}
-    return body.get("role") == "sysop" or labels.get("swarmbox.role") == "sysop"
-
-
 class Summarizer:
-    """The tab summaries: a subscriber on `tab.events` and ASK_TOPIC, and a worker that makes one call at a time.
+    """The tab summaries: they follow the feed of the sessions and ASK_TOPIC, with a worker that makes one call at a time.
 
     The tests drive it without threads: handle_event / handle_ask queue, tick() looks at watching.json and runs what is due."""
 
-    def __init__(self, bus, paths, setting="auto", audit=None, tabs=None, reader=None, requests=None, clock=time.time, log=None,
+    def __init__(self, feed, bus, paths, setting="auto", audit=None, tabs=None, reader=None, requests=None, clock=time.time, log=None,
                  env=None, backoff=(1.0, 5.0), poll=POLL, tab_interval=TAB_INTERVAL, tab_per_hour=TAB_PER_HOUR,
                  box_per_hour=BOX_PER_HOUR):
+        self.feed = feed
         self.bus = bus
         self.paths = paths
         self.setting = setting
@@ -206,7 +201,8 @@ class Summarizer:
         self.tab_per_hour = int(tab_per_hour)
         self.box_per_hour = int(box_per_hour)
         self.stopping = False
-        self.subs = {}
+        self.sub = None
+        self.unfollow = None
         self.threads = []
         self._cond = threading.Condition()
         self._queue = collections.OrderedDict()   # tab -> {"trigger", "body", "asked", "due"}: latest wins, a tab keeps its place
@@ -222,34 +218,34 @@ class Summarizer:
     def start(self):
         if self.threads:
             return
-        for name, topic, fn in (("sysop-summary", TOPIC, self.handle_event), ("sysop-summary-ask", ASK_TOPIC, self.handle_ask)):
-            t = threading.Thread(target=self._subscribe, args=(topic, fn), name=name, daemon=True)
+        self.unfollow = self.feed.follow(self.handle_event)
+        for name, fn in (("sysop-summary-ask", self._asks), ("sysop-summary-worker", self._work)):
+            t = threading.Thread(target=fn, name=name, daemon=True)
             t.start()
             self.threads.append(t)
-        t = threading.Thread(target=self._work, name="sysop-summary-worker", daemon=True)
-        t.start()
-        self.threads.append(t)
 
     def stop(self):
         self.stopping = True
         with self._cond:
             self._cond.notify_all()
-        for sub in list(self.subs.values()):
+        if self.unfollow is not None:
+            self.unfollow()
+        if self.sub is not None:
             try:
-                sub.close()
+                self.sub.close()
             except Exception:
                 pass
 
-    def _subscribe(self, topic, handler):
+    def _asks(self):
         wait, hi = self.backoff
         while not self.stopping:
             began = None
             try:
-                sub = self.bus.subscribe(topic, GROUP)
+                sub = self.bus.subscribe(ASK_TOPIC, GROUP)
             except busclient.BusError:
                 pass
             else:
-                self.subs[topic] = sub
+                self.sub = sub
                 if self.stopping:
                     sub.close()
                     return
@@ -259,14 +255,14 @@ class Summarizer:
                         if self.stopping:
                             break
                         try:
-                            handler(env)
+                            self.handle_ask(env)
                         except Exception as e:
                             self.log("summary event error: %r" % (e,))
                 except busclient.BusError:
                     pass
                 finally:
                     sub.close()
-                    self.subs.pop(topic, None)
+                    self.sub = None
             if self.stopping:
                 return
             if began is not None and self.clock() - began > 10:
@@ -323,14 +319,11 @@ class Summarizer:
 
     # ---------------------------------------------------------------- events
 
-    def handle_event(self, env):
-        """One envelope of tab.events. Returns the trigger it queued, or None."""
-        body = env.get("body") if isinstance(env, dict) else None
-        if not isinstance(body, dict):
-            return None
+    def handle_event(self, body):
+        """One event of the feed. Returns the trigger it queued, or None."""
         event = str(body.get("event") or "")
         tab = str(body.get("tab") or "")
-        if not TAB_RE.match(tab) or event not in ("start", "turn", "status", "blocked", "cwd"):
+        if not TAB_RE.match(tab) or event not in ("start", "status", "blocked", "cwd"):
             return None
         now = float(self.clock())
         with self._cond:
@@ -345,14 +338,12 @@ class Summarizer:
                     del self._queue[tab]
                     self.log("summary %s: drop the queued %s, a new request started" % (tab, drop["trigger"]))
                 return None
-            if event == "status" and state not in ("done", "idle"):
-                return None
             if event == "cwd" and state == "working":
                 return self._skip(tab, "cwd", "the tab is working")
             trigger = TRIGGERS[event]
             st["body"] = dict(body)
             st["changed_at"] = now
-        if tab in self._unlisted or _is_sysop(body):
+        if tab in self._unlisted:
             return self._skip(tab, trigger, "the sysop's own tab")
         if not self.watching(now):
             return self._skip(tab, trigger, self._nobody() + ", remembered")

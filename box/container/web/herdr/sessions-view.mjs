@@ -1,5 +1,5 @@
-// The sessions of the box that have no terminal now, as the Studio shows them under its tabs: a copy of what the core says of the parked ones. A tab
-// itself is a terminal or a chat, and names its session in the label `swarmbox.session`.
+// The sessions of the box as the core says them, for what the Studio does not see in a tab: the parked ones, which have none, what an agent asks and
+// since when it gives no sign of life. A tab is a terminal or a chat, and names its session in the label `swarmbox.session`.
 import fs from 'node:fs';
 import path from 'node:path';
 import { HOME } from './tab-facts.mjs';
@@ -13,6 +13,7 @@ export function createSessionsView({ core, labels, show, home = HOME, waitMs = N
     const cwd = path.join(s.folder.root === 'home' ? home : '/', s.folder.path);
     return { id: s.id, title: s.title, agent: s.agent || 'shell', cwd, worktree: s.worktree, missing_cwd: !fs.existsSync(cwd) };
   };
+  const byTab = (tabs, of) => Object.fromEntries((tabs || []).map((t) => [t.address, of(all.get((t.labels || {})['swarmbox.session']))]).filter(([, v]) => v));
   const view = {
     refresh: () => core.sessions().then((list) => { all = new Map(list.map((s) => [s.id, s])); show(); }, () => {}),
     told(e) {
@@ -20,10 +21,14 @@ export function createSessionsView({ core, labels, show, home = HOME, waitMs = N
       const was = all.get(session.id);
       if (was && was.revision >= session.revision) return;
       if (session.state === 'closed') all.delete(session.id); else all.set(session.id, session);
-      if ([was, session].some((s) => s && s.state === 'parked')) show();
+      const shown = (s) => JSON.stringify(s ? [s.state === 'parked' ? s : null, s.waits_for, s.stuck_since] : [null, null, null]);
+      if (shown(was) !== shown(session)) show();
     },
     get: (id) => all.get(id) || null,
     parked: () => [...all.values()].filter((s) => s.state === 'parked').map(parked),
+    /** { tab: what its agent asks } and { tab: { since_ms } } of the stuck ones (docs/stuck-detector.md). */
+    asks: (tabs) => byTab(tabs, (s) => s && s.waits_for),
+    stuck: (tabs) => byTab(tabs, (s) => s && s.stuck_since && { since_ms: Date.parse(s.stuck_since) }),
     /** The session of a tab: null when the tab is gone, '' when the core has not named it in time (it is away). */
     async of(address) {
       for (const until = Date.now() + waitMs; ; await new Promise((ok) => { setTimeout(ok, 50); })) {

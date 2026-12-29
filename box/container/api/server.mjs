@@ -19,14 +19,6 @@ async function bodyOf(req) {
   try { return JSON.parse(Buffer.concat(parts).toString('utf8')); } catch (_) { throw badRequest('the body is not JSON'); }
 }
 
-/** The number `name` of a query, from 1 to `max`, which it also is when it is not given. */
-export function numberIn(q, name, max) {
-  if (!q.has(name)) return max;
-  const n = Number(q.get(name));
-  if (!Number.isInteger(n) || n < 1) throw badRequest(`${name} is not a number from 1 on`);
-  return Math.min(n, max);
-}
-
 /**
  * `answer({ method, parts, query, body })`: `parts` are the words of the address after /v1; `body(schema)` is what was sent, checked. It gives an
  * object, or { type, raw } for bytes. `channels`: what the WebSocket gives besides the events of `journal` (listen.mjs).

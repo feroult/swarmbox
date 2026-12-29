@@ -552,11 +552,13 @@ def write_now(repo, store, events_file, generator=default_generator, clock=time.
 
 
 class AutoContext:
-    """Background subscriber on `tab.events` that keeps a digest for the commit each agent works on, and records the sessions that start
+    """Follows the feed of the sessions, and the launchers on `tab.events` of the bus, to keep a digest for the commit each agent works on, and records the sessions that start
     with one. A carry-forward is done at once in the subscriber thread (the launcher of a session may be waiting for it); a model call is
     queued for the worker thread. Every outcome other than 'have' is one `autocontext <repo>@<commit>: ...` line in the service log."""
 
-    def __init__(self, bus, paths, generator=None, clock=time.time, log=None, backoff=(1.0, 5.0), env=None, prefetch_dirs=None):
+    def __init__(self, feed, bus, paths, generator=None, clock=time.time, log=None, backoff=(1.0, 5.0), env=None, prefetch_dirs=None):
+        self.feed = feed
+        self.unfollow = None
         self.bus = bus
         self.prefetch_dirs = prefetch_dirs  # () -> folders whose repositories get a digest when the service starts (known_dirs)
         self.store = Store(digests_dir(paths))
@@ -587,6 +589,7 @@ class AutoContext:
             self.log("autocontext: cannot make %s: %s" % (self.store.root, e))
         if self.prefetch_dirs is not None:
             self.prefetch(self.prefetch_dirs())
+        self.unfollow = self.feed.follow(self.handle_event)
         self.thread = threading.Thread(target=self._run, name="sysop-autocontext", daemon=True)
         self.thread.start()
         self.worker = threading.Thread(target=self._work, name="sysop-autocontext-worker", daemon=True)
@@ -596,6 +599,8 @@ class AutoContext:
         self.stopping = True
         with self._cond:
             self._cond.notify_all()
+        if self.unfollow is not None:
+            self.unfollow()
         sub = self.sub
         if sub is not None:
             try:
@@ -619,7 +624,7 @@ class AutoContext:
                         if self.stopping:
                             break
                         try:
-                            self.handle_event(env)
+                            self.handle_event(env.get("body") if isinstance(env, dict) else None)
                         except Exception as e:
                             self.log("autocontext event error: %r" % (e,))
                 except busclient.BusError:
@@ -635,11 +640,10 @@ class AutoContext:
                 self._cond.wait(wait)
             wait = min(hi, wait * 2)
 
-    def handle_event(self, env):
-        """One envelope of tab.events. A `session` from an agent's launcher is recorded; any event of an agent tab (the launcher's
-        `prepare` and `session`, the gateway's turns) gets its commit a file. Returns what happened to the commit ('have', 'carried', None
+    def handle_event(self, body):
+        """One event of a tab. A `session` from an agent's launcher is recorded; any event of an agent tab (the launcher's `prepare` and
+        `session`, from the bus, and what the feed says of its turns) gets its commit a file. Returns what happened to the commit ('have', 'carried', None
         when there is no file yet), or False when the event is not about an agent in a repository."""
-        body = env.get("body") if isinstance(env, dict) else None
         if not isinstance(body, dict):
             return False
         cwd = str(body.get("cwd") or "")

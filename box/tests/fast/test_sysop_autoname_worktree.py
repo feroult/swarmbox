@@ -21,6 +21,7 @@ if SYSOP_LIB not in sys.path:
 from swarmbox_sysop import audit as auditmod  # noqa: E402
 from swarmbox_sysop import autoname  # noqa: E402
 from swarmbox_sysop import config as sysop_config  # noqa: E402
+from swarmbox_sysop import feed  # noqa: E402
 from swarmbox_sysop import history as sysop_history  # noqa: E402
 from swarmbox_sysop import mcpserver  # noqa: E402
 from swarmbox_sysop import paths as sysop_paths  # noqa: E402
@@ -90,7 +91,7 @@ class AutoNamerTest(unittest.TestCase):
                 calls.append({"cwd": cwd, "agent": ag, "title": title, "screen": scr, "requests": requests})
             return suggested[0]
         return autoname.AutoNamer(
-            bus=None,
+            feed=None,
             paths=self.paths,
             audit=self.audit,
             tabs=tabs,
@@ -102,8 +103,8 @@ class AutoNamerTest(unittest.TestCase):
         )
 
     @staticmethod
-    def _turn(cwd="/home/a/api", event="turn"):
-        return {"body": {"event": event, "tab": "t1", "cwd": cwd, "agent": "claude"}}
+    def _turn(cwd="/home/a/api", event="status"):
+        return {"event": event, "tab": "t1", "cwd": cwd, "agent": "claude"}
 
     def test_autonamer_renames_on_turn_respects_user_lock_busy_and_backoff(self):
         tabs = FakeTabs(
@@ -162,7 +163,7 @@ class AutoNamerTest(unittest.TestCase):
         self.assertEqual(tabs.tabs[0]["title"], "My Custom Name")
 
     def test_backoff_steps_grow_and_stop_at_the_last(self):
-        namer = autoname.AutoNamer(bus=None, paths=self.paths, tabs=FakeTabs([], {}))
+        namer = autoname.AutoNamer(feed=None, paths=self.paths, tabs=FakeTabs([], {}))
         self.assertEqual([namer.cooldown_for(n) for n in range(6)], [0.0, 180.0, 600.0, 1800.0, 3600.0, 3600.0])
 
     def test_keep_answer_waits_recheck_only_on_a_named_tab_and_unchanged_input_never_calls(self):
@@ -352,9 +353,8 @@ class AutoNamerTest(unittest.TestCase):
         tabs, reqs, calls, namer = self._named(answers)
         reqs[0].append("agora mude o cache do checkout")
         answers[0] = "Cache do Checkout"                        # a request came meanwhile: a new subject, and its backoff holds
-        for event in ("turn", "status"):
-            self.now += 1.0
-            self.assertIsNone(namer.handle_event(self._turn(event=event)))
+        self.now += 1.0
+        self.assertIsNone(namer.handle_event(self._turn()))
         self.assertEqual((len(calls), tabs.tabs[0]["title"]), (2, "Popover"))
 
     def test_a_new_subject_seen_in_the_backoff_is_still_judged_after_it(self):
@@ -376,15 +376,15 @@ class AutoNamerTest(unittest.TestCase):
             tabs.tabs[0].update(title="Meu Nome", title_source="user")
             return "Login OAuth"
 
-        namer = autoname.AutoNamer(bus=None, paths=self.paths, tabs=tabs, namer=namer_fn, clock=lambda: self.now,
+        namer = autoname.AutoNamer(feed=None, paths=self.paths, tabs=tabs, namer=namer_fn, clock=lambda: self.now,
                                    requests=lambda a, c: ["corrija o login oauth agora"])
         self.assertIsNone(namer.handle_event(self._turn()))
         self.assertEqual((tabs.tabs[0]["title"], tabs.renames), ("Meu Nome", []))
 
-    def test_the_bus_is_read_while_a_naming_call_runs(self):
-        # the bus drops what comes for a subscriber that is not reading: a `start` lost during another tab's call left its tab unnamed
+    def test_the_feed_goes_on_while_a_naming_call_runs(self):
+        # a `start` lost, or held, during another tab's call left its tab unnamed
         tabs = FakeTabs([{"tab": "t1", "name": "api", "cmd": "claude"}, {"tab": "t2", "name": "web", "cmd": "claude"}], {})
-        calling, release, read, named = (threading.Event() for _ in range(4))
+        calling, release, named = (threading.Event() for _ in range(3))
         self.addCleanup(release.set)
 
         def namer_fn(cwd, ag, title, scr, requests=None):
@@ -395,29 +395,15 @@ class AutoNamerTest(unittest.TestCase):
             named.set()
             return "Cache do Checkout"
 
-        class Sub:
-            def __iter__(self):
-                yield {"body": {"event": "turn", "tab": "t1", "cwd": "/home/a/api", "agent": "claude"}}
-                calling.wait(10)
-                yield {"body": {"event": "start", "tab": "t2", "cwd": "/home/a/web", "agent": "claude"}}
-                read.set()                   # asked for the next one: the start was taken
-                release.wait(10)
-                named.wait(10)
-
-            def close(self):
-                pass
-
-        class Bus:
-            def subscribe(self, topic, group):
-                return Sub()
-
-        namer = autoname.AutoNamer(bus=Bus(), paths=self.paths, tabs=tabs, namer=namer_fn, grace=0.0,
+        events = feed.Feed(self.paths, core=None)
+        namer = autoname.AutoNamer(feed=events, paths=self.paths, tabs=tabs, namer=namer_fn, grace=0.0,
                                    requests=lambda a, c: ["corrija o assunto da pasta %s" % c])
         namer.start()
         self.addCleanup(namer.worker.join, 10)
         self.addCleanup(namer.stop)
+        events.tell("status", {"tab": "t1", "cwd": "/home/a/api", "agent": "claude", "title": "", "title_source": "", "state": "idle"})
         self.assertTrue(calling.wait(10))
-        self.assertTrue(read.wait(5), "the bus was not read during the call")
+        events.tell("start", {"tab": "t2", "cwd": "/home/a/web", "agent": "claude", "title": "", "title_source": "", "state": "working"})   # held by nobody
         self.assertFalse(named.is_set())
         release.set()
         self.assertTrue(named.wait(10), "the request that came during the call was not evaluated")
@@ -454,7 +440,7 @@ class AutoNamerTest(unittest.TestCase):
                 raise autoname.NamerError("claude -p exit 1: Not logged in")
             return "Login OAuth"
 
-        namer = autoname.AutoNamer(bus=None, paths=self.paths, tabs=tabs, namer=namer_fn, clock=lambda: self.now,
+        namer = autoname.AutoNamer(feed=None, paths=self.paths, tabs=tabs, namer=namer_fn, clock=lambda: self.now,
                                    log=logs.append, requests=lambda a, c: ["corrija o login oauth agora"])
         self.assertIsNone(namer.handle_event(self._turn()))
         self.assertIn("Not logged in", logs[-1])

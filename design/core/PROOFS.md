@@ -217,3 +217,26 @@ PASS and nothing more is told  1006 ms
 ALL PASS
 exit 0
 ```
+
+`tests/e2e/restart.sh codex`: exit 0, ALL PASS. `tests/e2e/worktrees.sh codex`: 6 steps, exit 0, ALL PASS.
+
+### 3.6 The Sysop follows the core
+
+`tests/e2e/bots_sysop.sh` with a real model (Claude), Web Studio on. The last line was run alone, after its own message was corrected.
+
+```
+PASS a new box says it is not installed, and it works once it is
+PASS it answers, and who listens gets it word by word and holds the same view as who asks (9 pieces)
+PASS it asks before it types in a terminal: refused it does not, allowed it does (asked 1)
+PASS what it is told to remember is in its memory and outlives the conversation
+PASS a routine is made by words, runs, is paused and ends (every 60 s)
+PASS a command in a terminal ends while the engine is down: who asked to be told is told, once
+PASS a turn is stopped; another waits for its end
+PASS the service of the bots is killed in the middle of a turn: the turn goes on, nothing is lost or told twice
+PASS the engine is killed in the middle of a turn: the turn ends and says why, the engine comes back, and it answers (failed, lost)
+PASS the panel of the Web Studio asks and shows it
+PASS an agent in a terminal gets its name from what it was asked, and the box says what it waits for (Fence Paint Color · answer: Do you prefer red or blue for your garden fence? (Red · Blue))
+```
+
+Fast suite 263 files, 0 failed, 29 s. Slow suite in its container: 21 files, 169 tests, 0 failed. Image smoke test: 20 steps, 6 skipped (they need
+nested Podman in the box, which this machine cannot give).

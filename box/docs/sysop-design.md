@@ -3,7 +3,7 @@
 Status: implemented; this page keeps the decisions that hold in the code today and why. How to use the sysop: [sysop.md](sysop.md).
 
 The code is `container/addons/sysop/lib/swarmbox_sysop/` (the service, the MCP server, the brain runtime, automations, sessions, the
-sentinel, summaries), the agents' `agent/brain.py` and `agent/agent.conf` (what each CLI needs), and the Web Studio's
+feed of the sessions, summaries), the agents' `agent/brain.py` and `agent/agent.conf` (what each CLI needs), and the Web Studio's
 `container/web/herdr/` (`bots-link.mjs`, `bots-view.mjs`, `public/app/sysop-chat.js`), which knows it only by the bots service ([bots.md](bots.md)).
 
 ## Why a CLI brain behind MCP
@@ -151,12 +151,10 @@ next tool result (see "Steering"). The plain `BrainAdapter` is the fallback for 
 home and `/dev`, `RLIMIT_FSIZE` and the death signal. With no token in the environment it does not read the user's login, unless
 `SWARMBOX_SYSOP_FAST_USE_TAB_LOGIN=1`.
 
-**`ObserverAdapter`** (`observer_adapter.py`) reads the agents in the tabs, most structured first:
-- L0, native signals: the OSC 7501 status herdr-core reports (the sentinel's input);
+**`observer_adapter.py`** reads the agents in the tabs, most structured first:
+- L0, native signals: the OSC 7501 status herdr-core reports ;
 - L1, the agent's own transcript, bound to the tab by `<SB_RUN_DIR>/tabs/<tab>.session.json`, by the `.jsonl` the process holds open
   (`/proc/<pid>/fd`, Codex), or by an SQLite query filtered by folder and start time (OpenCode); ambiguous bindings fall through;
-- L2, `parse_dialog`: a structured description of an open dialog, with `fallback: "raw_lens"` and no options when they cannot be read with
-  confidence (clients then invent no buttons). It lives in `observer_adapter.py`, not in each agent's `screen.py`;
 - L3, the redacted screen.
 
 **The `read_agent_activity` boundary.** The agents' folders (`.claude`, `.gemini`, `.codex`, OpenCode's) also hold their logins, so
@@ -167,22 +165,17 @@ data with a nonce.
 
 ## Events and stalls
 
-The sentinel (`sentinel.py`, a thread of `swarmbox-sysop serve`) observes herdr-core directly, with no model and no Web Studio, and
-publishes on the bus over one persistent connection (`busclient.Bus`, no process per event):
-- `box.events`: six turn events, `agent.turn.started`, `agent.activity`, `agent.dialog.opened`, `agent.dialog.resolved`, `agent.stalled`,
-  `agent.turn.ended`, plus `tab.gone` (`box_events.py`). `agent.activity` is ephemeral (at most one a second): never journalled, audited or
-  pushed. Tokens, single reads and test output stay in the transcript, read on demand.
-- `tab.events` (`start`, `turn`, `status`, `blocked`, `cwd`), which the namer, the summaries and the digests follow, so they work headless.
-  The gateway also still emits `tab.events` (`emitBusTabEvents` in `session-hub.mjs`).
-- `<SB_RUN_DIR>/sysop/sentinel.json` (dialogs, stalled tabs, pulses) and `activity.json`, which the Studio and `box_state` read.
+The Sysop does not watch the tabs: the core of the box does ([core.md](core.md)). `feed.py`, a thread of the service, asks the core for its events
+one held page after another (`GET /v1/events?after=…&wait_s=50`), finds the tab of each session (`swarmbox-tabs list`, by the session it names) and
+gives each part what concerns a tab: `start`, `status`, `blocked`, `resumed`, `stalled`, `cwd`, `gone`. The triggers and the follow-ups, the names, the
+summaries and the digests follow it in the same process; a shell is told only to the triggers. No model, no Web Studio and no bus are in the way.
 
-**The stall rule.** herdr-core's event stream carries no output bytes, and a terminal's `status_ms` alone fails: a 12-minute build stays
-`working` while it prints. Attaching to every terminal would duplicate every PTY. So every 30 s, and only for tabs that are working or whose
-agent reports no status, the sentinel compares three independent signals: the bound transcript's size and mtime, a hash of the screen, and
-the foreground process's CPU time (`/proc/<pid>/stat`). `agent.stalled` is emitted only when all three stood still for the threshold (600 s,
-`SWARMBOX_SYSOP_STALL_SECONDS`; there is no config key), never for an editor, pager, `ssh` or REPL in the foreground.
+- **Nothing is missed over a restart of the service**: the cursor and what was known of each session are in `<SB_RUN_DIR>/sysop/feed.json`.
+- **When the core cannot go on from there** (another journal) the sessions of now are compared with the known ones, and what changed is told once.
+- **While the core does not answer**, the triggers look at the tabs every 3 s themselves.
+- An agent is `stalled` when the core says so (`stuck_since`, [stuck-detector.md](stuck-detector.md)). There is one detector in the box.
 
-**The brain never sees the raw stream.** The deterministic parts consume `box.events`; the brain gets `box_state`, the goal or trigger that
+**The brain never sees the raw stream.** The deterministic parts follow the feed; the brain gets `box_state`, the goal or trigger that
 woke it, and facts on demand (`read_agent_activity`, `read_tab`).
 
 ## Fire and forget
@@ -195,7 +188,7 @@ later goal takes the result.
   listed, paused and cancelled like any other. A one-shot `done` trigger on a tab that works becomes one too.
 - **A state, not a change** (`FollowWatch`). A trigger that fires on a change misses a turn that ended before it was kept, and takes the end of
   the turn that went on for the answer to a message queued behind it. A follow-up asks whether the tab is at rest, and stayed so for
-  `FOLLOW_QUIET` (4 s). Events of `box.events` say it at once; a look at the tab list every `FOLLOW_CHECK` (15 s), only while a follow-up is
+  `FOLLOW_QUIET` (4 s). The feed says it at once; a look at the tab list every `FOLLOW_CHECK` (15 s), only while a follow-up is
   pending, covers a missed event and a restart. An agent that reports no state is at rest when two looks show the same screen.
 - **A dialog on the way** starts a run that says what the agent asks, once per dialog, and the follow-up stays for the end.
 - **Delivered, not dropped**: a follow-up whose turn comes while its last run still goes, or the queue is full, runs later; one whose run was
@@ -213,13 +206,11 @@ later goal takes the result.
   policy, audit or panel; Antigravity's holds the turn open. So `schedule` and `trigger` are the sysop's tools and the service keeps them
   (`automations.json`, under an flock, written by the server, the CLI, the Studio and the service). The names and shape follow `CronCreate`
   (a cron line, a prompt), so a model knows how to use them.
-- **Triggers are fed by `box.events`.** `blocked`, `idle`, `working`, `done`, `stalled` and `gone` fire from the sentinel's events
-  (`service.watch_box_events`, `TriggerWatch.on_event`), with no polling; only `text` triggers (a regex on the screen) read the screen, every
-  3 s, and only their tabs. Without the sentinel the thread polls `swarmbox-tabs list` as a fallback.
-- **A shell has a state too.** It reports none, so the sentinel reads it from the foreground program (`policy.shell_state`): working
-  while a command runs, and the command's end is a turn end (`done`). Those go on `box.events` only, never `tab.events` (the namer, the
-  summaries and the digests do not spend on a shell), with no stall probe (a quiet build is not stuck). A trigger `idle` on a shell is
-  made `done`.
+- **Triggers follow the feed.** `blocked`, `idle`, `working`, `done`, `stalled` and `gone` fire on what the core tells
+  (`service.handle_event`, `TriggerWatch.on_event`), with no polling; only `text` triggers (a regex on the screen) read the screen, every
+  3 s, and only their tabs. `done` and `idle` are one thing for who waits: the turn is over.
+- **A shell has a state too**: it works while a command runs in it, and the end of the command is the end of a turn. The namer, the
+  summaries and the digests do not spend on a shell, and a quiet build is never stuck.
 - **A promise needs a trigger.** A goal ends at `done`, so "I will tell you when it ends" holds only with an automation behind it. The
   prompt says so, and `done` is refused once (`left_running`) while a command the goal typed in a shell still runs with no trigger on
   that tab and no schedule of the goal; a second `done` is taken, for a command meant to keep running (a server).
@@ -273,7 +264,7 @@ folder. It is shown as the tooltip of the Studio's tab card.
   text.
 - **The JSON answer**: one object `{"text", "attention"}`; anything else becomes plain text (its first 300 characters, `attention: none`). A
   failure keeps the previous summary; there is no retry of its own.
-- **Event-driven**, following `tab.events`, with no polling.
+- **Event-driven**, following the feed, with no polling.
 - **Cost gates**, cheapest first: `sysop.summaries` (`auto` only while someone watches: a connected Web
   Studio page, both through `watching.json`, so a box nobody looks at spends nothing, and a crashed gateway stops the spending within 30 s);
   never the sysop's own tab or a quiet shell; not twice for the same input; per tab one every 20 s and 30 an hour; per box one call at a time
@@ -296,7 +287,7 @@ audit); what is split is what mixes contexts or serialises work.
 | conversation (`conversation.json`), CLI session id, stop and restart notes | notes (`notes/`): every goal of every session lists them |
 | resident brain, brain home, MCP socket | automations (`automations.json`); a trigger's run goes to the session that made it, a schedule's to `default` |
 | queue (`max_goals` each), current goal, stop | audit file, system events |
-| optional scope and autonomy override (`sessions.json`) | tab names, tab summaries, digests, the sentinel |
+| optional scope and autonomy override (`sessions.json`) | tab names, tab summaries, digests |
 
 - **The scope is a hint**: a non-`all` scope adds one line to the goal's text (`service.execute`); the MCP server keeps it in its context but
   enforces nothing.

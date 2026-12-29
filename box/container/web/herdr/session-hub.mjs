@@ -1,4 +1,4 @@
-// Resident event hub: bus tab events, snapshot broadcasting, and the turns of the bot as they are written (/ws/events).
+// Resident event hub: snapshot broadcasting, and the turns of the bot as they are written (/ws/events).
 
 import { createHash } from 'node:crypto';
 import {
@@ -6,34 +6,15 @@ import {
   activeTab,
   detectTerminalAgent,
   listInstalledAgents,
-  publishTabEvent,
   readSavedTheme,
-  readSentinel,
   readWorktreePrefs,
-  terminalCwd,
 } from './hc-client.mjs';
 import { enrichTerminalsWithRepo } from './repo-discovery.mjs';
-import { statusSeen, stuckOf, stuckThresholdMs, transcriptMtimeMs } from './agents.mjs';
+import { stuckThresholdMs } from './agents.mjs';
 import { botsOf, joined } from './bots-link.mjs';
 import { chatsOf } from './chat-link.mjs';
 import { followSettings } from './settings-file.mjs';
 import { readStackLoading } from './stack-loading.mjs';
-
-// stuckTerminals(terms, now, env) -> { address: { since_ms } } for the agents that say `working` and whose status (state, progress or
-// message: statusSeen) and transcript have not moved for SWARMBOX_STUCK_MINUTES (docs/stuck-detector.md). Only `since_ms` goes to the
-// pages (each one counts the minutes itself), so a quiet tab does not change the snapshot every tick. mtimeOf(address, env) reads a
-// transcript's time (the hub caches it); seen (a Map) keeps each tab's status fingerprint between calls.
-export function stuckTerminals(terms, now = Date.now(), env = process.env, mtimeOf = transcriptMtimeMs, seen = null) {
-  const threshold = stuckThresholdMs(env);
-  const out = {};
-  if (!threshold) return out;
-  for (const t of terms || []) {
-    if (!t || !t.address || !t.status || t.status.state !== 'working') continue;
-    const s = stuckOf(t.status, t.status_ms, mtimeOf(t.address, env), now, threshold, statusSeen(t.address, t.status, t.status_ms, now, env, seen));
-    if (s) out[t.address] = { since_ms: s.since_ms };
-  }
-  return out;
-}
 
 const withAgent = (t) => ({ ...t, agent: detectTerminalAgent(t) || (t.labels && t.labels['swarmbox.agent']) || '' });
 
@@ -41,37 +22,12 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, sess
   let currentTheme = readSavedTheme();
   let lastBroadcastHash = '';
   let lastSentHash = '';
-  const lastTabCwd = new Map();
-  const lastTabState = new Map();
   const pollMs = options.sysopPollMs || 600;
   // The prompts sent to each agent tab (prompt-store.mjs): the newest one of each in every snapshot, the list on request
   const promptStore = options.promptStore || null;
   // The order of the agent list (layout-store.mjs) and the last answer of each quiet agent (last-reply.mjs), in every snapshot
   const layoutStore = options.layoutStore || null;
   const replyReader = options.replyReader || null;
-
-  // The stuck check reads each working tab's transcript time (a session file and a stat): kept per tab for about a poll interval, so a
-  // burst of events or a poll right after one reads it once
-  const mtimeCache = new Map();
-  const seenCache = new Map();
-  function cachedTranscriptMtime(address, env) {
-    const chat = chatsOf(hc).chat(address);
-    if (chat) return chat.last_ms || 0;
-    const now = Date.now();
-    const hit = mtimeCache.get(address);
-    if (hit && now - hit.at < pollMs) return hit.value;
-    const value = transcriptMtimeMs(address, env);
-    mtimeCache.set(address, { at: now, value });
-    return value;
-  }
-  // With the caches go the last cwd and state seen per tab: a tab that is gone keeps no entry in any of the four.
-  function pruneMtimeCache(terms) {
-    if (mtimeCache.size === 0 && seenCache.size === 0 && lastTabCwd.size === 0 && lastTabState.size === 0) return;
-    const live = new Set((terms || []).map((t) => t && t.address));
-    for (const map of [mtimeCache, seenCache, lastTabCwd, lastTabState]) {
-      for (const k of map.keys()) if (!live.has(k)) map.delete(k);
-    }
-  }
 
   // the newest message of every tab: a terminal's from its store, a chat's from the chat
   const lastPrompts = (terms) => ({ ...(promptStore ? promptStore.lastByTab(terms) : {}), ...chatsOf(hc).prompts() });
@@ -85,14 +41,14 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, sess
     const worktree_prefs = readWorktreePrefs();
     const installed_agents = listInstalledAgents();
     const repo_statuses = worktrees.repositories();
-    // The bot's line about each tab and the sentinel's state (dialogs, stalled, pulses).
+    // The bot's line about each tab.
     const summaries = botsOf(hc).summaries();
-    const sentinel = readSentinel();
     // the tabs whose shell is loading a project's environment (bashrc.sh's marks): the Studio's loader covers them
     const stack_loading = readStackLoading(rawTerminals);
     // the working agents that have been silent too long: a "possibly stuck" state, never an automatic action (docs/stuck-detector.md)
-    const stuck = stuckTerminals(rawTerminals, Date.now(), process.env, cachedTranscriptMtime, seenCache);
-    pruneMtimeCache(rawTerminals);
+    const stuck = sessions.stuck(rawTerminals);
+    // what each agent that waits asks, in one line
+    const asks = sessions.asks(rawTerminals);
     const stuck_minutes = stuckThresholdMs() / 60000;
     // the agent tabs (a label is enough: a tab whose agent has not started yet keeps its place)
     const agentTabs = terminals.filter((t) => detectTerminalAgent(t) || (t.labels && t.labels['swarmbox.agent']));
@@ -113,7 +69,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, sess
       installed_agents,
       chat: chatsOf(hc).up,
       summaries,
-      sentinel,
+      asks,
       stack_loading,
       stuck,
       stuck_minutes,
@@ -162,69 +118,6 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, sess
     }
   }
 
-  function emitBusTabEvents(ev, terminals) {
-    const type = ev && ev.type;
-    const addr = ev && ev.terminal;
-    if (addr) {
-      const t = (terminals || []).find((x) => x.address === addr);
-      if (!t) return;
-      const lbls = (t && t.labels) || {};
-      const st = (t.status && t.status.state) || 'idle';
-      const prevSt = lastTabState.get(addr) || '';
-      lastTabState.set(addr, st);
-      const cwd = terminalCwd(t);
-      lastTabCwd.set(addr, cwd);
-      const isTurn = type === 'turn';
-      const isFinishedWork = type === 'status' && prevSt === 'working' && (st === 'done' || st === 'idle');
-      // A tab that starts working is the user who just sent a request: the auto-namer names it a few seconds later
-      // (when the request was not cancelled), instead of at the end of a turn that may take minutes.
-      const isStart = type === 'status' && st === 'working' && prevSt !== 'working';
-      // A tab that goes to blocked waits on its own dialog: the sysop sums up what it asks (box/docs/sysop-design.md,
-      // "Tab summaries"). Once per transition; autoname takes only start, turn, status and cwd, so it ignores this one.
-      const isBlocked = st === 'blocked' && prevSt !== 'blocked';
-      if (isBlocked) {
-        publishTabEvent({
-          event: 'blocked',
-          tab: addr,
-          cwd,
-          agent: detectTerminalAgent(t) || 'shell',
-          state: st,
-          title: lbls['swarmbox.title'] || '',
-          title_source: lbls['swarmbox.title_source'] || '',
-        });
-      }
-      if (isTurn || isFinishedWork || isStart) {
-        publishTabEvent({
-          event: isTurn ? 'turn' : isStart ? 'start' : 'status',
-          tab: addr,
-          cwd,
-          agent: detectTerminalAgent(t) || 'shell',
-          state: st,
-          title: lbls['swarmbox.title'] || '',
-          title_source: lbls['swarmbox.title_source'] || '',
-        });
-      }
-      return;
-    }
-    for (const t of terminals || []) {
-      const cwd = terminalCwd(t);
-      const prevCwd = lastTabCwd.get(t.address);
-      lastTabCwd.set(t.address, cwd);
-      if (prevCwd && prevCwd !== cwd) {
-        const lbls = (t && t.labels) || {};
-        publishTabEvent({
-          event: 'cwd',
-          tab: t.address,
-          cwd,
-          agent: detectTerminalAgent(t) || 'shell',
-          state: (t.status && t.status.state) || 'idle',
-          title: lbls['swarmbox.title'] || '',
-          title_source: lbls['swarmbox.title_source'] || '',
-        });
-      }
-    }
-  }
-
   function snapshotHash(snap) {
     const payload = JSON.stringify({
       sysop: snap.sysop,
@@ -237,10 +130,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, sess
       summaries: snap.summaries,
       stack_loading: snap.stack_loading,
       stuck: snap.stuck,
-      // Only dialogs and stalled affect the snapshot/journal; pulses are ephemeral ControlFrames.
-      sentinel: snap.sentinel
-        ? { dialogs: snap.sentinel.dialogs || {}, stalled: snap.sentinel.stalled || {} }
-        : { dialogs: {}, stalled: {} },
+      asks: snap.asks,
     });
     return createHash('sha256').update(payload).digest('hex');
   }
@@ -258,12 +148,10 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, sess
   }
 
   hc.on('snapshot', () => {
-    const terms = hc.listSnapshot();
-    emitBusTabEvents(null, terms);
     sendSnapshot(buildSnapshot({ type: 'snapshot' }));
   });
 
-  // hc events come in bursts (a status tick of every agent, a resize, a tab opening): the bus hears each one at once, the pages get one
+  // hc events come in bursts (a status tick of every agent, a resize, a tab opening): the pages get one
   // snapshot per burst, built BURST_MS after its last event, or BURST_MAX_MS after its first while a steady stream goes on, and
   // only when something they show changed
   const BURST_MS = options.burstMs || 75;
@@ -294,12 +182,10 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, sess
     if (ptyBridge && typeof ptyBridge.onSizeEvent === 'function') {
       ptyBridge.onSizeEvent(event);
     }
-    const terms = hc.listSnapshot();
-    emitBusTabEvents(event, terms);
     queueBurst(event);
   });
 
-  // The settings of the box, the sentinel's state and what only time changes; broadcast only on actual changes.
+  // The settings of the box and what only time changes; broadcast only on actual changes.
   // Every 4th tick (~2.4s) when a browser is open, also refresh live foreground cwd/metadata.
   let pollTick = 0;
   const sysopTimer = setInterval(() => {
@@ -445,7 +331,5 @@ export function createSessionHub({ hc, eventClients = new Set(), worktrees, sess
     patchLayout,
     handleEventsConnection,
     stop,
-    // how many tabs the per-tab maps hold (test_long_session.py: they follow the live tabs)
-    tabMemory: () => ({ mtime: mtimeCache.size, cwd: lastTabCwd.size, state: lastTabState.size }),
   };
 }

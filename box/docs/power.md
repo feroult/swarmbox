@@ -175,8 +175,6 @@ The rules behind this, and why:
   tree (the foreground and the background look the same) and the transcript (a private format that holds content) are not read.
 - **The adapter is the addon's.** Reading Claude Code's hooks is in `agent/power.py` of the Claude addon; `swarmbox power hook
   AGENT` is generic, so another agent with hooks needs only its own adapter.
-- **Codex keeps `STATUS=none`** in its `agent.conf`. It reports OSC 7501 anyway and `swarmbox-tabs` passes that on, so a Codex turn
-  keeps the box awake. Changing `STATUS` would change the sysop's sentinel and transcript reader.
 
 ### What was measured
 

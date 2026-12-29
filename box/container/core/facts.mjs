@@ -13,10 +13,10 @@ const TURN = new Set(['working', 'waiting']);
 function after(s, f) {
   switch (f.what) {
     case 'turn_started': return { ...s, state: 'working', problem: null };
-    case 'waiting': return { ...s, state: 'waiting', asks: s.asks + 1, problem: null };
-    case 'answered': { const asks = Math.max(0, s.asks - 1); return { ...s, asks, state: asks ? 'waiting' : 'working' }; }
+    case 'waiting': return { ...s, state: 'waiting', asks: s.asks + 1, waits_for: s.waits_for || start(text(f.ask.title), 200) || null, problem: null };
+    case 'answered': { const asks = Math.max(0, s.asks - 1); return { ...s, asks, state: asks ? 'waiting' : 'working', waits_for: asks ? s.waits_for : null }; }
     default: return {
-      ...s, asks: 0, stuck_since: null, last_reply: f.said ? start(text(f.said), 280) : s.last_reply,
+      ...s, asks: 0, stuck_since: null, waits_for: null, last_reply: f.said ? start(text(f.said), 280) : s.last_reply,
       ...(f.outcome === 'failed' ? { state: 'failed', problem: { code: 'agent_error', message: 'the turn ended with an error' } } : { state: 'idle', problem: null }),
     };
   }
@@ -36,7 +36,7 @@ export function eventsOf(was, view, facts) {
   const out = [];
   let cur = was;
   if (!was) {
-    cur = facts.length ? { ...view, state: 'starting', problem: null, stuck_since: null, asks: 0, last_reply: null } : view;
+    cur = facts.length ? { ...view, state: 'starting', problem: null, stuck_since: null, waits_for: null, asks: 0, last_reply: null } : view;
     out.push({ type: 'session.opened', at: null, session: cur, data: {} });
   }
   facts.forEach((f, i) => {

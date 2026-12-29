@@ -35,11 +35,10 @@ const tabs = await import('./tabs.js');
 state.terminals = [
   { address: 'busy', name: 'api-server', status: { state: 'working' }, labels: {} },
   { address: 'idle', name: 'docs', status: { state: 'idle' }, labels: {} },
-  { address: 'dlg', name: 'web', status: { state: 'idle' }, labels: {} },
+  { address: 'dlg', name: 'web', status: { state: 'blocked' }, labels: {} },
   { address: 'sh', name: 'shell-1', labels: {} },
   { address: 'wt', name: 'shop', status: { state: 'working' }, labels: { 'swarmbox.worktree': '/w/shop-x', 'swarmbox.branch': 'sb/wt-x' } },
 ];
-state.sentinel = { dialogs: { dlg: { title: 'Allow?' } }, stalled: {} };
 const term = (id) => state.terminals.find((x) => x.address === id);
 const press = (id) => tabs.closeTab(term(id));
 const take = () => calls.splice(0);

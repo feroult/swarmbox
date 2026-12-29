@@ -226,7 +226,6 @@ Every key but `ID` is optional. The keys (`KEYS` in `swarmbox_agents.py`):
 | `PASSTHROUGH` | subcommands that get none of the words above | none |
 | `PRINT_FLAGS` | flags or subcommands of a one-shot call: no worktree guard | none |
 | `RESUME_ARGS`, `RESUME_FAST_FAIL_S`, `RESUME_SCOPE` | how a pin resumes the last conversation; a resume that fails within that many seconds says so in the tab and starts fresh; `cwd` or `global` (shown, changes no behaviour) | no resume, 4, `cwd` |
-| `STATUS` | `osc7501` or `none`: whether the sysop takes its reported state | `osc7501` |
 | `IDLE_MSG` | a regular expression (whole `msg`, any case): a `working` it reports with that `msg` is read as `idle`; the numbers in the `msg`, added up, are `background` (Claude Code: a turn over that left a shell or monitor running) | none |
 | `RESERVED_PREFIXES` | first characters of a text that are commands for it, never a prompt | `/ !` |
 | `ANSWER_ALLOW`, `ANSWER_DENY` | the keys (hc key names) that answer its permission dialog from the Allow / Cancel card | none: answer in its terminal |
@@ -254,9 +253,8 @@ The logins of the `AUTH_*` and `BRAIN_CONNECT*` keys are one store per agent (`s
 and, when that agent is the sysop's brain, the brain.
 
 Who declares what among the six: every agent declares `RESUME_ARGS` (`--continue`, Codex `resume --last`). `claude` and `agy` are the
-sysop's namers, digest writers and brains (`claude` with a `BRAIN` template and `brain.py`, `agy` with `brain.py`); `codex`, `grok` and
-`copilot` say `STATUS=none` for the sysop although they report OSC 7501, which `swarmbox-tabs` passes on. Only `claude` declares
-`ANSWER_*` keys. Every agent gets the box's MCP servers from its `agent/mcp.sh` ([mcp.md](mcp.md)).
+sysop's namers, digest writers and brains (`claude` with a `BRAIN` template and `brain.py`, `agy` with `brain.py`). All six report their state
+(OSC 7501), which `swarmbox-tabs` passes on. Only `claude` declares `ANSWER_*` keys. Every agent gets the box's MCP servers from its `agent/mcp.sh` ([mcp.md](mcp.md)).
 
 ### Hooks
 

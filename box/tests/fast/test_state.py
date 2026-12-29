@@ -193,14 +193,6 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(shells["s1"]["state"], "working", "a shell running `sleep 900` runs a command")
         self.assertFalse(agents["t1"]["stalled"], "an agent that says it waits on its command is not stalled")
 
-    def test_fresh_activity_seen_by_the_sentinel_is_not_stalled(self):
-        # status and transcript silent for 5 min, but the sysop's sentinel saw its screen move 30 s ago
-        with open(os.path.join(self.run_dir, "sysop", "activity.json"), "w", encoding="utf-8") as f:
-            json.dump({"schema": 1, "activity": {"t1": self.now_ms // 1000 - 30}}, f)
-        agents, _ = self.agent([self.stuck_tab("t1")])
-        self.assertFalse(agents["t1"]["stalled"])
-        self.assertLess(agents["t1"]["last_activity_s"], 60)
-
 
 class DetectAgent(unittest.TestCase):
     def test_the_names_an_agent_reports_map_to_its_command(self):

@@ -1,5 +1,5 @@
-"""The Sysop with a conversation of the Chat (docs/chat-mode.md): its own code, which knows no chat, finds one, reads it, prompts it, sees what
-it asks and answers it, through the real swarmbox-tabs and the real engine with the fake agent.
+"""The Sysop with a conversation of the Chat (docs/chat-mode.md): its own code, which knows no chat, finds one, reads it, prompts it and answers
+what it asks, through the real swarmbox-tabs and the real engine with the fake agent.
 
 Run: python3 tests/fast/test_sysop_chat.py
 """
@@ -15,7 +15,7 @@ import sysop_support as ss  # noqa: E402
 from chat_support import chat_world  # noqa: E402
 from tabs_support import TABS_PATH, FakeHc  # noqa: E402
 
-from swarmbox_sysop import mcpserver, paths, sentinel, tabsclient  # noqa: E402
+from swarmbox_sysop import mcpserver, paths, tabsclient  # noqa: E402
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
@@ -67,33 +67,6 @@ class SysopOnAChat(unittest.TestCase):
         ok("input", tab="The api", text="1{Enter}")
         self.state("done")
         self.assertIn("It is made.", ok("read_agent_activity", tab="The api"))
-
-    def test_the_sentinel_sees_its_turns_and_what_it_asks(self):
-        seen = []
-
-        class Bus:
-            def request(self, req, timeout=None):
-                seen.append((req["topic"], req["body"]))
-                return {"ok": True, "delivered": 1}
-        s = sentinel.Sentinel(Bus(), self.pth, tabs=self.tabs)
-        s.poll_once()
-        self.tabs.send(self.tab, run="ask")
-        self.state("blocked")
-        s.poll_once()
-        dialog = next(b["dialog"] for t, b in seen if b["event"] == "agent.dialog.opened")
-        self.assertEqual([o["label"] for o in dialog["options"]], ["Allow", "Deny"])
-        self.assertIn("make it", dialog["title"])
-        self.tabs.send(self.tab, input="2")
-        self.state("done")
-        s.poll_once()
-        self.assertIn("agent.dialog.resolved", [b["event"] for t, b in seen])
-        self.tabs.send(self.tab, run="slow")
-        self.state("working")
-        s.poll_once()
-        self.tabs.send(self.tab, input="{Esc}")
-        self.state("done")
-        s.poll_once()
-        self.assertEqual([b["event"] for t, b in seen][-5:], ["start", "agent.turn.started", "agent.activity", "status", "agent.turn.ended"])
 
 
 if __name__ == "__main__":

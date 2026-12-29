@@ -33,7 +33,7 @@ brain -> tool calls (MCP) -> host policy -> swarmbox-tabs -> herdr-core tab     
 
 | Tool | What it does |
 |---|---|
-| `box_state` | read-only world model (`swarmbox-state`): `section="workspace"` (default: active tab, `folders` with running agents, live OSC 7501 states, branch and pending worktrees for a repo, `was` (older names of a renamed tab), shells, parked sessions, installed agents), `"system"` (disk, memory, health, addons, MCP, nested containers), or `"all"`. A working agent also has `last_activity_s` (seconds since the newest of its status change, its transcript write and what the sentinel saw move, from `<SB_RUN_DIR>/sysop/activity.json`; left out when unknown) and `stalled` (true when the [stuck detector](stuck-detector.md) or the sentinel flags it and nothing newer moved, unless its status says it waits on a command it started). A shell has `state`: `working` while a program other than the shell runs in its foreground, else `idle` |
+| `box_state` | read-only world model (`swarmbox-state`): `section="workspace"` (default: active tab, `folders` with running agents, live OSC 7501 states, branch and pending worktrees for a repo, `was` (older names of a renamed tab), shells, parked sessions, installed agents), `"system"` (disk, memory, health, addons, MCP, nested containers), or `"all"`. A working agent also has `last_activity_s` (seconds since the newest of its status change and its transcript write; left out when unknown) and `stalled` (true when the [stuck detector](stuck-detector.md) flags it, unless its status says it waits on a command it started). An agent that waits has `asks`: what, in one line. A shell has `state`: `working` while a program other than the shell runs in its foreground, else `idle` |
 | `read_tab` | the text on a tab's screen now, with secrets removed and the highlighted parts marked `[sel]`, `[bg]`, `[err]` |
 | `read_agent_activity` | the last turns of a coding agent's tab (1 to 10, default 3) from its own session transcript: the requests, a summary of its calls, the files it changed; the redacted screen when no transcript can be bound to the tab. Read-only, secrets removed (refused when the filter fails), framed as untrusted data |
 | `run` | types text in a tab and presses Enter (a shell command, or a prompt for an agent; an agent that is working queues it); returns the settled screen. In a shell tab, `cwd` (an absolute path of an existing folder) runs the command there: the host types `cd -- '<cwd>' && <command>`, safely quoted; refused for an agent tab and for a missing folder. `then` (one line) is what the sysop does when the answer or the end comes, in a goal of its own ("It does not wait, it comes back", below) |
@@ -69,7 +69,7 @@ another. The `default` session always exists and cannot be archived; the CLI and
 - **Autonomy override.** A session may have its own level; it wins over the box's level for that session's goals.
 - **Two sessions, one tab.** While a `run` or `input` types into a tab, another session's typing into the same tab is refused at once ("tab
   ... is currently busy (being operated by session ...)"). There is no other limit on how many sessions work at once.
-- **Global, not per session:** the notes, the automations, the audit file, tab names, tab summaries, repository digests and the sentinel.
+- **Global, not per session:** the notes, the automations, the audit file, tab names, tab summaries, repository digests.
   An automation run always goes to the `default` session: its record names no session (the code would honour one that names a live,
   unarchived session, and falls back to `default` otherwise).
 - **Archive** hides a session and keeps its files; **unarchive** brings it back. A session whose brain had no goal for 15 minutes
@@ -374,7 +374,7 @@ It is made by `summary.py` with the `NAMER` the agents declare (no tools, no MCP
 and its redacted screen (the last 60 lines, at most 3000 characters). A summary decides nothing: it never feeds the brain, an approval or an
 automation.
 
-- **When.** At the end of a turn, when a tab becomes blocked, or when a tab that is not working changes folder (`tab.events`). A new request
+- **When.** At the end of a turn, when a tab becomes blocked, or when a tab that is not working changes folder. A new request
   makes the summary stale; the app shows it dimmed until the next one.
 - **Cost gates**, cheapest first, each skip one `summary <tab>: skip on <trigger>, <why>` line in `serve.log`: (1) `sysop.summaries`: with
   `auto`, only while someone watches, that is while a Web Studio page is connected (it keeps
@@ -387,11 +387,8 @@ automation.
 
 ## Stalled agents
 
-The sentinel, a thread of the service, watches the tabs through herdr-core with no model and publishes the agents' turn events on the bus
-(`box.events`). Every 30 seconds it probes the tabs that are working (and agents that report no status): an agent is **stalled** when its
-transcript, its screen and its process's CPU time all stayed still for 10 minutes (`SWARMBOX_SYSOP_STALL_SECONDS`). Editors, pagers, `ssh`
-and REPLs in the foreground are never stalled. A stalled agent shows in `box_state` (`stalled`) and in the Now view, and a
-trigger with `when: stalled` can act on it. The stuck detector of the tabs is a different, cheaper signal: [stuck-detector.md](stuck-detector.md).
+An agent is **stalled** when the box says that it gives no sign of life while it works: the rule and its threshold are in
+[stuck-detector.md](stuck-detector.md). It shows in `box_state` (`stalled`) and in the Now view, and a trigger with `when: stalled` can act on it.
 
 ## The panel
 
@@ -474,11 +471,9 @@ Besides the settings, the service reads these from the box's environment (`swarm
 |---|---|---|
 | `SWARMBOX_SYSOP_SANDBOX` | `1` | `0` runs the brain and the one-shot calls without Landlock |
 | `SWARMBOX_SYSOP_SESSION_TTL` | `900` | seconds an idle resident brain stays alive before it hibernates; `0` never |
-| `SWARMBOX_SYSOP_STALL_SECONDS` | `600` | seconds of stillness (transcript, screen and CPU) before the sentinel calls an agent stalled |
 | `SWARMBOX_SYSOP_START_GRACE` | `60` | seconds after a start before a schedule fires |
 | `SWARMBOX_SYSOP_AGENTS_SETTLE` | `60` | seconds after a start before the agents a restart stopped are named |
 | `SWARMBOX_SYSOP_NO_AGENTWATCH` | unset | `1` turns that check off |
-| `SWARMBOX_SYSOP_NO_SENTINEL` | unset | `1` runs the service without the sentinel (triggers then poll the tabs) |
 | `SWARMBOX_SYSOP_NO_AUTONAME` | unset | `1` turns the tab namer off whatever `sysop.autoname` says |
 | `SWARMBOX_SYSOP_PRESEED` | `1` | `0` sends a goal without the box state snapshot |
 | `SWARMBOX_SYSOP_FAST_USE_TAB_LOGIN` | unset | `1` lets the one-shot calls (namer, summaries, digests) use the login made in a tab when the box has no token for the agent; they keep the write sandbox |

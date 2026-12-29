@@ -688,7 +688,6 @@ export {
   readSavedTheme,
 } from './themes.mjs';
 
-export { readSentinel } from './sentinel-file.mjs';
 export { runCommand, runCommandEnv } from './commands.mjs';
 
 export {
@@ -703,5 +702,4 @@ export {
   listInstalledAgents,
   readWorktreePrefs,
   runWorktreeCmd,
-  publishTabEvent,
 } from './tab-facts.mjs';

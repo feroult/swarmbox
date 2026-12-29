@@ -13,7 +13,7 @@
 //   Ask sysop (the question in the composer). Where the sidebar shows the agents, only those that need you, failed or are stuck have
 //   a row, and the rest is a count ("2 working").
 // Built from the sysop snapshot (automations with their history, bots-view.mjs) and the tabs (state.terminals, the
-// stuck detector, the sentinel). It is drawn again only when what it shows changes; the relative times move in place.
+// stuck detector). It is drawn again only when what it shows changes; the relative times move in place.
 
 import { state, dom, actions } from './state.js';
 import { ICO_CLOCK_SVG, ICO_BOLT_SVG, tabState, tabStuck, tabDisplayName, tabAgentKind } from './icons.js';
@@ -641,10 +641,7 @@ export function missionAgents(terminals) {
     const st = tabStuck(tm);
     const axis = agentAxis(tabState(tm), { stuck: Boolean(st) });
     if (!(axis in AGENT_RANK)) continue;
-    const stalled = state.sentinel && state.sentinel.stalled && state.sentinel.stalled[tm.address];
-    const since = axis === 'stuck'
-      ? (st ? st.since_ms : (stalled && typeof stalled.since === 'number' ? stalled.since * 1000 : 0))
-      : Number(tm.status_ms || 0);
+    const since = axis === 'stuck' ? st.since_ms : Number(tm.status_ms || 0);
     out.push({ t: tm, axis, since });
   }
   return out.sort((a, b) => AGENT_RANK[a.axis] - AGENT_RANK[b.axis] || (b.since || 0) - (a.since || 0));

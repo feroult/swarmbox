@@ -1,12 +1,10 @@
-"""ObserverAdapter (L0-L3): structured observation of coding agents in SwarmBox tabs.
+"""Structured observation of coding agents in SwarmBox tabs.
 
 Implements graceful degradation from structured signals to screen fallback, driven by the
 agent registry (`swarmbox_agents`):
   L1: Session-bound transcript resolution (<SB_RUN_DIR>/tabs/<tab>.session.json,
       /proc/<pid>/fd open JSONL discovery, SQLite `time_created` filtering) and
       `read_activity(tab, turns=3)` returning structured recent turns + `files_changed`.
-  L2: `parse_dialog(agent_kind, screen_text, status)` returning a structured `DialogDescriptor`
-      with safe `fallback: "raw_lens"` when options cannot be extracted with confidence.
   L3: Screen fallback when L1 transcripts are unavailable or ambiguous.
 
 Security invariant: every transcript path is resolved via `os.path.realpath()` and validated
@@ -15,7 +13,6 @@ and any file matching `SECRET_FILES` / `SECRET_SUFFIXES` / `.env*`.
 
 Standard library only.
 """
-import hashlib
 import json
 import os
 import re
@@ -43,30 +40,6 @@ SECRET_FILES = frozenset({
 })
 SECRET_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".kdbx")
 
-# ---- L2 Dialog parsing patterns ----------------------------------------------------------------------
-
-_DIALOG_KINDS = frozenset({"permission", "question", "auth", "other"})
-_AUTH_RE = re.compile(r"\b(sign in|log ?in|authenticate|oauth|api key|token expired|authorize)\b", re.I)
-_DIALOG_SCREEN_RE = re.compile(
-    r"Do you want to|Enter to confirm|Esc to cancel|Esc to exit|"
-    r"Would you like to (?:run|apply|edit|write|execute)|Approve\?|Press enter to confirm|"
-    r"Yes, proceed|Yes, and don't ask again|approval required|"
-    r"Permission required|Allow once|Allow always|Allow for session|Approve tool",
-    re.I,
-)
-
-_NUMBERED_OPT_RE = re.compile(r"^\s*(?:[❯›>*•-]\s*)?(\d+)\s*[.)]\s+(.+?)\s*$")
-_BRACKET_OPT_RE = re.compile(r"\[([a-zA-Z0-9])\]\s*([A-Za-z][^|\[\]]{1,40})")
-_HIGH_RISK_RE = re.compile(
-    r"\b(rm\s+-rf|sudo\b|mkfs|dd\s+if=|chmod\s+777|git\s+push\s+(?:--force|-f)\b|"
-    r"git\s+reset\s+--hard|drop\s+table|drop\s+database|truncate\s+table|curl\b.*\|\s*(?:ba)?sh)\b",
-    re.I,
-)
-_MEDIUM_RISK_RE = re.compile(
-    r"\b(bash|shell|command|run|execute|git\s+push|git\s+commit|write|edit|delete|remove|"
-    r"install|npm|pip|apt|docker|podman|chmod|chown|mv|cp)\b",
-    re.I,
-)
 _FILE_EDIT_TOOLS = frozenset({
     "edit", "write", "multiedit", "notebookedit", "write_file", "edit_file",
     "apply_patch", "patch", "create_file", "replace_file_content", "multi_replace_file_content",
@@ -254,16 +227,6 @@ def _find_open_jsonl_for_agent(pid, agent_kind, home=None, env=None, proc_root="
             valid = validate_transcript_path(target, agent_kind, home=home, env=env)
             if valid:
                 return valid
-    return None
-
-
-def find_codex_transcript(pid, home=None, env=None, proc_root="/proc"):
-    """Inspect /proc/<pid>/fd to locate an open JSONL rollout transcript for a STATUS=none agent."""
-    for a in registry.agents():
-        if (a.get("status") or "").lower() == "none":
-            found = _find_open_jsonl_for_agent(pid, a["id"], home=home, env=env, proc_root=proc_root)
-            if found:
-                return found
     return None
 
 
@@ -758,185 +721,3 @@ def format_activity(act):
     else:
         lines.append("(no recent activity available)")
     return "\n".join(lines)
-
-
-# ---- L2 DialogDescriptor extraction ------------------------------------------------------------------
-
-def _option_id_and_style(label, idx):
-    low = label.lower()
-    if any(w in low for w in ("deny", "cancel", "reject", "abort", "no,", "no ", "decline")) or low in ("no", "n"):
-        return "deny", "danger"
-    if any(w in low for w in ("always", "all ", "session", "don't ask", "dont ask", "remember", "trust")):
-        return "allow_session", "secondary"
-    if any(w in low for w in ("yes", "allow", "approve", "proceed", "confirm", "accept", "continue", "ok")):
-        return "allow_once", "primary"
-    slug = re.sub(r"[^a-z0-9]+", "_", low).strip("_")[:24] or ("opt_%d" % idx)
-    return slug, ("primary" if idx == 1 else "secondary")
-
-
-def _classify_risk(kind, title, detail):
-    blob = "%s\n%s" % (title or "", detail or "")
-    if _HIGH_RISK_RE.search(blob):
-        return "high"
-    if kind == "permission" or _MEDIUM_RISK_RE.search(blob):
-        return "medium"
-    return "low"
-
-
-def _extract_options(lines):
-    """Extract structured options from the bottom region of a dialog screen."""
-    options = []
-    seen_ids = set()
-    tail = [ln for ln in lines if ln.strip()][-14:]
-    for ln in tail:
-        m = _NUMBERED_OPT_RE.match(ln)
-        if not m:
-            continue
-        key, label = m.group(1), m.group(2).strip()
-        if not label or len(label) > 100:
-            continue
-        oid, style = _option_id_and_style(label, len(options) + 1)
-        if oid in seen_ids:
-            oid = "%s_%s" % (oid, key)
-        seen_ids.add(oid)
-        options.append({"id": oid, "option_id": oid, "label": label, "key": key, "style": style})
-
-    if options:
-        return options
-
-    for ln in tail[-5:]:
-        found = _BRACKET_OPT_RE.findall(ln)
-        if len(found) >= 2:
-            for key, label in found:
-                lbl = label.strip().rstrip("/,")
-                oid, style = _option_id_and_style(lbl, len(options) + 1)
-                if oid in seen_ids:
-                    oid = "%s_%s" % (oid, key.lower())
-                seen_ids.add(oid)
-                options.append({"id": oid, "option_id": oid, "label": lbl, "key": key.lower(), "style": style})
-            return options
-    return []
-
-
-def _extract_title_and_detail(lines, status_msg=""):
-    """Extract concise title and optional detail from dialog lines."""
-    tail = [ln.strip() for ln in lines if ln.strip()][-18:]
-    body = []
-    for ln in tail:
-        if set(ln) <= {"─", "╌", "━", "-", "=", "═"}:
-            continue
-        if _NUMBERED_OPT_RE.match(ln):
-            continue
-        if re.search(r"Enter to confirm|Esc to cancel|Esc to exit|Press enter to confirm", ln, re.I):
-            continue
-        body.append(ln)
-
-    title = str(status_msg or "").strip()[:120]
-    detail_lines = []
-    for ln in body:
-        if not title and (
-            re.search(r"Do you want to|Would you like to|Permission|Approve|Allow|Bash|Edit|Write|\?$", ln, re.I)
-            or len(ln) <= 80
-        ):
-            title = ln[:120]
-        elif ln != title:
-            detail_lines.append(ln)
-
-    if not title:
-        title = (body[0][:120] if body else "Agent needs input")
-    detail = "\n".join(detail_lines[-4:]).strip()[:400] or None
-    return title, detail
-
-
-def _screen_has_dialog(agent_kind, screen_text):
-    if not screen_text:
-        return False
-    lines = screen_text.splitlines()
-    mod = registry.hook(agent_kind, "screen")
-    if mod is not None and hasattr(mod, "state"):
-        try:
-            if mod.state(lines) == "dialog":
-                return True
-        except Exception:
-            pass
-    bottom = "\n".join([ln for ln in lines if ln.strip()][-14:])
-    return bool(_DIALOG_SCREEN_RE.search(bottom))
-
-
-def parse_dialog(agent_kind, screen_text, status=None, tab="", clock=time.time):
-    """Parse an agent screen + optional OSC 7501 status into a structured `DialogDescriptor` or None.
-
-    Safe fallback invariant: when a dialog is detected (`status.state == "blocked"` or screen regex
-    matches) but `options[]` cannot be extracted with confidence, returns `options: []` and
-    `fallback: "raw_lens"`.
-    """
-    kind_agent = _norm_agent(agent_kind)
-    st = status if isinstance(status, dict) else {}
-    st_state = str(st.get("state") or "").split(":", 1)[0].strip().lower()
-    st_kind = str(st.get("kind") or "").strip().lower()
-    st_msg = str(st.get("msg") or "").strip()
-
-    is_blocked = st_state == "blocked"
-    screen = str(screen_text or "")
-    has_dialog = is_blocked or _screen_has_dialog(kind_agent, screen)
-    if not has_dialog:
-        return None
-
-    lines = screen.splitlines()
-    title, detail = _extract_title_and_detail(lines, status_msg=st_msg)
-    options = _extract_options(lines)
-
-    if st_kind in _DIALOG_KINDS:
-        dkind = st_kind
-    elif _AUTH_RE.search("%s %s" % (title, detail or "")):
-        dkind = "auth"
-    elif title.endswith("?") and not _MEDIUM_RISK_RE.search("%s %s" % (title, detail or "")):
-        dkind = "question"
-    else:
-        dkind = "permission"
-
-    risk = _classify_risk(dkind, title, detail)
-    fallback = None if options else "raw_lens"
-
-    safe_tab = re.sub(r"[^A-Za-z0-9_-]", "", str(tab or "t0"))[:24] or "t0"
-    digest = hashlib.sha1(("%s|%s|%s" % (safe_tab, title, detail or "")).encode("utf-8", "replace")).hexdigest()[:4]
-    dialog_id = "dlg_%s_%d_%s" % (safe_tab, int(clock()), digest)
-
-    return {
-        "dialog_id": dialog_id,
-        "kind": dkind,
-        "title": title,
-        "detail": detail,
-        "risk": risk,
-        "options": options,
-        "fallback": fallback,
-    }
-
-
-class ObserverAdapter:
-    """OO wrapper around L1-L3 observation functions for one agent kind."""
-
-    def __init__(self, agent_kind):
-        self.agent_kind = _norm_agent(agent_kind)
-
-    def resolve_transcript(self, tab=None, cwd=None, pid=None, created_ms=None,
-                           home=None, run_dir=None, now=None, env=None, proc_root="/proc"):
-        return resolve_transcript(
-            self.agent_kind, tab=tab, cwd=cwd, pid=pid, created_ms=created_ms,
-            home=home, run_dir=run_dir, now=now, env=env, proc_root=proc_root,
-        )
-
-    def parse_dialog(self, screen_text, status=None, tab="", clock=time.time):
-        return parse_dialog(self.agent_kind, screen_text, status=status, tab=tab, clock=clock)
-
-    def read_activity(self, tab, turns=3, tabs=None, cwd=None, pid=None, created_ms=None,
-                      home=None, run_dir=None, now=None, env=None, proc_root="/proc"):
-        return read_activity(
-            tab, turns=turns, tabs=tabs, agent_kind=self.agent_kind, cwd=cwd, pid=pid,
-            created_ms=created_ms, home=home, run_dir=run_dir, now=now, env=env, proc_root=proc_root,
-        )
-
-
-def get_observer(agent_kind):
-    """Return an ObserverAdapter instance for `agent_kind`."""
-    return ObserverAdapter(agent_kind)

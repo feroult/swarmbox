@@ -76,7 +76,7 @@ AREAS = {
         "test_sysop_mcp.py",
         "test_sysop_notes.py",
         "test_sysop_policy.py",
-        "test_sysop_sentinel.py",
+        "test_sysop_feed.py",
         "test_sysop_service.py",
         "test_sysop_sessions.py",
         "test_sysop_soak.py",

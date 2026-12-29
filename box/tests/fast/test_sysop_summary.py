@@ -21,7 +21,7 @@ if SYSOP_LIB not in sys.path:
     sys.path.insert(0, SYSOP_LIB)
 
 from swarmbox_sysop import audit as auditmod  # noqa: E402
-from swarmbox_sysop import autoname, busclient, cli, summary, tabsclient  # noqa: E402
+from swarmbox_sysop import autoname, busclient, cli, feed, summary, tabsclient  # noqa: E402
 from swarmbox_sysop import config as sysop_config  # noqa: E402
 from swarmbox_sysop import paths as sysop_paths  # noqa: E402
 
@@ -50,7 +50,7 @@ class FakeTabs:
 def ev(event, tab="t1", state="done", cwd="/home/a/api", agent="claude", **kw):
     body = {"event": event, "tab": tab, "cwd": cwd, "agent": agent, "state": state, "title": "Retry Fix", "title_source": "auto"}
     body.update(kw)
-    return {"topic": "tab.events", "body": body}
+    return body
 
 
 class Base(unittest.TestCase):
@@ -77,7 +77,7 @@ class Base(unittest.TestCase):
 
     def make(self, setting="auto", **kw):
         kw.setdefault("requests", lambda agent, cwd: list(self.reqs.get({"/home/a/api": "t1", "/home/a/web": "t2"}.get(cwd, ""), [])))
-        return summary.Summarizer(None, self.paths, setting=setting, audit=self.audit, tabs=self.tabs, reader=self.reader,
+        return summary.Summarizer(None, None, self.paths, setting=setting, audit=self.audit, tabs=self.tabs, reader=self.reader,
                                   clock=lambda: self.now, log=self.logs.append, env=self.env, **kw)
 
     def watch(self, until=None):
@@ -96,18 +96,18 @@ class Base(unittest.TestCase):
 class GateTest(Base):
     def test_auto_with_nobody_watching_makes_no_call_paired_or_not(self):
         s = self.make()
-        self.assertIsNone(s.handle_event(ev("turn")))
+        self.assertIsNone(s.handle_event(ev("status")))
         self.assertEqual(s.tick(), [])
         self.assertEqual(self.calls, [])
         self.assertEqual(self.tabs.reads, [])
         self.assertEqual(self.tabs.lists, 0, "nothing is read while nobody watches")
-        self.assertIn("summary t1: skip on turn, nobody watches (sysop.summaries auto), remembered", self.logs)
+        self.assertIn("summary t1: skip on done, nobody watches (sysop.summaries auto), remembered", self.logs)
         self.assertFalse(os.path.exists(self.paths.summaries))
 
     def test_an_until_in_the_past_is_nobody(self):
         s = self.make()
         self.watch(until=self.now - 1)
-        self.assertIsNone(s.handle_event(ev("turn")))
+        self.assertIsNone(s.handle_event(ev("status")))
         self.assertEqual(self.calls, [])
         with open(self.paths.watching, "w") as f:
             f.write("not json")
@@ -116,22 +116,22 @@ class GateTest(Base):
     def test_off_never_and_on_always(self):
         off = self.make("off")
         self.watch()
-        self.assertIsNone(off.handle_event(ev("turn")))
-        self.assertIn("summary t1: skip on turn, sysop.summaries is off, remembered", self.logs)
+        self.assertIsNone(off.handle_event(ev("status")))
+        self.assertIn("summary t1: skip on done, sysop.summaries is off, remembered", self.logs)
         self.assertIsNone(off.ask("t1"))
         on = self.make("on")
         self.unwatch()
-        self.assertEqual(on.handle_event(ev("turn")), "turn")
+        self.assertEqual(on.handle_event(ev("status")), "done")
         self.assertEqual(len([x for x in on.tick() if x]), 1)
 
     def test_a_turn_while_watching_is_summed_up_and_written(self):
         s = self.make()
         self.watch()
-        self.assertEqual(s.handle_event(ev("turn")), "turn")
+        self.assertEqual(s.handle_event(ev("status")), "done")
         [got] = s.tick()
         self.assertEqual(got["text"], "Ran the tests: 140 of 142 pass.")
         self.assertEqual(got["attention"], "failed")
-        self.assertEqual(got["trigger"], "turn")
+        self.assertEqual(got["trigger"], "done")
         self.assertEqual(got["state"], "done")
         self.assertEqual(got["prompt"], summary.PROMPT_VERSION)
         self.assertRegex(got["at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
@@ -141,7 +141,7 @@ class GateTest(Base):
         self.assertEqual(inp["agent"], "claude")
         self.assertEqual(inp["screen"], LONG_SCREEN.rstrip())
         self.assertEqual(self.stored(), {"schema": 1, "tabs": {"t1": got}})
-        self.assertTrue(any(ln.startswith("summary t1: failed on turn (done, 1 request(s)") for ln in self.logs), self.logs)
+        self.assertTrue(any(ln.startswith("summary t1: failed on done (done, 1 request(s)") for ln in self.logs), self.logs)
         with open(self.paths.audit) as f:
             recs = [json.loads(x) for x in f]
         self.assertEqual(recs[-1]["event"], "summary")
@@ -152,7 +152,6 @@ class GateTest(Base):
         s = self.make()
         self.watch()
         self.assertEqual(s.handle_event(ev("status", state="idle")), "done")
-        self.assertIsNone(s.handle_event(ev("status", tab="t2", state="working")))
         self.assertEqual(s.handle_event(ev("blocked", tab="t2", state="blocked")), "blocked")
         got = [x for x in s.tick() if x]
         self.assertEqual([(g["trigger"], g["state"]) for g in got], [("done", "idle"), ("blocked", "blocked")])
@@ -164,13 +163,13 @@ class GateTest(Base):
     def test_start_marks_stale_and_drops_a_queued_summary(self):
         s = self.make()
         self.watch()
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         s.tick()
         before = self.stored()["tabs"]["t1"]
         self.now += 30
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         self.assertIsNone(s.handle_event(ev("start", state="working")))
-        self.assertIn("summary t1: drop the queued turn, a new request started", self.logs)
+        self.assertIn("summary t1: drop the queued done, a new request started", self.logs)
         self.assertEqual(s.tick(), [])
         self.assertEqual(self.stored()["tabs"]["t1"], before, "the old summary stays; the app shows it stale")
 
@@ -178,13 +177,12 @@ class GateTest(Base):
         s = self.make()
         self.watch()
         self.tabs.screens["t9"] = LONG_SCREEN
-        s.handle_event(ev("turn", tab="t9"))           # swarmbox-tabs never lists the sysop's tab
+        s.handle_event(ev("status", tab="t9"))           # swarmbox-tabs never lists the sysop's tab
         self.assertEqual(s.tick(), [None])
-        self.assertIn("summary t9: skip on turn, not a listed tab (the sysop's own, or closed)", self.logs)
-        self.assertIsNone(s.handle_event(ev("turn", tab="t9")))
-        self.assertIn("summary t9: skip on turn, the sysop's own tab", self.logs)
+        self.assertIn("summary t9: skip on done, not a listed tab (the sysop's own, or closed)", self.logs)
+        self.assertIsNone(s.handle_event(ev("status", tab="t9")))
+        self.assertIn("summary t9: skip on done, the sysop's own tab", self.logs)
         self.assertIsNone(s.ask("t9"))
-        self.assertIsNone(s.handle_event(ev("turn", tab="t8", role="sysop")))
         self.assertEqual(self.tabs.reads, [])
         self.assertEqual(self.calls, [])
 
@@ -193,38 +191,38 @@ class GateTest(Base):
         self.tabs.screens["t3"] = "$ ls\nsrc\n"
         s = self.make()
         self.watch()
-        s.handle_event(ev("turn", tab="t3", agent="shell", cwd="/tmp/x"))
+        s.handle_event(ev("status", tab="t3", agent="shell", cwd="/tmp/x"))
         self.assertEqual(s.tick(), [None])
-        self.assertIn("summary t3: skip on turn, a shell with no requests and only 8 characters on screen", self.logs)
+        self.assertIn("summary t3: skip on done, a shell with no requests and only 8 characters on screen", self.logs)
         self.assertEqual(self.calls, [])
 
     def test_the_same_input_makes_no_second_call(self):
         s = self.make()
         self.watch()
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         s.tick()
         self.now += 60
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         self.assertEqual(s.tick(), [None])
-        self.assertIn("summary t1: skip on turn, same input as the last summary", self.logs)
+        self.assertIn("summary t1: skip on done, same input as the last summary", self.logs)
         self.assertEqual(len(self.calls), 1)
         self.tabs.screens["t1"] += "one more line\n"
         self.now += 60
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         self.assertEqual(len([x for x in s.tick() if x]), 1)
 
     def test_a_burst_coalesces_into_one_summary_of_the_last(self):
         s = self.make()
         self.watch()
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         s.tick()
         for i in range(5):                            # five turns within the 20 s after the last call
             self.now += 2
             self.tabs.screens["t1"] = LONG_SCREEN + "turn %d\n" % i
-            s.handle_event(ev("turn") if i < 4 else ev("blocked", state="blocked"))
+            s.handle_event(ev("status") if i < 4 else ev("blocked", state="blocked"))
             self.assertEqual(s.tick(), [])
         self.assertTrue(any("waits 18s (one summary every 20s per tab)" in ln for ln in self.logs), self.logs)
-        self.assertIn("summary t1: blocked replaces the queued turn (one summary, of the last)", self.logs)
+        self.assertIn("summary t1: blocked replaces the queued done (one summary, of the last)", self.logs)
         self.now += 10
         [got] = s.tick()
         self.assertEqual(len(self.calls), 2)
@@ -237,31 +235,31 @@ class GateTest(Base):
         for i in range(4):
             self.now += 1
             self.tabs.screens["t1"] = LONG_SCREEN + str(i)
-            s.handle_event(ev("turn"))
+            s.handle_event(ev("status"))
             s.tick()
         self.assertEqual(len(self.calls), 3)
-        self.assertIn("summary t1: skip on turn, 3 summaries of this tab in the last hour (at most 3)", self.logs)
+        self.assertIn("summary t1: skip on done, 3 summaries of this tab in the last hour (at most 3)", self.logs)
         for i in range(3):
             self.now += 1
             self.tabs.screens["t2"] = LONG_SCREEN + str(i)
-            s.handle_event(ev("turn", tab="t2", cwd="/home/a/web"))
+            s.handle_event(ev("status", tab="t2", cwd="/home/a/web"))
             s.tick()
         self.assertEqual(len(self.calls), 5)
-        self.assertIn("summary t2: skip on turn, 5 summaries in the box in the last hour (at most 5)", self.logs)
+        self.assertIn("summary t2: skip on done, 5 summaries in the box in the last hour (at most 5)", self.logs)
         # an hour later the budgets are back
         self.now += 3600
         self.tabs.screens["t1"] = LONG_SCREEN + "later"
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         s.tick()
         self.assertEqual(len(self.calls), 6)
 
     def test_one_call_at_a_time_tabs_in_turn(self):
         s = self.make()
         self.watch()
-        s.handle_event(ev("turn"))
-        s.handle_event(ev("turn", tab="t2", cwd="/home/a/web"))
+        s.handle_event(ev("status"))
+        s.handle_event(ev("status", tab="t2", cwd="/home/a/web"))
         got = s.tick()
-        self.assertEqual([g["trigger"] for g in got], ["turn", "turn"])
+        self.assertEqual([g["trigger"] for g in got], ["done", "done"])
         self.assertEqual(sorted(self.stored()["tabs"]), ["t1", "t2"])
 
 
@@ -269,19 +267,19 @@ class CallTest(Base):
     def test_a_failed_call_keeps_the_old_summary(self):
         s = self.make()
         self.watch()
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         s.tick()
         before = self.stored()
         self.answers.append(summary.SummaryError("claude -p exit 1: Not logged in"))
         self.tabs.screens["t1"] += "more\n"
         self.now += 60
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         self.assertEqual(s.tick(), [None])
-        self.assertIn("summary t1: the call failed on turn, the previous summary stays: claude -p exit 1: Not logged in", self.logs)
+        self.assertIn("summary t1: the call failed on done, the previous summary stays: claude -p exit 1: Not logged in", self.logs)
         self.assertEqual(self.stored(), before)
         # the same input is tried again on the next event (a failure is no answer)
         self.now += 60
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         self.assertEqual(len([x for x in s.tick() if x]), 1)
 
     def test_no_namer_in_the_box_is_said_once(self):
@@ -291,7 +289,7 @@ class CallTest(Base):
             self.answers.append(autoname.NamerError("no agent of this box can name tabs (none declares NAMER in its agent/agent.conf)"))
             self.tabs.screens["t1"] = LONG_SCREEN + str(i)
             self.now += 60
-            s.handle_event(ev("turn"))
+            s.handle_event(ev("status"))
             s.tick()
         self.assertEqual(sum(1 for ln in self.logs if "no summaries in this box" in ln), 1)
 
@@ -299,9 +297,9 @@ class CallTest(Base):
         s = self.make()
         self.watch()
         self.answers.append("   ")
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         self.assertEqual(s.tick(), [None])
-        self.assertTrue(any("an empty answer on turn" in ln for ln in self.logs))
+        self.assertTrue(any("an empty answer on done" in ln for ln in self.logs))
         self.assertFalse(os.path.exists(self.paths.summaries))
 
     def test_answers_json_fenced_and_plain(self):
@@ -337,7 +335,7 @@ class CallTest(Base):
         s = self.make()
         self.watch()
         self.reqs = {}
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         s.tick()
         self.assertEqual(self.calls[0]["language"], "Portuguese")
 
@@ -380,7 +378,7 @@ class CallTest(Base):
             self.unwatch() if os.path.exists(self.paths.watching) else None
             s = self.make()
             self.watch()
-            s.handle_event(ev("blocked" if case["state"] == "blocked" else "turn", state=case["state"]))
+            s.handle_event(ev("blocked" if case["state"] == "blocked" else "status", state=case["state"]))
             [got] = s.tick()
             self.assertIsNotNone(got, name)
             self.assertEqual(got["attention"], case["attention"], name)
@@ -399,13 +397,13 @@ class CatchUpTest(Base):
         self.tabs.screens["t3"] = LONG_SCREEN + "docs\n"
         s = self.make()
         self.watch()
-        s.handle_event(ev("turn", tab="t3", cwd="/home/a/docs"))     # summed up while watching: no catch-up needed
+        s.handle_event(ev("status", tab="t3", cwd="/home/a/docs"))     # summed up while watching: no catch-up needed
         s.tick()
         self.unwatch()
         self.now += 100
         s.tick()                                                       # the worker sees that nobody watches
-        s.handle_event(ev("turn"))
-        s.handle_event(ev("turn", tab="t2", cwd="/home/a/web"))
+        s.handle_event(ev("status"))
+        s.handle_event(ev("status", tab="t2", cwd="/home/a/web"))
         self.now += 5
         s.handle_event(ev("blocked", tab="t2", cwd="/home/a/web", state="blocked"))
         self.assertEqual(len(self.calls), 1)
@@ -431,11 +429,11 @@ class StoreTest(Base):
         os.makedirs(self.paths.state, exist_ok=True)
         with open(self.paths.summaries, "w") as f:
             json.dump({"schema": 1, "tabs": {"t7": {"text": "gone", "attention": "none", "at": "2026-11-30T00:00:00Z",
-                                                    "trigger": "turn", "state": "done", "prompt": 1}}}, f)
+                                                    "trigger": "done", "state": "done", "prompt": 1}}}, f)
         s = self.make()
         self.assertIn("t7", s.store)
         self.watch()
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         s.tick()
         st = os.stat(self.paths.summaries)
         self.assertEqual(stat.S_IMODE(st.st_mode), 0o600)
@@ -445,7 +443,7 @@ class StoreTest(Base):
         ino = st.st_ino
         self.now += 60
         self.tabs.screens["t1"] += "x\n"
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         s.tick()
         self.assertNotEqual(os.stat(self.paths.summaries).st_ino, ino)
         self.assertEqual(summary.load(os.path.join(self.tmp, "none.json")), {})
@@ -455,7 +453,7 @@ class AskTest(Base):
     def test_asked_passes_gates_1_2_and_5_only(self):
         s = self.make(box_per_hour=3)
         self.watch()
-        s.handle_event(ev("turn"))
+        s.handle_event(ev("status"))
         s.tick()
         # gate 3 (same input) and gate 4 (20 s) do not hold an asked summary
         self.assertEqual(s.handle_ask({"body": {"tab": "t1", "source": "cli"}}), "asked")
@@ -516,8 +514,8 @@ class AskTest(Base):
         self.assertEqual(s.handle_ask({"topic": summary.ASK_TOPIC, "body": published[0][1]}), "asked")
         self.assertIsNotNone(s.tick()[0])
 
-    def test_the_service_threads_over_a_bus(self):
-        """started, the summarizer takes tab.events and the CLI's ask from the bus and writes summaries.json on its worker thread"""
+    def test_the_service_threads_over_the_feed_and_the_bus(self):
+        """started, the summarizer takes the feed's events and the CLI's ask from the bus and writes summaries.json on its worker thread"""
         import sysop_support
         e = sysop_support.Env()
         self.addCleanup(e.cleanup)
@@ -527,13 +525,15 @@ class AskTest(Base):
         os.makedirs(os.path.dirname(pth.watching), exist_ok=True)
         with open(pth.watching, "w") as f:
             json.dump({"until": 4e9}, f)
-        s = summary.Summarizer(busclient.Bus(e.env["SB_BUS_SOCKET"]), pth, tabs=self.tabs, reader=self.reader,
+        events = feed.Feed(pth, core=None)
+        s = summary.Summarizer(events, busclient.Bus(e.env["SB_BUS_SOCKET"]), pth, tabs=self.tabs, reader=self.reader,
                                requests=lambda a, c: [], log=self.logs.append, env=e.env, poll=0.05)
         s.start()
         self.addCleanup(s.stop)
-        self.assertTrue(bus.wait_subscriber(2))
-        self.assertEqual(sorted(bus.sub_reqs), [(summary.ASK_TOPIC, summary.GROUP), (summary.TOPIC, summary.GROUP)])
-        bus.publish_goal("", topic=summary.TOPIC, body=ev("turn")["body"])
+        self.assertTrue(bus.wait_subscriber(1))
+        self.assertEqual(bus.sub_reqs, [(summary.ASK_TOPIC, summary.GROUP)])
+        for part, _shells in events.parts:
+            part(ev("status"))
         self.assertTrue(sysop_support.wait_for(lambda: "t1" in summary.load(pth.summaries)), self.logs)
         import io
         from contextlib import redirect_stdout
@@ -552,7 +552,7 @@ class AskTest(Base):
 
     def test_autoname_ignores_the_blocked_event(self):
         called = []
-        namer = autoname.AutoNamer(bus=None, paths=self.paths, tabs=self.tabs, clock=lambda: self.now,
+        namer = autoname.AutoNamer(None, self.paths, tabs=self.tabs, clock=lambda: self.now,
                                    namer=lambda *a, **k: called.append(a) or "Name", requests=lambda a, c: ["fix the login flow"])
         self.assertIsNone(namer.handle_event(ev("blocked", state="blocked", title_source="")))
         self.assertEqual(called, [])

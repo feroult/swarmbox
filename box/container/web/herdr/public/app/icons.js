@@ -143,21 +143,9 @@ export function tabDisplayName(t) {
   return tabTitleParts(t).title;
 }
 
-export function tabState(t) {
-  const raw = (t && t.status && t.status.state) || 'idle';
-  const addr = t && t.address;
-  if (addr && state.sentinel) {
-    if (state.sentinel.stalled && state.sentinel.stalled[addr] && raw !== 'blocked' && raw !== 'done' && raw !== 'error') {
-      return 'stalled';
-    }
-    if (state.sentinel.dialogs && state.sentinel.dialogs[addr] && raw !== 'done' && raw !== 'error') {
-      return 'blocked';
-    }
-  }
-  return raw;
-}
+export const tabState = (t) => (t && t.status && t.status.state) || 'idle';
 
-// tabStuck(t) -> { since_ms } when the server's stuck detector says this working agent has been silent too long, else null
+// tabStuck(t) -> { since_ms } when the box says this working agent has been silent too long, else null
 // (docs/stuck-detector.md). Only shown while the tab is still `working`: a state; it acts only when the user taps its card's action.
 export function tabStuck(t) {
   const addr = t && t.address;
@@ -223,15 +211,8 @@ export function tabSubtitle(t) {
   const summaryText = tabSummaryText(t);
 
   if (tState === 'blocked') {
-    const dlg = t && t.address && state.sentinel && state.sentinel.dialogs && state.sentinel.dialogs[t.address];
-    return `${tr('chrome.st_blocked')} · ${msg || cleanStatusText(dlg && dlg.title) || (st && st.kind) || tr('chrome.needs_input')}`;
-  }
-  if (tState === 'stalled') {
-    const stInfo = t && t.address && state.sentinel && state.sentinel.stalled && state.sentinel.stalled[t.address];
-    const mins = stInfo && typeof stInfo.silent_for_s === 'number' ? Math.max(1, Math.round(stInfo.silent_for_s / 60)) : null;
-    const detail = cleanStatusText(stInfo && stInfo.last_activity) || summaryText || msg;
-    const head = mins ? tr('chrome.stalled_mins', { mins }) : tr('chrome.st_stalled');
-    return `${head}${detail ? ` · ${detail}` : ''}`;
+    const asks = t && t.address && state.asks[t.address];
+    return `${tr('chrome.st_blocked')} · ${msg || cleanStatusText(asks) || (st && st.kind) || tr('chrome.needs_input')}`;
   }
   if (tState === 'working') {
     const pct = st && typeof st.progress === 'number' ? `${st.progress}% ` : '';
@@ -282,7 +263,6 @@ export function stateBadgeText(st, status) {
     return status && typeof status.progress === 'number' ? tr('chrome.state_working_pct', { pct: status.progress }) : tr('chrome.state_working');
   }
   if (st === 'blocked') return tr('chrome.state_blocked');
-  if (st === 'stalled') return tr('chrome.state_stalled');
   if (st === 'done') return tr('chrome.state_done');
   if (st === 'error') return tr('chrome.state_error');
   const bg = st === 'idle' && status && Number.isInteger(status.background) && status.background > 0 ? status.background : 0;

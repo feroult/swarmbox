@@ -30,14 +30,13 @@ import threading
 import time
 import traceback
 
-from . import __version__, box_events, brain, busclient, connect, history, ipc, landlock, language, mcpserver, notes, sessions, tabsclient
+from . import __version__, brain, busclient, connect, history, ipc, landlock, language, mcpserver, notes, sessions, tabsclient
 from . import automations as automod
 from . import events as eventsmod
 from . import paths as pathsmod
 from . import audit as auditmod
 from . import config
 from . import humantime
-from . import sentinel as sentinelmod
 
 MAX_GOAL_TEXT = ipc.MAX_GOAL_TEXT
 KEEP_GOALS = 50            # the newest timer runs (schedule, trigger) kept whole, and the newest goals of the user kept at any age
@@ -267,7 +266,7 @@ def recent_goals(paths, n=5):
 
 
 class Service:
-    def __init__(self, cfg, paths, bus=None, clock=time.time, log=None, backoff=BACKOFF, popen=None, event_driven=False):
+    def __init__(self, cfg, paths, bus=None, clock=time.time, log=None, backoff=BACKOFF, popen=None, feed=None):
         self.cfg, self.paths, self.clock = cfg, paths, clock
         self.env_autonomy, self._config_error = cfg.autonomy, None    # the default level; config.json's wins (refresh_autonomy)
         self.env_cfg, self._settings_error = cfg, None                 # the variables' settings; config.json's valid ones win (refresh_autonomy)
@@ -313,10 +312,7 @@ class Service:
         self.follows = automod.FollowWatch()
         self._watch_lock = threading.Lock()
         self.watcher = None
-        self.event_watcher = None
-        self.event_sub = None
-        self.event_driven = bool(event_driven)
-        self._saw_box_event = False
+        self.feed = feed                # what happens in the sessions of the box (feed.py)
         self.sandbox_state = self.sandbox()
         self.housekeeping = None       # a callable the main loop runs every HOUSEKEEPING seconds (the daemon's log rotation: cli.py)
         self._retried = 0.0
@@ -479,9 +475,8 @@ class Service:
             self.prune()
             self.reader = threading.Thread(target=self.read_goals, name="sysop-reader", daemon=True)
             self.reader.start()
-            if self._has_sentinel():
-                self.event_watcher = threading.Thread(target=self.watch_box_events, name="sysop-box-events", daemon=True)
-                self.event_watcher.start()
+            if self.feed is not None:
+                self.feed.follow(self.handle_event, shells=True)
             self.watcher = threading.Thread(target=self.watch_automations, name="sysop-automations", daemon=True)
             self.watcher.start()
             self.refresh_autonomy()
@@ -560,9 +555,6 @@ class Service:
         sub = self.sub
         if sub is not None:
             sub.close()
-        esub = self.event_sub
-        if esub is not None:
-            esub.close()
 
     def recover(self):
         """Goals of an earlier service that never ended. One that never started (queued, and not given to a goal that was running) runs again,
@@ -1599,76 +1591,11 @@ class Service:
             self.watch.forget(x["id"])
             self.follows.forget(x["id"])
 
-    def watch_box_events(self):
-        """Subscribe to `box.events` on the bus so state/gone/stalled triggers fire immediately with zero polling."""
-        wait, hi = self.backoff[0], self.backoff[1]
-        while not self.stopping:
-            began = None
-            try:
-                sub = self.bus.subscribe(box_events.TOPIC, "sysop-triggers")
-            except busclient.BusError:
-                pass
-            else:
-                self.event_sub = sub
-                if self.stopping:
-                    sub.close()
-                    self.event_sub = None
-                    return
-                began = self.clock()
-                try:
-                    for env in sub:
-                        if self.stopping:
-                            break
-                        try:
-                            self.handle_box_event(env)
-                        except Exception as e:
-                            self.log("box.events trigger error: %r" % (e,))
-                except busclient.BusError:
-                    pass
-                finally:
-                    sub.close()
-                    self.event_sub = None
-            if self.stopping:
-                return
-            if began is not None and self.clock() - began > 10:
-                wait = self.backoff[0]
-            with self.cond:
-                self.cond.wait(wait)
-            wait = min(hi, wait * 2)
-
-    @staticmethod
-    def _box_event_transition(body):
-        """Map a `box.events` or `tab.events` body to `(tab, state, gone)` or None if not a state transition."""
-        if not isinstance(body, dict):
-            return None
-        tab = body.get("tab")
-        ev = str(body.get("event") or "")
-        if not isinstance(tab, str) or not tab or not ev:
-            return None
-        if ev == box_events.TAB_GONE:
-            return tab, None, True
-        if ev == box_events.STALLED:
-            return tab, "stalled", False
-        if ev in (box_events.DIALOG_OPENED, "blocked"):
-            return tab, "blocked", False
-        if ev in (box_events.TURN_STARTED, box_events.DIALOG_RESOLVED, "start"):
-            return tab, "working", False
-        if ev == box_events.TURN_ENDED:
-            outcome = str(body.get("outcome") or "done").strip().lower()
-            return tab, ("error" if outcome == "error" else "done"), False
-        if ev in ("status", "turn"):
-            st = str(body.get("state") or "idle").strip().lower().split(":", 1)[0]
-            return tab, st, False
-        return None
-
-    def handle_box_event(self, env):
-        """Process one envelope from `box.events` (or `tab.events`) and fire matching state/gone/stalled triggers."""
-        body = env.get("body") if isinstance(env, dict) else None
-        trans = self._box_event_transition(body)
-        if trans is None:
+    def handle_event(self, body):
+        """One event of the feed: the follow-ups note what their tab is now, and the triggers that wait for it run."""
+        tab, ev_state, gone = body["tab"], body["state"], body["event"] == "gone"
+        if body["event"] == "cwd":
             return
-        self._saw_box_event = True
-        tab, ev_state, gone = trans
         try:
             d = automod.load(self.paths)
         except (OSError, ValueError):
@@ -1699,12 +1626,9 @@ class Service:
         if hits:
             self._apply_trigger_hits(hits, now)
 
-    def _has_sentinel(self):
-        return self.event_driven or self._saw_box_event or os.path.exists(sentinelmod.sentinel_path(self.paths))
-
     def watch_automations(self):
         """The thread of the automations, apart from the goals (a schedule is due, and a tab changes, while a goal runs too): every
-        TRIGGER_EVERY seconds the schedules that are due, and, while a text trigger is active (or when Sentinel is not running),
+        TRIGGER_EVERY seconds the schedules that are due, and, while a text trigger is active (or while the core does not answer the feed),
         a look at the tabs. What fires becomes a goal of the queue."""
         tabs = tabsclient.Tabs(read_timeout=5.0)
         while not self.stopping:
@@ -1763,8 +1687,8 @@ class Service:
             return
         now = self.clock()
         hits = []
-        if self._has_sentinel():
-            # State/gone/stalled triggers are driven by `box.events` (zero polling).
+        if self.feed is not None and self.feed.here:
+            # the feed tells the states, the end of a tab and a stuck agent
             # Poll screen ONLY when a `when="text"` trigger exists.
             text_live = [x for x in live if x.get("when") == "text"]
             if not text_live:

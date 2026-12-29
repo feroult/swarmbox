@@ -50,11 +50,6 @@ class Gateway(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-longsession.")
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.env = isolated_child_env(self.tmp)
-        bus = os.path.join(self.tmp, "fake-bus")
-        with open(bus, "w") as f:
-            f.write("#!/bin/sh\ncat > /dev/null\n")
-        os.chmod(bus, 0o755)
-        self.env["SWARMBOX_TEST_BUS_BIN"] = bus
 
     def node(self, script, cwd=WEB):
         r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=cwd, env=self.env, capture_output=True, text=True,
@@ -81,30 +76,6 @@ console.log(JSON.stringify({ ok: r.ok, cut: r.cut, stdout: r.stdout, len: r.stde
         self.assertTrue(got["end"], "the end of the output is what is kept")
         self.assertEqual(got["seen"], 52428800 + 3)
         self.assertEqual(got["listeners"], 0, "the abort listener goes with the process")
-
-    def test_the_last_cwd_and_state_of_closed_tabs_are_dropped(self):
-        got = self.node(r"""
-import { EventEmitter } from 'node:events';
-import { createSessionHub } from %s;
-let terminals = Array.from({ length: 100 }, (_, i) => ({
-  address: `t${i}`, name: `s${i}`, cwd: `/w/${i}`, state: 'live', argv: ['bash'], labels: {}, status: { state: 'working' },
-}));
-class FakeHc extends EventEmitter { listSnapshot() { return terminals; } async call() { return {}; } }
-const hc = new FakeHc();
-const worktrees = { closing: new Set(), pending: () => [], repositories: () => ({}), refresh() {}, refreshRepositories() {}, told() {}, used() {} };
-const hub = createSessionHub({ hc, worktrees, sessions: { parked: () => [] }, options: { sysopPollMs: 600000, liveFallbackMs: 600000 } });
-hc.emit('snapshot');
-for (const t of terminals) hc.emit('hc-event', { event: { type: 'status', terminal: t.address } });
-const before = hub.tabMemory();
-terminals = terminals.slice(0, 3);
-hc.emit('snapshot');
-const after = hub.tabMemory();
-hub.stop();
-console.log(JSON.stringify({ before, after }));
-""" % mod("session-hub.mjs"), cwd=self.tmp)
-        self.assertEqual((got["before"]["cwd"], got["before"]["state"]), (100, 100))
-        self.assertEqual((got["after"]["cwd"], got["after"]["state"]), (3, 3))
-        self.assertLessEqual(got["after"]["mtime"], 3)
 
     def test_a_core_that_stays_down_for_100_tries_writes_at_most_three_lines(self):
         down = os.path.join(self.tmp, "hc-down")
@@ -196,10 +167,10 @@ class Sysop(unittest.TestCase):
 
     @staticmethod
     def turn(tab):
-        return {"body": {"event": "turn", "tab": tab, "cwd": "/w/" + tab, "agent": "claude", "state": "done"}}
+        return {"event": "status", "tab": tab, "cwd": "/w/" + tab, "agent": "claude", "state": "done"}
 
     def test_autoname_forgets_closed_tabs(self):
-        namer = autoname.AutoNamer(bus=None, paths=self.paths, audit=self.audit, tabs=self.tabs, namer=lambda *a, **k: "KEEP",
+        namer = autoname.AutoNamer(None, self.paths, audit=self.audit, tabs=self.tabs, namer=lambda *a, **k: "KEEP",
                                    clock=lambda: self.now, log=lambda m: None, requests=lambda a, c: [])
         for i in range(100):
             self.tabs.tabs = self.live + [{"tab": "t%d" % i, "name": "x", "cmd": "claude"}]
@@ -211,7 +182,7 @@ class Sysop(unittest.TestCase):
         self.assertEqual(sorted(namer._tab_state), ["a0", "a1", "a2"])
 
     def test_summary_forgets_closed_tabs_and_keeps_the_sysops_own(self):
-        s = summary.Summarizer(None, self.paths, setting="auto", audit=self.audit, tabs=self.tabs,
+        s = summary.Summarizer(None, None, self.paths, setting="auto", audit=self.audit, tabs=self.tabs,
                                reader=lambda inp: '{"text": "Ran the tests.", "attention": "none"}', clock=lambda: self.now,
                                log=lambda m: None, env=self.env, requests=lambda a, c: [])
         os.makedirs(os.path.dirname(self.paths.watching), exist_ok=True)
@@ -220,12 +191,12 @@ class Sysop(unittest.TestCase):
         self.tabs.tabs = self.live + [{"tab": "s1", "name": "sysop", "role": "sysop"}]
         for i in range(100):                       # each tab is gone by the time its summary is due
             s.handle_event(self.turn("t%d" % i))
-            s.evaluate("t%d" % i, "turn", self.turn("t%d" % i)["body"])
+            s.evaluate("t%d" % i, "done", self.turn("t%d" % i))
         s.evaluate("s1", "turn", {"tab": "s1"})
         for t in self.live:
             s.handle_event(self.turn(t["tab"]))
             self.now += 1000
-            s.evaluate(t["tab"], "turn", self.turn(t["tab"])["body"])
+            s.evaluate(t["tab"], "turn", self.turn(t["tab"]))
         self.assertEqual(sorted(s._tabs), ["a0", "a1", "a2", "s1"])
         self.assertEqual(s._unlisted, {"s1"})
 

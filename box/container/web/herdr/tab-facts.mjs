@@ -1,10 +1,9 @@
-// What the Studio reads of a tab (its agent, its title, its folder), the agents it offers, swarmbox-worktree and the tab events of the bus.
+// What the Studio reads of a tab (its agent, its title, its folder), the agents it offers and swarmbox-worktree.
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
 import {
   buildAgentArgv as registryBuildAgentArgv,
   defaultAgent,
@@ -19,7 +18,6 @@ import { settingOf } from './settings-file.mjs';
 const __clientDir = path.dirname(fileURLToPath(import.meta.url));
 export const HOME = process.env.HOME || os.homedir() || '/home/agent';
 
-const BUS_BIN = process.env.SWARMBOX_TEST_BUS_BIN || 'swarmbox-bus';
 const WORKTREE_BIN = process.env.SWARMBOX_TEST_WORKTREE_BIN || '';
 
 // The agent id of a name: an agent command, or another name of it (the OSC 7501 app it reports, its addon name). '' for anything
@@ -161,17 +159,4 @@ export async function runWorktreeCmd(args, timeoutMs = 20000, opts = {}) {
     throw err;
   }
   return data;
-}
-
-export function publishTabEvent(payload) {
-  if (!payload || typeof payload !== 'object') return;
-  try {
-    const p = spawn(BUS_BIN, ['pub', '--allow-none', '--source', 'gateway', 'tab.events', '-'], {
-      stdio: ['pipe', 'ignore', 'ignore'],
-      env: process.env,
-    });
-    p.on('error', () => {});
-    p.stdin.on('error', () => {});
-    p.stdin.end(JSON.stringify(payload) + '\n');
-  } catch (_) {}
 }

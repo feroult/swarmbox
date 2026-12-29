@@ -42,7 +42,7 @@ CHROMIUM_NAMES = ("chromium", "chromium-browser", "google-chrome", "google-chrom
 OWN_PROGRAMS = ("swarmbox-usage", "swarmbox-box", "swarmbox-agent-auth", "swarmbox-mcp", "swarmbox-browser", "swarmbox-tabs")
 FAKED_PROGRAMS = ("swarmbox-sysop", "swarmbox-bus", "swarmbox-addon", "swarmbox-stack", "swarmbox-preview", "swarmbox-previews",
                   "swarmbox-models", "swarmbox-worktree", "swarmbox-voice", "swarmbox-podman", "swarmbox-web", "swarmbox-chat")
-FAKED_BIN_VARS = ("SWARMBOX_TEST_SYSOP_BIN", "SWARMBOX_TEST_BUS_BIN", "SWARMBOX_TEST_ADDON_BIN", "SWARMBOX_TEST_STACK_BIN",
+FAKED_BIN_VARS = ("SWARMBOX_TEST_SYSOP_BIN", "SWARMBOX_TEST_ADDON_BIN", "SWARMBOX_TEST_STACK_BIN",
                   "SWARMBOX_TEST_PREVIEW_BIN", "SWARMBOX_TEST_TABS_BIN", "SWARMBOX_TEST_WORKTREE_BIN", "SWARMBOX_TEST_CONTAINERS_BIN")
 
 

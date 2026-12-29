@@ -166,7 +166,6 @@ function agentFrom(dir, level, conf, values, env) {
     passthrough: words(values.PASSTHROUGH),
     print_flags: words(values.PRINT_FLAGS),
     resume: { args: words(values.RESUME_ARGS), fast_fail_s: int(values.RESUME_FAST_FAIL_S, 4), scope: values.RESUME_SCOPE || 'cwd' },
-    status: values.STATUS || 'osc7501',
     idle_msg: values.IDLE_MSG || '',
     reserved_prefixes: 'RESERVED_PREFIXES' in values ? words(values.RESERVED_PREFIXES) : ['/', '!'],
     answer: { allow: words(values.ANSWER_ALLOW), deny: words(values.ANSWER_DENY) },
@@ -355,87 +354,14 @@ export function effectiveStatus(status, env = process.env) {
   return out;
 }
 
-// ---- the stuck detector (docs/stuck-detector.md): the twin of stuck_threshold_ms, transcript_mtime_ms and stuck_of in Python, checked
-// against the same vectors (tests/support/fixtures/stuck/cases.json). A working agent whose status and transcript have not moved for
-// SWARMBOX_STUCK_MINUTES (default 10, 0 = off) is "possibly stuck": a state shown to the user, never an automatic action.
+// After how long without a sign of life an agent is said to be stuck (docs/stuck-detector.md; stuck_threshold_ms in Python): for the words of it.
 export const DEFAULT_STUCK_MINUTES = 10;
-const TAB_ID_RE = /^[A-Za-z0-9_.:@-]{1,64}$/;
 
-export function stuckThresholdMs(env = process.env, minutes = undefined) {
-  const raw = minutes !== undefined && minutes !== null ? minutes : env.SWARMBOX_STUCK_MINUTES;
-  const s = raw === undefined || raw === null ? '' : String(raw).trim();
+export function stuckThresholdMs(env = process.env) {
+  const s = String(env.SWARMBOX_STUCK_MINUTES ?? '').trim();
   let v = s === '' ? DEFAULT_STUCK_MINUTES : Number(s);
   if (!Number.isFinite(v)) v = DEFAULT_STUCK_MINUTES;
   return v > 0 ? Math.trunc(v * 60000) : 0;
-}
-
-export function transcriptMtimeMs(tab, env = process.env) {
-  if (!tab || !TAB_ID_RE.test(String(tab))) return null;
-  const p = path.join(env.SB_RUN_DIR || '/tmp/swarmbox', 'tabs', `${tab}.session.json`);
-  try {
-    const d = JSON.parse(fs.readFileSync(p, 'utf8'));
-    const tp = d && typeof d === 'object' ? d.transcript_path : null;
-    if (typeof tp !== 'string' || !tp.startsWith('/')) return null;
-    return Math.trunc(fs.statSync(tp).mtimeMs);
-  } catch (_) {
-    return null;
-  }
-}
-
-// statusFingerprint(status) -> what moves an agent's status: its state, progress and message, as one string (status_fingerprint's twin)
-export function statusFingerprint(status) {
-  if (!status || typeof status !== 'object' || Array.isArray(status)) return '';
-  const p = status.progress;
-  const prog = typeof p === 'number' && Number.isFinite(p) ? String(Math.trunc(p)) : '';
-  return [String(status.state || ''), prog, String(status.msg || '')].join('\x1f');
-}
-
-// nextSeen(prev, status, statusMs, nowMs) -> { fp, ms }: when the status fingerprint last changed. herdr-core's status_ms moves only with
-// the state (a new progress or message leaves it), and it reports every OSC 7501 even when nothing changed: so the time is the moment a
-// new fingerprint was first seen; the first one seen takes herdr-core's status_ms (when it reported it), else nowMs (next_seen's twin).
-export function nextSeen(prev, status, statusMs, nowMs) {
-  const fp = statusFingerprint(status);
-  const ok = prev && typeof prev === 'object' && typeof prev.fp === 'string';
-  if (ok && prev.fp === fp && Number.isInteger(prev.ms)) return prev;
-  const sms = typeof statusMs === 'number' && Number.isFinite(statusMs) && statusMs > 0 ? Math.trunc(statusMs) : null;
-  return { fp, ms: !ok && sms ? sms : Math.trunc(nowMs) };
-}
-
-function seenPath(tab, env) {
-  return path.join(env.SB_RUN_DIR || '/tmp/swarmbox', 'tabs', `${tab}.status-seen.json`);
-}
-
-// statusSeen(tab, status, statusMs, nowMs, env, cache) -> when the status of the agent in `tab` last moved (ms), kept in
-// <run>/tabs/<tab>.status-seen.json (written atomically, only when the fingerprint changes), the file swarmbox-tabs keeps too
-// (status_seen's twin). `cache` (a Map) spares the read while the Studio runs; null for a bad tab id.
-export function statusSeen(tab, status, statusMs, nowMs, env = process.env, cache = null) {
-  if (!tab || !TAB_ID_RE.test(String(tab))) return null;
-  const p = seenPath(tab, env);
-  let prev = cache ? cache.get(tab) : undefined;
-  if (prev === undefined) {
-    try { prev = JSON.parse(fs.readFileSync(p, 'utf8')); } catch (_) { prev = null; }
-  }
-  const seen = nextSeen(prev, status, statusMs, nowMs);
-  if (seen !== prev) {
-    try {
-      fs.mkdirSync(path.dirname(p), { recursive: true, mode: 0o700 });
-      const tmp = `${p}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(seen));
-      fs.renameSync(tmp, p);
-    } catch (_) {}
-  }
-  if (cache) cache.set(tab, seen);
-  return seen.ms;
-}
-
-export function stuckOf(status, statusMs, activityMs, nowMs, thresholdMs, seenMs = null) {
-  if (!thresholdMs || thresholdMs <= 0 || !status || typeof status !== 'object' || status.state !== 'working') return null;
-  const times = [statusMs, activityMs, seenMs].filter((x) => typeof x === 'number' && Number.isFinite(x) && x > 0).map(Math.trunc);
-  if (times.length === 0) return null;
-  const last = Math.max(...times);
-  const idle = Math.trunc(nowMs) - last;
-  if (idle < thresholdMs) return null;
-  return { since_ms: last, idle_s: Math.floor(idle / 1000) };
 }
 
 function shq(w) {

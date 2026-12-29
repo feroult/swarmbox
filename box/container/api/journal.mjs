@@ -7,7 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Lines, readJson, writeJson } from './files.mjs';
 import { badRequest } from './refusal.mjs';
+import { numberIn } from './words.mjs';
 
+const TOGETHER_MS = 20; // events of one change go in one page
 export const LIMIT = 5000; // events kept: some days of a busy box, about 6 MB
 
 /** This start of the machine. */
@@ -82,4 +84,18 @@ export function eventsOf(journal, after, limit) {
   const some = journal.after(p.n, limit);
   const n = some.length ? some.at(-1).n : p.n;
   return { events: some.map((e) => e.event), cursor: journal.cursor(n), more: n < journal.head, reset: null };
+}
+
+/** The page of `?after=&limit=&wait_s=`: with nothing new it is held until there is something, or for `wait_s`. For who has no WebSocket at hand. */
+export async function pageOf(journal, q) {
+  const [after, limit] = [q.get('after'), numberIn(q, 'limit', 1000)];
+  const page = eventsOf(journal, after, limit);
+  if (!q.has('wait_s') || after === null || page.events.length || page.reset) return page;
+  const ms = numberIn(q, 'wait_s', 60) * 1000;
+  await new Promise((resolve) => {
+    const come = () => { clearTimeout(timer); journal.watchers.delete(come); setTimeout(resolve, TOGETHER_MS); };
+    const timer = setTimeout(come, ms);
+    journal.watchers.add(come);
+  });
+  return eventsOf(journal, after, limit);
 }

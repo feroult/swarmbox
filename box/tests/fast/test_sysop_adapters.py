@@ -279,9 +279,6 @@ class TestObserverAdapter(unittest.TestCase):
         os.makedirs(fd_dir)
         os.symlink(rollout, os.path.join(fd_dir, "7"))
 
-        found = observer_adapter.find_codex_transcript(4242, home=self.home, proc_root=fake_proc)
-        self.assertEqual(found, os.path.realpath(rollout))
-
         act = observer_adapter.read_activity("t2", turns=3, agent_kind="codex", pid=4242, home=self.home, proc_root=fake_proc)
         self.assertEqual(act["source"], "transcript")
         self.assertEqual(act["files_changed"], ["src/parser.py"])
@@ -336,64 +333,6 @@ class TestObserverAdapter(unittest.TestCase):
         with open(good, "w") as f:
             f.write("{}\n")
         self.assertEqual(observer_adapter.validate_transcript_path(good, "claude", home=self.home), os.path.realpath(good))
-
-    def test_parse_dialog_claude_codex_opencode_agy_and_raw_lens_fallback(self):
-        # Claude permission dialog
-        claude_scr = (
-            "────────────────────\n"
-            "Bash command\n"
-            "  git push origin feat/v1-6\n"
-            "Do you want to proceed?\n"
-            "❯ 1. Yes\n"
-            "  2. Yes, allow all bash commands for this session\n"
-            "  3. No\n"
-            "Enter to confirm · Esc to cancel\n"
-        )
-        d = observer_adapter.parse_dialog("claude", claude_scr, {"state": "blocked", "kind": "permission"}, tab="t1", clock=lambda: 1700000000)
-        self.assertIsNotNone(d)
-        self.assertEqual(d["kind"], "permission")
-        self.assertEqual(d["risk"], "medium")
-        self.assertIsNone(d["fallback"])
-        self.assertEqual([o["id"] for o in d["options"]], ["allow_once", "allow_session", "deny"])
-        self.assertEqual([o["key"] for o in d["options"]], ["1", "2", "3"])
-
-        # Codex dialog without OSC status (STATUS=none) + high risk command
-        codex_scr = (
-            "Would you like to run the following command?\n"
-            "  rm -rf build/cache\n"
-            "1. Yes, proceed\n"
-            "2. Yes, and don't ask again\n"
-            "3. No\n"
-            "Press enter to confirm\n"
-        )
-        dc = observer_adapter.parse_dialog("codex", codex_scr, status=None, tab="t2", clock=lambda: 1700000001)
-        self.assertIsNotNone(dc)
-        self.assertEqual(dc["risk"], "high")
-        self.assertIsNone(dc["fallback"])
-        self.assertEqual(len(dc["options"]), 3)
-
-        # OpenCode bracketed options
-        oc_scr = "Permission required: edit src/main.py\n[a] Allow once  [s] Allow always  [d] Deny\n"
-        do = observer_adapter.parse_dialog("opencode", oc_scr, status=None, tab="t3", clock=lambda: 1700000002)
-        self.assertIsNotNone(do)
-        self.assertIsNone(do["fallback"])
-        self.assertEqual(len(do["options"]), 3)
-
-        # Agy dialog
-        agy_scr = "Do you want to run tests?\n1. Allow once\n2. Allow for session\n3. Deny\nEnter to confirm\n"
-        da = observer_adapter.parse_dialog("agy", agy_scr, status={"state": "blocked"}, tab="t4", clock=lambda: 1700000003)
-        self.assertIsNotNone(da)
-        self.assertIsNone(da["fallback"])
-        self.assertEqual([o["id"] for o in da["options"]], ["allow_once", "allow_session", "deny"])
-
-        # Safe fallback: blocked status with unparseable screen -> options=[] + fallback="raw_lens"
-        df = observer_adapter.parse_dialog("claude", "Custom unknown prompt...", status={"state": "blocked", "kind": "permission"}, tab="t5")
-        self.assertIsNotNone(df)
-        self.assertEqual(df["options"], [])
-        self.assertEqual(df["fallback"], "raw_lens")
-
-        # Idle screen with no dialog -> None
-        self.assertIsNone(observer_adapter.parse_dialog("claude", "❯ ready\n", status={"state": "idle"}, tab="t1"))
 
 
 if __name__ == "__main__":

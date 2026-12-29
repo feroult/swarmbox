@@ -1,12 +1,10 @@
 """The stuck detector (docs/stuck-detector.md): a working agent whose status and transcript have not moved for SWARMBOX_STUCK_MINUTES is
-"possibly stuck". The Python twin (swarmbox_agents.py) and the Node twin (agents.mjs) meet the same vectors
-(tests/support/fixtures/stuck/cases.json); `swarmbox-tabs list` and `swarmbox-tabs stuck` show it against a fake hc; the Web Studio's
-snapshot carries it (session-hub.mjs stuckTerminals). Nothing here acts on a tab. Run with: python3 tests/fast/test_stuck_detector.py"""
+"possibly stuck". swarmbox_agents.py meets the vectors of
+tests/support/fixtures/stuck/cases.json; `swarmbox-tabs list` and `swarmbox-tabs stuck` show it against a fake hc. Nothing here acts on a tab. Run with: python3 tests/fast/test_stuck_detector.py"""
 import importlib.util
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
@@ -18,7 +16,6 @@ from helpers import ROOT  # noqa: E402
 from tabs_support import FakeHc  # noqa: E402
 
 SCRIPTS = os.path.join(ROOT, "container", "scripts")
-HERDR = os.path.join(ROOT, "container", "web", "herdr")
 CASES = os.path.join(ROOT, "tests", "support", "fixtures", "stuck", "cases.json")
 
 spec = importlib.util.spec_from_file_location("swarmbox_agents", os.path.join(SCRIPTS, "swarmbox_agents.py"))
@@ -28,34 +25,9 @@ spec.loader.exec_module(A)
 with open(CASES, encoding="utf-8") as _f:
     VEC = json.load(_f)
 
-NODE_VECTORS = r"""
-import * as A from %(mjs)s;
-import fs from 'node:fs';
-const job = JSON.parse(fs.readFileSync(0, 'utf8'));
-const out = {
-  threshold: job.vec.threshold.map(([env, minutes]) => A.stuckThresholdMs(env === null ? {} : { SWARMBOX_STUCK_MINUTES: env }, minutes === null ? undefined : minutes)),
-  stuck: job.vec.stuck.map(([st, sms, ams, now, th]) => A.stuckOf(st, sms, ams, now, th)),
-  mtime: job.tabs.map((tab) => A.transcriptMtimeMs(tab, { SB_RUN_DIR: job.run })),
-  activity: job.vec.activity.map((c) => {
-    let cur = null, sms = null, seen = null;
-    return c.steps.map(([now, st, want]) => {
-      if (st) {
-        if ((cur && cur.state) !== st.state) sms = now;
-        cur = st;
-      }
-      if (want === 'unseen') return 'unseen';
-      seen = A.nextSeen(seen, cur, sms, now);
-      return A.stuckOf(cur, sms, null, now, 60000, seen.ms);
-    });
-  }),
-};
-process.stdout.write(JSON.stringify(out));
-"""
-
-
 def replay(case):
-    """A case of VEC["activity"] through next_seen and stuck_of, as the Studio and swarmbox-tabs look at a tab: herdr-core's status_ms
-    moves only with the state. The JS twin of this loop is in NODE_VECTORS."""
+    """A case of VEC["activity"] through next_seen and stuck_of, as swarmbox-tabs looks at a tab: herdr-core's status_ms
+    moves only with the state."""
     cur = sms = seen = None
     out = []
     for now, st, want in case["steps"]:
@@ -69,13 +41,6 @@ def replay(case):
         seen = A.next_seen(seen, cur, sms, now)
         out.append(A.stuck_of(cur, sms, None, now, 60000, seen["ms"]))
     return out
-
-
-def node(js, stdin="", env=None):
-    p = subprocess.run(["node", "--input-type=module", "-e", js], input=stdin, capture_output=True, text=True, timeout=60, env=env)
-    if p.returncode != 0:
-        raise AssertionError(p.stderr)
-    return json.loads(p.stdout)
 
 
 class Binding:
@@ -98,7 +63,7 @@ class Binding:
         return tp
 
 
-class TestTwins(unittest.TestCase):
+class TestVectors(unittest.TestCase):
     def setUp(self):
         self.b = Binding(self)
         self.b.bind("t1", mtime_s=1700000000)
@@ -125,12 +90,6 @@ class TestTwins(unittest.TestCase):
 
     def test_python_meets_the_vectors(self):
         self.check(self.python_results(), "python")
-
-    def test_node_meets_the_same_vectors(self):
-        if not shutil.which("node"):
-            self.skipTest("node is not installed")
-        js = NODE_VECTORS % {"mjs": json.dumps(os.path.join(HERDR, "agents.mjs"))}
-        self.check(node(js, json.dumps({"vec": VEC, "run": self.b.run, "tabs": self.tabs})), "node")
 
 
 class TestTabsCli(unittest.TestCase):
@@ -184,44 +143,6 @@ class TestTabsCli(unittest.TestCase):
         self.ft.cli("stuck")
         acting = [a for _, a in self.ft.calls() if a[:1] and a[0] not in ("ls", "get")]
         self.assertEqual(acting, [])
-
-
-class TestWebStudioSnapshot(unittest.TestCase):
-    def test_the_snapshot_names_the_stuck_terminals_with_their_since_only(self):
-        if not shutil.which("node"):
-            self.skipTest("node is not installed")
-        b = Binding(self)
-        home = tempfile.mkdtemp(prefix="sbstuck-home-")
-        self.addCleanup(shutil.rmtree, home, True)
-        now = 10_000_000_000
-        b.bind("t2", mtime_s=(now - 60_000) / 1000)                 # its transcript moved a minute ago
-        # t5's progress moved a minute ago, as swarmbox-tabs saw it: the Studio reads the same status-seen file
-        renv = {"SB_RUN_DIR": b.run}
-        A.status_seen("t5", {"state": "working", "progress": 2}, now - 20 * 60000, now - 120_000, renv)
-        A.status_seen("t5", {"state": "working", "progress": 3}, now - 20 * 60000, now - 60_000, renv)
-        js = r"""
-import { stuckTerminals } from %s;
-const now = %d, old = now - 20 * 60000;
-const terms = [
-  { address: 't1', status: { state: 'working' }, status_ms: old },
-  { address: 't2', status: { state: 'working' }, status_ms: old },
-  { address: 't3', status: { state: 'idle' }, status_ms: old },
-  { address: 't4', status: null },
-  { address: 't5', status: { state: 'working', progress: 3 }, status_ms: old },
-];
-const env = { SB_RUN_DIR: process.env.RUN };
-process.stdout.write(JSON.stringify({
-  def: stuckTerminals(terms, now, env),
-  off: stuckTerminals(terms, now, { ...env, SWARMBOX_STUCK_MINUTES: '0' }),
-  long: stuckTerminals(terms, now, { ...env, SWARMBOX_STUCK_MINUTES: '30' }),
-}));
-""" % (json.dumps(os.path.join(HERDR, "session-hub.mjs")), now)
-        env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=os.path.join(home, ".config"), XDG_DATA_HOME=os.path.join(home, ".local", "share"),
-                   SB_RUN_DIR=b.run, RUN=b.run)
-        got = node(js, env=env)
-        self.assertEqual(got["def"], {"t1": {"since_ms": now - 20 * 60000}})
-        self.assertEqual(got["off"], {})
-        self.assertEqual(got["long"], {})
 
 
 if __name__ == "__main__":

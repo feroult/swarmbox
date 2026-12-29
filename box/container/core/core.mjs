@@ -9,7 +9,7 @@ import { groupsOf } from './groups/index.mjs';
 import { hands } from './groups/programs.mjs';
 import { Jobs, bornAt } from './jobs.mjs';
 import { Kept } from './kept.mjs';
-import { Journal, eventsOf, machine } from '../api/journal.mjs';
+import { Journal, machine } from '../api/journal.mjs';
 import { Once } from '../api/once.mjs';
 import { Refusal, badRequest, notFound, unavailable, unsupported } from '../api/refusal.mjs';
 import { Requests } from '../api/requests.mjs';
@@ -358,7 +358,6 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       return { sessions: some, cursor, next: from + PAGE < all.length ? `${last.created_at}~${last.id}~${cursor}` : null };
     },
     session: (id) => need(id).session,
-    events: (after, limit) => eventsOf(journal, after, limit),
     async talk(id) {
       const r = need(id);
       if (!isChat(r)) throw unsupported('a terminal has no conversation here');

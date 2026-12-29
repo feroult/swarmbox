@@ -443,7 +443,7 @@ function connectEvents({ background = false } = {}) {
     if (msg.repo_statuses && typeof msg.repo_statuses === 'object') state.repoStatuses = msg.repo_statuses;
     if (msg.worktree_prefs && typeof msg.worktree_prefs === 'object') state.worktreePrefs = msg.worktree_prefs;
     if (msg.summaries && typeof msg.summaries === 'object') state.summaries = msg.summaries;
-    if (msg.sentinel && typeof msg.sentinel === 'object') state.sentinel = msg.sentinel;
+    if (msg.asks && typeof msg.asks === 'object') state.asks = msg.asks;
     if (msg.stuck && typeof msg.stuck === 'object') state.stuck = msg.stuck;
     if (msg.prompts && typeof msg.prompts === 'object') { state.prompts = msg.prompts; renderAskBar(); }
     // the agent list's order (a move on another page comes as a `layout` message) and the quiet agents' last answers

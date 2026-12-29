@@ -517,14 +517,14 @@ class Tools(unittest.TestCase):
         self.tabs.tabs["@1"]["cmd"] = "make"
         self.assertIn("ok, created", self.ok(srv, "trigger", action="create", tab="@1", when="idle", max_runs=1, prompt="read the tab, notify the result",
                                              about="Tells you when the tune ends"))
-        self.assertEqual(A.load(self.pth)["items"][0]["when"], "done", "a shell has no idle to become: its command ends")
+        self.assertEqual(A.load(self.pth)["items"][0]["when"], "done", "a follow-up: the end of what runs now")
         self.ok(srv, "done", summary="The tune runs; I will tell you when it ends.")
         srv2 = self.server(source="voice")
         self.ok(srv2, "run", tab="@1", command="make test")
         self.tabs.tabs["@1"]["cmd"] = "bash"       # back at its prompt: nothing to follow
         self.ok(srv2, "done", summary="Tests pass.")
 
-    def test_a_trigger_on_a_shell_sees_its_command_start_and_end_without_the_sentinel(self):
+    def test_a_trigger_on_a_shell_sees_its_command_start_and_end_while_the_core_is_away(self):
         t = A.new_trigger({"seq": 0, "items": []}, 1000.0, "report", "@1", "0:shell", "done", cooldown="30s")
         w = A.TriggerWatch()
         row = lambda cmd: {"tab": "@1", "cmd": cmd}       # noqa: E731

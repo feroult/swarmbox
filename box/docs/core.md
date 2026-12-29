@@ -73,6 +73,8 @@ Node, with no dependency.
 
 ## Files
 
+A client with no WebSocket at hand asks for the next page of events with `wait_s`: it is held until something happens. The Sysop follows the box so.
+
 In `<state>/core/`: `journal.json` and `events.jsonl` (the last 5000 events), `requests.jsonl` (the last 5000 requests), `sessions.json`, `box.json` (the name of
 this box in the world), `jobs.json` (the last 50 jobs), `updates.json` (whether the box looks for releases by itself, and the one that was skipped),
 `merges.json` (the merges that wait for their agent), `folders.json` (the folders used last to start an agent). Without this folder the core begins again: new names for the sessions and a new journal, and clients are told to take a new

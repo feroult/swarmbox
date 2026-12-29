@@ -31,7 +31,6 @@ def wt(**kw):
 AGENT = [
     (("blocked", {}), "blocked"),
     (("error", {}), "error"),
-    (("stalled", {}), "stuck"),                            # the sentinel's stalled and the stuck detector are one state
     (("working", {"stuck": True}), "stuck"),
     (("working", {}), "working"),
     (("idle", {"starting": True}), "starting"),
@@ -41,7 +40,6 @@ AGENT = [
     (("idle", {"stuck": True}), "idle"),
     (("blocked", {"starting": True}), "blocked"),          # needing you wins over starting
     (("error", {"starting": True}), "error"),
-    (("stalled", {"starting": True}), "stuck"),
     (("working", {"stuck": True, "starting": True}), "stuck"),
     (("working", {"starting": True}), "starting"),
     (("done", {"starting": True}), "starting"),

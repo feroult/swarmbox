@@ -1179,8 +1179,6 @@ class Server:
             row_state = str((tab.get("status") or {}).get("state") or policy.shell_state(tab) or "").split(":", 1)[0]
             # once, when the work that goes on now ends: a follow-up, which misses no end (automations.FollowWatch)
             follow = when in ("done", "idle") and (g("max_runs", "int") or 0) == 1 and row_state == "working"
-            if when == "idle" and policy.shell_state(tab) is not None:
-                when = "done"       # a shell has no idle to become: its command ends (the sentinel's turn end, as for an agent's turn)
             make = lambda d: automod.new_trigger(d, now, g("prompt"), tab["tab"], label, when, g("text"),  # noqa: E731
                                                  g("cooldown"), g("expires"), g("max_runs", "int") or 0, self.ctx.goal, self.ctx.source, g("name"),
                                                  g("about"), self.ctx.asked)

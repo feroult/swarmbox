@@ -20,7 +20,9 @@ function worktreeOf({ worktree, branch, base }) {
 
 const TAB_STATES = { working: 'working', blocked: 'waiting', error: 'failed' };
 // an agent says its state as soon as it can be spoken to: one that said nothing yet is starting, or stands at a screen of its first run
-const stateOfTab = (row) => TAB_STATES[(row.status || {}).state] || (row.agent && !(row.status || {}).state ? 'starting' : 'idle');
+// (a shell says none: it is at work while a command runs in it)
+const stateOfTab = (row) => TAB_STATES[(row.status || {}).state] || (row.agent ? ((row.status || {}).state ? 'idle' : 'starting') : row.runs ? 'working' : 'idle');
+const line = (v) => start(text(v).replace(/\s+/g, ' ').trim(), 200) || null;
 
 /** What a session shows, but for its name, its revision and who opened it. `was`: what it showed before; `row`: its terminal, when it is in one. */
 export function chatView(chat, was, { home, row, stuck }) {
@@ -33,7 +35,7 @@ export function chatView(chat, was, { home, row, stuck }) {
   return {
     agent: chat.agent, view: inTerminal ? 'terminal' : 'chat', state,
     problem: state === 'failed' ? { code: 'agent_error', message: text(inTerminal ? (row && row.status.msg) : chat.error) || 'the agent stopped with an error' } : null,
-    stuck_since: stuck ? time(stuck.since_ms) : null,
+    stuck_since: stuck ? time(stuck.since_ms) : null, waits_for: state !== 'waiting' ? null : line(inTerminal ? row && (row.asks || (row.status || {}).msg) : ((chat.asks || [])[0] || {}).title),
     title: text(chat.title), folder: placeOf(chat.cwd, { home }),
     worktree: worktreeOf({ worktree: labels['swarmbox.worktree'], branch: labels['swarmbox.branch'], base: labels['swarmbox.base'] }),
     asks: inTerminal ? (state === 'waiting' ? 1 : 0) : (chat.asks || []).length,
@@ -46,14 +48,14 @@ export function tabView(row, { home }) {
   return {
     agent: row.agent || null, view: 'terminal', state,
     problem: state === 'failed' ? { code: 'agent_error', message: text(row.status.msg) || 'the agent stopped with an error' } : null,
-    stuck_since: row.stuck ? time(row.stuck.since_ms) : null,
+    stuck_since: row.stuck ? time(row.stuck.since_ms) : null, waits_for: state === 'waiting' ? line(row.asks || (row.status || {}).msg) : null,
     title: text(row.title || row.name), folder: placeOf(row.dir, { home }), worktree: worktreeOf(row.worktree ? { ...row.worktree, worktree: row.worktree.path } : {}),
     asks: state === 'waiting' ? 1 : 0, last_reply: null, kept: row.keep !== false,
   };
 }
 
 /** A terminal whose program ended while its session stays. */
-export const parkedView = ({ agent, view, title, folder, worktree, last_reply, kept }) => ({ agent, view, state: 'parked', problem: null, stuck_since: null, title, folder, worktree, asks: 0, last_reply, kept });
+export const parkedView = ({ agent, view, title, folder, worktree, last_reply, kept }) => ({ agent, view, state: 'parked', problem: null, stuck_since: null, waits_for: null, title, folder, worktree, asks: 0, last_reply, kept });
 
 // ---- an agent
 

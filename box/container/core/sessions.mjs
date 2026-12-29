@@ -11,7 +11,7 @@ import { eventsOf, shows, tabFacts } from './facts.mjs';
 import { SESSION, messageOf, newId } from '../api/ids.mjs';
 import { askId, chatView, parkedView, tabView } from './shape.mjs';
 import { labelsFor } from './kept.mjs';
-import { text, time } from '../api/words.mjs';
+import { time } from '../api/words.mjs';
 
 const BOX = { id: 'box', kind: 'box' };
 const SENT_MS = 15000; // a turn of a terminal that begins this soon after a message was typed is that message's
@@ -127,7 +127,7 @@ export class Sessions {
     }
   }
 
-  factsOfTab(r, view) { return tabFacts(r.session, view, r.open, this.now(), text(((r.row || {}).status || {}).msg)); }
+  factsOfTab(r, view) { return tabFacts(r.session, view, r.open, this.now(), view.waits_for || ''); }
 
   /** The session a label names: { r } when it is open, { id } when the name is free. */
   labelled(id) { return SESSION.test(id || '') ? { id, r: this.byId.get(id) || null } : null; }
@@ -282,7 +282,7 @@ export class Sessions {
   close(r) {
     if (!this.byId.has(r.session.id)) return;
     const at = time(this.now());
-    const session = { ...r.session, revision: r.session.revision + 1, state: 'closed', problem: null, stuck_since: null, asks: 0, changed_at: at };
+    const session = { ...r.session, revision: r.session.revision + 1, state: 'closed', problem: null, stuck_since: null, waits_for: null, asks: 0, changed_at: at };
     this.journal.add({ type: 'session.closed', at, session_id: session.id, request_id: r.doing || null, data: { session } }, { address: r.address });
     r.session = session;
     this.forget(r);

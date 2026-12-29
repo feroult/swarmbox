@@ -63,7 +63,7 @@ import signal
 import sys
 import time
 
-from . import actions, agentwatch, autoname, brain, busclient, config, connect, control, digest, ipc, mcpserver, paths, policy, sentinel, service, sessions, state, summary, ui_host, watch
+from . import actions, agentwatch, autoname, brain, busclient, config, connect, control, digest, feed, ipc, mcpserver, paths, policy, service, sessions, state, summary, ui_host, watch
 
 GOAL_WAIT_POLL = 0.2     # seconds between two looks of `goal --wait` at the state of its goal (the tests make it shorter)
 EXIT = {"no_subscriber": 3, "bus_down": 4, "bus_closed": 4, "too_large": 5, "bad_topic": 6, "bad_request": 6, "bad_body": 6, "busy": 7}
@@ -97,15 +97,11 @@ def cmd_serve(args):
     if args.watch:
         return cmd_watch(args, pth)
     cfg = _env_cfg()    # the variables: the service lays config.json over them itself (refresh_autonomy)
-    use_sentinel = os.environ.get("SWARMBOX_SYSOP_NO_SENTINEL") != "1" and not service.running(pth)
-    svc = service.Service(cfg, pth, event_driven=use_sentinel)
+    svc = service.Service(cfg, pth)
+    events = svc.feed = feed.Feed(pth, log=svc.log)
     if args.log:
         svc.housekeeping = lambda: rotate_log(pth)
     ui = ui_host.start_ui(pth, cfg, log=svc.log, enabled=args.dock)
-    sent = None
-    if use_sentinel:
-        sent = sentinel.Sentinel(svc.bus, pth, log=svc.log)
-        sent.start()
     # the agents a restart stopped: said once after the tabs settle (agentwatch.py); not beside another service, whose watch it is
     agents = None
     if not service.running(pth) and os.environ.get("SWARMBOX_SYSOP_NO_AGENTWATCH") != "1":
@@ -118,7 +114,7 @@ def cmd_serve(args):
     def apply_features(eff, first=False):
         want_namer = args.dock and getattr(eff, "autoname", True) and os.environ.get("SWARMBOX_SYSOP_NO_AUTONAME") != "1"
         if want_namer and running["namer"] is None:
-            running["namer"] = autoname.AutoNamer(svc.bus, pth, audit=svc.audit, is_busy=svc.any_busy, log=svc.log)
+            running["namer"] = autoname.AutoNamer(events, pth, audit=svc.audit, is_busy=svc.any_busy, log=svc.log)
             running["namer"].start()
         elif not want_namer and running["namer"] is not None:
             running["namer"].stop()
@@ -126,7 +122,7 @@ def cmd_serve(args):
         mode = getattr(eff, "summaries", "auto")
         if args.dock and mode != "off":
             if running["summarizer"] is None:
-                running["summarizer"] = summary.Summarizer(svc.bus, pth, setting=mode, audit=svc.audit, log=svc.log)
+                running["summarizer"] = summary.Summarizer(events, svc.bus, pth, setting=mode, audit=svc.audit, log=svc.log)
                 running["summarizer"].start()
             else:
                 running["summarizer"].setting = mode
@@ -140,7 +136,7 @@ def cmd_serve(args):
             if digest.purge(pth):
                 svc.log("autocontext is off: removed the repository digests")
         elif args.dock and running["context"] is None:
-            running["context"] = digest.AutoContext(svc.bus, pth, log=svc.log, prefetch_dirs=digest.known_dirs)
+            running["context"] = digest.AutoContext(events, svc.bus, pth, log=svc.log, prefetch_dirs=digest.known_dirs)
             running["context"].start()
         if not first:
             svc.log("settings changed: autoname %s, autocontext %s, summaries %s"
@@ -149,7 +145,11 @@ def cmd_serve(args):
     apply_features(config.with_file(cfg, config.file_settings(os.path.join(pth.state, "config.json"))[0]), first=True)
     svc.on_settings = apply_features
     ctl = control.Control(svc, summarizer=lambda: running["summarizer"])
-    svc.on_ready = ctl.start          # only the service that holds the lock has the socket
+
+    def ready():                      # only the service that holds the lock has the socket, and keeps where the feed is
+        ctl.start()
+        events.start()
+    svc.on_ready = ready
     for sg in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sg, lambda *_: svc.shutdown())
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
@@ -158,8 +158,7 @@ def cmd_serve(args):
         rc = svc.run()
     finally:
         ctl.stop()
-        if sent is not None:
-            sent.stop()
+        events.stop()
         if agents is not None:
             agents.stop()
         for feature in running.values():

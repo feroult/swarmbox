@@ -324,6 +324,27 @@ class TestSend(Base):
         self.assertEqual(self.code(d.send_body, "t4", {"run": "x"})[0], "busy_tab")
         self.assertEqual(self.ft.sent(), [])
 
+    def test_a_list_says_what_an_agent_asks_and_that_a_command_runs_in_a_shell(self):
+        self.add("t3", "osc", reported=True, status={"state": "blocked"}, screen="Bash command\n  git push\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n", labels={"swarmbox.agent": "claude"})
+        self.add("t4", "said", reported=True, status={"state": "blocked", "msg": "Which\ncolor?"}, labels={"swarmbox.agent": "claude"})
+        self.add("t5", "make", foreground={"name": "make"})
+        d = self.ft.driver(pause=0)
+        rows = {r["tab"]: r for r in d.list_tabs()}
+        self.assertEqual([rows[t].get("asks") for t in ("t1", "t2", "t3", "t4", "t5")], [None, None, "git push · Do you want to proceed?", "Which color?", None])
+        self.assertEqual([rows[t].get("runs") for t in ("t1", "t2", "t3", "t5")], [None, None, None, True])
+        with mock.patch.object(d, "_plain_rows", side_effect=AssertionError("read again")):
+            self.assertEqual(d.list_tabs()[2]["asks"], "git push · Do you want to proceed?", "its screen is read once for each time it stops")
+
+    def test_the_line_of_a_dialog(self):
+        for screen, want in (
+            ("Would you like to run the following command?\n  rm -rf build\n1. Yes, proceed\n2. No\nPress enter to confirm", "rm -rf build · Would you like to run the following command?"),
+            ("Permission required: edit src/main.py\n[a] Allow once  [s] Allow always  [d] Deny", "Permission required: edit src/main.py"),
+            ("│ Which color? │\n│ ❯ 1. Red    │\n│   2. Blue   │", "Which color?"),
+            ("1. a list\n2. of old\n\nMerge it now?\n1. Yes\n2. No", "Merge it now?"),
+            ("something with no option", ""), ("", ""),
+        ):
+            self.assertEqual(mod.dialog_line(screen.split("\n")), want)
+
     def test_an_agent_whose_turn_left_a_shell_running_is_idle(self):
         """Claude Code says `working` with "1 shell still running" once a turn that left a server running is over: it waits for the user"""
         self.add("t3", "srv", reported=True, status={"state": "working", "msg": "1 shell still running", "app": "claude-code"}, **claude_term())
@@ -1317,11 +1338,9 @@ const badge = () => ({ head: pill(dom.agentsBusyCountEl), sheet: pill(dom.mobile
   bar: sp(dom.statusbarSummaryEl.textContent.split(' · ').slice(2).join(' · ')) });
 state.terminals = [...state.terminals, agent('t4', 'web', 'x'), agent('t5', 'ops', 'y')]
   .map((t) => (t.address === 't3' ? { ...t, status: { ...t.status, state: 'blocked' } } : t));
-state.sentinel = { dialogs: {}, stalled: { t1: true, t5: true }, pulses: {} };
-state.stuck = { t4: { since_ms: Date.now() - 9 * 60000 } };
+state.stuck = Object.fromEntries(['t1', 't4', 't5'].map((a) => [a, { since_ms: Date.now() - 9 * 60000 }]));
 tabs.renderTabs(true);
 const mixed = badge();
-state.sentinel = { dialogs: {}, stalled: {}, pulses: {} };
 state.stuck = {};
 state.terminals = state.terminals.filter((t) => t.address !== 't3' && t.address !== 't5');
 tabs.renderTabs(true);

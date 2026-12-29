@@ -773,7 +773,7 @@ class Base(unittest.TestCase):
         self.thread = threading.Thread(target=self.svc.run, daemon=True)
         self.thread.start()
         self.assertTrue(self.svc.wait_ready(10))
-        # to its goal topic: a sentinel automation also subscribes it to box.events, sometimes first
+        # to its goal topic
         self.assertTrue(_wait_for(lambda: (self.svc.cfg.topic, self.svc.cfg.group) in self.bus.sub_info, 10), "the service did not subscribe")
         self.addCleanup(self.end)
         return self.svc
@@ -2177,7 +2177,7 @@ class _ServiceProcess(Base):
                 s.close()
 
     def up(self, p):
-        # the goal topic, not any subscription: the service also subscribes to box.events (its sentinel), sometimes first
+        # the goal topic
         self.assertTrue(_wait_for(lambda: service.running(self.e.paths) and ("goal", "sysop") in self.bus.sub_info, 15), "the service did not start")
 
 

@@ -11,7 +11,7 @@ A tab is **possibly stuck** when all of these hold:
 - the newest of these times is at least the threshold old:
   - when the tab's status last moved: its state, progress or message (the status fingerprint). herdr-core passes on every OSC 7501
     report, a repeat too, but its own `status_ms` moves only with the state, so the box keeps the fingerprint and the time it was first
-    seen in `<SB_RUN_DIR>/tabs/<tab>.status-seen.json` (the Studio and `swarmbox-tabs` write it, atomically, only when it changes; the
+    seen in `<SB_RUN_DIR>/tabs/<tab>.status-seen.json` (`swarmbox-tabs` writes it, atomically, only when it changes; the
     first fingerprint seen takes herdr-core's `status_ms`). The same report sent again is not activity; a new progress or message is;
   - the modification time of the agent's transcript: the file named by `transcript_path` in `<SB_RUN_DIR>/tabs/<tab>.session.json`,
     the session binding the statusline writes (Claude Code and Antigravity; agents without it go by their status alone). agy 1.5.25
@@ -48,28 +48,18 @@ settles it.
   (folder or summary) are on lines of their own, so the place is never cut to "…" by the pill; a long path is shortened in the
   middle (`~/swarmbox/…/web`, `midElidePath` in `public/app/icons.js`).
 
-  The server sends only `stuck: {<tab>: {since_ms}}` and `stuck_minutes` in the snapshot (`session-hub.mjs` `stuckTerminals`), so a
-  quiet tab does not change the snapshot every tick; it is computed only while a page or a phone is watching.
+  The Studio reads it from the core (`stuck_since` of a session, `sessions-view.mjs`) and gives the pages only `stuck: {<tab>: {since_ms}}` and
+  `stuck_minutes`.
+- **The core of the box** says it of a session (`stuck_since`, and the event `session.stuck`) to every client, the sysop too: it is what a trigger
+  `when: stalled` waits for, and `stalled` in the sysop's `box_state` (`docs/sysop.md`). The core looks at least once a minute.
 - **CLI:** `swarmbox-tabs list` adds `"stuck": {"since_ms", "idle_s"}` to such a tab; `swarmbox-tabs stuck [--minutes N]` (from the host:
   `swarmbox tabs stuck`) lists only them, as JSON.
-
-## The sysop's `agent.stalled`
-
-The sysop addon has its own, richer probe (`sentinel.py`: transcript, screen hash and CPU time) that turns a tab's state into
-`stalled`. The stuck detector needs no addon and no daemon, and only marks a tab that is still `working`. The Studio gives both one
-name, `STUCK` (`agentAxis` in `public/app/card-status.js`): with the sentinel's `stalled` the pill is a plain label, with the
-detector's flag it is the button above; both get the Ask sysop action.
-
-Under the pill, the card's next step says how long nothing has moved ("No progress for 12 min", dim, counted on each minute
-in place), from the detector's `since_ms` or the sentinel's `since`. The sysop's `box_state` combines both into `last_activity_s`
-and `stalled` for each working agent (`docs/sysop.md`).
 
 ## Code
 
 `stuckBadge` in `container/web/herdr/public/app/icons.js` and `wireStuckBadge` in `public/app/tabs.js` draw the pill;
 `stuckAskButton` in `public/app/tabs.js` and `askSysop` in `public/app.js` the action (tests: `tests/fast/test_tabs.py` `TestStudioRows`;
 the colours are guarded by `tests/fast/test_theme_tokens.py`).
-`stuck_threshold_ms`, `transcript_mtime_ms`, `next_seen`, `status_seen` and `stuck_of` in `container/scripts/swarmbox_agents.py`, with
-their twins `stuckThresholdMs`, `transcriptMtimeMs`, `nextSeen`, `statusSeen` and `stuckOf` in `container/web/herdr/agents.mjs`; both meet
-`tests/support/fixtures/stuck/cases.json` (`tests/fast/test_stuck_detector.py`), whose `activity` table replays reports over time
-(progress that moves, one report then silence, a message-only change, a repeat, a state change).
+`stuck_threshold_ms`, `transcript_mtime_ms`, `next_seen`, `status_seen` and `stuck_of` in `container/scripts/swarmbox_agents.py` are the rule, which
+`swarmbox-tabs` applies; they meet `tests/support/fixtures/stuck/cases.json` (`tests/fast/test_stuck_detector.py`), whose `activity` table replays
+reports over time (progress that moves, one report then silence, a message-only change, a repeat, a state change).

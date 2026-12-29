@@ -174,3 +174,16 @@ test('the prompts of a tab stay with its session: parked and woken it is another
   assert.deepEqual(store.list({ address: 't9', created_ms: 77, labels: { 'swarmbox.session': 'ses_1' } }).map((x) => x.text), ['before it had a name', 'then']);
   assert.deepEqual(store.list({ address: 't1', created_ms: 99 }), []);
 });
+
+test('what an agent asks and since when it is still are named by its tab, and a page hears when they change', () => {
+  let shown = 0;
+  const s = (id, more) => ({ id, revision: 1, state: 'working', waits_for: null, stuck_since: null, ...more });
+  const view = createSessionsView({ core: {}, labels: () => null, show: () => { shown += 1; } });
+  const tabs = [{ address: 't1', labels: { 'swarmbox.session': 'a' } }, { address: 't2', labels: { 'swarmbox.session': 'b' } }, { address: 't3' }];
+  const told = (session) => { view.told({ data: { session } }); return [view.asks(tabs), view.stuck(tabs), shown]; };
+  assert.deepEqual(told(s('a')), [{}, {}, 0]);
+  assert.deepEqual(told(s('a', { revision: 2, state: 'waiting', waits_for: 'Push?' })), [{ t1: 'Push?' }, {}, 1]);
+  assert.deepEqual(told(s('b', { stuck_since: '2026-12-29T00:00:00.000Z' })), [{ t1: 'Push?' }, { t2: { since_ms: Date.UTC(2026, 11, 29) } }, 2]);
+  assert.deepEqual(told(s('a', { revision: 3 })), [{}, { t2: { since_ms: Date.UTC(2026, 11, 29) } }, 3]);
+  assert.deepEqual(told(s('a', { revision: 4, last_reply: 'x' }))[2], 3, 'what a page does not show brings no snapshot');
+});

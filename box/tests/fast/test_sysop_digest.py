@@ -32,6 +32,7 @@ if SYSOP_LIB not in sys.path:
 from swarmbox_sysop import busclient  # noqa: E402
 from swarmbox_sysop import config as sysop_config  # noqa: E402
 from swarmbox_sysop import digest  # noqa: E402
+from swarmbox_sysop import feed  # noqa: E402
 from swarmbox_sysop import paths as sysop_paths  # noqa: E402
 
 REAL_ADDONS = os.path.join(ROOT, "container", "addons")
@@ -345,7 +346,7 @@ class RefreshTest(Base):
 
 class EventsTest(Base):
     def ac(self, generator=None):
-        return digest.AutoContext(NoBus(), self.paths, generator=generator or self.gen, clock=self.clock, backoff=(0.05, 0.1))
+        return digest.AutoContext(feed.Feed(self.paths, core=None), NoBus(), self.paths, generator=generator or self.gen, clock=self.clock, backoff=(0.05, 0.1))
 
     def events(self):
         try:
@@ -356,12 +357,12 @@ class EventsTest(Base):
 
     def test_only_an_agent_in_a_repository_counts_and_a_model_call_waits_in_the_queue(self):
         ac = self.ac()
-        self.assertFalse(ac.handle_event({"body": {"event": "turn", "tab": "w1", "cwd": self.repo, "agent": "shell"}}))
-        self.assertFalse(ac.handle_event({"body": {"event": "turn", "tab": "w1", "cwd": "relative", "agent": "claude"}}))
-        self.assertFalse(ac.handle_event({"body": {"event": "turn", "tab": "w1", "cwd": self.tmp, "agent": "claude"}}))
-        self.assertFalse(ac.handle_event({"body": "x"}))
-        self.assertIsNone(ac.handle_event({"body": {"event": "start", "tab": "w1", "cwd": self.repo, "agent": "claude"}}))
-        self.assertIsNone(ac.handle_event({"body": {"event": "turn", "tab": "w2", "cwd": self.repo, "agent": "claude-code"}}))
+        self.assertFalse(ac.handle_event({"event": "status", "tab": "w1", "cwd": self.repo, "agent": "shell"}))
+        self.assertFalse(ac.handle_event({"event": "status", "tab": "w1", "cwd": "relative", "agent": "claude"}))
+        self.assertFalse(ac.handle_event({"event": "status", "tab": "w1", "cwd": self.tmp, "agent": "claude"}))
+        self.assertFalse(ac.handle_event("x"))
+        self.assertIsNone(ac.handle_event({"event": "start", "tab": "w1", "cwd": self.repo, "agent": "claude"}))
+        self.assertIsNone(ac.handle_event({"event": "status", "tab": "w2", "cwd": self.repo, "agent": "claude-code"}))
         key = digest.repo_of(self.repo)["key"]
         self.assertEqual(list(ac._queue), [key], "a repository queued twice is called once")
         self.assertEqual(ac._queue[key][1:], ("new", "w2", "claude"), "why, and the tab of the latest event, for the panel")
@@ -377,7 +378,7 @@ class EventsTest(Base):
     def test_a_launcher_that_asks_for_a_commit_gets_the_carried_file_at_once_or_a_mark_to_wait_for_the_model(self):
         ac = self.ac()
         head = self.head()
-        prepare = {"body": {"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude", "commit": head}}
+        prepare = {"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude", "commit": head}
         self.assertIsNone(ac.handle_event(prepare))
         self.assertEqual(self.mark(head, ".wait"), "calc\tnew\n", "the model writes the first digest: the launcher shows it waits")
         waiting = json.loads(slurp(os.path.join(self.store.root, "sessions", "w1.json")))
@@ -386,7 +387,7 @@ class EventsTest(Base):
         self.assertIsNone(self.mark(head, ".wait"), "the written file replaces the mark")
         write(os.path.join(self.repo, "z.py"), "z = 1\n")
         head2 = self.commit("z")
-        self.assertEqual(ac.handle_event(dict(prepare, body=dict(prepare["body"], commit=head2))), "carried")
+        self.assertEqual(ac.handle_event(dict(prepare, commit=head2)), "carried")
         self.assertTrue(self.store.has(head2))
         self.assertEqual(len(self.calls), 1)
 
@@ -396,24 +397,24 @@ class EventsTest(Base):
         ac = self.ac(bad)
         ac.run_one(self.repo)
         head = self.head()
-        ac.handle_event({"body": {"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude", "commit": head}})
+        ac.handle_event({"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude", "commit": head})
         self.assertIsNone(self.mark(head, ".wait"))
         self.assertIn("failed", self.mark(head, ".none"))
-        ac.handle_event({"body": {"event": "session", "tab": "w1", "cwd": self.repo, "agent": "claude", "context": ""}})
+        ac.handle_event({"event": "session", "tab": "w1", "cwd": self.repo, "agent": "claude", "context": ""})
         meta = json.loads(slurp(os.path.join(self.store.root, "sessions", "w1.json")))
         self.assertEqual((meta["context"], meta["failed"], meta["writing"]), (False, True, False))
 
     def test_the_worker_gives_every_waiting_commit_its_file_or_a_reason_when_the_call_ends(self):
         ac = self.ac()
         head = self.head()
-        ac.handle_event({"body": {"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude", "commit": head}})
+        ac.handle_event({"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude", "commit": head})
         wt = os.path.join(self.tmp, "wt")
         self.git("worktree", "add", "-q", "-b", "sb/wt-1", wt)
         write(os.path.join(wt, "n.py"), "n = 1\n")
         self.git("add", "-A", cwd=wt)
         self.git("commit", "-q", "-m", "in the worktree", cwd=wt)
         head2 = self.git("rev-parse", "HEAD", cwd=wt)
-        ac.handle_event({"body": {"event": "prepare", "tab": "w2", "cwd": wt, "agent": "claude", "commit": head2}})
+        ac.handle_event({"event": "prepare", "tab": "w2", "cwd": wt, "agent": "claude", "commit": head2})
         self.assertEqual(self.mark(head2, ".wait"), "calc\tnew\n", "a second commit of the same repository waits for the same call")
         ac.start()
         self.addCleanup(ac.stop)
@@ -430,7 +431,7 @@ class EventsTest(Base):
             raise digest.DigestError("not logged in")
         ac = self.ac(bad)
         head = self.head()
-        ac.handle_event({"body": {"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude", "commit": head}})
+        ac.handle_event({"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude", "commit": head})
         ac.start()
         self.addCleanup(ac.stop)
         for _ in range(800):
@@ -450,7 +451,7 @@ class EventsTest(Base):
     def test_a_launcher_on_a_commit_far_behind_the_digest_waits_for_the_new_one_with_the_carried_file_ready(self):
         head = self.far_behind()
         ac = self.ac()
-        prepare = {"body": {"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude", "commit": head}}
+        prepare = {"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude", "commit": head}
         self.assertEqual(ac.handle_event(prepare), "carried")
         self.assertEqual(self.mark(head, ".wait"), "calc\tbehind\n", "the launcher waits for the model")
         self.assertIn("Changed since the orientation was written", slurp(self.store.file(head)), "Enter starts with the carried file")
@@ -470,7 +471,7 @@ class EventsTest(Base):
     def test_a_commit_far_behind_with_its_file_already_there_is_marked_for_the_next_launcher(self):
         head = self.far_behind()
         ac = self.ac()
-        ac.handle_event({"body": {"event": "turn", "tab": "w1", "cwd": self.repo, "agent": "claude"}})
+        ac.handle_event({"event": "status", "tab": "w1", "cwd": self.repo, "agent": "claude"})
         self.assertEqual(self.mark(head, ".wait"), "calc\tbehind\n", "the file is there, but a launcher sees the mark and waits")
         self.assertFalse(os.path.exists(os.path.join(self.store.root, "sessions", "w1.json")), "only a launcher's prepare is waiting")
 
@@ -480,7 +481,7 @@ class EventsTest(Base):
         def bad(prompt):
             raise digest.DigestError("not logged in")
         ac = self.ac(bad)
-        ac.handle_event({"body": {"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude", "commit": head}})
+        ac.handle_event({"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude", "commit": head})
         self.assertIsNotNone(self.mark(head, ".wait"))
         ac.worker = threading.Thread(target=ac._work, daemon=True)
         ac.worker.start()
@@ -513,7 +514,7 @@ class EventsTest(Base):
             at = lambda d: {"root": "box", "path": d[1:]}
             if where == "/folders":
                 return {"state": {"recent": [{"path": others[1]}, {"path": self.repo}, {"path": os.path.join(self.tmp, "gone")}]}}
-            return {"next": None, "sessions": [{"agent": "claude", "folder": at(others[0]), "changed_at": 5}, {"agent": None, "folder": at(self.tmp), "changed_at": 9},
+            return {"next": None, "cursor": "a:1", "sessions": [{"agent": "claude", "folder": at(others[0]), "changed_at": 5}, {"agent": None, "folder": at(self.tmp), "changed_at": 9},
                                                {"agent": "claude", "folder": at(self.repo), "changed_at": 8}]}
         with mock.patch.object(digest.core.Core, "call", lambda _, method, where, *a, **k: box(method, where)):
             dirs = digest.known_dirs({})
@@ -532,8 +533,8 @@ class EventsTest(Base):
         ac.run_one(self.repo)
         head = self.head()
         given = self.store.file(head)
-        self.assertEqual(ac.handle_event({"body": {"event": "session", "tab": "w1", "cwd": self.repo, "agent": "claude",
-                                                   "commit": head, "context": given}}), "have")
+        self.assertEqual(ac.handle_event({"event": "session", "tab": "w1", "cwd": self.repo, "agent": "claude",
+                                                   "commit": head, "context": given}), "have")
         meta = json.loads(slurp(os.path.join(self.store.root, "sessions", "w1.json")))
         self.assertEqual((meta["tab"], meta["agent"], meta["repo"], meta["commit"], meta["context"], meta["base"], meta["changes"]),
                          ("w1", "claude", "calc", head[:12], True, head[:12], 0))
@@ -546,7 +547,7 @@ class EventsTest(Base):
 
     def test_a_session_without_a_file_says_so_and_whether_one_is_being_written_or_the_user_skipped(self):
         ac = self.ac()
-        ac.handle_event({"body": {"event": "session", "tab": "w1", "cwd": self.repo, "agent": "claude", "context": "", "skipped": True}})
+        ac.handle_event({"event": "session", "tab": "w1", "cwd": self.repo, "agent": "claude", "context": "", "skipped": True})
         meta = json.loads(slurp(os.path.join(self.store.root, "sessions", "w1.json")))
         self.assertEqual((meta["context"], meta["writing"], meta["skipped"], meta["failed"]), (False, True, True, False))
         self.assertFalse(os.path.exists(os.path.join(self.store.root, "sessions", "w1.md")))
@@ -554,7 +555,7 @@ class EventsTest(Base):
 
     def test_a_session_started_with_the_context_off_is_recorded_so_and_asks_for_no_writing(self):
         ac = self.ac()
-        ac.handle_event({"body": {"event": "session", "tab": "w1", "cwd": self.repo, "agent": "claude", "context": "", "off": True}})
+        ac.handle_event({"event": "session", "tab": "w1", "cwd": self.repo, "agent": "claude", "context": "", "off": True})
         meta = json.loads(slurp(os.path.join(self.store.root, "sessions", "w1.json")))
         self.assertEqual((meta["context"], meta["off"], meta["writing"], meta["failed"]), (False, True, False, False))
         self.assertEqual([(e["phase"], e["off"]) for e in self.events()], [("session", True)])
@@ -564,15 +565,15 @@ class EventsTest(Base):
         ac.run_one(self.repo)
         secret = os.path.join(self.tmp, "secret.md")
         write(secret, "do not copy me\n")
-        ac.handle_event({"body": {"event": "session", "tab": "../w1", "cwd": self.repo, "agent": "claude", "context": secret}})
+        ac.handle_event({"event": "session", "tab": "../w1", "cwd": self.repo, "agent": "claude", "context": secret})
         self.assertFalse(os.path.exists(os.path.join(self.store.root, "sessions")), "no tab name: no session file")
-        ac.handle_event({"body": {"event": "session", "tab": "w2", "cwd": self.repo, "agent": "claude", "context": secret}})
+        ac.handle_event({"event": "session", "tab": "w2", "cwd": self.repo, "agent": "claude", "context": secret})
         self.assertFalse(json.loads(slurp(os.path.join(self.store.root, "sessions", "w2.json")))["context"])
         self.assertFalse(os.path.exists(os.path.join(self.store.root, "sessions", "w2.md")))
 
     def test_the_worker_writes_the_queued_digest_and_the_panel_sees_why(self):
         ac = self.ac()
-        ac.handle_event({"body": {"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude"}})
+        ac.handle_event({"event": "prepare", "tab": "w1", "cwd": self.repo, "agent": "claude"})
         ac.start()
         self.addCleanup(ac.stop)
         head = self.head()

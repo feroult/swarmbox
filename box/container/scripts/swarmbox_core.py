@@ -57,13 +57,17 @@ class Core:
         return obj
 
     def sessions(self):
+        return self.snapshot()[0]
+
+    def snapshot(self):
+        """(the sessions, the place in the journal they were taken at: the events after it are what they do not know)."""
         out, page = [], None
         while True:
             o = self.call("GET", "/sessions" + ("?page=" + urllib.parse.quote(page, safe="") if page else ""))
             out += o["sessions"]
             page = o["next"]
             if not page:
-                return out
+                return out, o["cursor"]
 
     def act(self, session, action):
         return self.call("POST", "/sessions/%s/actions" % session, {"action": action})["session"]

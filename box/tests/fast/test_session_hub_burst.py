@@ -1,8 +1,7 @@
 """The Studio's event hub (container/web/herdr/session-hub.mjs) under a burst of hc events: the pages get one snapshot per burst (a
-trailing timer, with a maximum wait for a steady stream), never one that equals the last, while the bus still hears every event.
+trailing timer, with a maximum wait for a steady stream), never one that equals the last.
 
-Real program: the hub's module under Node, with a fake hc (an EventEmitter), a fake page socket that counts what it is sent, and a
-fake `swarmbox-bus` (SWARMBOX_TEST_BUS_BIN) that appends each published tab event to a file. HOME, XDG_*, SB_RUN_DIR and SB_BUS_SOCKET
+Real program: the hub's module under Node, with a fake hc (an EventEmitter), and a fake page socket that counts what it is sent. HOME, XDG_* and SB_RUN_DIR
 are a temporary folder, so nothing reaches a live box.
 Run with: python3 -W error tests/fast/test_session_hub_burst.py
 """
@@ -20,7 +19,6 @@ from helpers import ROOT  # noqa: E402
 HUB = os.path.join(ROOT, "container", "web", "herdr", "session-hub.mjs")
 
 SETUP = r"""
-import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { createSessionHub } from %s;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,15 +36,12 @@ const hc = new FakeHc();
 const sent = [];
 const page = { readyState: 1, send: (raw) => sent.push(JSON.parse(raw)) };
 const worktrees = { closing: new Set(), pending: () => [], repositories: () => ({}), refresh() {}, refreshRepositories() {}, told() {}, used() {} };
-const hub = createSessionHub({ hc, eventClients: new Set([page]), worktrees, sessions: { parked: () => [] }, options: { sysopPollMs: 600000, liveFallbackMs: 600000 } });
-// one hc event: tab addr's status moves to n, and its turn ends (a turn is always told to the bus)
+const hub = createSessionHub({ hc, eventClients: new Set([page]), worktrees, sessions: { parked: () => [], stuck: () => ({}), asks: () => ({}) }, options: { sysopPollMs: 600000, liveFallbackMs: 600000 } });
+// one hc event: tab addr's status moves to n, and its turn ends
 const tick = (addr, n) => {
   const t = terminals.find((x) => x.address === addr);
   t.status = { ...t.status, progress: n %% 100, msg: `step ${n}` };
   hc.emit('hc-event', { event: { type: 'turn', terminal: addr } });
-};
-const busLines = () => {
-  try { return fs.readFileSync(process.env.BUS_LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch (_) { return []; }
 };
 const strip = ({ type, event, ...rest }) => rest;
 """ % json.dumps(HUB)
@@ -62,13 +57,6 @@ class Burst(unittest.TestCase):
                        ("XDG_CACHE_HOME", "cache"), ("XDG_RUNTIME_DIR", "rt"), ("SB_RUN_DIR", "run")):
             env[k] = os.path.join(self.tmp, sub)
             os.makedirs(env[k])
-        env["SB_BUS_SOCKET"] = os.path.join(env["SB_RUN_DIR"], "bus.sock")
-        env["BUS_LOG"] = os.path.join(self.tmp, "bus.log")
-        bus = os.path.join(self.tmp, "fake-bus")
-        with open(bus, "w") as f:
-            f.write('#!/bin/sh\n# swarmbox-bus pub ... -: one published event per line\ncat >> "$BUS_LOG"\n')
-        os.chmod(bus, 0o755)
-        env["SWARMBOX_TEST_BUS_BIN"] = bus
         self.env = env
 
     def node(self, body):
@@ -78,7 +66,7 @@ class Burst(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout.strip().splitlines()[-1])
 
-    def test_fifty_events_in_20ms_are_one_snapshot_and_fifty_bus_events_and_an_unchanged_one_is_not_sent(self):
+    def test_fifty_events_in_20ms_are_one_snapshot_and_an_unchanged_one_is_not_sent(self):
         got = self.node(r"""
 const t0 = Date.now();
 for (let n = 1; n <= 50; n += 1) {
@@ -91,24 +79,14 @@ const afterBurst = sent.length;
 const last = sent[sent.length - 1];
 hc.emit('hc-event', { event: { type: 'turn', terminal: 't1' } });   // nothing changed
 await sleep(400);
-await until(() => busLines().length >= 51);
-async function until(ok) { for (let i = 0; i < 100 && !ok(); i += 1) await sleep(20); }
-const bus = busLines();
 console.log(JSON.stringify({
   spent, afterBurst, afterSame: sent.length, same: JSON.stringify(strip(last)) === JSON.stringify(strip(hub.buildSnapshot())),
-  bus: bus.length, firstBus: bus.find((e) => e.tab === 't2'),
-  busTabs: bus.slice(0, 50).map((e) => e.tab).join(','),
 }));
 """)
         self.assertGreaterEqual(got["afterBurst"], 1)
         self.assertLessEqual(got["afterBurst"], 2, "50 events in %d ms" % got["spent"])
         self.assertTrue(got["same"], "the last snapshot sent is the final state")
         self.assertEqual(got["afterSame"], got["afterBurst"], "a snapshot equal to the last one is not sent")
-        self.assertEqual(got["bus"], 51, "one bus event per hc event")
-        # every event reaches the bus; each one is its own `swarmbox-bus pub` process, so their order is not promised
-        self.assertEqual(sorted(got["busTabs"].split(",")), sorted("t%d" % ((n % 5) + 1) for n in range(1, 51)))
-        self.assertEqual(got["firstBus"], {"event": "turn", "tab": "t2", "cwd": got["firstBus"]["cwd"], "agent": "shell",
-                                           "state": "working", "title": "", "title_source": ""})
 
     def test_a_steady_stream_still_sends_a_snapshot_within_the_maximum_wait(self):
         got = self.node(r"""

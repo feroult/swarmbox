@@ -93,9 +93,9 @@ A chat is a tab with the address `cN`. Nothing that uses tabs learned what a cha
 - **`swarmbox-tabs`** (`swarmbox_chats.py`, a `TabsBackend` beside the one of the terminals: `swarmbox_tabs_base.py`) lists the chats after the terminals (`"kind": "chat"`). `screen` gives the conversation as text
   (`transcript.mjs`), the open request last with its options numbered, through the secrets filter. `send --run` gives it a message under the guards of
   an agent's tab (`dialog_open`, `busy_tab`, `slash_refused`), `send --input` takes `{Esc}` or an answer, `answer` only an answer, `open --chat`
-  makes one. So the Sysop, the sentinel, `swarmbox-state`, the worktree checks and the wakes of `swarmbox power` work on it unchanged.
+  makes one. So the Sysop, `swarmbox-state`, the worktree checks and the wakes of `swarmbox power` work on it unchanged.
 - **The Studio's `HerdrClient`** (`chat-link.mjs`) follows the engine and gives each chat the shape of a terminal: in the snapshot, by address, and in
-  `call()`. So the list, its order, the last message and answer, the worktrees and `tab.events` work on it unchanged.
+  `call()`. So the list, its order, the last message and answer and the worktrees work on it unchanged.
 
 What differs, on purpose:
 

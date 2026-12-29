@@ -4,12 +4,11 @@
 // Each value has one glyph and one word (never colour alone), and the pair gives one next step. Pure functions and a small cache;
 // no DOM and no catalog, so tests/fast/test_card_status.py runs them under Node. tabs.js turns the keys into words (tabs.*).
 
-// agentAxis(tState, { stuck, starting }) -> the agent axis of a tab: tState is tabState() (raw state with the sentinel folded in),
-// stuck the stuck detector's flag (only while working), starting a launcher still loading its stack or context
+// agentAxis(tState, { stuck, starting }) -> the agent axis of a tab: tState is tabState(), stuck the stuck detector's flag (only while working), starting a launcher still loading its stack or context
 export function agentAxis(tState, { stuck = false, starting = false } = {}) {
   if (tState === 'blocked') return 'blocked';
   if (tState === 'error') return 'error';
-  if (tState === 'stalled' || (tState === 'working' && stuck)) return 'stuck';
+  if (tState === 'working' && stuck) return 'stuck';
   if (starting) return 'starting';
   if (tState === 'working') return 'working';
   if (tState === 'done') return 'done';

@@ -114,10 +114,10 @@ let tabsListenersBound = false;
 export const CLOSE_ARM_MS = 4000;
 let closeArm = null; // { id, until, timer }
 
-// closeNeedsArm(t) -> whether closing t would cut a turn short: working, stalled, or blocked on a dialog
+// closeNeedsArm(t) -> whether closing t would cut a turn short: working, or blocked on a dialog
 export function closeNeedsArm(t) {
   const s = tabState(t);
-  return s === 'working' || s === 'blocked' || s === 'stalled';
+  return s === 'working' || s === 'blocked';
 }
 
 // closeStep(arm, id, busy, now) -> 'close' or 'arm': what a press on the ✕ of tab id does, given the armed state
@@ -217,9 +217,9 @@ function wireStuckBadge(badge, t, rowEl, noteHost, place) {
   });
 }
 
-// Busy: an agent with work in hand, working, waiting on you, or stalled. A stalled agent stays busy, so the header, the sheet and the
+// Busy: an agent with work in hand, working or waiting on you. A stuck agent stays busy, so the header, the sheet and the
 // status bar give one number for the box however long it has been silent.
-export const tabBusy = (tState) => tState === 'working' || tState === 'blocked' || tState === 'stalled';
+export const tabBusy = (tState) => tState === 'working' || tState === 'blocked';
 
 // busyWords({ needs, stuck, working }) -> the busy words in full: what needs the user first ("1 needs you · 3 stuck"), else "2 working",
 // else '' (the badge hides). Each agent is counted once, in one of the three, so the sum is the same in every language. A part never
@@ -1212,19 +1212,12 @@ export function cardStatus(t, tState = tabState(t), starting = false) {
     if (work.behind > 0) workTitle += ` · ${tr('tabs.work_behind', { n: work.behind, base: work.base })}`;
   }
   // a stuck agent's step says how long nothing has moved, as a fact in dim text (the pill already says "Stuck")
-  const silentSince = agent === 'stuck' ? silentSinceMs(t) : 0;
+  const silentSince = agent === 'stuck' ? tabStuck(t).since_ms : 0;
   const stepText = silentSince ? silentText(silentSince) : (step ? tr(`tabs.next_${step.key}`, step.vars) : '');
   const title = agentTitleOf(agent, tabBackground(t));
   return { agent, work, step, workLabel, workTitle, stepText, silentSince, agentTitle: tr(`tabs.agent_title_${title.key}`, title.vars) };
 }
 
-// silentSinceMs(t) -> since when (ms) a stuck agent has shown no progress: the stuck detector's time, else the sentinel's; 0 if unknown
-function silentSinceMs(t) {
-  const s = tabStuck(t);
-  if (s) return s.since_ms;
-  const st = t && state.sentinel && state.sentinel.stalled && state.sentinel.stalled[t.address];
-  return st && typeof st.since === 'number' ? st.since * 1000 : 0;
-}
 const silentText = (sinceMs) => tr('tabs.next_stuck_for', { n: Math.max(1, Math.floor((Date.now() - sinceMs) / 60000)) });
 
 // The "no progress for N min" steps count on in place, once a minute, without a render
@@ -1420,7 +1413,7 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
     if (msStuck) {
       msStuck.classList.add('ms-state');
       msStuck.dataset.axis = 'stuck';
-      msStuck.textContent = tr('chrome.state_stalled');
+      msStuck.textContent = tr('chrome.state_stuck');
       sub.append(msStuck);
       wireStuckBadge(msStuck, t, row, info, 'sheet');
     } else sub.append(dot, st);
@@ -1943,9 +1936,7 @@ export function tabsRenderKey() {
     layout: layoutKey(state.layout),
     tide: tideKey(),
     replies: Object.entries(state.replies || {}).map(([a, r]) => [a, r && r.text]),
-    sentinel: state.sentinel
-      ? { dialogs: state.sentinel.dialogs || {}, stalled: state.sentinel.stalled || {} }
-      : null,
+    asks: state.asks,
     terminals: state.terminals.map((t) => [
       t.address,
       tabState(t),
@@ -2032,7 +2023,7 @@ export function renderTabs(force = false) {
       agentCount += 1;
       if (tabBusy(tState)) {
         if (tState === 'blocked') busy.needs += 1;
-        else if (tState === 'stalled' || tabStuck(t)) busy.stuck += 1;
+        else if (tabStuck(t)) busy.stuck += 1;
         else busy.working += 1;
       }
 
@@ -2148,7 +2139,7 @@ export function renderTabs(force = false) {
       const cStuck = stuckBadge(t);
       if (cStuck) {
         cStuck.classList.add('agent-state-box');
-        cStuck.textContent = tr('chrome.state_stalled');
+        cStuck.textContent = tr('chrome.state_stuck');
       }
       const cPill = document.createElement('span');
       cPill.className = 'agent-state-pill';
@@ -3058,7 +3049,7 @@ function renderActiveStrip(parked) {
       dom.termCtxStateEl.classList.remove('hidden');
       dom.termCtxStateEl.dataset.state = aState;
       dom.termCtxStateEl.dataset.axis = aCs ? aCs.agent : '';
-      dom.termCtxStateEl.textContent = aCs && aCs.agent === 'stuck' ? tr('chrome.state_stalled') : stateBadgeText(aState, active.status);
+      dom.termCtxStateEl.textContent = aCs && aCs.agent === 'stuck' ? tr('chrome.state_stuck') : stateBadgeText(aState, active.status);
       dom.termCtxStateEl.title = aCs ? aCs.agentTitle : '';
     }
   } else {

@@ -1,12 +1,16 @@
 // The Sysop with its real model, driven by bots-v1 only, and by the addresses of the Web Studio's panel (bots_sysop.sh runs it in the box). Every answer
 // of the service is checked against the contract by the client of the kit.
 import { execFileSync } from 'node:child_process';
+import { client as coreClient } from '../support/core/kit.mjs';
 import { ask, assert, client, fold, fs, path, say, sleep, until } from '../support/bots/kit.mjs';
 
 const only = process.argv[2] || '';
 const HOME = process.env.HOME;
 const LONG = 120000;
 const api = client('/tmp/swarmbox/bots/bots.sock');
+/** What the bots asked of the power of the box. */
+const core = coreClient('/tmp/swarmbox/core/box.sock');
+const asked = async (id) => (await core.group('power')).asked.find((a) => a.id === id);
 let failed = 0;
 async function step(name, f) {
   if (only && !name.includes(only)) return;
@@ -93,19 +97,52 @@ await step('a routine is made by words, runs, is paused and ends', async () => {
   assert.equal((await over(await tell('Create a schedule named Tick that every 60 seconds answers with the word tick and does nothing else.'))).state, 'done');
   const of = async () => (await api.view()).blocks.routines.find((r) => /tick/i.test(r.name));
   const r = await until(of, 'the routine', 5000);
+  await until(() => asked('bots:schedule'), 'the box to know when to wake', 15000);
   await until(async () => (await of()).runs.all >= 1, 'its first run', LONG);
   await api.to(`routines/${r.id}`, ask({ action: 'pause' }));
   assert.equal((await of()).state, 'paused');
   await api.to(`routines/${r.id}`, ask({ action: 'cancel' }));
   assert.equal((await of()).state, 'ended');
+  await until(async () => !(await asked('bots:schedule')), 'the box to have nothing to wake for', 15000);
   return `every ${r.every} s`;
+});
+
+await step('a command in a terminal ends while the engine is down: who asked to be told is told, once', async () => {
+  const id = await tell('In the tab named work run exactly this command: sleep 20. When it ends, tell me the word finished and nothing else.');
+  await over(id);
+  const engine = () => Number(fs.readFileSync('/tmp/swarmbox/sysop/serve.pid', 'utf8'));
+  const was = engine();
+  const seen = () => Object.values(JSON.parse(fs.readFileSync('/tmp/swarmbox/sysop/feed.json', 'utf8')).known).filter((s) => s.agent === 'shell').map((s) => s.state);
+  await until(() => seen().includes('working'), 'the feed to say that a command runs', 15000);
+  process.kill(was, 'SIGKILL');
+  await until(() => { try { return engine() !== was; } catch (_) { return false; } }, 'the engine back', 60000);
+  const told = async () => (await api.view()).turns.filter((t) => t.id !== id && /finished/i.test(t.reply || ''));
+  await until(async () => (await told()).length, 'the word', LONG);
+  await sleep(8000);
+  assert.equal((await told()).length, 1);
+  assert.ok(!seen().includes('working'));
+});
+
+await step('an agent in a terminal gets its name from what it was asked, and the box says what it waits for', async () => {
+  const open = ask({ agent: 'claude', view: 'terminal', folder: { root: 'home', path: 'lab' }, worktree: null, mode: null, model: null, title: null, resume: null, context: true, keep: true, message: null });
+  const { session: { id } } = await core.good('POST', '/v1/sessions', open);
+  const now = async () => { const x = await core.session(id); return x.session || x; };
+  await until(async () => (await now()).state === 'idle', 'the agent ready', LONG);
+  await core.act(id, 'messages', ask({ when: 'now', content: { text: 'I am choosing the paint of my garden fence. Use AskUserQuestion to ask whether I prefer red or blue, and wait for my answer.', images: [] } }));
+  const s = await until(async () => { const x = await now(); return x.state === 'waiting' && x.waits_for && x; }, 'its question', LONG);
+  assert.match(s.waits_for, /red|blue|colou?r|paint|fence/i);
+  const named = await until(async () => { const x = await now(); return x.title && !/^(claude|lab)/i.test(x.title) && x; }, 'its name', LONG);
+  await core.act(id, 'actions', ask({ action: 'close' }));
+  return `${named.title} · ${s.waits_for}`;
 });
 
 await step('a turn is stopped; another waits for its end', async () => {
   const a = await tell('Count slowly: use wait to wait 100 seconds for the text NEVER in the tab named work, then say done.');
   await until(async () => (await turn(a)).steps?.length || (await turn(a)).doing, 'it at work', LONG);
+  await until(() => asked('bots:work'), 'the box to be held for it', 15000);
   await api.to('threads/default/actions', ask({ action: 'stop', turn_id: a }));
   assert.equal((await over(a)).state, 'stopped');
+  await until(async () => !(await asked('bots:work')), 'the box to be let go', 15000);
 });
 
 await step('the service of the bots is killed in the middle of a turn: the turn goes on, nothing is lost or told twice', async () => {

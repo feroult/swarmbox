@@ -36,6 +36,7 @@ test('a terminal is opened, told, renamed, written to and closed', async (t) => 
   assert.deepEqual(names(l), ['opened', 'changed', 'turn_started', 'waiting', 'answered', 'turn_ended', 'changed', 'closed']);
   assert.deepEqual((({ state, asks, revision }) => [state, asks, revision])(l.at(-1).data.session), ['closed', 0, l.length]);
   assert.deepEqual([l[2].data.message, l[3].data.ask.title, l[4].data.ask_id], [m.message_id, 'Allow?', l[3].data.ask.id]);
+  assert.deepEqual([3, 4].map((i) => l[i].data.session.waits_for), ['Allow?', null]);
   assert.deepEqual(await list(api), []);
 });
 
@@ -69,6 +70,25 @@ test('a plain shell is a session: a command begins it, stop is ctrl-c, it has no
   assert.deepEqual(tabs.ran.at(-1), ['send', 't1', '--input', '{C-c}']);
   assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/actions`, doing('to_chat'))).code, 'unsupported');
   assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/actions`, doing('unqueue', { message_id: 'msg_00000000000000000000000000' }))).code, 'unsupported');
+});
+
+test('a shell is at work while a command runs in it, and a dialog read from the screen is what its agent waits for', async (t) => {
+  const { api, tabs } = await world(t);
+  const { session: s } = await api.post('/v1/sessions', terminal({ agent: null }));
+  const { cursor } = await api.get('/v1/sessions');
+  const held = api.get(`/v1/events?after=${cursor}&wait_s=20`);
+  tabs.rows[0].runs = true;
+  tabs.change();
+  const page = await held;
+  assert.deepEqual([names(page.events), page.events[0].data.session.state], [['turn_started'], 'working']);
+  delete tabs.rows[0].runs;
+  tabs.change();
+  assert.deepEqual(names((await api.get(`/v1/events?after=${page.cursor}&wait_s=20`)).events), ['turn_ended']);
+  const empty = await api.get('/v1/events');
+  assert.deepEqual((await api.get(`/v1/events?after=${empty.cursor}&wait_s=1`)).events, [], 'nothing came: an empty page, in its time');
+  Object.assign(tabs.rows[0], { agent: 'demo', asks: 'rm -rf x · Do you want to proceed?' });
+  tabs.set('t1', { state: 'blocked' });
+  await until(async () => (await list(api))[0].waits_for === 'rm -rf x · Do you want to proceed?');
 });
 
 test('a terminal nobody opened here is a session too, and its name stays across a restart', async (t) => {

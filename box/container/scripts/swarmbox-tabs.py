@@ -1118,6 +1118,29 @@ def make_backend(name=None, binary=None, timeout=TIMEOUT, run_dir=None):
     return swarmbox_chats.beside(terminals, run_dir=run_dir or "/tmp/swarmbox", timeout=timeout, redact=redact)
 
 
+_OPTION = re.compile(r"^\s*(?:[❯›>*•-]\s*)?(?:\d+\s*[.)]|\[[a-zA-Z0-9]\])\s+\S")
+_RULE = set("─╌━═-=│┃|╭╮╰╯ ")
+
+
+def dialog_line(rows):
+    """What a dialog on a screen asks: its question, after what it is about (the command, the file) when they are apart. '' when no option is seen."""
+    lines = [ln.strip(" │┃|\t") for ln in rows if ln.strip() and not set(ln.strip()) <= _RULE]
+    at = [i for i, ln in enumerate(lines) if _OPTION.match(ln)]
+    if not at:
+        return ""
+    first = at[-1]
+    while first - 1 in at:
+        first -= 1
+    above = lines[max(0, first - 4):first]
+    if not above:
+        return ""
+    q = next((i for i in reversed(range(len(above))) if above[i].endswith(("?", ":"))), len(above) - 1)
+    said = above[q]
+    about = above[q - 1] if q and said.lower().startswith(("do you want to proceed", "would you like to run", "allow", "approve")) else next(
+        iter(above[q + 1:]), "") if q + 1 < len(above) else ""
+    return " ".join(("%s · %s" % (about, said) if about else said).split())[:200]
+
+
 class Tabs:
     """Mux-agnostic tab facade (redaction, markers, key parsing, locking, agent rules) over a TabsBackend (default: HerdrBackend)."""
 
@@ -1127,6 +1150,7 @@ class Tabs:
         self.backend = make_backend(backend, binary=binary, timeout=timeout, run_dir=self.run_dir)
         self.binary = getattr(self.backend, "binary", binary)
         self.pause, self.timeout, self.verify_timeout, self.lock_timeout = pause, timeout, verify_timeout, lock_timeout
+        self._asked = {}                 # tab id -> (the time it stopped, what it asks)
 
     # ---- tabs
     def _windows(self):
@@ -1180,6 +1204,12 @@ class Tabs:
                     "base": str(lbls.get("swarmbox.base") or ""),
                     "repo": str(lbls.get("swarmbox.repo") or ""),
                 }
+            if row.get("agent") and st and str(st.get("state") or "").split(":", 1)[0] == "blocked":
+                asks = self._asks(t, st)
+                if asks:
+                    row["asks"] = asks
+            if not row.get("agent") and not st and kind == "terminal" and fg and fg not in SHELLS:
+                row["runs"] = True       # a command of a person, in a shell
             # a working agent silent for too long (docs/stuck-detector.md): a field to read, nothing is done to the tab
             if st and st.get("state") == "working":
                 renv = {"SB_RUN_DIR": self.run_dir}
@@ -1192,6 +1222,18 @@ class Tabs:
                 row.update(self.backend.tab_more(t))
             out.append(row)
         return out
+
+    def _asks(self, tab, status):
+        """What the dialog of an agent asks, in one line: what it reports, else what is on its screen (read once for each time it stops)."""
+        if str(status.get("msg") or "").strip():
+            return " ".join(str(status["msg"]).split())[:200]
+        key = (tab.id, self.backend.tab_status_ms(tab))
+        if self._asked.get(tab.id, (None,))[0] != key:
+            try:
+                self._asked[tab.id] = (key, dialog_line(self._plain_rows(tab)))
+            except TabsError:
+                return ""
+        return self._asked[tab.id][1]
 
     def watch(self, say, once=False, stdin=None):
         """Give `say` the tabs now and whenever they change, until `stdin` ends. herdr-core's events are the doorbell: they come in bursts, so the

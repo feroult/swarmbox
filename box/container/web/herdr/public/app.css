@@ -1951,7 +1951,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 }
 .term-ctx-state[data-state="working"] { color: var(--accent-bright); border-color: var(--border-strong); background: var(--accent-bg); }
 .term-ctx-state[data-state="blocked"],
-.term-ctx-state[data-state="stalled"] { color: var(--amber); border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); }
 .term-ctx-state[data-state="done"] { color: var(--green); border-color: rgba(74, 222, 128, 0.35); background: rgba(74, 222, 128, 0.1); }
 
 .stage-statusbar {
@@ -2227,7 +2226,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   animation: sb-pulse var(--dur-pulse) ease-in-out infinite;
 }
 .status-dot[data-state="blocked"],
-.status-dot[data-state="stalled"],
 .status-dot[data-state="allow?"],
 .status-dot[data-state="sending"] {
   opacity: 1;
@@ -8714,7 +8712,7 @@ a.spop-link-btn { text-decoration: none; }
   .top-tab-state[data-axis="idle"], .top-tab-state[data-axis="starting"] { border-style: dashed; }
   .agent-card:is([data-axis="blocked"], [data-axis="stuck"], [data-axis="error"]) .agent-state-box,
   .top-tab-state:is([data-axis="blocked"], [data-axis="stuck"], [data-axis="error"]),
-  .term-ctx-state:is([data-axis="stuck"], [data-axis="error"], [data-state="blocked"], [data-state="stalled"]),
+  .term-ctx-state:is([data-axis="stuck"], [data-axis="error"], [data-state="blocked"]),
   .spop-badge.err {
     forced-color-adjust: none;
     background: Mark;
@@ -8739,7 +8737,7 @@ a.spop-link-btn { text-decoration: none; }
   /* dots: hollow at rest, filled while something happens, marked when it needs you */
   .status-dot, .conn-dot { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; box-shadow: none; }
   .status-dot:is([data-state="working"], [data-state="queued"], [data-state="done"]) { background: CanvasText; }
-  .status-dot:is([data-state="blocked"], [data-state="stalled"], [data-state="allow?"], [data-state="sending"], [data-state="error"],
+  .status-dot:is([data-state="blocked"], [data-state="allow?"], [data-state="sending"], [data-state="error"],
     [data-state="failed"]), .conn-card[data-state="lost"] .conn-dot { background: Mark; border-color: MarkText; }
 
   /* disabled: GrayText, whatever the control's own colours */

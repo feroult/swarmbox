@@ -1,7 +1,7 @@
 """Agents a restart interrupted (docs/sysop.md, "A restart").
 
 Every SAVE_EVERY seconds the agents of the box that are working (or wait on a dialog) are saved, atomically, to
-`<state>/sysop/agents-last.json`: tab, name, session, agent, state, last activity. The state folder survives a crash; the run folder (tmpfs)
+`<state>/sysop/agents-last.json`: tab, name, session, agent, state. The state folder survives a crash; the run folder (tmpfs)
 does not, which is how a restart of the whole box is told from a restart of the sysop alone: `<run>/box.id` is made at the first start
 of a run folder, and the saved list keeps it.
 
@@ -64,15 +64,14 @@ def name_of(row):
     return str(row.get("title") or row.get("name") or row.get("tab") or "?")
 
 
-def agents_of(rows, activity=None):
+def agents_of(rows):
     """The agent tabs of a `swarmbox-tabs list`, as they are saved."""
-    act = activity if isinstance(activity, dict) else {}
     out = []
     for r in rows or ():
         if not isinstance(r, dict) or not r.get("tab") or not r.get("agent"):
             continue
         out.append({"tab": str(r["tab"]), "name": name_of(r), "tab_name": str(r.get("name") or ""), "session": str(r.get("session") or ""),
-                    "agent": str(r.get("agent")), "state": _state(r), "last_activity": act.get(r["tab"])})
+                    "agent": str(r.get("agent")), "state": _state(r)})
     return out
 
 
@@ -150,10 +149,8 @@ class AgentWatch:
             return None
 
     def save(self, rows):
-        act = ipc.read_json(os.path.join(self.paths.run, "activity.json"))
-        act = act.get("activity") if isinstance(act, dict) else None
         try:
-            ipc.write_json(last_path(self.paths), {"schema": SCHEMA, "updated": self.clock(), "box": self.box, "agents": agents_of(rows, act)})
+            ipc.write_json(last_path(self.paths), {"schema": SCHEMA, "updated": self.clock(), "box": self.box, "agents": agents_of(rows)})
         except OSError as e:
             self.log("agentwatch: cannot save the agents: %s" % e)
 

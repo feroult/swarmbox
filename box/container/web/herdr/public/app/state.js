@@ -260,7 +260,7 @@ export const state = {
   sysopView: 'chat',
   lastSysopSnap: null,
   summaries: {},
-  sentinel: { dialogs: {}, stalled: {}, pulses: {} },
+  asks: {},             // what each agent that waits asks, in one line: { <address>: text }
   // the tabs whose shell is loading a project's environment (devenv): { <address>: { project, at } } (stack-loading.mjs)
   stackLoading: {},
   // the working agents silent for too long: { <address>: { since_ms } } and the threshold in minutes (docs/stuck-detector.md)

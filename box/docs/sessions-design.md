@@ -59,22 +59,15 @@ An agent typed into a shell makes that shell the agent's session from then on. A
 3. **Manual rename (`title_source=user`):** inline in the Web Studio (double-click, `✎`, or `Alt+R`), the cockpit, or
    `swarmbox tabs rename <tab> <title>`. It locks the title: the namer never overwrites it.
 
-### 4.2 `tab.events` on the bus
+### 4.2 What the sysop hears
 
-The Web Studio's server publishes lifecycle metadata on the topic `tab.events` with `--allow-none` (no error without a sysop), and
-**never terminal screen text**:
-
-```json
-{"event": "turn", "tab": "t3", "cwd": "/home/agent/my-app", "agent": "claude", "state": "done", "title": "", "title_source": ""}
-```
-
-The events come from herdr-core's own events, for every terminal (a cockpit tab too), with no polling: `start` (a tab begins working: the
-user just sent a request), `turn`, `status` (`working` to `done` or `idle`), `cwd` (a change of folder) and `blocked` (a dialog of its
-own). The launcher of an agent adds `prepare` and `session` for the sysop's repository context.
+The sysop follows the events of the core of the box ([sysop-design.md](sysop-design.md), "Events and stalls"): a tab began a turn, ended it, waits,
+is in another folder, is gone. They carry **never terminal screen text**. The launcher of an agent adds `prepare` and `session` on the topic
+`tab.events` of the bus, for the sysop's repository context.
 
 ### 4.3 The auto-namer
 
-It runs inside `swarmbox-sysop` (`sysop.autoname`, default `1`; `autoname.py` and `usermsgs.py` of the addon) and listens on `tab.events`.
+It runs inside `swarmbox-sysop` (`sysop.autoname`, default `1`; `autoname.py` and `usermsgs.py` of the addon) and follows them.
 
 **Local gates, before any model call, in order:**
 

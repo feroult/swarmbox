@@ -317,8 +317,8 @@ def step_attach_session(ctx):
 def step_no_agent(ctx):
     """A default build holds no addon (bash, because dash has no `type -P`; the step used sh and found nothing at first): every command resolves to its shim and /opt/swarmbox/addons is empty."""
     r = podman("run", "--rm", "--entrypoint", "bash", ctx.tag, "-c",
-               "for c in claude opencode agy codex grok copilot swarmbox-voice swarmbox-sysop swarmbox-models; do p=$(type -P $c) && echo \"FOUND:$c:$p\"; done; "
-               "ls -A /opt/swarmbox/addons | wc -l; true")
+               "for c in %s; do p=$(type -P $c) && echo \"FOUND:$c:$p\"; done; "
+               "ls -A /opt/swarmbox/addons | wc -l; true" % " ".join(ALL_COMMANDS))
     found = [l for l in r.stdout.splitlines() if l.startswith("FOUND:")]
     # the shims are on PATH (a link to swarmbox-shim each); none is a program
     bad = [l for l in found if not l.split(":", 2)[2] == "/usr/local/lib/swarmbox/shims/" + l.split(":")[1]]
@@ -338,12 +338,11 @@ def step_power(ctx):
     """swarmbox power on a real box (docs/power.md): a settled box is quiet (the read a terminal gets as it starts is not a person, and
     its CPU is its own processes', not a host's cgroup), may sleep after the grace, and after the handshake its grace starts over; typing into a
     tab, a hold and a busy CPU each keep it awake. Every answer is the power-v1 contract's."""
-    name = ctx.box()
+    name = ctx.box("SWARMBOX_POWER_EXPLAIN=1", "SWARMBOX_POWER_GRACE_S=3")
     assert ctx.ready(name), "no readiness marker\n" + ctx.logs(name)
 
     def power(*args):
-        r = podman("exec", "-e", "SWARMBOX_POWER_EXPLAIN=1", "-e", "SWARMBOX_POWER_GRACE_S=3", name,
-                   "swarmbox-entrypoint", "power", *args, "--json")
+        r = podman("exec", name, "swarmbox-entrypoint", "power", *args, "--json")
         assert r.returncode == 0, "power %s failed: %s %s" % (" ".join(args), r.stdout, r.stderr)
         answer = json.loads(r.stdout)
         schema = {"state": "state", "prepare": "prepare"}.get(args[0], "ack")

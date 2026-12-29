@@ -45,13 +45,11 @@ KEPT = {b: re.compile(r"""(?i)(?:state|run)_?(?:dir|root)?\w*\b[^\n;]{0,40}['"`/
 
 KNOWN = {
     ("container/addons/sysop/lib/swarmbox_sysop/agent.py", "speaks to the multiplexer"),
-    ("container/addons/sysop/lib/swarmbox_sysop/sentinel.py", "speaks to the multiplexer"),
     ("container/scripts/swarmbox-state.py", "opens the files of bots"),
     ("container/web/herdr/chat/engine.mjs", "imports studio"),
     ("container/web/herdr/cockpit.mjs", "speaks to the multiplexer"),
     ("container/web/herdr/hc-client.mjs", "speaks to the multiplexer"),
     ("container/web/herdr/server.mjs", "speaks to the multiplexer"),
-    ("container/web/herdr/sentinel-file.mjs", "opens the files of bots"),
 }
 
 

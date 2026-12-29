@@ -26,7 +26,8 @@ A stage is closed only when its fast tests, its slow tests in nested Podman and 
 - [x] Worktrees, repositories, folders, merges that wait
 - [x] The sessions over a restart: kept, parked, resumed
 - [x] Power: what keeps the box awake, what wakes it, who is here, a box that slept
-- [ ] Sentinel, previews
+- [x] Sentinel: the core says what a session waits for and when a shell is at work; the Sysop follows its events
+- [ ] Previews
 - [ ] One command, `swarmbox`
 
 ## The Sysop's model on the Chat engine

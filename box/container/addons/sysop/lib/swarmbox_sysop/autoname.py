@@ -1,6 +1,6 @@
 """Event-driven automatic tab naming for SwarmBox Sysop.
 
-Subscribes to `tab.events` on `swarmbox-bus` in a daemon thread (zero polling). A few seconds after the user sends a request
+Follows the feed of the sessions (feed.py). A few seconds after the user sends a request
 (the tab starts working and is not cancelled), when a tab completes a turn, or when it changes project folder, local cheap
 gates decide whether to invoke a lightweight 1-shot naming call. Its input is the user's last requests in that tab, as the
 agent's own session store keeps them (`usermsgs`, by what the agent's addon declares), or the redacted screen when they cannot be read.
@@ -20,7 +20,7 @@ Invariants:
 - Never overwrites a user-renamed tab (`title_source == "user"`).
 - Never moves a name to another subject while a user goal runs in the Sysop service (a wrong one is fixed). A tab without a name is named even then: the goal is often the one
   that typed the request (a prompt sent by voice), and waiting for it left the tab unnamed until its turn ended, minutes later.
-- Never calls the model on the thread that reads the bus: the bus drops what comes for a subscriber that is not reading.
+- Never calls the model on the thread of the feed: the other parts of the Sysop wait behind it.
 - Titles are at most MAX_TITLE_CHARS, cut on a word boundary.
 - Never pollutes `history.py`'s 8-goal LLM conversation memory: renames are appended to
   `system_events.jsonl` (rendered as compact inline rows in the Web Studio feed) and `events.jsonl`.
@@ -33,10 +33,9 @@ import subprocess
 import threading
 import time
 
-from . import brain_adapter, busclient, ipc, tabsclient, usermsgs
+from . import brain_adapter, ipc, tabsclient, usermsgs
 from .agents import pick, registry
 
-TOPIC = "tab.events"
 MAX_TITLE_CHARS = 18                       # what the sidebar shows without cutting
 COOLDOWNS = (180.0, 600.0, 1800.0, 3600.0)  # after the 1st, 2nd, 3rd and every later automatic rename of a tab
 RECHECK = 120.0                            # a named tab, after a call that answered KEEP, before its next call
@@ -329,7 +328,7 @@ def _agent_kind(name):
 
 
 class AutoNamer:
-    """Background subscriber on `tab.events` that decides when to auto-rename tabs.
+    """Follows the feed of the sessions and decides when to auto-rename tabs.
 
     Timing, as a person sees it:
     - A tab without a name yet is named about SUBMIT_GRACE seconds after the user sends a request (the `start` event: the
@@ -337,15 +336,15 @@ class AutoNamer:
       unnamed tab is a new chance: a KEEP ("understand the repo") costs no wait, only the same input is never sent twice.
       While the turn runs on and the tab has no name, it is looked at again after each of LOOKS.
     - A named tab (auto) is revised on the same signal, but rarely: COOLDOWNS after each rename, RECHECK after a KEEP.
-    - The end of a turn (`turn`, `status` working -> done/idle) and a `cwd` change are evaluated too, so a tab whose
+    - The end of a turn (`status`) and a `cwd` change are evaluated too, so a tab whose
       `start` was missed, or that only has a screen to read, still gets a name.
     Every decision (skip and why, KEEP, rename, a failed call) is one line in the service log.
     """
 
-    def __init__(self, bus, paths, audit=None, tabs=None, is_busy=None, namer=None,
-                 clock=time.time, log=None, cooldowns=COOLDOWNS, recheck=RECHECK, backoff=(1.0, 5.0), requests=None,
+    def __init__(self, feed, paths, audit=None, tabs=None, is_busy=None, namer=None,
+                 clock=time.time, log=None, cooldowns=COOLDOWNS, recheck=RECHECK, requests=None,
                  grace=SUBMIT_GRACE, confirmations=CONFIRMATIONS):
-        self.bus = bus
+        self.feed = feed
         self.paths = paths
         self.audit = audit
         self.tabs = tabs or tabsclient.Tabs()
@@ -360,22 +359,19 @@ class AutoNamer:
         self.grace = float(grace)
         self.confirmations = max(1, int(confirmations))
         self.requests = requests or (lambda agent, cwd: usermsgs.recent(agent, cwd, now=self.clock()))
-        self.backoff = backoff
         self.stopping = False
-        self.sub = None
-        self.thread = None
+        self.unfollow = None
         self.worker = None
         self._cond = threading.Condition()
-        self._queue = {}      # (tab_id, event) -> body, in order: what the bus thread leaves for the worker (the newest of each)
+        self._queue = {}      # (tab_id, event) -> body, in order: what the feed leaves for the worker (the newest of each)
         self._pending = {}    # tab_id -> (due, body): a request sent, named at `due` unless the tab stops working first
         self._looks = {}      # tab_id -> (due, body, n): the n-th new look at a tab without a name while its turn runs
         self._tab_state = {}  # tab_id -> {renames, last_named_at, last_checked_at, last_cwd, last_sig, votes, looked_sig, review, unnamed}
 
     def start(self):
-        if self.thread is not None:
+        if self.worker is not None:
             return
-        self.thread = threading.Thread(target=self._run, name="sysop-autoname", daemon=True)
-        self.thread.start()
+        self.unfollow = self.feed.follow(lambda body: self._enqueue(self._accept(body)))
         self.worker = threading.Thread(target=self._work_loop, name="sysop-autoname-worker", daemon=True)
         self.worker.start()
 
@@ -383,48 +379,8 @@ class AutoNamer:
         self.stopping = True
         with self._cond:
             self._cond.notify_all()
-        sub = self.sub
-        if sub is not None:
-            try:
-                sub.close()
-            except Exception:
-                pass
-
-    def _run(self):
-        wait, hi = self.backoff[0], self.backoff[1]
-        while not self.stopping:
-            began = None
-            try:
-                sub = self.bus.subscribe(TOPIC, "sysop-autoname")
-            except busclient.BusError:
-                pass
-            else:
-                self.sub = sub
-                if self.stopping:
-                    sub.close()
-                    self.sub = None
-                    return
-                began = self.clock()
-                try:
-                    for env in sub:
-                        if self.stopping:
-                            break
-                        try:
-                            self._enqueue(self._accept(env))
-                        except Exception as e:
-                            self.log("autoname event error: %r" % (e,))
-                except busclient.BusError:
-                    pass
-                finally:
-                    sub.close()
-                    self.sub = None
-            if self.stopping:
-                return
-            if began is not None and self.clock() - began > 10:
-                wait = self.backoff[0]
-            with self._cond:
-                self._cond.wait(wait)
-            wait = min(hi, wait * 2)
+        if self.unfollow is not None:
+            self.unfollow()
 
     def _enqueue(self, jobs):
         with self._cond:
@@ -433,7 +389,7 @@ class AutoNamer:
             self._cond.notify_all()
 
     def _work_loop(self):
-        """The one thread that evaluates in the service: the requests whose grace has passed first, then what the bus thread queued."""
+        """The one thread that evaluates in the service: the requests whose grace has passed first, then what the feed queued."""
         while not self.stopping:
             with self._cond:
                 timeout = None
@@ -485,27 +441,22 @@ class AutoNamer:
             return 0.0
         return float(self.cooldowns[min(renames, len(self.cooldowns)) - 1])
 
-    def handle_event(self, env):
-        """Process one bus envelope on `tab.events`, its evaluation included. Returns new title if renamed, else None."""
+    def handle_event(self, body):
+        """Process one event of the feed, its evaluation included. Returns new title if renamed, else None."""
         title = None
-        for tab, event, body in self._accept(env):
+        for tab, event, body in self._accept(body):
             title = self._evaluate(tab, event, body)
         return title
 
-    def _accept(self, env):
-        """What one bus envelope asks to evaluate now, as (tab, event, body); makes no call and never blocks.
+    def _accept(self, body):
+        """What one event asks to evaluate now, as (tab, event, body); makes no call and never blocks.
 
         `start` (the user sent a request) only schedules an evaluation SUBMIT_GRACE seconds later; the end of the work
         inside that window cancels it (an Esc, or an answer too quick to matter). The other events are evaluated now.
         """
-        if not isinstance(env, dict):
-            return []
-        body = env.get("body")
-        if not isinstance(body, dict):
-            return []
         event = str(body.get("event") or "")
         tab = str(body.get("tab") or "")
-        if not tab or event not in ("start", "turn", "status", "cwd"):
+        if not tab or event not in ("start", "status", "cwd"):
             return []
         if str(body.get("title_source") or "") == "user":
             return []
@@ -517,7 +468,7 @@ class AutoNamer:
                 self._cond.notify_all()
             return []
         jobs = [(tab, event, body)]
-        if event in ("turn", "status"):
+        if event == "status":
             with self._cond:
                 pend = self._pending.pop(tab, None)
                 self._looks.pop(tab, None)                # the end of the turn is a look itself
@@ -590,7 +541,7 @@ class AutoNamer:
 
         # What the user typed is the best signal (short and specific); the screen is the fallback.
         requests = usermsgs.of_chat(self.tabs, tab, agent_kind) if chat else self.requests(agent_kind, cwd)
-        review = bool(st["review"] and not unnamed and event in ("turn", "status"))
+        review = bool(st["review"] and not unnamed and event == "status")
         if held and not requests and not review:
             return skip(held)                    # a screen always changes: only a new request is worth a look
         text = ""

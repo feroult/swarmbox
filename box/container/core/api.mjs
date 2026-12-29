@@ -1,13 +1,14 @@
 // The addresses of box-v1 (contracts/box-v1/README.md) and what the core does at each.
 import { notFound } from '../api/refusal.mjs';
-import { createServer as serverOf, numberIn } from '../api/server.mjs';
+import { pageOf } from '../api/journal.mjs';
+import { createServer as serverOf } from '../api/server.mjs';
 
 /** `core`: core.mjs. */
 export function createServer(core, options) {
   const read = {
     '': () => core.hello(),
     sessions: (q) => core.list(q.get('page')),
-    events: (q) => core.events(q.get('after'), numberIn(q, 'limit', 1000)),
+    events: (q) => pageOf(core.journal, q),
   };
   const readOne = {
     '': (id) => core.session(id),

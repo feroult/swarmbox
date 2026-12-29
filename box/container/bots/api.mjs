@@ -1,7 +1,7 @@
 // The addresses of bots-v1 (contracts/bots-v1/README.md) and what the service does at each.
-import { eventsOf } from '../api/journal.mjs';
+import { pageOf } from '../api/journal.mjs';
 import { badRequest, notFound } from '../api/refusal.mjs';
-import { createServer as serverOf, numberIn } from '../api/server.mjs';
+import { createServer as serverOf } from '../api/server.mjs';
 
 const THREAD = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const WORD = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,63}$/;
@@ -17,7 +17,7 @@ export function createServer(bots, options) {
   function read([kind = '', id, what, name, rest], q) {
     if (rest !== undefined) throw notFound('address');
     if (!kind) return bots.hello();
-    if (kind === 'events' && !id) return eventsOf(bots.journal, q.get('after'), numberIn(q, 'limit', 1000));
+    if (kind === 'events' && !id) return pageOf(bots.journal, q);
     if (kind !== 'bots' || !id) throw notFound('address');
     if (!what) return bots.view(id);
     if (what === 'memory' && name && THREAD.test(name)) return bots.note(id, name);
