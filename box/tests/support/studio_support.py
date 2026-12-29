@@ -19,6 +19,7 @@ import base64
 import fcntl
 import json
 import os
+import random
 import shutil
 import signal
 import subprocess
@@ -36,10 +37,11 @@ SCRIPTS = os.path.join(ROOT, "container", "scripts")
 INSTALLED_WEB = "/usr/local/share/swarmbox/herdr-web"
 LIVE_RUN_DIR = "/tmp/swarmbox"
 CHROMIUM_NAMES = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")
-# The programs the Studio runs by name: in the stack each one is the fake (exit 127), first on PATH
-FAKED_PROGRAMS = ("swarmbox-sysop", "swarmbox-bus", "swarmbox-addon", "swarmbox-box", "swarmbox-stack", "swarmbox-preview",
-                  "swarmbox-previews", "swarmbox-tabs", "swarmbox-models", "swarmbox-worktree", "swarmbox-usage", "swarmbox-voice",
-                  "swarmbox-podman", "swarmbox-browser")
+# The programs that the core and the Studio run by name, first on PATH in the stack: the worktree's own, on the stack's folders, and the
+# fake (exit 127, as in a box without them) for the others
+OWN_PROGRAMS = ("swarmbox-usage", "swarmbox-box", "swarmbox-agent-auth", "swarmbox-mcp", "swarmbox-browser", "swarmbox-tabs")
+FAKED_PROGRAMS = ("swarmbox-sysop", "swarmbox-bus", "swarmbox-addon", "swarmbox-stack", "swarmbox-preview", "swarmbox-previews",
+                  "swarmbox-models", "swarmbox-worktree", "swarmbox-voice", "swarmbox-podman", "swarmbox-web", "swarmbox-chat")
 FAKED_BIN_VARS = ("SWARMBOX_TEST_SYSOP_BIN", "SWARMBOX_TEST_BUS_BIN", "SWARMBOX_TEST_ADDON_BIN", "SWARMBOX_TEST_STACK_BIN",
                   "SWARMBOX_TEST_PREVIEW_BIN", "SWARMBOX_TEST_TABS_BIN", "SWARMBOX_TEST_WORKTREE_BIN", "SWARMBOX_TEST_CONTAINERS_BIN")
 
@@ -139,7 +141,7 @@ def wait_until(fn, seconds, step=0.05):
 
 
 class StudioStack:
-    def __init__(self, tabs=("alpha", "beta"), real_worktree=False, shared_browser=False, hover=False, browser_args=(), chat=False, bots=False):
+    def __init__(self, tabs=("alpha", "beta"), real_worktree=False, shared_browser=False, hover=False, browser_args=(), chat=False):
         """real_worktree: run the worktree's own swarmbox-worktree.py (by python3, on the stack's SB_DATA_DIR) in place of the fake, for
         tests that drive real git worktrees; off by default.
         shared_browser: run the worktree's own swarmbox-browser.py, in shared mode on a free port of 127.0.0.1 (self.browser_port),
@@ -148,8 +150,8 @@ class StudioStack:
         hover: the stack's Chromium has a mouse that hovers, so that the page's (hover: hover) rules apply (headless Chromium has
         none).
         chat: the engine of the Chat runs in the stack, with the fake agent `demo` of tests/support/chat (off by default, as in a box).
-        bots: the bots service runs in the stack; start_sysop() starts the real engine of the Sysop beside it, with the scripted brain of
-        tests/support/fixtures/sysop.
+        The core and the bots service run in every stack, as in a box; start_sysop() starts the real engine of the Sysop beside them, with
+        the scripted brain of tests/support/fixtures/sysop.
         browser_args: more flags for that Chromium (a fake microphone, for instance)."""
         self.tabs = tuple(tabs)
         self.real_worktree = bool(real_worktree)
@@ -158,7 +160,6 @@ class StudioStack:
         self.browser_args = tuple(browser_args)
         self.chat = bool(chat)
         self.engine = None
-        self.bots = bool(bots)
         self.services = {}
         self.browser_port = None
         self.dir = None
@@ -184,13 +185,8 @@ class StudioStack:
             f.write("#!/bin/sh\n# the stack's stand-in for every swarmbox-* program: it does nothing and says so\n"
                     "echo \"$(basename \"$0\"): not in this test stack\" >&2\nexit 127\n")
         os.chmod(fake, 0o755)
-        # the worktree's own scripts, by python3 (the repository does not keep their mode; the image sets it)
-        wrappers = {}
-        for name in ("swarmbox-usage.py", "swarmbox-box.py", "swarmbox-agent-auth.py", "swarmbox-mcp.py", "swarmbox-browser.py"):
-            w = wrappers[name] = os.path.join(bindir, "sb-" + name[:-3])
-            with open(w, "w") as f:
-                f.write("#!/bin/sh\nexec python3 %s \"$@\"\n" % os.path.join(SCRIPTS, name))
-            os.chmod(w, 0o755)
+        for name in OWN_PROGRAMS:
+            self._program(bindir, name)
         for name in FAKED_PROGRAMS:
             os.symlink(fake, os.path.join(bindir, name))
         for name in ("hc", "herdr-core", "node"):
@@ -206,28 +202,21 @@ class StudioStack:
             "SB_BUS_SOCKET": os.path.join(dirs["SB_RUN_DIR"], "bus.sock"),
             "SB_STATE_DIR": os.path.join(dirs["XDG_STATE_HOME"], "swarmbox"),   # the Studio derives its state folder from XDG_STATE_HOME
             "SWARMBOX_TEST_RUN_DIR": dirs["SB_RUN_DIR"],
-            "SWARMBOX_TEST_USAGE_BIN": wrappers["swarmbox-usage.py"],   # stdlib only; reads the stack's empty HOME
             # the worktree's box status with no warden: the host folder and the image's ORIGIN are the stack's (and absent)
-            "SWARMBOX_TEST_BOX_BIN": wrappers["swarmbox-box.py"],
             "SWARMBOX_HOST_DIR": os.path.join(d, "host"),
             "SWARMBOX_ORIGIN_FILE": os.path.join(d, "ORIGIN"),
             "SWARMBOX_BOX_PODMAN": fake,
             "SWARMBOX_BOX_GIT": fake,
-            "SWARMBOX_TEST_MODELS_BIN": "",   # as a box without the local-models addon: {"available": false}
             "SWARMBOX_NAME": "swarmbox-test-studio",
             "SWARMBOX_CHAT_ENABLED": "1" if self.chat else "0",
-            # the worktree's addons and agent-auth script: with --preserve-symlinks the server looks for them beside the stack's web folder
+            # the worktree's addons: with --preserve-symlinks the server looks for them beside the stack's web folder
             "SWARMBOX_TEST_IMAGE_ADDONS": os.path.join(ROOT, "container", "addons"),
-            "SWARMBOX_AGENT_AUTH_BIN": wrappers["swarmbox-agent-auth.py"],   # the same: the logins of the stack's empty HOME
-            # Settings > MCP: the worktree's swarmbox-mcp on the stack's empty HOME (a test container has no installed one: 502)
-            "SWARMBOX_MCP_BIN": wrappers["swarmbox-mcp.py"],
         })
         for var in FAKED_BIN_VARS:
             env[var] = fake
         # The worktree's swarmbox-browser, always on the stack's own settings and a free port (never 9222, where a box runs its
         # browser): isolated and not running unless shared_browser, so Settings > Browser has a state to show; Chromium is the
         # fake then, so nothing real can start.
-        env["SWARMBOX_BROWSER_BIN"] = wrappers["swarmbox-browser.py"]
         env["SWARMBOX_TEST_CHROMIUM"] = chromium_path() if self.shared_browser else fake
         port, hold = reserve_port()
         hold.close()
@@ -238,16 +227,19 @@ class StudioStack:
         with open(os.path.join(cfg, "browser.json"), "w") as f:
             json.dump({"mode": "shared" if self.shared_browser else "isolated", "idleMinutes": 10, "port": port}, f)
         if self.real_worktree:
-            script = os.path.join(SCRIPTS, "swarmbox-worktree.py")
-            if not os.path.isfile(script):
-                raise StackError("real_worktree: no %s" % script)
-            w = os.path.join(bindir, "sb-swarmbox-worktree")
-            with open(w, "w") as f:
-                f.write("#!/bin/sh\nexec python3 %s \"$@\"\n" % script)
-            os.chmod(w, 0o755)
-            env["SWARMBOX_TEST_WORKTREE_BIN"] = w
+            os.unlink(os.path.join(bindir, "swarmbox-worktree"))
+            env["SWARMBOX_TEST_WORKTREE_BIN"] = self._program(bindir, "swarmbox-worktree")
             env["SB_DATA_DIR"] = os.path.join(dirs["XDG_DATA_HOME"], "swarmbox")   # where the script keeps its worktrees
         return env
+
+    @staticmethod
+    def _program(bindir, name):
+        """The worktree's own program under its name in the box, by python3 (the repository does not keep its mode; the image sets it)."""
+        w = os.path.join(bindir, name)
+        with open(w, "w") as f:
+            f.write("#!/bin/sh\nexec python3 %s \"$@\"\n" % os.path.join(SCRIPTS, name + ".py"))
+        os.chmod(w, 0o755)
+        return w
 
     def check_isolated(self, env, what):
         """Raise unless `env` (a process's environment) keeps the stack's folders and never names the live box's run folder."""
@@ -367,13 +359,39 @@ class StudioStack:
         with open(os.path.join(self.dir, name + ".log"), "ab") as log:
             self.services[name] = subprocess.Popen(args, env=env, cwd=self.dir, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
 
+    def _block(self, name, env, sock):
+        """A service of the box with an API of its own, as its launcher runs it."""
+        self._service(name, ["node", "--lite-mode", os.path.join(ROOT, "container", name, "main.mjs")], env)
+        sock = os.path.join(self.env["SB_RUN_DIR"], name, sock)
+        if not wait_until(lambda: os.path.exists(sock) or self.services[name].poll() is not None, 15) or self.services[name].poll() is not None:
+            with open(os.path.join(self.dir, name + ".log")) as f:
+                raise StackError("the service %s did not start: %s" % (name, f.read()[-2000:]))
+
+    def start_box(self):
+        """The worktree's core of the box (`swarmbox-core`)."""
+        self._block("core", self.env, "box.sock")
+
     def start_bots(self, definitions=None):
         """The worktree's bots service. definitions: a folder with one folder for each bot, in place of the ones of the box."""
-        env = dict(self.env, **({"SWARMBOX_TEST_BOTS_DEFINITIONS": definitions} if definitions else {}))
-        self._service("bots", ["node", os.path.join(ROOT, "container", "bots", "main.mjs")], env)
-        sock = os.path.join(self.env["SB_RUN_DIR"], "bots", "bots.sock")
-        if not wait_until(lambda: os.path.exists(sock) or self.services["bots"].poll() is not None, 15) or self.services["bots"].poll() is not None:
-            raise StackError("the bots service did not start")
+        self._block("bots", dict(self.env, **({"SWARMBOX_TEST_BOTS_DEFINITIONS": definitions} if definitions else {})), "bots.sock")
+
+    def call(self, method, where, body=None, timeout=30):
+        """What a page asks at the Studio's address, with its origin: the JSON of the answer."""
+        if body is not None and where.startswith(("/box/", "/bots/")):
+            body = {"request": {"id": "req_" + "".join(random.choices("0123456789ABCDEFGHJKMNPQRSTVWXYZ", k=16)),
+                                "author": {"client": "studio", "device": None, "actor": None}}, **body}
+        req = urllib.request.Request(self.url + where, method=method, data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "Origin": self.url})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+        return json.loads(raw) if raw else {}
+
+    def group(self, name):
+        """How a group of the administration is, from the core."""
+        return self.call("GET", "/box/v1/" + name)["state"]
+
+    def act(self, name, action, target=None, **args):
+        return self.call("POST", "/box/v1/%s/actions" % name, {"action": action, "target": target, "args": args})
 
     def start_sysop(self, **env):
         """The worktree's engine of the Sysop, as installed, whose brain is the scripted `claude`: `script` says what it does."""
@@ -424,8 +442,8 @@ class StudioStack:
             self._start_core()
             if self.chat:
                 self.start_engine()
-            if self.bots:
-                self.start_bots()
+            self.start_box()
+            self.start_bots()
             self._start_server()
             self.browser = Browser(self.env, os.path.join(self.dir, "chromium"), cwd=self.dir, hover=self.hover, extra_args=self.browser_args)
         except BaseException:
@@ -447,7 +465,7 @@ class StudioStack:
             self.browser = None
         if self.shared_browser and self.env:
             try:
-                subprocess.run([self.env["SWARMBOX_BROWSER_BIN"], "stop"], env=self.env, cwd=self.dir, stdin=subprocess.DEVNULL,
+                subprocess.run([os.path.join(self.dir, "bin", "swarmbox-browser"), "stop"], env=self.env, cwd=self.dir, stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
             except (OSError, subprocess.TimeoutExpired):
                 pass   # whatever is left is the stack's by its environ, and ends below
@@ -461,7 +479,7 @@ class StudioStack:
                     self.server.wait(5)
             self._server_log.close()
             self.server = None
-        for name in list(self.services):
+        for name in list(self.services)[::-1]:
             self.end(name)
         if self.engine is not None:
             self.engine.stdin.close()

@@ -1,7 +1,7 @@
 """The panel of the bot in the browser, with everything behind it real but the model: the Web Studio, the bots service and the engine of the Sysop,
 whose brain is the scripted `claude` of tests/support/fixtures/sysop.
 
-The stack (tests/support/studio_support.py, bots=True) shares nothing with the box it runs in. Needs SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh sets
+The stack (tests/support/studio_support.py) shares nothing with the box it runs in. Needs SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh sets
 it); skips when hc, node, chromium or node_modules are missing. $SWARMBOX_TEST_SHOTS: a folder for screenshots.
 """
 import json
@@ -32,7 +32,7 @@ def bot(root, bid, name, **more):
 @unittest.skipIf(MISSING, MISSING or "")
 class ThePanelOfTheBot(unittest.TestCase):
     def setUp(self):
-        self.stack = studio_support.StudioStack(tabs=("alpha",), bots=True)
+        self.stack = studio_support.StudioStack(tabs=("alpha",))
         self.addCleanup(self.stack.stop)
         self.stack.start()
         self.tabs = ss.FakeTabs(os.path.join(self.stack.dir, "tabs.sock"))

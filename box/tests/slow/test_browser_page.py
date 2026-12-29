@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -138,22 +139,19 @@ class BrowserPage(unittest.TestCase):
 
     # --- helpers -------------------------------------------------------------------------------------------------------------------
 
-    def api(self, method, path, body=None):
-        req = urllib.request.Request(self.stack.url + path, method=method, data=None if body is None else json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json", "Origin": self.stack.url})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            raw = r.read()
-        return json.loads(raw) if raw else {}
-
     def tabs(self):
-        return self.api("GET", "/api/browser").get("tabs", [])
+        return self.stack.group("browser").get("tabs", [])
+
+    def open_tab(self, path):
+        """A tab with a page of the test site; its id"""
+        return self.stack.act("browser", "open_tab", self.base + path)["result"]["tab"]["id"]
 
     def reset(self, *names):
         """Chromium with exactly these tabs open (pages of the test site), in this order; the ids, in the same order"""
-        self.api("POST", "/api/browser/start", {})
+        self.stack.act("browser", "start")
         for t in self.tabs():
-            self.api("DELETE", "/api/browser/tabs/" + t["id"])
-        ids = [self.api("POST", "/api/browser/tabs", {"url": self.base + "/page/" + n})["id"] for n in names]
+            self.stack.act("browser", "close_tab", t["id"])
+        ids = [self.open_tab("/page/" + n) for n in names]
         for i, n in enumerate(names):
             studio_support.wait_until(lambda n=n: any(t["title"] == n for t in self.tabs()), 10)
         return ids
@@ -269,7 +267,7 @@ class BrowserPage(unittest.TestCase):
 
     def test_the_page_dialogs_show_here_and_their_answer_reaches_the_page(self):
         self.reset()
-        self.api("POST", "/api/browser/tabs", {"url": self.base + "/dialog/confirm"})
+        self.open_tab("/dialog/confirm")
         self.open_page()
         s = self.until("the confirm", lambda s: s["dialog"] == "Proceed?")
         self.assertEqual(self.page.eval("document.getElementById('b-dialog-title').textContent"),
@@ -304,7 +302,7 @@ class BrowserPage(unittest.TestCase):
 
     def test_a_page_held_by_a_dialog_from_before_says_so_and_reload_frees_it(self):
         self.reset()
-        self.api("POST", "/api/browser/tabs", {"url": self.base + "/dialog/alert"})
+        self.open_tab("/dialog/alert")
         time.sleep(1.5)   # the alert is up before anybody watches: Chromium shows it to no session that comes later
         self.open_page()
         s = self.until("the held card", lambda s: s["view"] == "blocked" and not s["booting"])
@@ -319,7 +317,7 @@ class BrowserPage(unittest.TestCase):
 
     def test_the_pointer_takes_the_cursor_of_what_is_under_it_in_the_page(self):
         self.reset()
-        self.api("POST", "/api/browser/tabs", {"url": self.base + "/cursor"})
+        self.open_tab("/cursor")
         self.open_page()
         self.live("cursor")
         for y, want in ((50, "pointer"), (230, "text"), (430, "grab"), (700, "default")):
@@ -335,7 +333,7 @@ class BrowserPage(unittest.TestCase):
 
     def test_cmd_v_and_ctrl_v_paste_this_devices_text_into_the_page(self):
         self.reset()
-        target = self.api("POST", "/api/browser/tabs", {"url": self.base + "/paste"})["id"]
+        target = self.open_tab("/paste")
         self.open_page()
         self.live("paste")
 
@@ -446,7 +444,7 @@ class BrowserPage(unittest.TestCase):
         self.reset("A")
         self.open_page()
         self.live("A")
-        subprocess.run([self.stack.env["SWARMBOX_BROWSER_BIN"], "stop"], env=self.stack.env, cwd=self.stack.dir, timeout=30,
+        subprocess.run([os.path.join(self.stack.dir, "bin", "swarmbox-browser"), "stop"], env=self.stack.env, cwd=self.stack.dir, timeout=30,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         # a new Chromium, with its own blank tab
         self.until("the browser back", lambda s: s["view"] == "live" and s["tabs"] == ["New tab"], 30)
@@ -455,8 +453,8 @@ class BrowserPage(unittest.TestCase):
     def test_a_start_that_fails_offers_to_try_again(self):
         self.reset("A")
         fail = """(() => { window.__fail = true; const real = window.fetch.bind(window);
-          window.fetch = (url, opts = {}) => (window.__fail && String(url) === '/api/browser/start'
-            ? Promise.resolve(new Response(JSON.stringify({ error: 'browser_start_failed', message: 'Chromium did not start' }),
+          window.fetch = (url, opts = {}) => (window.__fail && String(url) === '/box/v1/browser/actions'
+            ? Promise.resolve(new Response(JSON.stringify({ error: { code: 'browser_start_failed', message: 'Chromium did not start', retryable: false, request_id: null } }),
                 { status: 502, headers: { 'X-SwarmBox-Instance': 'fake' } }))
             : real(url, opts)); })()"""
         page = self.open_page(init=fail)
