@@ -126,7 +126,7 @@ class TheScanner(unittest.TestCase):
         self.assertEqual(self.one('AGENTS = ("claude", "agy")'), ["claude", "agy"])
         self.assertEqual(self.one("if app == 'claude-code':"), ["claude-code"])
         self.assertEqual(self.one("# TUIs like agy redraw late"), ["agy"], "a comment counts too")
-        self.assertEqual(self.one("const m = { antigravity: 'agy' };", "container/web/herdr/x.mjs"), ["antigravity", "agy"])
+        self.assertEqual(self.one("const m = { antigravity: 'agy' };", "container/core/x.mjs"), ["antigravity", "agy"])
 
     def test_what_it_lets_through(self):
         for line in ("the prose name Claude Code", "~/.claude/settings.json", "my-claude-thing", "claudette", "agyx", "x.agy",

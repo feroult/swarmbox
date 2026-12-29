@@ -61,14 +61,16 @@ SHOTS_ARGS=
 if [ -n "${SWARMBOX_TEST_SHOTS:-}" ] && [ -d "$SWARMBOX_TEST_SHOTS" ]; then SHOTS_ARGS="-v $SWARMBOX_TEST_SHOTS:/shots:rw -e SWARMBOX_TEST_SHOTS=/shots"; fi
 # The browser tests need herdr-core (hc is the same program) and what the pages use that is not ours (xterm, Mermaid, the fonts), which the
 # test image does not carry: a box has them, so they are mounted read-only at the same paths when this machine has them.
-# SWARMBOX_TEST_STUDIO_VENDOR=<folder>: the second from there, for instance from an image just built.
+# SWARMBOX_TEST_STUDIO_VENDOR=<folder>: the second from there, for instance from an image just built; SWARMBOX_TEST_COCKPIT_MODULES=<folder>: the
+# same for the node_modules of the cockpit.
 STUDIO_ARGS=
 CORE=$(command -v herdr-core 2> /dev/null) && CORE=$(readlink -f "$CORE")
 SHARE=/usr/local/share/swarmbox
 VENDOR=${SWARMBOX_TEST_STUDIO_VENDOR:-$SHARE/studio/vendor}
 if [ -n "$CORE" ] && [ -f "$CORE" ] && [ -f "$VENDOR/xterm.js" ]; then
     STUDIO_ARGS="-v $CORE:/usr/local/bin/herdr-core:ro -v $CORE:/usr/local/bin/hc:ro -v $VENDOR:$SHARE/studio/vendor:ro"
-    [ ! -d "$SHARE/herdr-web/node_modules" ] || STUDIO_ARGS="$STUDIO_ARGS -v $SHARE/herdr-web/node_modules:$SHARE/herdr-web/node_modules:ro"
+    COCKPIT=${SWARMBOX_TEST_COCKPIT_MODULES:-$SHARE/cockpit/node_modules}
+    [ ! -d "$COCKPIT" ] || STUDIO_ARGS="$STUDIO_ARGS -v $COCKPIT:$SHARE/cockpit/node_modules:ro"
     STUDIO_NOTE="the browser tests run (herdr-core and $VENDOR mounted from this machine)"
 else
     STUDIO_NOTE="the browser tests skip: this machine has no herdr-core or no $VENDOR (run it in a box)"

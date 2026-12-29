@@ -1,8 +1,8 @@
-"""The Studio server's outbound HTTP (container/api/http.mjs, of the blocks) under `node --lite-mode`, as the box runs the server.
+"""The outbound HTTP of the blocks (container/api/http.mjs) under `node --lite-mode`, as the box runs its services.
 
-Lite mode has no WebAssembly, and fetch (undici) needs it: every fetch of the server failed in the box while the tests, run without
+Lite mode has no WebAssembly, and fetch (undici) needs it: every fetch of a service failed in the box while the tests, run without
 the flag, passed. Here the client runs with the flag against a small python server on a random port of 127.0.0.1, and a guard keeps
-fetch out of the server's modules.
+fetch out of their modules.
 
 Run: python3 -W error tests/fast/test_http_client.py
 """
@@ -19,7 +19,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-HERDR = os.path.join(ROOT, "container", "web", "herdr")
+BLOCKS = ("api", "bots", "chat", "cockpit", "core", "gateway", "speech", "t3")
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -94,19 +94,16 @@ class LiteMode(unittest.TestCase):
         self.assertEqual(got["file"], "Error: cannot request file: addresses")
 
 
-class NoFetchInTheServer(unittest.TestCase):
-    def test_the_server_modules_do_not_call_fetch(self):
+class NoFetchInTheServices(unittest.TestCase):
+    def test_the_modules_of_the_services_do_not_call_fetch(self):
         call = re.compile(r"(?<![\w.$])fetch\s*\(")
         found = []
-        for name in sorted(os.listdir(HERDR)):
-            if not name.endswith(".mjs"):
-                continue
-            with open(os.path.join(HERDR, name)) as f:
-                for n, line in enumerate(f, 1):
-                    code = line.split("//", 1)[0]
-                    if call.search(code):
-                        found.append("%s:%d" % (name, n))
-        self.assertEqual(found, [], "the box runs the server under node --lite-mode, where fetch fails: use node:http")
+        for block in BLOCKS:
+            for folder, _, names in os.walk(os.path.join(ROOT, "container", block)):
+                for name in sorted(n for n in names if n.endswith(".mjs") and "node_modules" not in folder):
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        found += ["%s:%d" % (name, n) for n, line in enumerate(f, 1) if call.search(line.split("//", 1)[0])]
+        self.assertEqual(found, [], "the box runs its services under node --lite-mode, where fetch fails: use api/http.mjs")
 
 
 if __name__ == "__main__":

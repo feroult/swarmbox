@@ -150,20 +150,22 @@ export async function serve(t, dir, { env = {}, listening, ...options } = {}) {
   const core = createCore({ env: all, firstShell: false, check, log: (l) => lines.push(l), ...options });
   const server = createServer(core, { check, listening, log: (l) => lines.push(l) });
   const sock = path.join(run, `core-${randomBytes(3).toString('hex')}.sock`);
+  const open = new Set(); // the WebSockets too: a process that ends takes them along
+  server.on('connection', (s) => { open.add(s); s.on('close', () => open.delete(s)); });
+  const cut = () => { for (const s of open) s.destroy(); server.close(); };
   await new Promise((ok) => { server.listen(sock, ok); });
   core.start();
   let up = true;
   const kill = () => { // what a crash leaves: nothing said, nothing saved
     if (!up) return;
     up = false;
-    server.closeAllConnections();
-    server.close();
+    cut();
     core.sessions.stop = () => {};
     core.journal.close = () => {};
     core.works.close = () => { core.works.closed = true; };
     core.stop();
   };
-  const stop = () => { if (!up) return; up = false; server.closeAllConnections(); server.close(); core.stop(); };
+  const stop = () => { if (!up) return; up = false; cut(); core.stop(); };
   t.after(() => { if (up) core.works.close(); kill(); }); // its folder may be gone already
   return { core, api: client(sock), sock, lines, home, kill, stop };
 }

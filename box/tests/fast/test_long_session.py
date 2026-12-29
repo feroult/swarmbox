@@ -1,10 +1,8 @@
-"""A box that runs for weeks: what the Studio and the sysop keep per tab, per repository and per goal follows what is live (100 come and
-go, the size is the live count), a command's output is kept to its last 256 KB, and a herdr-core that stays down writes a few log lines.
+"""A box that runs for weeks: what the Studio and the sysop keep for each tab and each goal follows what is live (100 come and go, the size is the live
+count). What a block keeps of a program is in test_api_run.mjs, and a multiplexer that stays down in test_core_wire.mjs.
 
-Real programs: the gateway's modules under Node (commands.mjs, worktree-ops.mjs, session-hub.mjs, hc-client.mjs) with
-fakes for hc, the worktree script and the bus; the Sysop panel (public/app/sysop-chat.js) over the small fake document of
-test_sysop_labels.py; the sysop's autoname.py and summary.py with fake tabs. HOME, XDG_*, SB_RUN_DIR and SB_BUS_SOCKET are a temporary
-folder (helpers.isolated_child_env), so nothing reaches a live box.
+The Sysop panel (studio/app/sysop-chat.js) over the small fake document of test_sysop_labels.py; the sysop's autoname.py and summary.py with fake
+tabs, in a temporary folder.
 Run with: python3 -W error tests/fast/test_long_session.py
 """
 import json
@@ -17,9 +15,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT, isolated_child_env  # noqa: E402
+from helpers import ROOT  # noqa: E402
 
-WEB = os.path.join(ROOT, "container", "web", "herdr")
 STUDIO = os.path.join(ROOT, "container", "studio")
 SYSOP_LIB = os.path.join(ROOT, "container", "addons", "sysop", "lib")
 if SYSOP_LIB not in sys.path:
@@ -28,86 +25,6 @@ if SYSOP_LIB not in sys.path:
 from swarmbox_sysop import autoname, summary  # noqa: E402
 from swarmbox_sysop import audit as auditmod  # noqa: E402
 from swarmbox_sysop import paths as sysop_paths  # noqa: E402
-
-
-def mod(name):
-    return json.dumps(os.path.join(WEB, name))
-
-
-UNTIL = r"""
-const until = async (ok, ms = 10000) => {
-  const end = performance.now() + ms;
-  while (!ok()) {
-    if (performance.now() > end) throw new Error('timed out');
-    await new Promise((r) => setTimeout(r, 5));
-  }
-};
-"""
-
-
-@unittest.skipUnless(shutil.which("node"), "node not on PATH")
-class Gateway(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-longsession.")
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.env = isolated_child_env(self.tmp)
-
-    def node(self, script, cwd=WEB):
-        r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=cwd, env=self.env, capture_output=True, text=True,
-                           timeout=60)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        return json.loads(r.stdout.strip().splitlines()[-1])
-
-    def test_a_command_keeps_the_last_256_kb_of_50_mb_while_its_reader_sees_every_byte(self):
-        noisy = os.path.join(self.tmp, "noisy")
-        with open(noisy, "w") as f:
-            f.write("#!/bin/sh\nhead -c 52428800 /dev/zero | tr '\\0' 'x' >&2\nprintf 'END' >&2\necho done\n")
-        os.chmod(noisy, 0o755)
-        got = self.node(r"""
-import { getEventListeners } from 'node:events';
-import { runCommandEnv, OUTPUT_TAIL } from %s;
-let seen = 0;
-const ac = new AbortController();
-const r = await runCommandEnv(%s, [], process.env, 60000, null, (c) => { seen += c.length; }, ac.signal);
-console.log(JSON.stringify({ ok: r.ok, cut: r.cut, stdout: r.stdout, len: r.stderr.length, end: r.stderr.endsWith('xEND'), seen,
-  tail: OUTPUT_TAIL, listeners: getEventListeners(ac.signal, 'abort').length }));
-""" % (mod("commands.mjs"), json.dumps(noisy)))
-        self.assertEqual((got["ok"], got["cut"], got["stdout"]), (True, True, "done"))
-        self.assertLessEqual(got["len"], got["tail"])
-        self.assertTrue(got["end"], "the end of the output is what is kept")
-        self.assertEqual(got["seen"], 52428800 + 3)
-        self.assertEqual(got["listeners"], 0, "the abort listener goes with the process")
-
-    def test_a_core_that_stays_down_for_100_tries_writes_at_most_three_lines(self):
-        down = os.path.join(self.tmp, "hc-down")
-        with open(down, "w") as f:
-            f.write("#!/bin/sh\nexit 1\n")
-        os.chmod(down, 0o755)
-        got = self.node(UNTIL + r"""
-import { HerdrClient } from %s;
-let now = Date.now();
-const lines = [];
-console.error = (...a) => lines.push(a.join(' '));
-const c = new HerdrClient(%s, { reconnectMs: 1, helloTimeoutMs: 60000 });
-// the next try comes at once; the fake clock moves a second per try (100 tries: a minute and 40 s)
-const realSetTimeout = globalThis.setTimeout;
-globalThis.setTimeout = (fn, ms, ...a) => (ms <= 3000 ? realSetTimeout(fn, 0, ...a) : realSetTimeout(fn, ms, ...a));
-let tries = 0;
-const lost = c._lost.bind(c);
-c._lost = (p, e) => {
-  if (!p.lost) { tries += 1; now += 1000; }
-  lost(p, e);
-  if (tries >= 100) c.close();
-};
-Date.now = () => now;
-c.start().catch(() => {});
-await until(() => tries >= 100, 30000);
-console.log(JSON.stringify({ tries, lines }));
-process.exit(0);
-""" % (mod("hc-client.mjs"), json.dumps(down)))
-        self.assertGreaterEqual(got["tries"], 100)
-        self.assertLessEqual(len(got["lines"]), 3, got["lines"])
-        self.assertIn("lost the link to herdr-core", got["lines"][0])
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")

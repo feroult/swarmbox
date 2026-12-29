@@ -57,36 +57,11 @@ class Image(unittest.TestCase):
         self.assertEqual([i for i in INS if i.startswith("USER ")][-1], "USER agent")
         self.assertIn("WORKDIR /home/agent", INS)
 
-    def test_every_module_the_cockpit_imports_is_copied_into_the_image(self):
+    def test_every_block_is_copied_whole_beside_the_library_it_imports(self):
         # a module that was imported and missing from the COPY: the image built, and the program crashed on start (ERR_MODULE_NOT_FOUND)
-        web = os.path.join(ROOT, "container", "web", "herdr")
-        copied_web = set()
-        for inst in INS:
-            if not inst.startswith("COPY "):
-                continue
-            parts = [p for p in inst.split()[1:] if not p.startswith("--")]
-            srcs, dst = parts[:-1], parts[-1]
-            if not dst.startswith("/usr/local/share/swarmbox/herdr-web"):
-                continue
-            for src in srcs:
-                full = os.path.join(ROOT, src)
-                if any(ch in src for ch in "*?["):
-                    for match in glob.glob(full):
-                        if os.path.isfile(match):
-                            copied_web.add(os.path.relpath(match, ROOT).replace(os.sep, "/"))
-                elif os.path.isdir(full):
-                    for entry in os.listdir(full):
-                        if os.path.isfile(os.path.join(full, entry)):
-                            copied_web.add(os.path.relpath(os.path.join(full, entry), ROOT).replace(os.sep, "/"))
-                else:
-                    copied_web.add(src)
-        mjs_files = sorted(f for f in os.listdir(web) if f.endswith(".mjs"))
-        self.assertTrue(mjs_files, "no .mjs files found in container/web/herdr")
-        for name in mjs_files:
-            self.assertIn("container/web/herdr/" + name, copied_web, name + " is not COPYd into /usr/local/share/swarmbox/herdr-web/")
-            with open(os.path.join(web, name), encoding="utf-8") as f:
-                for dep in re.findall(r"(?:from|import)\s*\(?\s*['\"]\./([\w.-]+\.mjs)['\"]", f.read()):
-                    self.assertIn("container/web/herdr/" + dep, copied_web, name + " imports " + dep + ", which the Dockerfile does not COPY")
+        for block in ("api", "core", "chat", "bots", "t3", "gateway", "speech", "cockpit"):
+            self.assertTrue(os.listdir(os.path.join(ROOT, "container", block)))
+            self.assertIn("COPY container/%s/ /usr/local/share/swarmbox/%s/" % (block, block), INS)
 
     def test_entrypoint_cmd_and_every_copy_source(self):
         self.assertIn('ENTRYPOINT ["/usr/local/lib/swarmbox/bin/swarmbox-entrypoint"]', INS)

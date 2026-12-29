@@ -1,4 +1,4 @@
-"""Tests for the browser-open bridge: swarmbox-open, server.mjs /api/open-url, and cockpit.mjs OSC 52/8.
+"""Tests for the browser-open bridge: swarmbox-open.
 
 Run: python3 -W error tests/fast/test_open_url.py
 """
@@ -15,15 +15,9 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT, isolated_child_env, stage_herdr_web  # noqa: E402
+from helpers import ROOT, isolated_child_env  # noqa: E402
 
 OPEN_SCRIPT = os.path.join(ROOT, "container", "scripts", "swarmbox-open.py")
-WEB_DIR = os.path.join(ROOT, "container", "web", "herdr")
-MODULES = [
-    p
-    for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.path.join(WEB_DIR, "node_modules"))
-    if os.path.isdir(os.path.join(p, "@xterm", "headless"))
-]
 
 
 class _FakeWebHandler(http.server.BaseHTTPRequestHandler):
@@ -158,56 +152,6 @@ class SwarmboxOpenTest(unittest.TestCase):
             raw = fh.read()
         expected = f"\x1b]52;c;{base64.b64encode(url.encode('utf-8')).decode('ascii')}\x07".encode("ascii")
         self.assertEqual(raw, expected)
-
-
-@unittest.skipUnless(shutil.which("node") and MODULES, "node or @xterm/headless is not installed")
-class ServerAndCockpitOpenUrlTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.tmp = tempfile.mkdtemp(prefix="open-url-js-")
-        cls.addClassCleanup(shutil.rmtree, cls.tmp, True)
-        stage_herdr_web(cls.tmp)
-        os.symlink(MODULES[0], os.path.join(cls.tmp, "node_modules"))
-
-    def test_cockpit_polls_open_url_and_emits_osc52_and_osc8(self):
-        run_dir = os.path.join(self.tmp, "run")
-        os.makedirs(run_dir, exist_ok=True)
-        script = r"""
-import fs from 'node:fs';
-import path from 'node:path';
-import { Cockpit } from './cockpit.mjs';
-const writes = [];
-const c = new Cockpit({
-  stdin: { on() {}, setRawMode() {}, resume() {} },
-  stdout: { write(s) { writes.push(String(s)); }, columns: 120, rows: 30, on() {} },
-  hc: { on() {}, listSnapshot() { return []; } },
-});
-c.scheduleRender = () => {};
-const url = 'https://claude.ai/artifact/EXDjozHoQwYhTXcFEpELaK';
-fs.writeFileSync(path.join(process.env.SWARMBOX_TEST_RUN_DIR, 'open-url.json'), JSON.stringify({ id: 'evt1', url, ts: Date.now() }));
-const first = c._pollOpenUrl();
-const second = c._pollOpenUrl();
-const footer = c._renderFooter(c.layout(), c.palette());
-// Malicious URL must be ignored
-fs.writeFileSync(path.join(process.env.SWARMBOX_TEST_RUN_DIR, 'open-url.json'), JSON.stringify({ id: 'evt2', url: 'javascript:alert(1)', ts: Date.now() }));
-const bad = c._pollOpenUrl();
-console.log(JSON.stringify({ first, second, bad, writes, footer, toastHref: c.toastHref }));
-"""
-        path = os.path.join(self.tmp, "check_cockpit.mjs")
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(script)
-        env = isolated_child_env(self.tmp, SWARMBOX_TEST_RUN_DIR=run_dir)  # its SB_RUN_DIR is run_dir too (getRunDir prefers it)
-        r = subprocess.run(["node", path], cwd=self.tmp, env=env, capture_output=True, text=True, timeout=30)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        out = json.loads(r.stdout.strip().splitlines()[-1])
-        url = "https://claude.ai/artifact/EXDjozHoQwYhTXcFEpELaK"
-        expected_osc52 = f"\x1b]52;c;{base64.b64encode(url.encode('utf-8')).decode('ascii')}\x07"
-        self.assertTrue(out["first"])
-        self.assertFalse(out["second"])
-        self.assertFalse(out["bad"])
-        self.assertEqual(out["writes"], [expected_osc52])
-        self.assertEqual(out["toastHref"], url)
-        self.assertIn(f"\x1b]8;;{url}\x1b\\", out["footer"])
 
 
 if __name__ == "__main__":

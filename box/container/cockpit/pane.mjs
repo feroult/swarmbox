@@ -1,5 +1,5 @@
 // Pane & compositor renderers for the SwarmBox Terminal Cockpit:
-// center @xterm/headless viewport, right Sysop panel + Goal Composer,
+// center @xterm/headless viewport, right panel of the bot + Goal Composer,
 // and synchronized 24-bit frame composition with row diffing.
 
 import {
@@ -12,12 +12,12 @@ import {
   charDisplayWidth,
   fgHex,
   fitText,
-  sysopStyle,
+  botStyle,
   visibleWidth,
   wrapText,
-} from './cockpit-ansi.mjs';
-import { sysopPill, t } from './cockpit-i18n.mjs';
-import { keyById, shortChord } from './cockpit-keys.mjs';
+} from './ansi.mjs';
+import { botPill, t } from './words.mjs';
+import { keyById, shortChord } from './keys.mjs';
 
 // The smallest terminal the cockpit draws in; below it the frame is one line that says so.
 export const MIN_COLS = 40;
@@ -57,7 +57,7 @@ export function buildFrame(ctx) {
 
   const sidebarLines = L.sidebar ? ctx._renderSidebar(L.sidebar, pal) : null;
   const paneLines = ctx._renderTerminalPane(L.pane, pal);
-  const sysopLines = L.sysop ? ctx._renderSysopPanel(L.sysop, pal) : null;
+  const panelLines = L.panel ? ctx._renderPanel(L.panel, pal) : null;
   const divLeft = `${bgHex(pal.bg)}${fgHex(pal.border)}│${RESET}`;
   const divRight = `${bgHex(pal.bg)}${fgHex(ctx.focus === 'goal' ? pal.borderStrong : pal.border)}│${RESET}`;
 
@@ -65,7 +65,7 @@ export function buildFrame(ctx) {
     let line = '';
     if (sidebarLines) line += sidebarLines[i] + divLeft;
     line += paneLines[i];
-    if (sysopLines) line += divRight + sysopLines[i];
+    if (panelLines) line += divRight + panelLines[i];
     rows[L.bodyY + i] = line + RESET;
   }
 
@@ -152,6 +152,8 @@ export function cellSgr(cell, pal) {
   return attr + fg + bg;
 }
 
+const waitingWord = (ctx) => (ctx.unanswered() ? 'pane.no_answer' : ctx.hcDown ? 'pane.reconnecting' : 'pane.connecting');
+
 export function renderTerminalPane(ctx, box, pal) {
   const bgDefault = bgHex(pal.bg);
   const fgDefault = fgHex(pal.termFg);
@@ -162,7 +164,7 @@ export function renderTerminalPane(ctx, box, pal) {
     const lines = new Array(box.h).fill(emptyRow);
     if (box.h > 2) {
       lines[Math.floor(box.h / 2)] = buildRow(box.w, bgDefault, [
-        { text: `  ${t(ctx.hcDown ? 'pane.reconnecting' : 'pane.connecting')}`, style: fgHex(pal.dim) },
+        { text: `  ${t(waitingWord(ctx))}`, style: fgHex(pal.dim) },
       ]);
     }
     return lines;
@@ -223,21 +225,21 @@ export function renderTerminalPane(ctx, box, pal) {
   }
   // the daemon is gone: one line over the stale output says so until it is back
   if (ctx.hcDown && out.length > 0) {
-    out[0] = buildRow(box.w, bgHex(pal.band), [{ text: ` ⟳ ${t('pane.reconnecting')}`, style: `${fgHex(pal.amber)}\x1b[1m` }]);
+    out[0] = buildRow(box.w, bgHex(pal.band), [{ text: ` ⟳ ${t(waitingWord(ctx))}`, style: `${fgHex(pal.amber)}\x1b[1m` }]);
   }
   return out;
 }
 
-export function renderSysopPanel(ctx, box, pal) {
+export function renderPanel(ctx, box, pal) {
   const bgS = bgHex(pal.surface);
   const bg2 = bgHex(pal.surface2);
   const bgBand = bgHex(pal.band);
-  const ss = sysopStyle(ctx.sysop.state, pal);
+  const ss = botStyle(ctx.panel.state, pal);
   const out = [];
 
   // Header row + subtle hairline divider (matching left sidebar & Web UI)
   const headLeft = ` ● ${t('panel.title')}`;
-  const headRight = `${sysopPill(ctx.sysop.state)} `;
+  const headRight = `${botPill(ctx.panel.state)} `;
   const hGap = Math.max(1, box.w - visibleWidth(headLeft) - visibleWidth(headRight));
   out.push(
     buildRow(box.w, bgS, [
@@ -248,7 +250,7 @@ export function renderSysopPanel(ctx, box, pal) {
   );
   out.push(buildRow(box.w, bgS, [{ text: '─'.repeat(box.w), style: fgHex(pal.border) }]));
 
-  // 3-row framed Goal Composer pinned cleanly at bottom of Sysop panel
+  // 3-row framed Goal Composer pinned cleanly at bottom of panel of the bot
   const composerRows = 3;
   const feedArea = Math.max(1, box.h - 2 - composerRows);
   const body = [];
@@ -274,17 +276,17 @@ export function renderSysopPanel(ctx, box, pal) {
     return {
       raw: rowStr,
       onHit: (rowY) => {
-        ctx.hitboxes.push({ x1: box.x + allowStart, x2: box.x + allowEnd, y1: rowY, y2: rowY, onClick: () => ctx._sysopAction('approve') });
-        ctx.hitboxes.push({ x1: box.x + vetoStart, x2: box.x + vetoEnd, y1: rowY, y2: rowY, onClick: () => ctx._sysopAction('veto') });
+        ctx.hitboxes.push({ x1: box.x + allowStart, x2: box.x + allowEnd, y1: rowY, y2: rowY, onClick: () => ctx._decide('approve') });
+        ctx.hitboxes.push({ x1: box.x + vetoStart, x2: box.x + vetoEnd, y1: rowY, y2: rowY, onClick: () => ctx._decide('veto') });
       },
     };
   };
 
-  if (ctx.sysop.pending) {
-    const p = ctx.sysop.pending;
+  if (ctx.panel.pending) {
+    const p = ctx.panel.pending;
     const secs = typeof p.deadline === 'number' ? Math.max(0, Math.ceil(p.deadline - Date.now() / 1000)) : null;
-    const tabObj = p.tab ? ctx.terminals.find((t) => t.address === p.tab) : null;
-    const tabTag = tabObj ? (tabObj.name || p.tab) : (p.tab || '');
+    const tabObj = p.tab ? ctx.terminals.find((x) => x.tab === p.tab) : null;
+    const tabTag = tabObj ? (tabObj.title || tabObj.name || p.tab) : (p.tab || '');
     const secsTxt = secs !== null ? ` · ${t('panel.secs', { n: secs })}` : '';
     const title = `${t(p.mode === 'veto' ? 'panel.sending' : 'panel.allow_q')}${secsTxt}`;
     const rightTag = tabTag ? `${tabTag} ` : '';
@@ -321,15 +323,15 @@ export function renderSysopPanel(ctx, box, pal) {
     body.push(makeDecisionButtonsRow(t('panel.veto')));
     body.push({ raw: buildRow(box.w, bgS, [{ text: '─'.repeat(box.w), style: fgHex(pal.border) }]) });
     body.push({ raw: buildRow(box.w, bgS, []) });
-  } else if (ctx.sysop.blocked.length > 0) {
-    const b = ctx.sysop.blocked[0];
+  } else if (ctx.panel.blocked.length > 0) {
+    const b = ctx.panel.blocked[0];
     body.push({
       raw: buildRow(box.w, bgBand, [
         { text: '▌ ', style: fgHex(pal.amber) },
         { text: `◆ ${t('panel.blocked', { name: b.name })}`, style: `${fgHex(pal.amber)}\x1b[1m` },
       ]),
     });
-    for (const ln of wrapText(b.msg, box.w - 4, 2)) {
+    for (const ln of wrapText(b.msg || t('panel.blocked_fallback'), box.w - 4, 2)) {
       body.push({
         raw: buildRow(box.w, bgBand, [
           { text: '▌ ', style: fgHex(pal.amber) },
@@ -344,13 +346,16 @@ export function renderSysopPanel(ctx, box, pal) {
 
   // Activity feed
   const stepLines = [];
-  if (!ctx.sysop.up) {
+  if (!ctx.panel.up) {
     for (const ln of wrapText(t('panel.offline'), box.w - 2, 2)) {
       stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ` ${ln}`, style: fgHex(pal.dim) }]) });
     }
-    stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ` ${t('panel.offline_install')}`, style: fgHex(pal.dim) }]) });
-    stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ' swarmbox addon install sysop', style: fgHex(pal.muted) }]) });
-  } else if (ctx.sysop.steps.length === 0) {
+    const { id, installed } = ctx.panel.bot;
+    if (id && !installed) {
+      stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ` ${t('panel.offline_install')}`, style: fgHex(pal.dim) }]) });
+      stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ` swarmbox addon install ${id}`, style: fgHex(pal.muted) }]) });
+    }
+  } else if (ctx.panel.steps.length === 0) {
     stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ` ${t('panel.ready')}`, style: fgHex(pal.muted) }]) });
     const goalKey = keyById('goal');
     const keys = `${shortChord(goalKey, true)} / ${shortChord(goalKey)}`;
@@ -358,7 +363,7 @@ export function renderSysopPanel(ctx, box, pal) {
       stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ` ${ln}`, style: fgHex(pal.dim) }]) });
     }
   } else {
-    for (const st of ctx.sysop.steps) {
+    for (const st of ctx.panel.steps) {
       const icon = st.kind === 'goal' ? '❯' : st.kind === 'ok' ? '✓' : st.kind === 'err' ? '!' : '·';
       const col = st.kind === 'goal' ? pal.accentBright : st.kind === 'ok' ? pal.green : st.kind === 'err' ? pal.red : pal.muted;
       const wrapped = wrapText(st.text, box.w - 4, 3);

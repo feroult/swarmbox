@@ -65,4 +65,6 @@ if [ -r "$BLOCK/addon" ]; then
     program=$(swarmbox-addon where "$addon" "$command" 2> /dev/null) || exec sleep infinity
     [ -r "$BLOCK/main.mjs" ] || exec "$program" serve   # the addon has the whole service
 fi
-exec node "$BLOCK/main.mjs"
+# V8 without its compilers and with one helper thread: a service waits more than it computes, and each one is a process of its own (about 9 MB less in the
+# core). As arguments, never NODE_OPTIONS, which the agents and programs a service starts would get too
+exec node --lite-mode --max-semi-space-size=2 --v8-pool-size=1 "$BLOCK/main.mjs"

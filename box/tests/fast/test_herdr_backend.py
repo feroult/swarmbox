@@ -4,9 +4,8 @@
     framed `hc connect` literal UTF-8 text delivery, key mapping, native OSC 7501 `tab_state()`
     + heuristic fallback, error codes)
   - container/scripts/mux/herdr.sh (serve init + config seeding, attach interactive,
-    attach command + exit code + detach; the `swarmbox-web` dispatch is in test_voice_web.py)
+    attach command + exit code + detach)
   - Sysop integration (the sources of a goal, risk.py guarding hc/herdr)
-  - container/web/herdr/server.mjs (CLI arg parsing and Origin security check via Node)
 
 Zero real `hc` daemon, zero network.
 Run: python3 tests/fast/test_herdr_backend.py
@@ -28,12 +27,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT, stage_herdr_web  # noqa: E402
+from helpers import ROOT  # noqa: E402
 
 TABS_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-tabs.py")
 ATTACH_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-attach.sh")
-HERDR_CLIENT = os.path.join(ROOT, "container", "web", "herdr", "hc-client.mjs")
-HERDR_SERVER = os.path.join(ROOT, "container", "web", "herdr", "server.mjs")
 SYSOP_LIB = os.path.join(ROOT, "container", "addons", "sysop", "lib")
 
 _spec = importlib.util.spec_from_file_location("swarmbox_tabs_herdr_test", TABS_PATH)
@@ -531,9 +528,6 @@ class HerdrShellBackendTest(unittest.TestCase):
         self.log_file = os.path.join(self.tmp, "hc.log")
         self.hc_bin = os.path.join(self.bin_dir, "hc")
         make_exec(self.hc_bin, FAKE_HC_PY)
-        self.web_log = os.path.join(self.tmp, "web.log")
-        self.fake_web = os.path.join(self.tmp, "fake-herdr-web")
-        make_exec(self.fake_web, '#!/bin/sh\nprintf "WEB %%s\\n" "$*" >> "%s"\n' % self.web_log)
         with open(self.state_file, "w", encoding="utf-8") as f:
             json.dump({"down": True, "terminals": [], "screens": {}}, f)
 
@@ -545,7 +539,6 @@ class HerdrShellBackendTest(unittest.TestCase):
             # the checkout's backend, not the one installed in a box (/usr/local/lib/swarmbox/mux comes first otherwise)
             "SWARMBOX_TEST_MUX_DIR": os.path.join(ROOT, "container", "scripts", "mux"),
             "SWARMBOX_TEST_HC_BIN": self.hc_bin,
-            "SWARMBOX_TEST_HERDR_WEB": self.fake_web,
             "SWARMBOX_TEST_LIB": os.path.join(ROOT, "container", "scripts"),
             "SWARMBOX_TEST_RUN_DIR": self.run_dir,
             "SB_RUN_DIR": self.run_dir,
@@ -769,54 +762,18 @@ assert.equal(show('**Resumo:** **swarmbox** e **`sabrina`** ok'), '<bold:Resumo:
             lvl, _ = sysop_risk.classify_command(safe)
             self.assertEqual(lvl, "low", safe)
 
-    def test_every_module_parses_and_the_pure_helpers_answer(self):
+    def test_every_module_of_the_cockpit_and_the_studio_parses(self):
         if not shutil.which("node"):
             self.skipTest("node not on PATH")
-        herdr_dir = os.path.dirname(HERDR_SERVER)
-        herdr_modules = sorted(
-            os.path.join(herdr_dir, name)
-            for name in os.listdir(herdr_dir)
-            if name.endswith(".mjs")
-        )
-        # Batch syntax checks for all .mjs modules + app.js + public/app/*.js + hc-client.mjs pure helper assertions into ONE node process
-        app_js = os.path.join(ROOT, "container", "studio", "app.js")
-        app_sub_dir = os.path.join(ROOT, "container", "studio", "app")
-        app_modules = [app_js] + (
-            sorted(
-                os.path.join(app_sub_dir, name)
-                for name in os.listdir(app_sub_dir)
-                if name.endswith(".js")
-            )
-            if os.path.isdir(app_sub_dir)
-            else []
-        )
-        check_js = """
-import assert from 'node:assert/strict';
+        cockpit, studio = os.path.join(ROOT, "container", "cockpit"), os.path.join(ROOT, "container", "studio")
+        files = [os.path.join(d, n) for d, end in ((cockpit, ".mjs"), (studio, ".js"), (os.path.join(studio, "app"), ".js")) for n in sorted(os.listdir(d)) if n.endswith(end)]
+        js = """
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { isHiddenTerminal, sanitizeTabName, uniqueTabName, DEFAULT_THEME, THEME_ORDER } from %s;
-for (const p of %s) {
-  new vm.SourceTextModule(fs.readFileSync(p, 'utf8'), { identifier: p });
-}
-for (const p of %s) {
-  new vm.SourceTextModule(fs.readFileSync(p, 'utf8'), { identifier: p });
-}
-assert.equal(isHiddenTerminal({ labels: { 'swarmbox.role': 'sysop' } }), true);
-assert.equal(isHiddenTerminal({ labels: {} }), false);
-assert.equal(isHiddenTerminal({}), false);
-assert.ok(!/^t\\d+$/.test(sanitizeTabName('t1', 'shell')));
-assert.equal(uniqueTabName('shell', 'shell', [{ name: 'shell' }, { name: 'shell-2' }]), 'shell-3');
-assert.equal(DEFAULT_THEME, 'catppuccin');
-assert.equal(THEME_ORDER.length, 8);
-assert.equal(THEME_ORDER[0], 'catppuccin');
-""" % (json.dumps(HERDR_CLIENT), json.dumps(herdr_modules), json.dumps(app_modules))
-        cfg_home = tempfile.mkdtemp(prefix="swarmbox-test-herdr-cfg.")
-        self.addCleanup(shutil.rmtree, cfg_home, True)
-        cfg_env = dict(os.environ, HOME=cfg_home, XDG_CONFIG_HOME=os.path.join(cfg_home, "config"),
-                       XDG_DATA_HOME=os.path.join(cfg_home, "data"), XDG_STATE_HOME=os.path.join(cfg_home, "state"))
-        p2 = subprocess.run(["node", "--experimental-vm-modules", "--no-warnings", "--input-type=module", "-e", check_js],
-                            capture_output=True, text=True, env=cfg_env)
-        self.assertEqual(p2.returncode, 0, p2.stderr)
+for (const p of %s) new vm.SourceTextModule(fs.readFileSync(p, 'utf8'), { identifier: p });
+""" % json.dumps(files)
+        r = subprocess.run(["node", "--experimental-vm-modules", "--no-warnings", "--input-type=module", "-e", js], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_attach_interactive_launches_cockpit_and_respects_raw_override(self):
         tmp = tempfile.mkdtemp(prefix="swarmbox-test-cockpit-sh.")
@@ -1358,132 +1315,6 @@ assert.equal(shown.find((e) => e.textContent === 'Close & remove'), null);
 """ % {"state": json.dumps(os.path.join(app_dir, "state.js")), "feed": json.dumps(os.path.join(app_dir, "feed.js")), "wt": json.dumps(os.path.join(app_dir, "worktrees.js"))}
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
-
-
-
-# A fake `hc connect` for HerdrClient itself (hc-client.mjs): hello as a line, then framed JSON-RPC. FAKE_HC_RUNS counts its runs, so
-# a mode can fail only the first one: `subfail` answers events.subscribe with an error, `epipe` closes its stdin and exits a few ms
-# later; `hang` never answers hello.
-FAKE_HC_CONNECT_PY = r"""#!/usr/bin/env python3
-import json, os, struct, sys, time
-
-mode = os.environ.get("FAKE_HC_MODE", "ok")
-runs_file = os.environ["FAKE_HC_RUNS"]
-try:
-    with open(runs_file) as f:
-        run = int(f.read() or 0) + 1
-except FileNotFoundError:
-    run = 1
-with open(runs_file, "w") as f:
-    f.write(str(run))
-first = run == 1
-inp, out = sys.stdin.buffer, sys.stdout.buffer
-hello = json.loads(inp.readline())
-if mode == "hang":
-    inp.read()
-    sys.exit(0)
-out.write((json.dumps({"jsonrpc": "2.0", "id": hello["id"], "result": {"framed": True}}) + "\n").encode())
-out.flush()
-
-def reply(msg):
-    body = json.dumps(msg).encode()
-    out.write(struct.pack("<IBI", 0, 0, len(body)) + body)
-    out.flush()
-
-while True:
-    hdr = inp.read(9)
-    if len(hdr) < 9:
-        break
-    _ch, _kind, n = struct.unpack("<IBI", hdr)
-    req = json.loads(inp.read(n))
-    if req["method"] == "events.subscribe":
-        if first and mode == "subfail":
-            reply({"jsonrpc": "2.0", "id": req["id"], "error": {"message": "subscribe refused"}})
-            continue
-        reply({"jsonrpc": "2.0", "id": req["id"], "result": {"terminals": [
-            {"address": "t1", "name": "shell", "state": "live", "created_ms": 1}], "channel": 0}})
-        if first and mode == "epipe":
-            os.close(0)
-            time.sleep(0.03)
-            sys.exit(0)
-        continue
-    reply({"jsonrpc": "2.0", "id": req["id"], "result": {"run": run, "method": req["method"]}})
-"""
-
-HC_CLIENT_HARNESS = r"""
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-const { HerdrClient } = await import(process.env.HC_CLIENT_MODULE);
-const [mode, bin, real] = process.argv.slice(-3);
-const tick = (ms) => new Promise((r) => setTimeout(r, ms));
-const eventually = async (fn) => {
-  for (let i = 0; i < 400; i++) {
-    try { return await fn(); } catch (_) { await tick(5); }
-  }
-  return fn();
-};
-const client = new HerdrClient(bin, { quiet: !process.env.HC_VERBOSE, helloTimeoutMs: mode === 'hang' ? 150 : 0, reconnectMs: 10 });
-if (mode === 'enoent') {
-  await assert.rejects(client.start(), /ENOENT/);
-  fs.renameSync(real, bin);
-} else if (mode === 'hang') {
-  await assert.rejects(client.start(), /was not ready \(hello, events.subscribe\) in 150ms/);
-  assert.equal(client.readyPromise, null);
-} else if (mode === 'subfail') {
-  await assert.rejects(client.start(), /subscribe refused/);
-  assert.equal(client.readyPromise, null, 'a failed subscribe left a rejected readyPromise cached');
-} else if (mode === 'epipe') {
-  await client.start();
-  // hc closes its stdin and exits a few ms later while we keep writing to it
-  const big = 'x'.repeat(256 * 1024);
-  for (let i = 0; i < 40 && client.proc; i++) {
-    client.call('terminal.label', { pad: big }).catch(() => {});
-    await tick(2);
-  }
-}
-if (mode !== 'hang') {
-  const res = await eventually(() => client.call('terminal.list', {}));
-  assert.equal(res.run, 2, 'the next request is answered by the reconnected hc');
-  assert.equal(client.terminals.get('t1').name, 'shell');
-}
-client.close();
-console.log('ok');
-"""
-
-
-class HerdrClientReconnectTest(unittest.TestCase):
-    # HerdrClient against a fake `hc connect`: whatever way hc goes away, the Web Studio stays up and reconnects.
-    def setUp(self):
-        if not shutil.which("node"):
-            self.skipTest("node is not installed")
-        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-hc-client.")
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.hc_bin = os.path.join(self.tmp, "hc")
-
-    def run_client(self, mode, fake_mode="ok", missing_first=False):
-        real = self.hc_bin + ".real"
-        make_exec(real if missing_first else self.hc_bin, FAKE_HC_CONNECT_PY)
-        env = dict(os.environ, HC_CLIENT_MODULE=HERDR_CLIENT, FAKE_HC_MODE=fake_mode,
-                   FAKE_HC_RUNS=os.path.join(self.tmp, "runs"), HOME=self.tmp)
-        if missing_first:
-            # the reconnect is the binary's first run
-            with open(os.path.join(self.tmp, "runs"), "w") as f:
-                f.write("1")
-        p = subprocess.run(["node", "--input-type=module", "-e", HC_CLIENT_HARNESS, "--", mode, self.hc_bin, real],
-                           capture_output=True, text=True, env=env, timeout=30)
-        self.assertEqual((p.returncode, p.stdout.strip()), (0, "ok"), p.stdout + p.stderr)
-
-    def test_hc_closing_its_stdin_mid_write_is_the_exit_path_not_a_crash(self):
-        self.run_client("epipe", "epipe")
-
-    def test_a_missing_hc_binary_keeps_reconnecting_until_it_works(self):
-        self.run_client("enoent", missing_first=True)
-
-    def test_a_failed_subscribe_is_tried_again(self):
-        self.run_client("subfail", "subfail")
-
-    def test_a_hung_hello_times_out(self):
-        self.run_client("hang", "hang")
 
 
 if __name__ == "__main__":

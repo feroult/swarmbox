@@ -23,7 +23,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT, stage_herdr_web  # noqa: E402
+from helpers import ROOT  # noqa: E402
 
 CLI = os.path.join(ROOT, "container", "scripts", "swarmbox-usage.py")
 

@@ -1,13 +1,13 @@
 // Every key of the Terminal Cockpit, in one table: the footer and the help are built from it, docs/cockpit.md, "Keys" lists
-// the same, and tests/fast/test_cockpit_words.py feeds each key through cockpit-input.mjs (which handles them) so the two agree.
+// the same, and tests/fast/test_cockpit_words.py feeds each key through input.mjs (which handles them) so the two agree.
 //
 //   prefix: the keys after Ctrl+A ('\x01' is Ctrl+A itself);
 //   alt:    the Alt layer (Alt+<key>, any case);
 //   seq:    a key the cockpit reads outside both layers (Shift+PgUp/PgDn), with how it is written;
-//   label:  the i18n key of its line in the help (cockpit-i18n.mjs), `${label}_short` its word in the footer;
+//   label:  the i18n key of its line in the help (words.mjs), `${label}_short` its word in the footer;
 //   footer: its place in the footer when nothing else shows there (the narrowest terminal keeps the first ones).
 
-import { t } from './cockpit-i18n.mjs';
+import { t } from './words.mjs';
 
 export const KEYS = [
   { id: 'switch', prefix: ['1', '2', '3', '4', '5', '6', '7', '8', '9'], alt: ['1', '2', '3', '4', '5', '6', '7', '8', '9'], label: 'key.switch', footer: 2 },
@@ -16,7 +16,7 @@ export const KEYS = [
   { id: 'agent', prefix: ['C'], label: 'key.agent' },
   { id: 'close', prefix: ['x'], label: 'key.close' },
   { id: 'sidebar', prefix: ['b'], alt: ['b'], label: 'key.sidebar', footer: 4 },
-  { id: 'sysop', prefix: ['s'], alt: ['s'], label: 'key.sysop', footer: 5 },
+  { id: 'panel', prefix: ['s'], alt: ['s'], label: 'key.panel', footer: 5 },
   { id: 'goal', prefix: ['g'], alt: ['g'], label: 'key.goal', footer: 6 },
   { id: 'allow', prefix: ['a'], label: 'key.allow' },
   { id: 'veto', prefix: ['v'], label: 'key.veto' },

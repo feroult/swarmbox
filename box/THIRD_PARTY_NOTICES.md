@@ -206,7 +206,7 @@ in the image, where they were installed.
 
 ### mermaid
 
-- Version: 12.3.0 (`ARG MERMAID_VERSION`, the npm tarball with SHA-256 verified; only `dist/mermaid.min.js` is kept, at `/usr/local/share/swarmbox/herdr-web/vendor/`)
+- Version: 12.3.0 (`ARG MERMAID_VERSION`, the npm tarball with SHA-256 verified; only `dist/mermaid.min.js` is kept, at `/usr/local/share/swarmbox/studio/vendor/`)
 - License: MIT. The bundle contains its dependencies, among them `d3` (ISC), `dompurify` (MPL-2.0 or Apache-2.0), `katex`, `cytoscape`, `dagre-d3-es`, `marked`, `lodash-es`, `roughjs`, `stylis` and `dayjs` (MIT); the bundle keeps their license comments.
 - Source: https://github.com/mermaid-js/mermaid
 - [verified: "license" and "repository" fields of the npm registry entry for 12.3.0 (`npm view`), and the "license" fields of the dependencies installed by `npm install mermaid@12.3.0`; 2026-12-01]
@@ -220,16 +220,16 @@ in the image, where they were installed.
 - used only when the host gives the box a GPU (docs/gpu.md): `nvidia-ctk` writes the CDI spec of the box, `nvidia-cdi-hook` is what that spec runs for each nested container. The NVIDIA driver is never in the image: it comes from the host.
 - [verified: LICENSE of tag v1.20.2, "Apache License Version 2.0, January 2004"; the checksums file of the v1.20.2 release; 2026-12-02]
 
-### Herdr Web Gateway & Terminal Cockpit npm packages (`ws`, `@xterm/xterm`, `@xterm/headless`, `@xterm/addon-canvas`, `@xterm/addon-fit`, `@xterm/addon-unicode11`, `@xterm/addon-web-links`, `@fontsource/noto-sans-symbols-2`, `@azurity/pure-nerd-font`)
+### Web Studio and Terminal Cockpit npm packages (`@xterm/xterm`, `@xterm/headless`, `@xterm/addon-canvas`, `@xterm/addon-fit`, `@xterm/addon-unicode11`, `@xterm/addon-web-links`, `@fontsource/noto-sans-symbols-2`, `@azurity/pure-nerd-font`)
 
-- Versions: `ws` 8.23.0, `@xterm/xterm` 5.5.0, `@xterm/headless` 5.5.0, `@xterm/addon-canvas` 0.7.0, `@xterm/addon-fit` 0.10.0, `@xterm/addon-unicode11` 0.9.0, `@xterm/addon-web-links` 0.11.0, `@fontsource/noto-sans-symbols-2` 5.3.0, `@azurity/pure-nerd-font` 3.0.5 (pinned in `container/web/herdr/package.json`)
-- License: MIT (`ws`, `@xterm/*`, `@azurity/pure-nerd-font`); OFL-1.1 (`@fontsource/noto-sans-symbols-2`, Noto Sans Symbols 2)
-- Source: https://github.com/websockets/ws, https://github.com/xtermjs/xterm.js, https://github.com/notofonts/noto-fonts, and https://github.com/ryanoasis/nerd-fonts
+- Versions: `@xterm/xterm` 5.5.0, `@xterm/headless` 5.5.0, `@xterm/addon-canvas` 0.7.0, `@xterm/addon-fit` 0.10.0, `@xterm/addon-unicode11` 0.9.0, `@xterm/addon-web-links` 0.11.0, `@fontsource/noto-sans-symbols-2` 5.3.0, `@azurity/pure-nerd-font` 3.0.5 (pinned in `container/studio/package.json`; `@xterm/headless` in `container/cockpit/package.json`)
+- License: MIT (`@xterm/*`, `@azurity/pure-nerd-font`); OFL-1.1 (`@fontsource/noto-sans-symbols-2`, Noto Sans Symbols 2)
+- Source: https://github.com/xtermjs/xterm.js, https://github.com/notofonts/noto-fonts, and https://github.com/ryanoasis/nerd-fonts
 - [verified: `package.json` license and repository fields in installed packages and `npm view` for `@xterm/addon-canvas@0.7.0`, `@xterm/addon-unicode11@0.9.0`, `@fontsource/noto-sans-symbols-2@5.3.0`, and `@azurity/pure-nerd-font@3.0.5`; 2026-11-24]
 
 ### esbuild (bundler used at build time, not in the image)
 
-- Version: 0.28.2 (`devDependencies` in `container/web/herdr/package.json`, pinned)
+- Version: 0.28.2 (`container/studio/package.json`, pinned)
 - License: MIT
 - Source: https://github.com/evanw/esbuild
 - Used only while the image is built: it bundles the Web Studio's own ES modules into `public/dist/app.js` and

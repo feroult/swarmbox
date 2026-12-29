@@ -1,8 +1,6 @@
 // Pure ANSI 24-bit helpers, cell-width math, layout engine, and tab/status formatters
 // for the SwarmBox Terminal Cockpit.
 
-import { SHELL_NAMES } from './agents.mjs';
-import { HOME, detectLiveAgent } from './hc-client.mjs';
 
 export const ESC = '\x1b';
 export const RESET = '\x1b[0m';
@@ -172,34 +170,34 @@ export function computeLayout(cols, rows, opts = {}) {
   const W = Math.max(40, Number(cols) || 80);
   const H = Math.max(12, Number(rows) || 24);
   const wantSidebar = opts.sidebarOpen ?? (W >= 100);
-  const wantSysop = opts.sysopOpen ?? (W >= 124);
+  const wantPanel = opts.panelOpen ?? (W >= 124);
 
   let sidebarW = wantSidebar && W >= 72 ? Math.min(25, Math.max(19, Math.floor(W * 0.2))) : 0;
-  let sysopW = wantSysop && W >= 78 ? Math.min(36, Math.max(26, Math.floor(W * 0.28))) : 0;
+  let panelW = wantPanel && W >= 78 ? Math.min(36, Math.max(26, Math.floor(W * 0.28))) : 0;
 
   // Always preserve at least 30 columns for the center terminal viewport
   const minCenter = 30;
   const divLeft = sidebarW > 0 ? 1 : 0;
-  const divRight = sysopW > 0 ? 1 : 0;
-  if (W - sidebarW - divLeft - sysopW - divRight < minCenter) {
-    if (opts.priority === 'sysop' && sysopW > 0) {
+  const divRight = panelW > 0 ? 1 : 0;
+  if (W - sidebarW - divLeft - panelW - divRight < minCenter) {
+    if (opts.priority === 'panel' && panelW > 0) {
       sidebarW = 0;
     } else if (opts.priority === 'sidebar' && sidebarW > 0) {
-      sysopW = 0;
+      panelW = 0;
     } else {
-      sysopW = 0;
+      panelW = 0;
       if (W - sidebarW - (sidebarW > 0 ? 1 : 0) < minCenter) sidebarW = 0;
     }
   }
 
   const leftDiv = sidebarW > 0 ? 1 : 0;
-  const rightDiv = sysopW > 0 ? 1 : 0;
+  const rightDiv = panelW > 0 ? 1 : 0;
   const bodyY = 1;
   const bodyH = Math.max(6, H - 2);
   const paneX = sidebarW + leftDiv;
-  const paneW = Math.max(20, W - sidebarW - leftDiv - sysopW - rightDiv);
+  const paneW = Math.max(20, W - sidebarW - leftDiv - panelW - rightDiv);
   const panePad = paneW >= 46 ? 1 : 0;
-  const sysopX = paneX + paneW + rightDiv;
+  const panelX = paneX + paneW + rightDiv;
 
   return {
     W,
@@ -209,8 +207,8 @@ export function computeLayout(cols, rows, opts = {}) {
     sidebar: sidebarW > 0 ? { x: 0, y: bodyY, w: sidebarW, h: bodyH } : null,
     leftDivX: sidebarW > 0 ? sidebarW : -1,
     pane: { x: paneX, y: bodyY, w: paneW, h: bodyH, pad: panePad, innerW: paneW - panePad * 2 },
-    rightDivX: sysopW > 0 ? paneX + paneW : -1,
-    sysop: sysopW > 0 ? { x: sysopX, y: bodyY, w: sysopW, h: bodyH } : null,
+    rightDivX: panelW > 0 ? paneX + paneW : -1,
+    panel: panelW > 0 ? { x: panelX, y: bodyY, w: panelW, h: bodyH } : null,
     footerY: H - 1,
   };
 }
@@ -269,26 +267,15 @@ export function cleanStatusText(raw) {
     .trim();
 }
 
+/** The name of a terminal: the one it was given, else its folder, else its program; and its agent, when the name does not say it. */
 export function smartTabParts(t) {
   if (!t) return { title: 'no tab', pill: '' };
-  const rawName = String(t.name || '').trim();
-  const isGenericShell = !rawName || /^shell(?:-\d+)?$/i.test(rawName);
-  const fg = String((t.foreground && t.foreground.name) || '').trim();
-  const fgLow = fg.toLowerCase();
-  const badge = detectLiveAgent(t);
-  const pill = badge && (isGenericShell || !rawName.toLowerCase().includes(badge)) ? badge : '';
-
-  if (!isGenericShell) return { title: rawName, pill };
-
-  const cwd = String((t.foreground && t.foreground.cwd) || t.cwd || '').replace(/\/+$/, '');
-  if (cwd && cwd !== HOME && cwd !== '/') {
-    const base = cwd.slice(cwd.lastIndexOf('/') + 1);
-    if (base) return { title: base, pill };
-  }
-  if (fg && !SHELL_NAMES.has(fgLow) && fgLow !== pill) {
-    return { title: fg, pill };
-  }
-  return { title: rawName || 'shell', pill };
+  const name = String(t.title || t.name || '').trim();
+  const pill = t.agent && !name.toLowerCase().includes(t.agent) ? t.agent : '';
+  if (name && !/^shell(?:-\d+)?$/i.test(name)) return { title: name, pill };
+  const folder = String(t.dir || '').replace(/\/+$/, '').split('/').pop();
+  if (folder && folder !== '~') return { title: folder, pill };
+  return { title: (t.runs && t.cmd) || name || 'shell', pill };
 }
 
 export function smartTabName(t) {
@@ -309,7 +296,7 @@ export function statusMeta(term, pal) {
   return { dot: '○', color: pal.dim, label: 'shell' };
 }
 
-export function sysopStyle(state, pal) {
+export function botStyle(state, pal) {
   if (state === 'working' || state === 'queued') return { color: pal.accentBright, pill: state.toUpperCase() };
   if (state === 'allow?') return { color: pal.amber, pill: 'ALLOW?' };
   if (state === 'sending') return { color: pal.amber, pill: 'SENDING' };

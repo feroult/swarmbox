@@ -19,7 +19,6 @@ test_pins_web.py
 test_power.py
 test_previews.py
 test_serve_steps.py
-test_state_files.py
 test_studio_quiet_failures.py
 test_sysop_addon.py
 test_sysop_chat.py

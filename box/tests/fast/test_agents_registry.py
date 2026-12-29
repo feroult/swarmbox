@@ -1,4 +1,4 @@
-"""Fast tests of the agent registry: swarmbox_agents.py (Python) and agents.mjs (Node) against the same vectors
+"""Fast tests of the agent registry: swarmbox_agents.py against its vectors
 (tests/support/fixtures/agents/cases.json), the agent/ contract of the repository's addons, the `swarmbox-agents` command and the
 checks that `swarmbox-addon validate` runs on an agent/ folder.
 Run with: python3 -W error tests/fast/test_agents_registry.py
@@ -18,7 +18,6 @@ from settings_file import choose  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPTS = os.path.join(ROOT, "container", "scripts")
 ADDONS = os.path.join(ROOT, "container", "addons")
-AGENTS_MJS = os.path.join(ROOT, "container", "web", "herdr", "agents.mjs")
 CASES = os.path.join(ROOT, "tests", "support", "fixtures", "agents", "cases.json")
 
 spec = importlib.util.spec_from_file_location("swarmbox_agents", os.path.join(SCRIPTS, "swarmbox_agents.py"))
@@ -27,24 +26,6 @@ spec.loader.exec_module(A)
 
 with open(CASES, encoding="utf-8") as _f:
     VEC = json.load(_f)
-
-NODE_HARNESS = r"""
-import * as A from %(mjs)s;
-import fs from 'node:fs';
-const job = JSON.parse(fs.readFileSync(0, 'utf8'));
-const out = { resolve: [], default: [], detect: [], launch: [] };
-const base = job.env;
-for (const [name] of job.vec.resolve) out.resolve.push(A.resolveAgent(name, base));
-for (const c of job.vec.default) out.default.push(A.defaultAgent({ ...job.homes[out.default.length], ...c.env }));
-for (const c of job.vec.detect) out.detect.push([A.detectAgent(c.term, {}, base), A.detectAgent(c.term, { live: true }, base)]);
-for (const c of job.vec.launch) out.launch.push(A.launchScript(c.id, { resume: c.resume }, base));
-out.argv = job.vec.argv.map((c) => A.buildAgentArgv(c.agent, c.resume, { ...base, ...c.env }, { context: c.context !== false }));
-out.ids = A.listAgents(base).map((a) => a.id);
-out.secrets = Object.fromEntries(A.listAgents(base).map((a) => [a.id, a.secrets]));
-out.status = job.vec.status.map((c) => A.effectiveStatus(c.status, base));
-out.parse = A.parseConf(job.conf_text);
-process.stdout.write(JSON.stringify(out));
-"""
 
 TRICKY_CONF = '# a comment\nID=x\n  LABEL="Two words"  \nBAD LINE\nCMD=$(rm)\nALIASES="a b  c"\nQ="say "hi""\nEMPTY=\n'
 
@@ -119,25 +100,11 @@ class RegistryVectors(unittest.TestCase):
 
     def test_python_library_meets_the_vectors(self):
         self.check(self.python_results(), "python")
-
-    def test_node_library_meets_the_same_vectors_and_parses_like_python(self):
-        if not shutil.which("node"):
-            self.skipTest("node is not installed")
-        job = {"vec": VEC, "env": self.env, "homes": self.homes, "conf_text": TRICKY_CONF}
-        js = NODE_HARNESS % {"mjs": json.dumps(AGENTS_MJS)}
-        p = subprocess.run(["node", "--input-type=module", "-e", js], input=json.dumps(job), capture_output=True, text=True, timeout=60)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        got = json.loads(p.stdout)
-        self.check(got, "node")
         py = self.python_results()["parse"]
-        self.assertEqual(got["parse"], py)
         self.assertEqual(py["values"], {"ID": "x", "LABEL": "Two words", "ALIASES": "a b  c", "EMPTY": ""})
         self.assertEqual(len(py["problems"]), 3, py["problems"])   # BAD LINE, the $, the quotes inside
-        # the logins of the agents (SECRET_FILES: a path, or PATH:KEY,KEY for the keys of a JSON file that hold it) read alike
-        secrets = {a["id"]: a["secrets"] for a in A.agents(self.env)}
-        self.assertEqual(got["secrets"], secrets)
-        for aid, sec in secrets.items():
-            self.assertLessEqual(set(sec["file_keys"]), set(sec["files"]), aid)
+        for a in A.agents(self.env):   # the logins of the agents (SECRET_FILES: a path, or PATH:KEY,KEY for the keys of a JSON file that hold it)
+            self.assertLessEqual(set(a["secrets"]["file_keys"]), set(a["secrets"]["files"]), a["id"])
 
     def test_a_user_addon_without_agent_hides_the_image_agent_of_the_same_name(self):
         d = os.path.join(self.w.user, "claude")

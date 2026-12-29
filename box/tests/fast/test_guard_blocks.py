@@ -18,7 +18,10 @@ import repo_scan  # noqa: E402
 BLOCKS = (
     ("container/core/", "core"),
     ("container/chat/", "chat"),
-    ("container/web/", "studio"),
+    ("container/studio/", "studio"),
+    ("container/cockpit/", "cockpit"),
+    ("container/gateway/", "gateway"),
+    ("container/speech/", "speech"),
     # what answers for the bots, and the engine of the first one: container/bots/goals is the only code that knows that engine
     ("container/bots/", "bots"),
     ("container/addons/sysop/", "bots"),
@@ -39,7 +42,7 @@ BLOCKS = (
 IMPORT_JS = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}/[^'"]+)['"]""")
 IMPORT_PY = re.compile(r"^\s*(?:from\s+(\w+)[\w.]*\s+import|import\s+(\w+))", re.M)
 HC = re.compile(r"""\bHC_BIN\b|\b(?:spawn|execFile|run|Popen|check_output)\w*\(\s*\[?\s*['"]hc['"]|(?:\bor|\|\|)\s*['"]hc['"]""")
-# <state or run folder>/<block>: what a block keeps on disk. Its socket is its API
+# <state or run folder>/<block>: what a block keeps on disk. Its socket is its API. A page has no disk to open
 KEPT = {b: re.compile(r"""(?i)(?:state|run)_?(?:dir|root)?\w*\b[^\n;]{0,40}['"`/]%s['"/](?![^\n;]{0,20}\.sock)""" % names)
         for b, names in (("bots", "(?:sysop|bots)"), ("chat", "chat"), ("core", "core"))}
 
@@ -48,8 +51,6 @@ STREAMS = "container/core/terminals/"
 
 KNOWN = {
     ("container/addons/sysop/lib/swarmbox_sysop/agent.py", "speaks to the multiplexer"),
-    ("container/web/herdr/cockpit.mjs", "speaks to the multiplexer"),
-    ("container/web/herdr/hc-client.mjs", "speaks to the multiplexer"),
 }
 
 
@@ -87,7 +88,7 @@ def crossings(files):
         if mine != "terminals" and not rel.startswith(STREAMS) and HC.search(body):
             found.add((rel, "speaks to the multiplexer"))
         for other, rx in KEPT.items():
-            if other != mine and "/public/" not in rel and rx.search(body):
+            if other != mine and mine != "studio" and rx.search(body):
                 found.add((rel, "opens the files of " + other))
     return found
 
@@ -102,14 +103,14 @@ class Blocks(unittest.TestCase):
         there = {"container/scripts/swarmbox_tabs_base.py": ""}
         for rel, text, want in (
             ("container/core/a.mjs", "import { x } from '../chat/engine.mjs';", ["imports chat"]),
-            ("container/core/a.mjs", "import { x } from './files.mjs';\n// from '../web/herdr/server.mjs'", []),
-            ("container/web/herdr/a.mjs", "const m = await import('../../core/ids.mjs');", ["imports core"]),
+            ("container/core/a.mjs", "import { x } from './files.mjs';\n// from '../chat/engine.mjs'", []),
+            ("container/cockpit/a.mjs", "const m = await import('../core/ids.mjs');", ["imports core"]),
             ("container/addons/sysop/lib/a.py", "import swarmbox_tabs_base", ["imports terminals"]),
             ("container/addons/voice/a.py", "from swarmbox_sysop import store", ["imports bots"]),
             ("container/core/a.mjs", "spawn('hc', ['ls'])", ["speaks to the multiplexer"]),
             ("container/core/terminals/a.mjs", "spawn('hc', ['connect'])", []),
             ("container/scripts/swarmbox-tabs.py", 'subprocess.run(["hc", "ls"])', []),
-            ("container/web/herdr/a.mjs", "path.join(stateDir, 'sysop', 'goals.json')", ["opens the files of bots"]),
+            ("container/gateway/a.mjs", "path.join(stateDir, 'sysop', 'goals.json')", ["opens the files of bots"]),
             ("container/core/a.mjs", "path.join(runDir, 'chat', 'engine.sock')", []),
             ("container/scripts/other.py", "import swarmbox_sysop", []),
         ):

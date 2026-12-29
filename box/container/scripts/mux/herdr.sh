@@ -5,7 +5,7 @@
 # live here so the core scripts never invoke hc or herdr directly.
 
 _SB_HERDR_HC=${SWARMBOX_TEST_HC_BIN:-hc}
-_SB_HERDR_COCKPIT=${SWARMBOX_TEST_HERDR_COCKPIT:-/usr/local/share/swarmbox/herdr-web/cockpit.mjs}
+_SB_HERDR_COCKPIT=${SWARMBOX_TEST_HERDR_COCKPIT:-/usr/local/share/swarmbox/cockpit/main.mjs}
 
 mux_available() {
     command -v "$_SB_HERDR_HC" > /dev/null 2>&1

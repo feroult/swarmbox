@@ -1,7 +1,7 @@
 // Chrome renderers for the SwarmBox Terminal Cockpit:
 // top bar, left sidebar, bottom footer, and keyboard shortcuts help overlay.
 
-import { DEFAULT_THEME, HERDR_THEMES, HOME } from './hc-client.mjs';
+import { DEFAULT_THEME, THEMES } from './themes.mjs';
 import {
   bgHex,
   buildRow,
@@ -12,44 +12,44 @@ import {
   smartTabName,
   smartTabParts,
   statusMeta,
-  sysopStyle,
+  botStyle,
   visibleWidth,
   wrapText,
-} from './cockpit-ansi.mjs';
-import { statusWord, sysopPill, t } from './cockpit-i18n.mjs';
-import { footerHints, helpEntries, keyById, prefixHints, shortChord } from './cockpit-keys.mjs';
+} from './ansi.mjs';
+import { statusWord, botPill, t } from './words.mjs';
+import { footerHints, helpEntries, keyById, prefixHints, shortChord } from './keys.mjs';
 
 export function renderTopBar(ctx, L, pal) {
   const bgS = bgHex(pal.surface);
-  const active = ctx.terminals.find((t) => t.address === ctx.activeAddr);
+  const active = ctx.terminals.find((t) => t.tab === ctx.active);
   const activeName = smartTabName(active);
   const sm = statusMeta(active, pal);
-  const ss = sysopStyle(ctx.sysop.state, pal);
-  const pill = sysopPill(ctx.sysop.state);
-  const sysopWord = t('top.sysop');
+  const ss = botStyle(ctx.panel.state, pal);
+  const pill = botPill(ctx.panel.state);
+  const botWord = t('top.bot');
   const helpChord = shortChord(keyById('help'));
-  const themeLabel = (HERDR_THEMES[ctx.themeName] || HERDR_THEMES[DEFAULT_THEME]).label;
+  const themeLabel = (THEMES[ctx.themeName] || THEMES[DEFAULT_THEME]).label;
   const now = new Date();
   const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
   const rightSegments = [];
   let rightW = 0;
-  const urgentSysop = ctx.sysop.state === 'allow?' || ctx.sysop.state === 'sending';
-  const showTopSysop = !L.sysop || urgentSysop;
-  const sysopSeg = urgentSysop
+  const urgent = ctx.panel.state === 'allow?' || ctx.panel.state === 'sending';
+  const showTopBot = !L.panel || urgent;
+  const botSeg = urgent
     ? [
         { text: '◆ ', style: fgHex(ss.color) },
-        { text: `${sysopWord} · ${pill}`, style: `${fgHex(ss.color)}\x1b[1m` },
+        { text: `${botWord} · ${pill}`, style: `${fgHex(ss.color)}\x1b[1m` },
       ]
     : [
         { text: '● ', style: fgHex(ss.color) },
-        { text: sysopWord, style: fgHex(pal.muted) },
+        { text: botWord, style: fgHex(pal.muted) },
         { text: ' · ', style: fgHex(pal.dim) },
         { text: pill, style: `${fgHex(ss.color)}\x1b[1m` },
       ];
   if (L.W >= 96) {
-    if (showTopSysop) {
-      rightSegments.push(...sysopSeg, { text: '  ·  ', style: fgHex(pal.dim) });
+    if (showTopBot) {
+      rightSegments.push(...botSeg, { text: '  ·  ', style: fgHex(pal.dim) });
     }
     rightSegments.push(
       { text: '◐ ', style: fgHex(pal.accent) },
@@ -68,12 +68,12 @@ export function renderTopBar(ctx, L, pal) {
     );
   } else if (L.W >= 68) {
     rightSegments.push(
-      ...sysopSeg,
+      ...botSeg,
       { text: '  ·  ', style: fgHex(pal.dim) },
       { text: `${helpChord} `, style: fgHex(pal.accent) },
     );
   } else {
-    rightSegments.push(...sysopSeg, { text: ' ', style: '' });
+    rightSegments.push(...botSeg, { text: ' ', style: '' });
   }
   for (const seg of rightSegments) rightW += visibleWidth(seg.text);
 
@@ -88,8 +88,7 @@ export function renderTopBar(ctx, L, pal) {
 
   const crumbBudget = maxLeft - leftW;
   if (crumbBudget > 8) {
-    const rawCwd = String((active && active.foreground && active.foreground.cwd) || (active && active.cwd) || '');
-    const shortCwd = rawCwd === HOME ? '~' : (rawCwd.startsWith(HOME + '/') ? '~' + rawCwd.slice(HOME.length) : rawCwd);
+    const shortCwd = active ? active.dir : '';
     const hasRichStatus = active && active.status && typeof active.status === 'object' && active.status.state;
     const suffixText = hasRichStatus
       ? ` · ${statusWord(active, sm)}`
@@ -116,7 +115,7 @@ export function renderTopBar(ctx, L, pal) {
     x2: Math.max(0, L.W - 1),
     y1: 0,
     y2: 0,
-    onClick: () => ctx._toggleSysop(),
+    onClick: () => ctx._togglePanel(),
   });
   ctx.hitboxes.push({
     x1: 0,
@@ -155,11 +154,11 @@ export function renderSidebar(ctx, box, pal) {
 
   for (let i = 0; i < ctx.terminals.length && renderedTabRows.length < listMax; i++) {
     const t = ctx.terminals[i];
-    const isAct = t.address === ctx.activeAddr;
+    const isAct = t.tab === ctx.active;
     const sm = statusMeta(t, pal);
     const { title: tabTitle, pill } = smartTabParts(t);
     const rowY = box.y + 2 + renderedTabRows.length;
-    const onSelect = () => ctx._attachTo(t.address).catch(() => {});
+    const onSelect = () => ctx._attachTo(t.tab);
 
     const idxStr = i < 9 ? `${i + 1}` : '·';
     const pct = t.status && t.status.state === 'working' && typeof t.status.progress === 'number'
@@ -248,7 +247,7 @@ export function renderSidebar(ctx, box, pal) {
   out.push(actionRow(bgBtn, `${fgHex(pal.accentBright)}\x1b[1m`, t('side.new_tab'), shortChord(keyById('shell'), true)));
   ctx.hitboxes.push({ x1: box.x, x2: box.x + box.w - 1, y1: actY + 1, y2: actY + 1, onClick: () => ctx._createTab('shell') });
 
-  const tLabel = (HERDR_THEMES[ctx.themeName] || HERDR_THEMES[DEFAULT_THEME]).label;
+  const tLabel = (THEMES[ctx.themeName] || THEMES[DEFAULT_THEME]).label;
   out.push(actionRow(bgS, fgHex(pal.muted), `◐ ${tLabel}`, shortChord(keyById('theme'), true)));
   ctx.hitboxes.push({ x1: box.x, x2: box.x + box.w - 1, y1: actY + 2, y2: actY + 2, onClick: () => ctx._cycleTheme() });
 

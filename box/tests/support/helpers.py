@@ -529,12 +529,3 @@ def child_argvs(pid):
         if argv:
             out.append(argv)
     return out
-
-
-def stage_herdr_web(dest):
-    """Copy every container/web/herdr/*.mjs module into `dest` (creating it if needed)."""
-    src_dir = os.path.join(ROOT, "container", "web", "herdr")
-    os.makedirs(dest, exist_ok=True)
-    for name in sorted(os.listdir(src_dir)):
-        if name.endswith(".mjs"):
-            shutil.copyfile(os.path.join(src_dir, name), os.path.join(dest, name))

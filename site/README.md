@@ -34,7 +34,7 @@ reach the clipboard. Both work on a normal host.
 - `index.html`: full-screen sections in this order: hero, run (the box), worktrees, sysop (the Studio with the Sysop panel),
   mobile (mobile web today, native app next), get started (with a one-line security note and a secondary
   link to SwarmBox Cloud, the hosted service).
-- `style.css`: Catppuccin Mocha, with the Web Studio's color tokens value for value (`container/web/herdr/public/app.css`).
+- `style.css`: Catppuccin Mocha, with the Web Studio's color tokens value for value (`container/studio/app.css`).
 - `main.js`: the pixel swarm that builds the cube in the hero, the terminal and Studio animations, and the interactive sysop phone (tap **Allow** or **Cancel**).
 - `fonts.css`: JetBrains Mono (the Studio's files) and Inter, both OFL-1.1, embedded as data: URIs and subset to Latin and the
   page's own characters (94 KB, from 440 KB). No CDN. After adding a character to the page, run `python3 subset-fonts.py` here:

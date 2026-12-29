@@ -202,7 +202,7 @@ class ThemeTokens(unittest.TestCase):
             self.assertEqual(t.get("color-scheme"), want, "%s: native controls (selects, scrollbars) must be drawn %s" % (name, want))
 
     def test_cockpit_themes_match_studio_themes_and_include_light_palettes(self):
-        cockpit_src = read(os.path.join(ROOT, "container", "web", "herdr", "themes.mjs"))
+        cockpit_src = read(os.path.join(ROOT, "container", "cockpit", "themes.mjs"))
         order_m = re.search(r"export const THEME_ORDER = \[(.*?)\];", cockpit_src, re.S)
         self.assertIsNotNone(order_m)
         order = re.findall(r"'([\w-]+)'", order_m.group(1))

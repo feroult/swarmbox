@@ -223,7 +223,7 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 217 | A folder with too many files says there are more, not how many | Count them all | Counting reads the whole folder |
 | 218 | The traces of the page are sent and not waited for | Wait and try again | A trace is for finding a fault, and must never cause one |
 | 219 | The page a person comes back to after signing in to an MCP server is a static page of the Studio (`/mcp-login`) that asks the core to end it | A page written by a server | The Studio is a folder. The code leaves the address at once, and is used once |
-| 220 | The pages are made in a stage of their own of the image, as files with parts they share | One bundle for each page; making them when the box starts | A second page opens with what the first one brought, and the box carries no build tool |
+| 220 | The pages are made in a stage of their own of the image, as files with parts they share | One bundle for each page; making them when the box starts | A second page opens with what the first one brought, and the box carries nothing that only builds |
 | 221 | The page of an address that does not exist is a file of the Studio | A page written by the gateway | It has the theme and the language of the person |
 | 222 | With the Web Studio off the gateway still runs, and its port is not published | No gateway at all | The programs of the box, the previews and a paired phone need the same door, and the person who turned the pages off did not ask for those to stop |
 | 223 | The files are compressed when the image is made | Compress at each request | A phone waits for the file, not for the processor |
@@ -236,3 +236,11 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 230 | A change of order or of a choice of the list that the box refuses is undone on the page | Keep it and send it later | What the page shows is what the box keeps, for the other pages too |
 | 231 | What brings a terminal to the front counts by the time it was looked at | By the order in which it is heard | An old look that arrives late does not take the person away |
 | 232 | A terminal's transcript is looked for again after 3 s when there was none, and after 20 s when there was one | The same time for both | The first answer is when a person looks; the search is short while there is nothing to read |
+| 233 | The cockpit lists the terminals; the conversations of the Chat are not in it | Draw a Chat in the terminal too | A Chat has buttons, files and images; in a terminal the agent's own program is the better face of it |
+| 234 | The cockpit follows a program of the box that brings a terminal to the front, never a page | Follow both; follow none | A page moves only itself, so two people do not pull each other around |
+| 235 | It does not follow while the person typed in the last 30 s | Always follow | A key meant for one terminal must not land in another |
+| 236 | The pane of the cockpit draws the terminal in the size the core tells | Force its own size at every look | One terminal has one size; who types in it chooses it |
+| 237 | With no answer from the box the cockpit waits, and after 10 s says how to leave and where to look | Exit with an error | The box restarts often and comes back in a moment |
+| 238 | What is typed before a terminal is there is kept for it, and is never sent to the one before | Drop it; send it to the terminal still on the screen | Who opens a shell types at once, and a command in the wrong terminal can do harm |
+| 239 | The steps of a bot in the panel have words made from the name of the action | A table of words for each known action | The cockpit knows no bot, and a new action needs no change here |
+| 240 | Every service in Node runs without V8's compilers (`--lite-mode`), as the old server did | The normal mode of Node; one process for all | About 9 MB less in the core, 3 MB in the Chat engine, and none of them computes much |

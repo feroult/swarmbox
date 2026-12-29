@@ -1,25 +1,12 @@
 #!/usr/bin/env node
-// SwarmBox × herdr-core Terminal Cockpit (`sx` / `swarmbox` interactive TUI).
-//
-// Provides full terminal parity with the SwarmBox Web UI on top of herdr-core (`hc connect`):
-//   - Collapsible left sidebar with live OSC 7501 status dots (filters swarmbox.role=sysop)
-//   - Full 24-bit TrueColor center terminal viewport backed by @xterm/headless
-//   - Collapsible right Sysop panel with real-time state, ALLOW?/VETO cards, and framed goal composer
-//   - Five synchronized themes kept in the setting `theme` of the box
-//   - Ctrl+A prefix + Alt shortcuts + SGR 1006 mouse support, zero host dependencies
-
+// The terminal cockpit: what `swarmbox` (or `sx`) opens in the terminal of the person (docs/cockpit.md). A client of the box like the pages and the phone: the
+// terminals, one of them drawn from an @xterm/headless buffer, and the panel of the bot, all through the API of the box.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  DEFAULT_THEME,
-  HC_BIN,
-  HERDR_THEMES,
-  HerdrClient,
-  readActiveTab,
-  readSavedTheme,
-} from './hc-client.mjs';
-import { BotsLink } from './bots-link.mjs';
-import { computeLayout } from './cockpit-ansi.mjs';
+import { computeLayout } from './ansi.mjs';
+import { Box } from './box.mjs';
+import { BotLink } from './bot.mjs';
+import { DEFAULT_THEME, THEMES } from './themes.mjs';
 import {
   clearPrefix,
   enterPrefix,
@@ -30,68 +17,46 @@ import {
   handleStdin,
   handleWheel,
   scrollBuffer,
-} from './cockpit-input.mjs';
+} from './input.mjs';
 import {
   overlayHelp,
   renderFooter,
   renderSidebar,
   renderTopBar,
-} from './cockpit-render-chrome.mjs';
+} from './chrome.mjs';
 import {
   buildFrame,
   cellSgr,
   renderFrame,
-  renderSysopPanel,
+  renderPanel,
   renderTerminalPane,
-} from './cockpit-render-pane.mjs';
+} from './pane.mjs';
 import {
-  attachTo,
-  closeActiveTab,
-  createTab,
-  cycleTab,
-  cycleTheme,
-  ensureActiveAttached,
-  focusGoal,
-  getRunDir,
-  onTerminals,
-  pollOpenUrl,
-  readOpenUrlEvent,
-  shutdownCockpit,
-  startCockpit,
-  submitGoal,
-  switchIndex,
-  syncPaneSize,
-  sysopAction,
-  toggleSidebar,
-  toggleSysop,
-} from './cockpit-session.mjs';
+  attachTo, closeActiveTab, createTab, cycleTab, cycleTheme, decide, ensureAttached, focusGoal, onTerminals, shutdownCockpit, startCockpit, submitGoal, switchIndex,
+  syncPaneSize, togglePanel, toggleSidebar, type,
+} from './session.mjs';
 
-export {
-  computeLayout,
-  smartTabParts,
-} from './cockpit-ansi.mjs';
-
-// A window being dragged sends a storm of resize events: the frame is redrawn at once, the pane (buffer and daemon) is resized once
+// A window being dragged sends a storm of resize events: the frame is redrawn at once, the pane (buffer and box) is resized once
 // the storm has been quiet this long.
 export const RESIZE_DEBOUNCE_MS = 50;
 
-// ---------------------------------------------------------------------------
-// SwarmBox Terminal Cockpit
-// ---------------------------------------------------------------------------
 export class Cockpit {
   constructor(options = {}) {
     this.stdin = options.stdin || process.stdin;
     this.stdout = options.stdout || process.stdout;
-    this.hc = options.hc || new HerdrClient(options.hcBin || HC_BIN, { quiet: true });
-    this.bots = options.bots || new BotsLink({ client: 'cockpit' });
+    this.env = options.env || process.env;
+    this.box = options.box || new Box({ env: this.env });
+    this.bots = options.bots || new BotLink({ env: this.env });
 
-    this.themeName = readSavedTheme();
+    this.themeName = DEFAULT_THEME;
+    this.choosing = 0;
     this.terminals = [];
-    this.activeAddr = readActiveTab();
-    this.sysop = this.bots.panel([]);
+    this.active = null;      // the tab in front here
+    this.typedAt = 0;
+    this.panel = this.bots.panel([]);
 
     this.sidebarPref = null; // null = auto by width
-    this.sysopPref = null;   // null = auto by width
+    this.panelPref = null;   // null = auto by width
     this.layoutPriority = 'sidebar';
     this.focus = 'terminal'; // 'terminal' | 'goal'
     this.goalDraft = '';
@@ -102,13 +67,16 @@ export class Cockpit {
     this.toast = '';
     this.toastHref = '';
     this.toastTimer = null;
-    this.lastOpenUrlId = '';
-    this._markerPath = '';
     this.scrollOffset = 0;
 
-    // Active herdr-core stream + @xterm/headless buffer
-    this.attachedAddr = null;
+    this.attached = null;    // the tab that is drawn
     this.stream = null;
+    this.held = [];          // typed before the terminal it is for is here
+    this.againAt = 0;
+    this.awaySince = Date.now(); // 0 while the box answers
+    this.patienceMs = options.patienceMs ?? 10000;
+    this.againMs = options.againMs ?? 1500; // before a terminal that could not be shown is tried again
+    this.opening = false;
     this.xterm = null;
     this.xtermCols = 0;
     this.xtermRows = 0;
@@ -128,7 +96,7 @@ export class Cockpit {
   }
 
   palette() {
-    return (HERDR_THEMES[this.themeName] || HERDR_THEMES[DEFAULT_THEME]).cockpit;
+    return THEMES[this.themeName].colors;
   }
 
   cols() {
@@ -139,14 +107,16 @@ export class Cockpit {
     return this.stdout.rows || Number(process.env.LINES) || 30;
   }
 
+  unanswered() { return this.awaySince > 0 && Date.now() - this.awaySince > this.patienceMs; }
+
   layout() {
     const W = this.cols();
     const H = this.rows();
-    const autoSysop = W >= 124 || Boolean(this.sysop.pending && W >= 80) || this.focus === 'goal';
+    const autoPanel = W >= 124 || Boolean(this.panel.pending && W >= 80) || this.focus === 'goal';
     return computeLayout(W, H, {
       sidebarOpen: this.sidebarPref !== null ? this.sidebarPref : W >= 100,
-      sysopOpen: this.sysopPref !== null ? this.sysopPref : autoSysop,
-      priority: this.focus === 'goal' || this.sysop.pending ? 'sysop' : this.layoutPriority,
+      panelOpen: this.panelPref !== null ? this.panelPref : autoPanel,
+      priority: this.focus === 'goal' || this.panel.pending ? 'panel' : this.layoutPriority,
     });
   }
 
@@ -164,10 +134,6 @@ export class Cockpit {
     this.scheduleRender();
   }
 
-  _runDir() { return getRunDir(); }
-  _readOpenUrlEvent() { return readOpenUrlEvent(this); }
-  _pollOpenUrl() { return pollOpenUrl(this); }
-
   start() { return startCockpit(this); }
   shutdown(code = 0) { return shutdownCockpit(this, code); }
 
@@ -184,8 +150,8 @@ export class Cockpit {
     this.scheduleRender(true);
   }
 
-  // The pane follows the layout: the Sysop panel opening on a pending action, or the goal box closing, changes the pane's width
-  // without a resize event. Before drawing, a pane box that differs from the size last given to the buffer and the daemon is synced
+  // The pane follows the layout: the panel of the bot opening on a pending action, or the goal box closing, changes the pane's width
+  // without a resize event. Before drawing, a pane box that differs from the size last given to the buffer and the box is synced
   // (except during a resize storm, which syncs once it settles).
   _followLayout() {
     if (!this.xterm || this.resizeTimer) return;
@@ -195,18 +161,19 @@ export class Cockpit {
 
   _syncPaneSize() { return syncPaneSize(this); }
   _onTerminals(list) { return onTerminals(this, list); }
-  _ensureActiveAttached() { return ensureActiveAttached(this); }
-  _attachTo(addr) { return attachTo(this, addr); }
-  _createTab(preset) { return createTab(this, preset); }
+  _ensureAttached() { return ensureAttached(this); }
+  _attachTo(tab, options) { return attachTo(this, tab, options); }
+  _type(bytes) { return type(this, bytes); }
+  _createTab(what, fail) { return createTab(this, what, fail); }
   _closeActiveTab() { return closeActiveTab(this); }
   _switchIndex(idx) { return switchIndex(this, idx); }
   _cycleTab(delta) { return cycleTab(this, delta); }
   _cycleTheme() { return cycleTheme(this); }
   _toggleSidebar() { return toggleSidebar(this); }
-  _toggleSysop() { return toggleSysop(this); }
+  _togglePanel() { return togglePanel(this); }
   _focusGoal() { return focusGoal(this); }
   _submitGoal() { return submitGoal(this); }
-  _sysopAction(action) { return sysopAction(this, action); }
+  _decide(action) { return decide(this, action); }
 
   _wheel(dir, btn, x, y) { return handleWheel(this, dir, btn, x, y); }
   _scroll(delta) { return scrollBuffer(this, delta); }
@@ -237,26 +204,20 @@ export class Cockpit {
   _renderSidebar(box, pal) { return renderSidebar(this, box, pal); }
   _renderTerminalPane(box, pal) { return renderTerminalPane(this, box, pal); }
   _cellSgr(cell, pal) { return cellSgr(cell, pal); }
-  _renderSysopPanel(box, pal) { return renderSysopPanel(this, box, pal); }
+  _renderPanel(box, pal) { return renderPanel(this, box, pal); }
   _renderFooter(L, pal) { return renderFooter(this, L, pal); }
   _overlayHelp(rows, L, pal) { return overlayHelp(rows, L, pal); }
 }
 
-// Direct CLI entry point
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const cockpit = new Cockpit();
-  const onSig = () => cockpit.shutdown(0);
-  process.on('SIGTERM', onSig);
-  process.on('SIGINT', onSig);
+  process.on('SIGTERM', () => cockpit.shutdown(0));
+  process.on('SIGINT', () => cockpit.shutdown(0));
+  process.on('SIGHUP', () => cockpit.shutdown(0)); // the person closed the window
   process.on('uncaughtException', (err) => {
     cockpit.shutdown(null);
-    console.error('swarmbox-cockpit:', err.message);
+    console.error('swarmbox cockpit:', err.message);
     process.exit(1);
   });
-
-  cockpit.start().catch((err) => {
-    cockpit.shutdown(null);
-    console.error('swarmbox-cockpit: failed to connect to herdr-core:', err.message);
-    process.exit(1);
-  });
+  cockpit.start();
 }

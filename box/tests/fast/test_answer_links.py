@@ -14,9 +14,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-WEB = os.path.join(ROOT, "container", "web", "herdr")
 STUDIO = os.path.join(ROOT, "container", "studio")
-MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.path.join(WEB, "node_modules"))
+MODULES = [p for p in (os.environ.get("SWARMBOX_TEST_COCKPIT_MODULES", ""), "/usr/local/share/swarmbox/cockpit/node_modules")
            if os.path.isdir(os.path.join(p, "@xterm", "headless"))]
 
 SCRIPT = r"""

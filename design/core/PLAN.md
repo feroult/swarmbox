@@ -43,7 +43,7 @@ On hold since 2026-12-29, by the owner: nothing more is done in `mobile/` until 
 
 ## 5. Clean-up
 - [x] The Studio asks only the API, and is a folder of finished pages that the gateway gives; its server is gone
-- [ ] The cockpit on the API, in a folder of its own; one agent registry in Node
+- [x] The cockpit on the API, in a folder of its own; one agent registry in Node
 - [ ] The Sysop and the commands of the box on the API; the bus leaves; the list of violations is empty
 - [ ] The guides say what is there
 

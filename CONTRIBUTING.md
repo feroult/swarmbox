@@ -113,8 +113,8 @@ agent's name appears anywhere else in the product.
 
 The Web Studio and the agents' language setting share one list of languages (`docs/web-terminal.md`, "Language"). A new language is a
 table in every namespace of `container/studio/app/i18n/` with the same keys, `{placeholders}` and plural forms
-(`tests/fast/test_ui_i18n.py` checks it), and its code in `UI_LOCALES` (`public/app/i18n.js`), `AGENT_LOCALES`
-(`container/web/herdr/agent-language.mjs`) and `container/addons/sysop/lib/swarmbox_sysop/language.py`.
+(`tests/fast/test_ui_i18n.py` checks it), and its code in `UI_LOCALES` (`container/studio/app/i18n.js`), in
+`LANGUAGES` (`container/core/settings.mjs`), in `container/core/prompts.mjs` and `container/cockpit/words.mjs`, and in `container/addons/sysop/lib/swarmbox_sysop/language.py`.
 
 ## Releasing
 

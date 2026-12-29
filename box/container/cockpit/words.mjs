@@ -1,23 +1,22 @@
 // The Terminal Cockpit's words, in the box's two languages.
 //
-// The language is the Studio's: the setting `language.people` (agent-language.mjs). `auto` there means "each device its own", and a terminal's
-// own language is its locale: LC_ALL, else LC_MESSAGES, else LANG; pt* gives pt-BR, anything else en-US. Read once, at start.
-// pt-BR follows the Studio's glossary (public/app/i18n/index.js): "a box", aba, Configurações; shell, prompt and worktree stay in English.
+// The language is the setting `language.people` of the box. `auto` there means "each device its own", and a terminal's own language is its locale:
+// LC_ALL, else LC_MESSAGES, else LANG; pt* gives pt-BR, anything else en-US.
+// pt-BR follows the Studio's glossary (studio/app/i18n/index.js): "a box", aba, Configurações; shell, prompt and worktree stay in English.
 //
 // t('key', { name: 'x' }) fills {name}; a key missing from pt-BR falls back to en-US, and one missing from both is shown as itself.
-
-import { readLanguagePrefs } from './agent-language.mjs';
 
 export const TABLES = {
   'en-US': {
     // the "Connecting…" frame, the disconnect bar, the too-small frame
     'pane.connecting': 'Connecting to the terminals…',
     'pane.reconnecting': 'Reconnecting to the terminals…',
+    'pane.no_answer': 'The box does not answer. Ctrl+A d leaves; swarmbox doctor, on the host, says why.',
     'tiny.full': 'Terminal too small: needs {need}, now {now}',
     'tiny.short': 'Needs {need}, now {now}',
 
     // top bar and sidebar
-    'top.sysop': '{BOT}',
+    'top.bot': '{BOT}',
     'side.terminals': 'TERMINALS',
     'side.new_tab': '+ New tab',
     'side.working': 'working…',
@@ -62,8 +61,8 @@ export const TABLES = {
     'key.close_short': 'close',
     'key.sidebar': 'Show or hide the tab list',
     'key.sidebar_short': 'tabs',
-    'key.sysop': 'Show or hide the {bot} panel',
-    'key.sysop_short': 'bot',
+    'key.panel': 'Show or hide the {bot} panel',
+    'key.panel_short': 'bot',
     'key.goal': 'Ask {bot} (goal box)',
     'key.goal_short': 'goal',
     'key.allow': 'Allow what {bot} waits on',
@@ -96,6 +95,7 @@ export const TABLES = {
     'panel.secs': '{n}s',
     'panel.pending_fallback': 'an action',
     'panel.blocked': 'BLOCKED · {name}',
+    'panel.blocked_fallback': 'It waits for an answer.',
     'panel.allow': 'Allow',
     'panel.veto': 'Veto',
     'panel.deny': 'Deny',
@@ -110,6 +110,7 @@ export const TABLES = {
 
     // toasts
     'toast.open_url': 'Open {url} (copied · Cmd/Ctrl+click)',
+    'toast.open_file': 'A file for you: {url} (its path was copied)',
     'toast.opened': 'Opened {name}',
     'toast.closed': 'Closed {name}',
     'toast.last_tab': 'This is the last tab: Ctrl+A d detaches instead',
@@ -118,9 +119,9 @@ export const TABLES = {
     'toast.goal_queued': 'Goal queued for {bot}',
     'toast.allowed': 'Allowed {name}',
     'toast.denied': 'Denied {name}',
-    'toast.sysop_approve': '{bot}: allowed',
-    'toast.sysop_veto': '{bot}: vetoed, it will not be sent',
-    'toast.sysop_stop': '{bot}: stop taken',
+    'toast.bot_approve': '{bot}: allowed',
+    'toast.bot_veto': '{bot}: vetoed, it will not be sent',
+    'toast.bot_stop': '{bot}: stop taken',
     'toast.reconnected': 'Reconnected to the terminals',
     'toast.refused': 'Not sent: the terminals are reconnecting. Type again once they are back.',
 
@@ -130,12 +131,13 @@ export const TABLES = {
     'fail.new_tab': 'Could not open the new tab.',
     'fail.close': 'Could not close the tab.',
     'fail.goal': 'The goal was not sent.',
-    'fail.sysop': '{bot} did not take it.',
+    'fail.answer': 'It was not answered.',
+    'fail.bot': '{bot} did not take it.',
     'cause.daemon': 'The terminals are not reachable; the cockpit is reconnecting, try again in a moment.',
     'cause.tab_gone': 'That tab is gone; pick another one in the tab list.',
-    'cause.tabs_cmd': 'swarmbox-tabs failed; swarmbox doctor says why.',
-    'cause.sysop_missing': '{bot} is not installed; swarmbox addon list says what is.',
-    'cause.sysop_down': '{bot} is not running now; try again in a moment.',
+    'cause.no_keys': 'This agent does not say how it is answered: answer in its terminal.',
+    'cause.bot_missing': '{bot} is not installed; swarmbox addon list says what is.',
+    'cause.bot_down': '{bot} is not running now; try again in a moment.',
     'cause.nothing_waiting': 'Nothing is waiting for a decision.',
     'cause.expired': 'That action is no longer waiting.',
     'cause.timeout': 'It did not answer in time; try again.',
@@ -145,10 +147,11 @@ export const TABLES = {
   'pt-BR': {
     'pane.connecting': 'Conectando aos terminais…',
     'pane.reconnecting': 'Reconectando aos terminais…',
+    'pane.no_answer': 'A box não responde. Ctrl+A d sai; swarmbox doctor, no host, diz por quê.',
     'tiny.full': 'Terminal pequeno demais: precisa de {need}, tem {now}',
     'tiny.short': 'Precisa de {need}, tem {now}',
 
-    'top.sysop': '{BOT}',
+    'top.bot': '{BOT}',
     'side.terminals': 'TERMINAIS',
     'side.new_tab': '+ Nova aba',
     'side.working': 'trabalhando…',
@@ -189,8 +192,8 @@ export const TABLES = {
     'key.close_short': 'fechar',
     'key.sidebar': 'Mostrar ou esconder a lista de abas',
     'key.sidebar_short': 'abas',
-    'key.sysop': 'Mostrar ou esconder o painel de {bot}',
-    'key.sysop_short': 'bot',
+    'key.panel': 'Mostrar ou esconder o painel de {bot}',
+    'key.panel_short': 'bot',
     'key.goal': 'Pedir a {bot} (caixa de objetivo)',
     'key.goal_short': 'objetivo',
     'key.allow': 'Permitir o que {bot} espera',
@@ -221,6 +224,7 @@ export const TABLES = {
     'panel.secs': '{n}s',
     'panel.pending_fallback': 'uma ação',
     'panel.blocked': 'BLOQUEADA · {name}',
+    'panel.blocked_fallback': 'Está esperando uma resposta.',
     'panel.allow': 'Permitir',
     'panel.veto': 'Vetar',
     'panel.deny': 'Negar',
@@ -234,6 +238,7 @@ export const TABLES = {
     'goal.hint_focus': '↵ envia · Esc',
 
     'toast.open_url': 'Abrir {url} (copiado · Cmd/Ctrl+clique)',
+    'toast.open_file': 'Um arquivo para você: {url} (caminho copiado)',
     'toast.opened': '{name} aberta',
     'toast.closed': '{name} fechada',
     'toast.last_tab': 'Esta é a última aba: Ctrl+A d desanexa',
@@ -242,9 +247,9 @@ export const TABLES = {
     'toast.goal_queued': 'Objetivo na fila de {bot}',
     'toast.allowed': '{name} permitida',
     'toast.denied': '{name} negada',
-    'toast.sysop_approve': '{bot}: permitido',
-    'toast.sysop_veto': '{bot}: vetado, não será enviado',
-    'toast.sysop_stop': '{bot}: parada recebida',
+    'toast.bot_approve': '{bot}: permitido',
+    'toast.bot_veto': '{bot}: vetado, não será enviado',
+    'toast.bot_stop': '{bot}: parada recebida',
     'toast.reconnected': 'Reconectado aos terminais',
     'toast.refused': 'Não enviado: os terminais estão reconectando. Digite de novo quando voltarem.',
 
@@ -252,13 +257,14 @@ export const TABLES = {
     'fail.shell': 'Não deu para abrir um shell.',
     'fail.new_tab': 'Não deu para abrir a nova aba.',
     'fail.close': 'Não deu para fechar a aba.',
+    'fail.answer': 'Não foi respondida.',
     'fail.goal': 'O objetivo não foi enviado.',
-    'fail.sysop': '{bot} não aceitou.',
+    'fail.bot': '{bot} não aceitou.',
     'cause.daemon': 'Os terminais não respondem; o cockpit está reconectando, tente de novo em instantes.',
     'cause.tab_gone': 'Essa aba não existe mais; escolha outra na lista de abas.',
-    'cause.tabs_cmd': 'O swarmbox-tabs falhou; o swarmbox doctor diz por quê.',
-    'cause.sysop_missing': '{bot} não está instalado; o swarmbox addon list diz o que está.',
-    'cause.sysop_down': '{bot} não está rodando agora; tente de novo em instantes.',
+    'cause.no_keys': 'Este agente não diz como ser respondido: responda no terminal dele.',
+    'cause.bot_missing': '{bot} não está instalado; o swarmbox addon list diz o que está.',
+    'cause.bot_down': '{bot} não está rodando agora; tente de novo em instantes.',
     'cause.nothing_waiting': 'Nada está esperando uma decisão.',
     'cause.expired': 'Essa ação não está mais esperando.',
     'cause.timeout': 'Não respondeu a tempo; tente de novo.',
@@ -268,13 +274,10 @@ export const TABLES = {
 
 export const LOCALES = Object.keys(TABLES);
 
-// The cockpit's language: the box's `ui` choice, or with `auto` the terminal's locale variables.
-export function resolveLocale(env = process.env) {
-  let ui = 'auto';
-  try { ui = readLanguagePrefs(env).ui; } catch (_) {}
-  if (LOCALES.includes(ui)) return ui;
-  const tag = env.LC_ALL || env.LC_MESSAGES || env.LANG || '';
-  return /^pt/i.test(tag) ? 'pt-BR' : 'en-US';
+/** `chosen`: the language of the box for people; `auto`, or one there is no table of, is that of the terminal. */
+export function resolveLocale(chosen = 'auto', env = process.env) {
+  if (LOCALES.includes(chosen)) return chosen;
+  return /^pt/i.test(env.LC_ALL || env.LC_MESSAGES || env.LANG || '') ? 'pt-BR' : 'en-US';
 }
 
 let current = resolveLocale();
@@ -283,7 +286,6 @@ export function getLocale() {
   return current;
 }
 
-// For tests and the frame dumps: switch the table the cockpit reads.
 export function setLocale(locale) {
   current = LOCALES.includes(locale) ? locale : 'en-US';
   return current;
@@ -317,7 +319,7 @@ const PILL_KEYS = {
   idle: 'pill.idle',
 };
 
-export function sysopPill(state) {
+export function botPill(state) {
   return t(PILL_KEYS[state] || 'pill.off');
 }
 

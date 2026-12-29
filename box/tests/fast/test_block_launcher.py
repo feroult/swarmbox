@@ -35,6 +35,12 @@ class Launcher(unittest.TestCase):
             r = self.run_it("run", **given)
             self.assertEqual((r.stdout.strip(), r.returncode), (got, 0), (given, r.stderr))
 
+    def test_a_service_runs_in_the_small_mode_of_node_and_what_it_starts_does_not(self):
+        with open(os.path.join(self.tmp, "blocks", "core", "main.mjs"), "w") as f:
+            f.write("import { execFileSync } from 'node:child_process'; const small = 'typeof WebAssembly';"
+                    "console.log(eval(small), String(execFileSync('node', ['-p', small])).trim());")
+        self.assertEqual(self.run_it("run").stdout.split(), ["undefined", "object"])
+
     def test_restart_signals_the_supervisor_that_the_file_names_and_nothing_else(self):
         child = subprocess.Popen(["sleep", "60"])
         self.addCleanup(child.wait)

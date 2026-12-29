@@ -428,7 +428,7 @@ class Runner(unittest.TestCase):
             "test_worktree.py": GOOD,
         }
         repo, env = fake_git_repo(base_tests, {
-            "container/web/herdr/server.mjs": "// v1\n",
+            "container/cockpit/main.mjs": "// v1\n",
             "container/scripts/swarmbox-bus.py": "# v1\n",
             "Dockerfile": "FROM scratch\n",
         })
@@ -442,7 +442,7 @@ class Runner(unittest.TestCase):
         self.assertNotIn("test_herdr_backend.py", p.stdout)
 
         # Domain edit: herdr file -> herdr tests + guards.
-        herdr_file = os.path.join(repo, "container", "web", "herdr", "server.mjs")
+        herdr_file = os.path.join(repo, "container", "cockpit", "main.mjs")
         with open(herdr_file, "w") as f:
             f.write("// v2\n")
         listed = run_inproc("loop", "--list", env=env).stdout.split()

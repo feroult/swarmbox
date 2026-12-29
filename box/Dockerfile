@@ -164,8 +164,8 @@ RUN case "$(dpkg --print-architecture)" in \
     rm -f "/tmp/$T" && hc --version
 
 # What the cockpit draws a terminal with.
-COPY container/web/herdr/package.json /usr/local/share/swarmbox/herdr-web/package.json
-RUN cd /usr/local/share/swarmbox/herdr-web && \
+COPY container/cockpit/package.json /usr/local/share/swarmbox/cockpit/package.json
+RUN cd /usr/local/share/swarmbox/cockpit && \
     npm install --omit=dev --no-audit --no-fund --cache /tmp/npm-build-cache && \
     rm -rf /tmp/npm-build-cache
 
@@ -227,7 +227,7 @@ COPY container/bots/ /usr/local/share/swarmbox/bots/
 COPY container/t3/ /usr/local/share/swarmbox/t3/
 COPY container/gateway/ /usr/local/share/swarmbox/gateway/
 COPY container/speech/ /usr/local/share/swarmbox/speech/
-COPY container/web/herdr/*.mjs /usr/local/share/swarmbox/herdr-web/
+COPY container/cockpit/ /usr/local/share/swarmbox/cockpit/
 COPY --from=studio /studio-out/ /usr/local/share/swarmbox/studio/
 COPY container/scripts/dirs.sh /usr/local/lib/swarmbox/dirs.sh
 COPY container/scripts/mux/ /usr/local/lib/swarmbox/mux/
@@ -309,9 +309,9 @@ RUN chmod 644 /etc/swarmbox/starship.toml /etc/swarmbox/bashrc.sh /etc/ssh/ssh_c
         /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_settings.py /usr/local/lib/swarmbox/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_core.py /usr/local/lib/swarmbox/swarmbox_enclose.py /usr/local/lib/swarmbox/swarmbox_tabs_base.py /usr/local/lib/swarmbox/swarmbox_chats.py /usr/local/lib/swarmbox/swarmbox_agent_auth.py /usr/local/lib/swarmbox/swarmbox_gpu.py /usr/local/lib/swarmbox/swarmbox_mcp.py /usr/local/lib/swarmbox/swarmbox_mcp_remote.py /etc/swarmbox/scripts/starship-init.sh && \
     chmod 755 /usr/local/lib/swarmbox/bin /usr/local/lib/swarmbox/bin/* /usr/local/bin/swarmbox && \
     ln -sf /usr/local/lib/swarmbox/bin/swarmbox-open /usr/local/bin/xdg-open && \
-    chmod 755 /usr/local/share/swarmbox/host/swarmbox-host /usr/local/share/swarmbox/herdr-web/cockpit.mjs && \
+    chmod 755 /usr/local/share/swarmbox/host/swarmbox-host /usr/local/share/swarmbox/cockpit/main.mjs && \
     chmod 644 /usr/local/share/swarmbox/agent-notes.md /usr/local/share/swarmbox/host/cloudflare-setup.py /usr/local/share/swarmbox/host/VERSION /usr/local/share/swarmbox/host/DEFAULTS && \
-    chmod -R a+rX /usr/local/share/swarmbox/host /usr/local/share/swarmbox/core /usr/local/share/swarmbox/chat /usr/local/share/swarmbox/bots /usr/local/share/swarmbox/t3 /usr/local/share/swarmbox/gateway /usr/local/share/swarmbox/studio /usr/local/share/swarmbox/speech /usr/local/share/swarmbox/api /usr/local/share/swarmbox/herdr-web && \
+    chmod -R a+rX /usr/local/share/swarmbox/host /usr/local/share/swarmbox/core /usr/local/share/swarmbox/chat /usr/local/share/swarmbox/bots /usr/local/share/swarmbox/t3 /usr/local/share/swarmbox/gateway /usr/local/share/swarmbox/studio /usr/local/share/swarmbox/speech /usr/local/share/swarmbox/api /usr/local/share/swarmbox/cockpit && \
     chmod -R a+rX /etc/swarmbox/mcp /usr/local/lib/swarmbox/cli /usr/local/lib/swarmbox/addons /usr/local/lib/swarmbox/mux /usr/local/lib/swarmbox/stack && \
     find /usr/local/lib/swarmbox/addons -name '*.sh' -exec chmod 755 {} + && \
     /usr/local/lib/swarmbox/bin/swarmbox-addon link --system

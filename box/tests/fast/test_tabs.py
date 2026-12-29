@@ -1422,7 +1422,7 @@ console.log(JSON.stringify({
         got = run_studio(self, r"""
 const { midElidePath } = await import('./icons.js');
 console.log(JSON.stringify([
-  midElidePath('~/swarmbox/box/container/web/herdr/public', 28),
+  midElidePath('~/swarmbox/box/container/studio/public', 28),
   midElidePath('/tmp/sb-st-8va6j8ch/work/a-very-long-directory-name', 34),
   midElidePath('~/short/path', 28),
   midElidePath('A plain sentence that is not a path at all', 10),

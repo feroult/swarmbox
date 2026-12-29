@@ -1,7 +1,7 @@
 // Input handling for the SwarmBox Terminal Cockpit:
 // Ctrl+A prefix, Alt shortcuts, Goal editor, SGR 1006 and X10 mouse & wheel, and PTY forwarding.
 
-import { graphemes } from './cockpit-ansi.mjs';
+import { graphemes } from './ansi.mjs';
 
 export const SGR_MOUSE_RE = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/;
 
@@ -18,7 +18,7 @@ export function handleWheel(ctx, dir, btn, x, y) {
       const P = ctx.layout().pane;
       const px = x - (P.x + P.pad);
       const py = y - P.y;
-      if (px < 0 || py < 0 || px >= P.innerW || py >= P.h) return; // over the sidebar or the Sysop panel: not for the program
+      if (px < 0 || py < 0 || px >= P.innerW || py >= P.h) return; // over the sidebar or the panel of the bot: not for the program
       if (mouse) {
         const core = term._core && term._core.coreMouseService;
         const enc = core && core.activeEncoding;
@@ -188,9 +188,8 @@ function handleKeys(ctx, input) {
       ctx.scrollOffset = 0;
       ctx.scheduleRender();
     }
-    if (ctx.stream) {
-      ctx.stream.write(out);
-    }
+    ctx.typedAt = Date.now();
+    ctx._type(out);
     buf = buf.subarray(out.length);
   }
   return true;
@@ -218,7 +217,7 @@ export function clearPrefix(ctx) {
 
 export function handlePrefixKey(ctx, byte) {
   if (byte === 0x01) {
-    if (ctx.stream) ctx.stream.write(Buffer.from([0x01]));
+    ctx._type(Buffer.from([0x01]));
     ctx.scheduleRender();
     return;
   }
@@ -242,15 +241,15 @@ export function handlePrefixKey(ctx, byte) {
   } else if (ch === 'b') {
     ctx._toggleSidebar();
   } else if (ch === 's') {
-    ctx._toggleSysop();
+    ctx._togglePanel();
   } else if (ch === 'g') {
     ctx._focusGoal();
   } else if (ch === 'a') {
-    ctx._sysopAction('approve');
+    ctx._decide('approve');
   } else if (ch === 'v') {
-    ctx._sysopAction('veto');
+    ctx._decide('veto');
   } else if (ch === 'X') {
-    ctx._sysopAction('stop');
+    ctx._decide('stop');
   } else if (ch === 't') {
     ctx._cycleTheme();
   } else if (ch === 'd' || ch === 'q') {
@@ -272,7 +271,7 @@ export function handleAltKey(ctx, ch) {
   const low = ch.toLowerCase();
   if (low === 'n') { ctx._createTab('shell'); return true; }
   if (low === 'b') { ctx._toggleSidebar(); return true; }
-  if (low === 's') { ctx._toggleSysop(); return true; }
+  if (low === 's') { ctx._togglePanel(); return true; }
   if (low === 'g') { ctx._focusGoal(); return true; }
   if (low === 't') { ctx._cycleTheme(); return true; }
   return false;

@@ -1,6 +1,4 @@
-// Theme registry (synchronized between Web UI and Terminal Cockpit).
-
-import { settingOf } from './settings-file.mjs';
+// The colours of the cockpit in each theme of the box (docs/theme.md): the theme is a setting, the same for the Web Studio.
 
 export const DEFAULT_THEME = 'catppuccin';
 export const THEME_ORDER = [
@@ -14,10 +12,10 @@ export const THEME_ORDER = [
   'tokyo-night-day',
 ];
 
-export const HERDR_THEMES = {
+export const THEMES = {
   'purple-glow': {
     label: 'Purple Glow',
-    cockpit: {
+    colors: {
       bg: '#0c0b10',
       surface: '#12101a',
       surface2: '#1b1726',
@@ -42,7 +40,7 @@ export const HERDR_THEMES = {
   },
   catppuccin: {
     label: 'Catppuccin',
-    cockpit: {
+    colors: {
       bg: '#11111b',
       surface: '#181825',
       surface2: '#1e1e2e',
@@ -67,7 +65,7 @@ export const HERDR_THEMES = {
   },
   'tokyo-night': {
     label: 'Tokyo Night',
-    cockpit: {
+    colors: {
       bg: '#16161e',
       surface: '#1a1b26',
       surface2: '#24283b',
@@ -92,7 +90,7 @@ export const HERDR_THEMES = {
   },
   nord: {
     label: 'Nord',
-    cockpit: {
+    colors: {
       bg: '#242933',
       surface: '#2e3440',
       surface2: '#3b4252',
@@ -117,7 +115,7 @@ export const HERDR_THEMES = {
   },
   'rose-pine': {
     label: 'Rosé Pine',
-    cockpit: {
+    colors: {
       bg: '#191724',
       surface: '#1f1d2e',
       surface2: '#26233a',
@@ -142,7 +140,7 @@ export const HERDR_THEMES = {
   },
   'catppuccin-latte': {
     label: 'Catppuccin Latte',
-    cockpit: {
+    colors: {
       bg: '#eff1f5',
       surface: '#e6e9ef',
       surface2: '#dce0e8',
@@ -167,7 +165,7 @@ export const HERDR_THEMES = {
   },
   'rose-pine-dawn': {
     label: 'Rosé Pine Dawn',
-    cockpit: {
+    colors: {
       bg: '#faf4ed',
       surface: '#f2e9e1',
       surface2: '#ebe0d6',
@@ -192,7 +190,7 @@ export const HERDR_THEMES = {
   },
   'tokyo-night-day': {
     label: 'Tokyo Night Day',
-    cockpit: {
+    colors: {
       bg: '#e6e7ed',
       surface: '#dcdfe8',
       surface2: '#d3d7e3',
@@ -217,8 +215,4 @@ export const HERDR_THEMES = {
   },
 };
 
-/** The theme every page and the cockpit show: a setting of the box (docs/core.md, "Settings"). */
-export function readSavedTheme() {
-  const t = settingOf('theme', DEFAULT_THEME);
-  return HERDR_THEMES[t] ? t : DEFAULT_THEME;
-}
+export const themeOf = (name) => (THEMES[name] ? name : DEFAULT_THEME);
