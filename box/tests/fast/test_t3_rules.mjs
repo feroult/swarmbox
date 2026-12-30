@@ -195,7 +195,7 @@ test('the threads T3 tells of are followed, over a connection that is lost', asy
   server.on('upgrade', (req, socket) => {
     const ws = accept(req, socket);
     n += 1;
-    const thread = { id: 'th', title: `name ${n}`, titleRegeneration: n === 1 ? { requestId: 'r' } : null };
+    const thread = { id: 'th', title: `name ${n}`, modelSelection: { instanceId: 'swarmbox', model: 'a' }, titleRegeneration: n === 1 ? { requestId: 'r' } : null };
     ws.on('message', (m) => {
       const { _tag: tag } = JSON.parse(m);
       if (tag === 'Ack') { acks.push(n); if (n === 1) socket.destroy(); return; }
@@ -210,7 +210,7 @@ test('the threads T3 tells of are followed, over a connection that is lost', asy
   await until(() => acks.length === 2);
   s.close();
   await over;
-  assert.deepEqual(told, [{ id: 'th', title: 'name 1', naming: true, sequence: 5 }, { id: 'th', title: 'name 2', naming: false, sequence: 9 }]);
+  assert.deepEqual(told, [{ id: 'th', title: 'name 1', naming: true, model: { instanceId: 'swarmbox', model: 'a' }, sequence: 5 }, { id: 'th', title: 'name 2', naming: false, model: { instanceId: 'swarmbox', model: 'a' }, sequence: 9 }]);
 });
 
 test('a plan keeps how far each step is, and what a bot did is a line with what it was about', () => {

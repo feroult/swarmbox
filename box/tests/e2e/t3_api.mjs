@@ -84,6 +84,21 @@ async function main(bin) {
       const x = await until(() => threads.get(id)?.title === 'Second' && threads.get(id), 'the name');
       assert.ok(x.sequence >= n, `${x.sequence} ${n}`);
     });
+    await step('another agent chosen is told, and the one it had is put back, also during a turn', async () => {
+      const pick = (model) => t3.server.dispatch('thread.model-selection.set', { threadId: id, modelSelection: { instanceId: 'swarmbox', model } });
+      const is = (model) => until(() => threads.get(id)?.model === model, `the agent ${model}`);
+      await pick('two');
+      await is('two');
+      await t3.choose(id, 'one');
+      await is('one');
+      await t3.send(id, 'slowly');
+      await until(() => fs.readFileSync(log, 'utf8').trim().split('\n').filter((l) => l.includes(`"${id}","session/prompt"`)).length === 3, 'the turn');
+      await pick('two');
+      await is('two');
+      await t3.choose(id, 'one');
+      await is('one');
+      await said(id, /I work in /);
+    });
     await step('a thread goes back to its project', async () => { await placed(id, null); await t3.send(id, 'back'); await said(id, new RegExp(`I work in ${repo}$`)); });
     await step('a worktree of T3 is in the folder of the box, and says the branch it is from', async () => {
       const other = (await t3.run(['thread', 'start', repo, 'hello', '--provider', 'swarmbox', '--model', 'one', '--worktree', 'develop', '--title', 'Third'])).trim().split('\n').at(-1).trim();

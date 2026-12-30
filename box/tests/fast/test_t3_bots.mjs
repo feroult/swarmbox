@@ -109,7 +109,7 @@ test('Stop and /clear in T3 are those of the bot', async (t) => {
   assert.deepEqual(E.asked.map((x) => x.op), ['goal', 'stop', 'session_clear', 'goal']);
 });
 
-test('T3 hears of every agent in every thread; another agent chosen in a thread that is begun changes nothing, and it says so', async (t) => {
+test('T3 hears of every agent in every thread; another agent chosen in a thread that is begun is put back, and gets no message', async (t) => {
   const dir = tempDir(t);
   const B = await world(t, null, dir, { definitions: [definition('sysop', 'Zelador'), definition('other', 'Outro', { service: 'sysop' })] });
   const { t3, bridge } = await serve(t, dir, { bots: B.sock, home: `${dir}/home`, direct: true });
@@ -122,10 +122,18 @@ test('T3 hears of every agent in every thread; another agent chosen in a thread 
   const names = (o) => [o[0].currentValue, o[0].options.map((x) => x.name)];
   assert.deepEqual(names(th.options), ['bot-sysop', ['Zelador', 'Outro']]);
   assert.deepEqual(names((await th.call('session/set_config_option', { sessionId: th.session, configId: 'model', value: 'bot-other' })).configOptions), ['bot-sysop', ['Zelador', 'Outro']]);
+  const lost = await th.say('for the other');
+  await th.over(lost);
+  assert.match(texts(lost), /Not sent: this conversation is with Zelador\. To talk to Outro, begin a new thread/);
+  assert.equal(B.E.goals.size, 1);
+  await until(() => t3.chosen?.length === 1, 'the choice put back');
+  t3.picks(th.id, 'bot-other');
+  await until(() => t3.chosen.length === 2, 'the choice put back at once');
+  assert.deepEqual(t3.chosen, [[th.id, 'bot-sysop'], [th.id, 'bot-sysop']]);
   const next = await th.say('and now');
   await until(() => [...B.E.goals.keys()].length === 2 && B.E.end([...B.E.goals.keys()][1], { summary: 'now' }) !== null, 'the second turn');
   await th.over(next);
-  assert.match(texts(next), /To talk to Outro, begin a new thread[^]*now/);
+  assert.match(texts(next), /^now/);
   assert.equal(bridge.tellModels(), true);
   await until(() => th.stray?.sessionUpdate === 'config_option_update', 'the list again');
   for (const x of t3.threads.values()) await x.leave();

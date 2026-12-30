@@ -120,12 +120,25 @@ export class Bridge {
   }
 
   /** What T3 says of a thread (server.mjs). */
-  named({ id, title, naming, sequence }) {
+  named({ id, title, naming, model, sequence }) {
     const r = this.roomIn(id);
-    if (!r || sequence < (r.titled || 0)) return; // from before the name it was given last
+    if (!r) return;
+    r.chosen = model;
+    this.keep(r);
+    if (sequence < (r.titled || 0)) return; // from before the name it was given last
     if (title !== r.theirs) r.by = r.naming || naming ? 'program' : 'person';
     Object.assign(r, { theirs: title, naming });
     this.name(r);
+  }
+
+  /** A conversation stays with its agent, and T3 has no way to lock the choice: another one is put back as soon as it is made. */
+  async keep(r) {
+    if (r.keeping || !r.chosen || r.chosen === r.talk.model || r.talk.gone || this.stopped) return;
+    const was = r.chosen;
+    r.keeping = true;
+    try { await this.t3.choose(r.mem.thread, r.talk.model); if (r.chosen === was) r.chosen = null; } catch (err) { this.log(`${r.talk.key}: the agent of its thread was not put back: ${err.message}`); }
+    r.keeping = false;
+    if (r.chosen !== was) this.keep(r); // chosen again meanwhile
   }
 
   /** A name given on one side is that of the other. Both have `mem.title`; when both changed, that of the box stays. */
@@ -225,7 +238,7 @@ export class Bridge {
     const all = this.models();
     if (chosen && chosen.configId === 'model' && all.some((m) => m.id === chosen.value)) {
       peer.model = chosen.value;
-      if (r && chosen.value !== r.talk.model) r.other = all.find((m) => m.id === chosen.value).name;
+      if (r) r.other = chosen.value === r.talk.model ? null : chosen.value;
     }
     const now = (r && r.talk.model) || peer.model || (all[0] || {}).id;
     return { configOptions: all.length ? [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: now, options: all.map((m) => ({ value: m.id, name: m.name })) }] : [] };
@@ -248,7 +261,7 @@ export class Bridge {
       if (!peer.during(sid, mark)) return;
       peer.say(sid, `_SwarmBox did not take it: ${err.message}_`);
       peer.end(sid, 'refusal');
-    }).finally(() => { const r = this.roomIn(peer.thread); if (r && !this.stopped) { this.place(r); this.name(r); } });
+    }).finally(() => { const r = this.roomIn(peer.thread); if (r && !this.stopped) { this.place(r); this.name(r); this.keep(r); } });
   }
 
   async turn(peer, sid, mark, words, pictures) {
@@ -277,6 +290,12 @@ export class Bridge {
       name = o.name;
       if (peer.thread) r.mem.thread = peer.thread;
       if (o.talk.folder === folder) r.mem.place = placeOf(o.talk); // T3 has it there already
+    } else if (r.other) { // sent before the choice was put back: nobody gets what was meant for another
+      const [mine, other] = [r.talk.model, r.other].map((m) => this.nameOf(m));
+      Object.assign(r, { chosen: r.other, other: null });
+      peer.say(sid, `_Not sent: this conversation is with ${mine}. To talk to ${other}, begin a new thread. To go on with ${mine}, send it again._`);
+      peer.end(sid);
+      return;
     } else {
       if (peer.fresh === sid && r.mem.session) await r.talk.clear(); // T3's own /clear: the same thread, another session
       await r.stopping;
@@ -289,6 +308,7 @@ export class Bridge {
       }
     }
     peer.fresh = null;
+    r.other = null;
     r.mem.session = sid;
     r.peer = peer;
     this.save();
@@ -298,7 +318,6 @@ export class Bridge {
       return;
     }
     if (r.before) { peer.say(sid, `_What was said before (${r.before}) is in SwarmBox._`); r.before = 0; }
-    if (r.other) { peer.say(sid, `_This conversation stays with who began it. To talk to ${r.other}, begin a new thread._`); r.other = null; }
     if (r.talk.note) { peer.say(sid, `_${r.talk.note}_`); r.talk.note = null; }
     clearTimeout(r.steered);
     clearTimeout(r.rest);

@@ -87,7 +87,10 @@ export class T3 {
 
   /** Gives the number of the change: what T3 tells with a lower one is from before. */
   async rename(thread, title) { return (await this.server.dispatch('thread.metadata.update', { threadId: thread, title })).sequence; }
-  follow(told) { return this.server.follow(told); }
+  /** The agent its page shows for a thread. */
+  async choose(thread, model) { await this.server.dispatch('thread.model-selection.set', { threadId: thread, modelSelection: { instanceId: PROVIDER, model } }); }
+  /** `model`: the agent of the box chosen for a thread; null when it is not one of the box. */
+  follow(told) { return this.server.follow((x) => told({ ...x, model: x.model && x.model.instanceId === PROVIDER ? x.model.model : null })); }
 
   /** Of a worktree T3 made for a new thread, the branch it was made from: { base }. null for any other folder. */
   async made(folder) {

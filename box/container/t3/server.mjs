@@ -34,7 +34,7 @@ export class Server {
     return ws;
   }
 
-  /** `told({ id, title, naming, sequence })`: each thread as it is, and again when it changes. `naming`: T3 is finding a title by itself. */
+  /** `told({ id, title, naming, model, sequence })`: each thread as it is, and again when it changes. `naming`: T3 is finding a title by itself. `model`: { instanceId, model }. */
   async follow(told) {
     const on = (m, ws) => {
       if (m._tag === 'Exit') ws.close();
@@ -42,7 +42,7 @@ export class Server {
       ws.send(JSON.stringify({ _tag: 'Ack', requestId: m.requestId }));
       for (const v of m.values) {
         const [threads, sequence] = v.kind === 'snapshot' ? [v.snapshot.threads || [], v.snapshot.snapshotSequence] : [v.thread ? [v.thread] : [], v.sequence];
-        for (const x of threads) told({ id: x.id, title: x.title, naming: Boolean(x.titleRegeneration), sequence });
+        for (const x of threads) told({ id: x.id, title: x.title, naming: Boolean(x.titleRegeneration), model: x.modelSelection, sequence });
       }
     };
     while (!this.closed) {

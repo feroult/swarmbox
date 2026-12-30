@@ -148,6 +148,10 @@ export class FakeT3 {
   /** A person names a thread on the page of T3, or T3 itself does (`naming`). */
   names(id, title, { naming = false, sequence = this.seq = (this.seq || 0) + 1 } = {}) { this.threads.get(id).title = title; this.told({ id, title, naming, sequence }); }
 
+  async choose(id, model) { this.up(); const t = this.threads.get(id); t.model = model; this.chosen = [...(this.chosen || []), [id, model]]; this.told({ id, title: t.title, naming: false, model, sequence: this.seq || 0 }); }
+  /** A person chooses another agent for a thread on the page of T3. */
+  picks(id, model) { const t = this.threads.get(id); t.model = model; this.told({ id, title: t.title, naming: false, model, sequence: this.seq || 0 }); }
+
   async made(folder) { return (this.makes || {})[folder] || null; }
   async settle(id) { this.up(); this.threads.get(id).settled = true; }
   folderOf(cwd) { return cwd.startsWith(path.join(this.dir, 'bots')) ? null : cwd; }
