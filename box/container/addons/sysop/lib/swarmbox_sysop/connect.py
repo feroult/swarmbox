@@ -42,6 +42,7 @@ ACTIVE = ("starting", "waiting", "checking")
 ERRORS = ("no_program", "not_supported", "code_rejected", "expired", "cancelled", "failed")
 SESSION_TIMEOUT = 600.0      # seconds a session waits for the user (the link and its code are short-lived on the provider's side too)
 CHECK_TIMEOUT = 60.0         # seconds after the code was sent for the token to appear
+LOOK = 0.1                   # seconds between two looks at the code and at a cancel, while the command says nothing (the tests make it shorter)
 ENTER_AFTER = 0.4            # seconds between the code and its Enter (one write is one paste: the Enter would be part of it)
 EXIT_GRACE = 3.0
 SCREEN_MAX = 256 * 1024      # bytes of the command's screen kept (in memory only: it holds the token)
@@ -384,7 +385,7 @@ def run(pth, sid, opts, env, clock=time.time, log=None):
                 os.write(fd, b"\r")
                 enter_at = None
             try:
-                r, _, _ = select.select([fd], [], [], 0.1)
+                r, _, _ = select.select([fd], [], [], LOOK)
             except InterruptedError:
                 continue
             if r:

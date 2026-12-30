@@ -79,7 +79,7 @@ class Connect(unittest.TestCase):
             pid = os.fork()
             if pid == 0:
                 try:
-                    connect.ENTER_AFTER = 0.05
+                    connect.ENTER_AFTER, connect.LOOK = 0.05, 0.005
                     os.environ.clear()
                     os.environ.update(env)
                     os._exit(cli.main(argv[argv.index("connect"):]))

@@ -2340,7 +2340,7 @@ cmd_status() {
         fi
         [ "$st" != "done" ] || break
         [ "$SECONDS" -lt "$deadline" ] || break
-        sleep 1
+        sleep 0.2
     done
     if [ -z "$st" ]; then
         if [ "$json" -eq 1 ]; then

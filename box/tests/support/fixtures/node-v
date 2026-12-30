@@ -1,0 +1,3 @@
+#!/bin/sh
+# the Node of the image, as the addon manager asks it: `node -v`
+echo v24.0.0

@@ -85,6 +85,7 @@ def compiled(source, installed):
 
 ADDON = os.path.join(ROOT, "container", "scripts", "swarmbox-addon.sh")
 LIB = os.path.join(ROOT, "container", "scripts")
+NODE_V = os.path.join(ROOT, "tests", "support", "fixtures", "node-v")
 
 # The program the fake installers write: prints every argument as [arg] on its own line, exits with $DEMO_EXIT.
 PROGRAM = r"""#!/bin/sh
@@ -155,6 +156,7 @@ class Base(unittest.TestCase):
              "SWARMBOX_TEST_IMAGE_ADDONS": self.image, "SWARMBOX_TEST_USER_ADDONS": self.user,
              "SWARMBOX_TEST_HOST_DIR": os.path.join(self.base, "host"),
              "SWARMBOX_TEST_LOCK": self.lock, "SWARMBOX_TEST_ARCH": "amd64",
+             "SWARMBOX_TEST_NODE_BIN": NODE_V,     # each install asks the version of the image's Node: a start of the real one each time
              "SWARMBOX_TEST_ADDON_CACHE": os.path.join(self.base, "addon-cache"),   # never the box's own /run/swarmbox-addon-cache
              "SWARMBOX_TEST_ADDONS_STATUS": os.path.join(self.base, "run", "addons.json"),   # never the box's /tmp/swarmbox/addons.json
              "FAKE_REC": self.rec, "FAKE_COUNT": self.count, "FAKE_CALLS": self.calls}
