@@ -42,6 +42,14 @@ test('an answer comes back as the block gave it: a refusal, bytes, what is not J
   assert.equal((await knock(w.port, '/bots/v1/listen')).status, 503);
 });
 
+test('the host that switches from 0.6 hears whether the box is up, its core with it', async (t) => {
+  const w = await world(t);
+  assert.deepEqual((await send(w.port, 'GET', '/api/health')).body, { ok: false });
+  await neighbour(t, w.sockets.box);
+  const r = await send(w.port, 'GET', '/api/health');
+  assert.deepEqual([r.status, r.bytes ? r.bytes.toString() : JSON.stringify(r.body)], [200, '{"ok":true}'], 'it looks for these very letters');
+});
+
 test('each permission opens what it says and nothing else', () => {
   const of = (call, body) => { const [method, block, ...parts] = call.split(/ \/|\//); return rightOf({ block, method, parts, body }).permission; };
   const table = {

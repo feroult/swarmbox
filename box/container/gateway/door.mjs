@@ -13,6 +13,7 @@ const DEVICE = /^\/device(?=[/?]|$)/;
 const BLOCK = new Set(['box', 'bots', 'voice', 'gateway']);
 // "The box answered, and not something before it": what a page waits for after a silence (studio/app/box-call.js)
 const INSTANCE = 'gateway';
+const UP = '/api/health';
 const isRead = (method) => method === 'GET' || method === 'HEAD';
 const FILE_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'content-security-policy', 'x-frame-options', 'content-disposition'];
 
@@ -100,6 +101,11 @@ export function createDoor({ blocks, devices, api, check, previews, studio, visi
         res.setHeader('X-SwarmBox-Instance', INSTANCE);
         if (req.method !== 'GET' && !sameOrigin(req)) throw new Refusal('forbidden', 'cross-origin calls are not allowed', 403);
         await answer(req, res, { url: req.url, by: { as: 'owner', device: null }, bytes: null, confirmed: false }, given);
+        return;
+      }
+      if (req.method === 'GET' && req.url === UP) { // asked by the host's command of 0.6 as it switches to this image, or it goes back to the old one
+        const { blocks: there } = await api({ method: 'GET', parts: [], by: { as: 'owner', device: null } });
+        give(res, { ok: Boolean(there.box) });
         return;
       }
       await studio.give(req, res);
