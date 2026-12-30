@@ -9,8 +9,7 @@ test_sysop_addon.py::Install
 test_sysop_addon.py::PrepareDetached
 test_sysop_service.py::OwnProcess
 test_sysop_service.py::OwnProcessEnd
-# the real engine under the sysop; its goals run on a fake in test_sysop_model.py
-test_sysop_model_engine.py
+# the parts of the real engine under the sysop die
 test_sysop_model_falls.py
 # a thousand git starts, or five thousand small programs of a script
 test_host_warden.py
