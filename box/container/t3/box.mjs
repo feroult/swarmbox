@@ -6,6 +6,7 @@ import { updatesOf } from './shape.mjs';
 
 const FOLLOWED = 80;       // conversations followed at once; the API gives 100 to one client
 const AGENTS_MS = 30000;   // the agents are asked again when somebody may miss one, at most this often
+const EFFORT_MS = 5000;    // an effort asked for that the agent did not take by then was not taken
 const BEGINS_MS = 3000;    // a message the agent took and no turn came of: a command it answers by itself
 
 /** One session. Its conversation is kept as the API tells it. */
@@ -16,7 +17,13 @@ export class Session {
   get folder() { return pathOf(this.row.folder, { home: this.side.home }); }
   get model() { return this.row.agent; }
   get gone() { return this.row.state === 'closed'; }
+  /** The worktree it works in: { folder, branch, base }. */
+  get place() { const w = this.row.worktree; return w && { folder: this.folder, branch: w.branch, base: w.base }; }
   get away() { return this.row.view === 'terminal'; }
+  /** How much its model thinks; null when that is not known. */
+  get effort() { return this.wants || (this.conv && this.conv.live.effort) || null; }
+  /** What effort takes with the model it runs; none when that is not known. */
+  get efforts() { return (this.conv && this.conv.live.efforts) || []; }
   /** Nobody wrote in it, as far as can be seen from here: of a terminal nothing is. One that T3 opened has its thread. */
   get bare() {
     if (this.row.opened_by && this.row.opened_by.client === this.side.name) return false;
@@ -75,6 +82,22 @@ export class Session {
 
   sent(id) { (this.asked ||= new Map()).set(id, Date.now()); setTimeout(() => this.side.emit('change', this), BEGINS_MS + 10).unref(); }
 
+  /** `by`: person, or program when T3 found it by itself. */
+  async rename(title, by) {
+    await this.side.api.ask(`/v1/sessions/${this.row.id}`, { title, title_by: by }, { method: 'PATCH' });
+    this.row = { ...this.row, title };
+  }
+
+  async setEffort(effort) {
+    await this.side.api.ask(`/v1/sessions/${this.row.id}`, { effort }, { method: 'PATCH' });
+    clearTimeout(this.wanting);
+    this.wants = null;
+    if (this.conv && this.conv.live.effort === effort) return; // it said so already
+    this.wants = effort; // until it does
+    this.wanting = setTimeout(() => { this.wants = null; this.side.emit('change', this); }, EFFORT_MS);
+    this.wanting.unref();
+  }
+
   async act(action) { await this.side.api.ask(`/v1/sessions/${this.row.id}/actions`, { action }); }
   async stop(x) { this.stopped = x && x.id; await this.act('stop'); }
   async clear() { await this.say('/clear', []); }
@@ -94,6 +117,12 @@ export class Session {
   }
 
   take(m) {
+    this.told(m);
+    if (this.wants && this.conv.live.effort === this.wants) { clearTimeout(this.wanting); this.wants = null; }
+    this.side.learn(this.row.agent, this.conv.live);
+  }
+
+  told(m) {
     if (m.op === 'conversation') {
       this.conv = m.conversation;
       if (this.conv.live.turn || (this.conv.items.at(-1) || {}).type !== 'user') this.turns(); // it was answered before anybody looked
@@ -121,7 +150,7 @@ export class Session {
 export class BoxSide extends EventEmitter {
   constructor({ socketPath, name, home, log = () => {}, retryMs }) {
     super();
-    Object.assign(this, { name, home, log, talks: new Map(), followed: new Map(), agents: [] });
+    Object.assign(this, { name, home, log, talks: new Map(), followed: new Map(), agents: [], worktrees: null, efforts: {} });
     this.api = new Client({ socketPath, name, retryMs });
   }
 
@@ -134,11 +163,21 @@ export class BoxSide extends EventEmitter {
 
   stop() { this.api.close(); }
 
-  models() { return this.agents.filter((a) => a.installed && a.views.includes('chat')).map((a) => ({ id: a.id, name: a.name })); }
+  models() { return this.agents.filter((a) => a.installed && a.views.includes('chat')).map((a) => ({ id: a.id, name: a.name, efforts: this.efforts[a.id] || [] })); }
+
+  /** An agent says what effort takes only in a conversation: it is kept for those that begin (`efforts`, which who made this side remembers). */
+  learn(agent, { efforts = [], models = [] }) {
+    const all = [...new Set([efforts, ...models.map((m) => m.efforts || [])].sort((a, b) => b.length - a.length).flat())];
+    if (!all.length || String(all) === String(this.efforts[agent])) return;
+    this.efforts[agent] = all;
+    this.emit('learned');
+    this.emit('models');
+  }
 
   async look() {
     this.looked = Date.now();
     const hello = await this.api.get('/v1');
+    this.worktrees ||= (await this.view('worktrees/place')).root || null;
     this.agents = hello.agents;
     this.emit('models');
     return hello;
@@ -194,11 +233,29 @@ export class BoxSide extends EventEmitter {
     if (this.followed.size > FOLLOWED) this.forget(this.followed.values().next().value);
   }
 
-  /** A new session, with its first message. */
-  async open({ model, folder, text, images }) {
+  /** What a group of the box says; nothing when it cannot. */
+  async view(where) { try { return (await this.api.get(`/v1/${where}`)).state || {}; } catch (err) { this.log(`${where}: ${err.message}`); return {}; } }
+
+  async act(group, action, target, args) { return this.api.ask(`/v1/${group}/actions`, { action, target, args }); }
+
+  /** Whether a new agent in this folder gets a worktree: what the box is told to do where another one works. null: the person gave up. */
+  async apart(folder, crowd) {
+    const { repository, here, when } = await this.view(`repositories/check?path=${encodeURIComponent(folder)}`);
+    const agents = repository ? here.filter((p) => p.agent) : [];
+    if (!agents.length || when === 'off') return 'same';
+    return when === 'auto' ? 'own' : crowd(agents);
+  }
+
+  /** A new session, with its first message. `made`: the folder is a worktree another program made, from the branch `base`. `crowd(agents)` asks the person
+   * whether it works apart from them: 'own', 'same', or null, and then nothing is opened. */
+  async open({ model, effort = null, folder, text, images, made = null, crowd = () => 'same' }) {
+    let where = 'same';
+    if (made) await this.act('worktrees', 'adopt', folder, made).catch((err) => this.log(`${folder} is not of the box: ${err.message}`));
+    else if (folder) where = await this.apart(folder, crowd);
+    if (!where) return null;
     folder ||= this.home;
     const place = `${folder}/`.startsWith(`${this.home}/`) ? { root: 'home', path: folder.slice(this.home.length + 1) } : { root: 'box', path: folder.slice(1) };
-    const r = await this.api.ask('/v1/sessions', { agent: model, view: 'chat', folder: place, worktree: null, mode: null, model: null, title: null, resume: null, context: true, keep: true, message: { text, images } });
+    const r = await this.api.ask('/v1/sessions', { agent: model, view: 'chat', folder: place, worktree: where === 'own' ? { base: null } : null, mode: null, model: null, ...(effort ? { effort } : {}), title: null, resume: null, context: true, keep: true, message: { text, images } });
     this.row(r.session);
     const t = this.talks.get(r.session.id);
     this.follow(t);

@@ -43,7 +43,53 @@ const text = (id, t) => ({ id, type: 'text', text: t });
 
 test('only agents that are there and have a chat can begin a thread, and all the sessions are read, page after page', async () => {
   const w = await box([row('s1')], { '/v1': { agents: [agent('claude'), agent('gone', { installed: false }), agent('shell', { views: ['terminal'] })], journal: { head: 'j:1' } }, '/v1/sessions': { sessions: [row('s1')], next: 'p2' }, '/v1/sessions?page=p2': { sessions: [row('s2')], next: null } });
-  assert.deepEqual([w.side.models(), [...w.side.talks.keys()]], [[{ id: 'claude', name: 'CLAUDE' }], ['s1', 's2']]);
+  assert.deepEqual([w.side.models(), [...w.side.talks.keys()]], [[{ id: 'claude', name: 'CLAUDE', efforts: [] }], ['s1', 's2']]);
+});
+
+test('a new session is apart from the agents of its folder as the box is told, and a worktree T3 made is given to the box first', async () => {
+  const here = [{ agent: 'claude' }, { agent: null }];
+  const check = (o) => ({ '/v1/repositories/check?path=%2Fhome%2Fme%2Fwork': { group: 'repositories', view: 'check', state: { repository: { root: '/home/me/work' }, here, when: 'ask', ...o } } });
+  const opened = async (gives, more = {}) => {
+    const w = await box([], { ...gives, '/v1/sessions': { sessions: [], next: null, session: row('n'), message_id: 'm' } });
+    const seen = [];
+    const r = await w.side.open({ model: 'claude', folder: '/home/me/work', text: 'x', images: [], crowd: (a) => { seen.push(a); return 'own'; }, ...more });
+    const [, body] = w.asked.findLast((a) => a[0] === '/v1/sessions') || [];
+    return { r, seen, worktree: body && body.worktree, acts: w.asked.filter((a) => /actions$/.test(a[0])).map(([where, b]) => [where, b.action, b.target, b.args]) };
+  };
+  const own = { base: null };
+  assert.equal((await box([], { '/v1/worktrees/place': { group: 'worktrees', view: 'place', state: { root: '/data/worktrees' } } })).side.worktrees, '/data/worktrees');
+  const asked = await opened(check({}));
+  assert.deepEqual([asked.seen, asked.worktree], [[[here[0]]], own]);
+  for (const [o, worktree] of [[{ when: 'auto' }, own], [{ when: 'off' }, null], [{ here: [here[1]] }, null], [{ repository: null }, null]]) {
+    const x = await opened(check(o));
+    assert.deepEqual([x.seen, x.worktree], [[], worktree], JSON.stringify(o));
+  }
+  assert.equal((await opened(check({}), { crowd: () => null })).r, null);
+  const made = await opened({}, { made: { base: 'develop' } });
+  assert.deepEqual([made.acts, made.worktree, made.seen], [[['/v1/worktrees/actions', 'adopt', '/home/me/work', { base: 'develop' }]], null, []]);
+});
+
+test('what effort takes is learned from the conversations of an agent, for those that begin; one the agent does not take is given up', async (t) => {
+  const w = await box();
+  let learned = 0;
+  w.side.on('learned', () => { learned += 1; });
+  const live = (o) => ({ turn: null, effort: null, efforts: [], models: [], ...o });
+  w.conversation('s1', { live: live({}) });
+  assert.deepEqual([w.talk().effort, w.side.models()[0].efforts, learned], [null, [], 0]);
+  const says = live({ efforts: ['low', 'high'], models: [{ id: 'a', efforts: ['low', 'high'] }, { id: 'b', efforts: ['low', 'high', 'max'] }] });
+  w.conversation('s1', { live: says });
+  w.changes('s1', { op: 'live', live: says });
+  assert.deepEqual([w.side.models()[0].efforts, w.talk().efforts, learned], [['low', 'high', 'max'], ['low', 'high'], 1]);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await w.talk().setEffort('high');
+  w.changes('s1', { op: 'live', live: { ...says, effort: 'low' } }); // from before
+  assert.equal(w.talk().effort, 'high');
+  t.mock.timers.tick(6000);
+  assert.equal(w.talk().effort, 'low');
+  await w.talk().setEffort('high');
+  w.changes('s1', { op: 'live', live: { ...says, effort: 'high' } });
+  w.changes('s1', { op: 'live', live: { ...says, effort: 'low' } });
+  assert.equal(w.talk().effort, 'low', 'it was taken, and then changed elsewhere');
 });
 
 test('a conversation follows each change the API tells', async () => {

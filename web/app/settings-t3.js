@@ -1,5 +1,5 @@
 // Settings > T3 Code (box/docs/t3.md): the addon t3, whether T3 Code is up, and opening it at the address that works from here. The core says it (box-v1, group
-// `t3`). Its address lets in whoever comes through the login of the box, so there is no link to ask for first.
+// `pages`). Its address lets in whoever comes through the login of the box, so there is no link to ask for first.
 
 import { actGroup, readGroup } from './box-api.js';
 import { addressHere, previewsHere } from './previews-here.js';
@@ -15,7 +15,7 @@ const rerender = () => { if (shown()) renderSettingsBody(); };
 export async function loadT3({ background = false } = {}) {
   clearTimeout(S.timer);
   const before = JSON.stringify([S.now, S.error]);
-  try { S.now = await readGroup('t3', { background }); S.error = ''; } catch (err) { if (!background) S.error = err.message; }
+  try { S.now = (await readGroup('pages', { background })).pages.find((p) => p.addon === 't3') || null; S.error = ''; } catch (err) { if (!background) S.error = err.message; }
   if (JSON.stringify([S.now, S.error]) !== before) rerender();
   if (shown()) S.timer = setTimeout(() => { if (shown() && !S.busy) loadT3({ background: true }); }, POLL_MS);
 }
@@ -24,7 +24,7 @@ async function does(action, said) {
   if (S.busy) return;
   S.busy = true;
   rerender();
-  try { await actGroup('t3', action); flashSettingsFeedback(said); } catch (err) { flashSettingsFeedback(err.message, 'warn'); }
+  try { await actGroup('pages', action, 't3'); flashSettingsFeedback(said); } catch (err) { flashSettingsFeedback(err.message, 'warn'); }
   S.busy = false;
   rerender();
   await loadT3({ background: true });

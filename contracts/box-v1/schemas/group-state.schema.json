@@ -1118,6 +1118,30 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "door": {
+                      "description": "The page of an addon that lets in who has its link. GET `path` there, with the cookies of who asks, gives JSON whose `field` is false for who is not let in.",
+                      "type": "object",
+                      "required": [
+                        "addon",
+                        "path",
+                        "field"
+                      ],
+                      "properties": {
+                        "addon": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "path": {
+                          "type": "string",
+                          "pattern": "^/"
+                        },
+                        "field": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "additionalProperties": false
@@ -1947,7 +1971,7 @@
       "if": {
         "properties": {
           "group": {
-            "const": "t3"
+            "const": "pages"
           },
           "view": {
             "const": null
@@ -1957,71 +1981,89 @@
       "then": {
         "properties": {
           "state": {
+            "description": "The addons that have a page of their own.",
             "type": "object",
             "required": [
-              "state",
-              "installed",
-              "version",
-              "port",
-              "urls"
+              "pages"
             ],
             "properties": {
-              "state": {
-                "description": "starting: installed, and it does not answer. It starts once an agent of the box is there to talk to.",
-                "enum": [
-                  "absent",
-                  "starting",
-                  "up"
-                ]
-              },
-              "installed": {
-                "type": "boolean"
-              },
-              "version": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "port": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 65535
-              },
-              "urls": {
-                "anyOf": [
-                  {
-                    "description": "The best one first: by its name before by its number. None while it is not shared.",
-                    "type": "object",
-                    "required": [
-                      "public",
-                      "local"
-                    ],
-                    "properties": {
-                      "public": {
-                        "description": "Through the tunnel.",
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "format": "uri"
-                        }
-                      },
-                      "local": {
-                        "description": "At home. A page reached at another port keeps its own.",
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "format": "uri"
-                        }
-                      }
+              "pages": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "addon",
+                    "state",
+                    "installed",
+                    "version",
+                    "port",
+                    "urls"
+                  ],
+                  "properties": {
+                    "addon": {
+                      "type": "string",
+                      "minLength": 1
                     },
-                    "additionalProperties": false
+                    "state": {
+                      "description": "starting: installed, and it does not answer yet.",
+                      "enum": [
+                        "absent",
+                        "starting",
+                        "up"
+                      ]
+                    },
+                    "installed": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "port": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65535
+                    },
+                    "urls": {
+                      "anyOf": [
+                        {
+                          "description": "The best one first: by its name before by its number. None while it is not shared.",
+                          "type": "object",
+                          "required": [
+                            "public",
+                            "local"
+                          ],
+                          "properties": {
+                            "public": {
+                              "description": "Through the tunnel.",
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "uri"
+                              }
+                            },
+                            "local": {
+                              "description": "At home. A page reached at another port keeps its own.",
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "uri"
+                              }
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null",
+                          "description": "It is not installed, or somebody stopped sharing it: `share` gives it an address again."
+                        }
+                      ]
+                    }
                   },
-                  {
-                    "type": "null",
-                    "description": "It is not installed, or somebody stopped sharing it: `share` gives it an address again."
-                  }
-                ]
+                  "additionalProperties": false
+                }
               }
             },
             "additionalProperties": false

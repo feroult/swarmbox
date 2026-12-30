@@ -144,6 +144,8 @@ export default (box) => {
   return {
     async read() { return { worktrees: (await list()).map(view) }; },
     views: {
+      /** Where they are. */
+      place: async () => ({ root: (await git(['scan'])).root }),
       status: async (q) => status(await find(q.get('worktree') || '')),
       /** Those that are merged or idle for that many days, with nothing in them that would be lost. */
       old: async (q) => { const days = q.get('days'); if (days && !/^\d{1,4}$/.test(days)) refuse(400, 'bad_request', 'days is a number'); return git(['cleanup', ...(days ? ['--days', days] : [])]); },
@@ -151,6 +153,8 @@ export default (box) => {
     },
     actions: {
       async create(target, { base, branch }) { return view(await git(['create', place(target), ...(base ? ['--base', String(base)] : []), ...(branch ? ['--branch', String(branch)] : [])], { ms: 60000 })); },
+      /** One that another program made in the folder of the worktrees (`place`): the box merges and cleans it like its own. */
+      async adopt(target, { base }) { const w = await git(['adopt', place(target), ...(base ? ['--base', String(base)] : [])], { ms: 60000 }); box.changed('worktrees'); return view(w); },
       commit,
       /** Asks the agent to bring the base in and resolve what does not fit. */
       async resolve(target, { session }, { request }) {

@@ -30,6 +30,7 @@
       "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
     },
     "model": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+    "effort": { "description": "How much its model thinks, one of those the agent takes (`efforts` in conversation.schema.json): it holds from the first message on. Left out, the agent's own. Of a chat only.", "type": "string", "minLength": 1 },
     "title": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 120 }, { "type": "null" }] },
     "resume": {
       "description": "last: the agent goes on with its last conversation in that folder, or begins one when there is none (a terminal). null: a new conversation.",

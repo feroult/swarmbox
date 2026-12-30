@@ -17,7 +17,7 @@
 //   /__swarmbox/frame                 a page that tells the Studio framing it that this address answers in a frame
 //   /__swarmbox/return?studio=<host>  back to the Studio at <host>, one that may frame this preview: the window came here to sign in
 //
-// T3 Code (docs/t3.md) has a door of its own behind that login. Who asks for its first page and is not let in yet gets T3's link for one device: whoever reaches a
+// The page of an addon may have a door of its own behind that login (`door` in the routes). Who asks for its first page and is not let in yet gets its link for one device: whoever reaches a
 // preview reaches the Studio too, which can do more.
 //
 // What is shared, and under which names and domains, is the core's to say (routes.mjs).
@@ -212,16 +212,16 @@ function answerOwnPath(req, res, origins) {
 
 // Whether a person opens a page: a page of another place that only asks (fetch, an image, a frame) does not.
 const opensPage = ({ method, headers: h }) => method === 'GET' && (h['sec-fetch-mode'] ? h['sec-fetch-mode'] === 'navigate' && h['sec-fetch-dest'] === 'document' : /\btext\/html\b/.test(h.accept || ''));
-const T3_ASK_MS = 3000;
+const DOOR_MS = 3000;
 
-/** Whether T3 Code on `port` says that who sends `cookie` has to be let in with a link. Anything else there says no. */
-function wantsLink(port, cookie) {
+/** Whether the page on `port` says at its `door` that who sends `cookie` is not let in. Anything else there says no. */
+function shut(port, door, cookie) {
   return new Promise((resolve) => {
-    const req = http.get({ host: '127.0.0.1', port, path: '/api/auth/session', timeout: T3_ASK_MS, headers: cookie ? { cookie } : {} }, (res) => {
+    const req = http.get({ host: '127.0.0.1', port, path: door.path, timeout: DOOR_MS, headers: cookie ? { cookie } : {} }, (res) => {
       let text = '';
       res.setEncoding('utf8').on('data', (d) => { text += d; if (text.length > 1 << 16) req.destroy(); });
       res.on('error', () => resolve(false)).on('end', () => {
-        try { const o = JSON.parse(text); resolve(o.authenticated === false && o.auth.bootstrapMethods.includes('one-time-token')); } catch (_) { resolve(false); }
+        try { resolve(JSON.parse(text)[door.field] === false); } catch (_) { resolve(false); }
       });
     });
     req.on('timeout', () => req.destroy()).on('error', () => resolve(false)).on('close', () => resolve(false));
@@ -237,12 +237,12 @@ function code(s) {
 export const CONNECT_TIMEOUT_MS = 10000;
 export const HEADER_TIMEOUT_MS = 60000;
 
-// `t3`: { port, link() } of T3 Code, link() giving the address that lets one device in.
-// createPreviewProxy({ routes, reservedPorts, t3 }): { find(req), handleRequest(req, res, m), handleUpgrade(req, socket, head, m) }.
+// `link(addon)` gives the address that lets one device in the page of that addon.
+// createPreviewProxy({ routes, reservedPorts, link }): { find(req), handleRequest(req, res, m), handleUpgrade(req, socket, head, m) }.
 // find() answers null for a request of the Studio, { ok: true, port, host } for a preview it serves, { ok: false, ... } for a
 // preview name it refuses (the Studio never answers it). `routes`: routes.mjs.
 export function createPreviewProxy(options = {}) {
-  const { routes, t3 = null } = options;
+  const { routes, link = null } = options;
   const reserved = new Set((options.reservedPorts || []).map(Number));
   const connectTimeoutMs = options.connectTimeoutMs || CONNECT_TIMEOUT_MS;
   const headerTimeoutMs = options.headerTimeoutMs || HEADER_TIMEOUT_MS;
@@ -300,12 +300,12 @@ export function createPreviewProxy(options = {}) {
       `Nothing is shared on port ${m.port}. Inside the box: ${code(`swarmbox preview share ${m.port}`)} (the server must listen on ${code(`127.0.0.1:${m.port}`)}).`);
   }
 
-  /** T3 Code's first page for who is not let in yet: its link, at the address that was asked. With no link its own page comes, which asks for one. */
-  async function letIn(req, res, m) {
-    if (await wantsLink(m.port, stripAccessCookie(req.headers.cookie))) {
-      const hash = await t3.link().then((link) => new URL(link).hash, () => '');
-      if (hash) {
-        res.writeHead(302, { Location: `/pair${hash}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Length': 0 });
+  /** The first page of an addon for who is not let in yet: its link, at the address that was asked. With no link its own page comes, which asks for one. */
+  async function letIn(req, res, m, door) {
+    if (await shut(m.port, door, stripAccessCookie(req.headers.cookie))) {
+      const at = await link(door.addon).then((to) => new URL(to), () => null);
+      if (at) {
+        res.writeHead(302, { Location: `${at.pathname}${at.search}${at.hash}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Length': 0 });
         res.end();
         return;
       }
@@ -314,7 +314,8 @@ export function createPreviewProxy(options = {}) {
   }
 
   function handleRequest(req, res, m) {
-    if (m.ok && t3 && m.port === t3.port && req.url === '/' && opensPage(req)) return letIn(req, res, m);
+    const door = m.ok && link && req.url === '/' && opensPage(req) ? routes.now().doors.get(m.port) : null;
+    if (door) return letIn(req, res, m, door);
     return proxied(req, res, m);
   }
 

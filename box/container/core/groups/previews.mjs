@@ -8,7 +8,7 @@ import { readJson, writeJson } from '../../api/files.mjs';
 import { time } from '../../api/words.mjs';
 import { portsOf } from '../ports.mjs';
 import { repoOf } from '../repos.mjs';
-import { addonDirs } from './addons.mjs';
+import { addonDirs, pagesOf } from './addons.mjs';
 import { refuse } from './programs.mjs';
 
 const WEB_PORT = 7681;
@@ -141,7 +141,11 @@ export default (box) => {
     },
     views: {
       address: (q) => address(shared(q.get('port'))),
-      routes() { const t = told(); return { ports: ports().map((port) => ({ port, name: kept.ports[port].name })), domains: domainsOf(t), hosts: t.hosts, flat: t.flat }; },
+      routes() {
+        const t = told();
+        const doors = new Map(pagesOf(env).filter((p) => p.door).map((p) => [p.port, { addon: p.addon, ...p.door }]));
+        return { ports: ports().map((port) => ({ port, name: kept.ports[port].name, ...(doors.has(port) ? { door: doors.get(port) } : {}) })), domains: domainsOf(t), hosts: t.hosts, flat: t.flat };
+      },
     },
     actions: {
       /** `name`: null takes it away, and none given leaves the one it has. */

@@ -22,6 +22,8 @@ export const UNWORDED = {
   mcp_bad_query: 'the page searches only with 2 to 100 characters, so no person meets it',
   // The previews page shares and stops a port of its own list, and says in its own words that it did not go (previews.js)
   bad_port: 'the page sends a port it was given',
+  page_not_installed: 'Settings shows the page of an addon only while it is installed, and reads it again',
+  unknown_page: 'the page of T3 Code asks only for its own, which the image has',
   not_shared: 'only the command asks for the address of one port',
   port_of_the_box: 'the page never offers it',
   bad_domain: 'only the command changes the domains',

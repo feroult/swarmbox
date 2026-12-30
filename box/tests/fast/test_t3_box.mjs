@@ -1,7 +1,7 @@
 // The sessions of the box in T3 Code: the bridge between the real core, with the real Chat engine and a fake agent, and a T3 that behaves as the real
 // one (tests/support/t3). What is written on either side is on the other once.
 import { describe, test } from 'node:test';
-import { answering, doing, opening, say } from '../support/core/kit.mjs';
+import { answering, ask, doing, opening, say } from '../support/core/kit.mjs';
 import { boxAndT3 } from '../support/t3/box.mjs';
 import { assert, sleep, texts, tools, until } from '../support/t3/kit.mjs';
 
@@ -45,7 +45,7 @@ test('a thread begun in T3 is a session of the box, in the folder of its project
   const all = await sessions();
   const s = all.find((x) => x.opened_by && x.opened_by.client === 't3');
   assert.deepEqual([all.length, s.agent, s.folder, s.view], [before + 1, 'demo', { root: 'home', path: '' }, 'chat']);
-  assert.deepEqual(t.options.map((o) => [o.configId, o.currentValue, o.options.map((x) => x.name)]), [['model', 'demo', ['Demo']]]);
+  assert.deepEqual(t.options.map((o) => [o.configId, o.currentValue, o.options.map((x) => x.name)]), [['model', 'demo', ['Demo']], ['effort', 'default', ['Default', 'Low', 'High']]]);
   await sleep(25);
   assert.equal(t3.sent.some(([id]) => id === t.id), false);
 });
@@ -135,6 +135,31 @@ test('a session that is closed leaves the list of T3, and a thread T3 deleted is
   t3.threads.set(t.id, t);
   await api.act(s.id, 'actions', doing('close'));
   await until(() => u.settled, 'the thread at rest');
+});
+
+test('a session renamed in the box is renamed in T3, and the other way round', async () => {
+  const s = await open('to be named', { title: 'First name' });
+  const t = await t3.of('to be named');
+  await t.over();
+  await api.patch(`/v1/sessions/${s.id}`, ask({ title: 'Second name' }));
+  await until(() => t.title === 'Second name', 'the name in T3');
+  t3.names(t.id, 'Third name');
+  await until(async () => (await api.session(s.id)).title === 'Third name', 'the name in the box');
+});
+
+test('the effort of a session is that of its thread, both ways, and one that begins in T3 has the one chosen there from its first message', async () => {
+  const effort = async (s) => (await api.get(`/v1/sessions/${s.id}/conversation`)).live.effort;
+  const s = await open('think about it');
+  const t = await t3.of('think about it');
+  await t.over();
+  await api.patch(`/v1/sessions/${s.id}`, ask({ effort: 'high' }));
+  await until(() => t.effort === 'high', 'the effort in T3');
+  t3.picks(t.id, 'demo', 'low');
+  await until(async () => await effort(s) === 'low', 'the effort in the box');
+  const mine = begin({ effort: 'high' });
+  await mine.over(await mine.say('begun with much effort'));
+  const own = (await sessions()).find((x) => x.title === 'begun with much effort');
+  assert.deepEqual([await effort(own), mine.effort], ['high', 'high']);
 });
 
 test('a session opened with no message has its thread, and what is written later goes on in it', async () => {

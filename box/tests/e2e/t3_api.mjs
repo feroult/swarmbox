@@ -1,0 +1,131 @@
+// What the bridge uses of T3 Code that T3 did not make for others, on the real program with an agent of ours: no box, no model, no login (t3_api.sh). To be
+// run before another VERSION in container/addons/t3/addon.conf.
+import { execFileSync } from 'node:child_process';
+import net from 'node:net';
+import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { effortOption } from '../../container/t3/shape.mjs';
+import { T3 } from '../../container/t3/t3.mjs';
+import { assert, fs, path, sleep, until } from '../support/api/kit.mjs';
+
+const ME = fileURLToPath(import.meta.url);
+if (process.argv[3] === 'agent') { await agent(process.argv[2]); } else await main(process.argv[2]);
+
+/** The agent T3 starts: it says where it works, and takes a while when it is asked to. */
+async function agent(log) {
+  const out = (o) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...o })}\n`);
+  const cwd = new Map();
+  let n = 0;
+  let model = 'one';
+  let effort = null;
+  readline.createInterface({ input: process.stdin }).on('line', (l) => {
+    const { id, method, params: p = {} } = JSON.parse(l);
+    if (!method) return;
+    fs.appendFileSync(log, `${JSON.stringify([process.env.T3CODE_THREAD_ID || null, method, p.cwd || null])}\n`);
+    const up = (update) => out({ method: 'session/update', params: { sessionId: p.sessionId, update } });
+    if (method === 'session/set_config_option') { if (p.configId === 'model') model = p.value; else effort = p.value; }
+    const options = { configOptions: [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: model, options: [{ value: 'one', name: 'One' }, { value: 'two', name: 'Two' }] }, effortOption(model === 'one' ? ['low', 'high'] : ['max'])] };
+    let result = {};
+    if (method === 'initialize') result = { protocolVersion: 2, info: { name: 'probe', title: 'Probe', version: '1' }, capabilities: { session: { prompt: { image: {} } } } };
+    if (method === 'session/new') { const sessionId = `s-${process.pid}-${(n += 1)}`; cwd.set(sessionId, p.cwd); result = { sessionId, ...options }; }
+    if (method === 'session/resume') { cwd.set(p.sessionId, p.cwd); result = options; }
+    if (method === 'session/set_config_option') result = options;
+    if (method === 'session/list') result = { sessions: [] };
+    if (id !== undefined) out({ id, result });
+    if (method !== 'session/prompt') return;
+    const slow = p.prompt.some((b) => /slowly/.test(b.text || ''));
+    setImmediate(() => { up({ sessionUpdate: 'user_message', messageId: `u-${Date.now()}`, content: p.prompt }); up({ sessionUpdate: 'state_update', state: 'running' }); });
+    setTimeout(() => {
+      up({ sessionUpdate: 'agent_message', messageId: `m-${Date.now()}`, content: [{ type: 'text', text: `${effort ? `With effort ${effort} ` : ''}I work in ${cwd.get(p.sessionId)}` }] });
+      up({ sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
+    }, slow ? 4000 : 50);
+  });
+}
+
+async function main(bin) {
+  const dir = fs.mkdtempSync('/tmp/swarmbox-test-t3.');
+  const [repo, wt, log, worktrees] = ['repo', 'wt', 'asked', 'worktrees'].map((x) => path.join(dir, x));
+  const env = { PATH: process.env.PATH, HOME: dir, LANG: 'C.UTF-8', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  const git = (...a) => execFileSync('git', a, { env, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main', repo);
+  git('-C', repo, 'commit', '-q', '--allow-empty', '-m', 'one');
+  git('-C', repo, 'branch', 'develop');
+  git('-C', repo, 'worktree', 'add', '-q', '-b', 'sb/wt-1', wt);
+  const port = await new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => ok(p)); }); });
+  const t3 = new T3({ bin, dir: path.join(dir, 't3'), socketPath: 'x', port, env, log: (l) => console.log('LOG', l) });
+  t3.configure('x', worktrees);
+  const file = path.join(t3.home, 'userdata', 'settings.json');
+  const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+  settings.providerInstances.swarmbox.config.commandArgs = [ME, log, 'agent'];
+  fs.writeFileSync(file, JSON.stringify(settings));
+  let failed = 0;
+  const step = async (name, f) => { const at = Date.now(); try { await f(); console.log('PASS', name, `${Date.now() - at} ms`); } catch (err) { failed += 1; console.log('FAIL', name, String(err.stack).slice(0, 900)); } };
+  const threads = new Map();
+  const start = (words, title) => until(() => t3.start({ folder: repo, owner: '', model: 'one', title, words }).catch(() => null), 'a thread', 30000);
+  const show = async (id) => JSON.parse(await t3.run(['thread', 'show', id, '--json']));
+  const said = (id, what) => until(async () => { const s = await show(id); return s.thread.activeRunId === null && what.test(s.messages.at(-1)?.text || '') && s; }, `${what}`, 20000);
+  const placed = (id, at) => until(() => t3.place(id, at).then(() => true, () => false), 'the folder', 15000);
+  try {
+    t3.serve();
+    t3.follow((x) => threads.set(x.id, x));
+    await until(() => threads.size || t3.server.ws, 'T3', 30000);
+    const id = await start('slowly', 'First');
+    await step('a folder is refused during a turn, which goes on to its end', async () => {
+      await until(() => fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes(`"${id}","session/prompt"`), 'the turn');
+      await sleep(300);
+      await assert.rejects(t3.place(id, { folder: wt, branch: 'sb/wt-1', base: 'develop' }));
+      await said(id, new RegExp(`I work in ${repo}$`));
+    });
+    await step('between two turns the thread moves to the worktree, and the same session goes on there', async () => {
+      await placed(id, { folder: wt, branch: 'sb/wt-1', base: 'develop' });
+      assert.equal(await t3.send(id, 'and now'), true);
+      await said(id, new RegExp(`I work in ${wt}$`));
+      const mine = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter(([thread]) => thread === id);
+      assert.deepEqual(mine.filter(([, m]) => /new|resume/.test(m)), [[id, 'session/new', repo], [id, 'session/resume', wt]]);
+    });
+    await step('a name is told both ways, with numbers that grow', async () => {
+      const n = await t3.rename(id, 'Second');
+      const x = await until(() => threads.get(id)?.title === 'Second' && threads.get(id), 'the name');
+      assert.ok(x.sequence >= n, `${x.sequence} ${n}`);
+    });
+    await step('another agent chosen is told, and the one it had is put back, also during a turn', async () => {
+      const pick = (model) => t3.server.dispatch('thread.model-selection.set', { threadId: id, modelSelection: { instanceId: 'swarmbox', model } });
+      const is = (model) => until(() => threads.get(id)?.chosen.model === model, `the agent ${model}`);
+      await pick('two');
+      await is('two');
+      await t3.choose(id, 'one');
+      await is('one');
+      await t3.send(id, 'slowly');
+      await until(() => fs.readFileSync(log, 'utf8').trim().split('\n').filter((l) => l.includes(`"${id}","session/prompt"`)).length === 3, 'the turn');
+      await pick('two');
+      await is('two');
+      await t3.choose(id, 'one');
+      await is('one');
+      await said(id, /I work in /);
+    });
+    await step('T3 has the effort of each agent apart, and that of a thread reaches the agent and is of no other thread', async () => {
+      const kept = path.join(t3.home, 'caches');
+      const levels = () => { const f = fs.readdirSync(kept).find((x) => x.startsWith('acp-model-options')); return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(kept, f), 'utf8')).models).map(([k, [o]]) => [k, [o.currentValue, ...o.options.map((x) => x.id)]])); };
+      await t3.choose(id, 'one', 'high');
+      await until(() => threads.get(id).chosen.effort === 'high', 'the effort');
+      await t3.send(id, 'think');
+      await said(id, /^With effort high I work/);
+      assert.deepEqual(levels(), { one: ['default', 'default', 'low', 'high'], two: ['default', 'default', 'max'] });
+      await t3.choose(id, 'one', null);
+      await until(() => threads.get(id).chosen.effort === null, 'no effort');
+    });
+    await step('a thread goes back to its project', async () => { await placed(id, null); await t3.send(id, 'back'); await said(id, new RegExp(`I work in ${repo}$`)); });
+    await step('a worktree of T3 is in the folder of the box, and says the branch it is from', async () => {
+      const other = (await t3.run(['thread', 'start', repo, 'hello', '--provider', 'swarmbox', '--model', 'one', '--worktree', 'develop', '--title', 'Third'])).trim().split('\n').at(-1).trim();
+      const s = await said(other, /I work in /);
+      const folder = s.messages.at(-1).text.replace('I work in ', '');
+      assert.equal(path.dirname(folder), path.join(worktrees, 'repo'));
+      assert.deepEqual(await t3.made(folder), { base: 'develop' });
+    });
+  } finally {
+    await t3.stop();
+    await sleep(200);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  process.exit(failed ? 1 : 0);
+}

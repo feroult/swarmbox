@@ -41,7 +41,7 @@ await serve({
     const check = checker(path.join(path.dirname(fileURLToPath(import.meta.url)), 'contract'));
     const routes = createPreviewRoutes({ read: async () => (await core.get('/v1/previews/routes')).state });
     const previews = createPreviewProxy({ routes, reservedPorts: [7681, port, Number(env.SWARMBOX_WEB_PORT) || 7681],
-      t3: { port: Number(env.SWARMBOX_T3_PORT) || 3773, link: async () => (await core.ask('/v1/t3/actions', { action: 'pair', target: null, args: {} })).result.link } });
+      link: async (addon) => (await core.ask('/v1/pages/actions', { action: 'pair', target: addon, args: {} })).result.link });
     let visitedAt = 0;
     const visited = () => {
       if (Date.now() - visitedAt < TRAFFIC_EVERY_MS) return;

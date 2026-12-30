@@ -110,6 +110,7 @@ Besides `create`, `status`, `merge`, `remove`, `cleanup`, `repo-status`, `fetch`
 | `sync PATH [--base REF] [--rebase]` | brings a clean worktree up to its base by merge or rebase; aborts cleanly on a conflict, and refuses while another Git operation is in progress there |
 | `push DIR [--stream]` | pushes the current branch to its upstream (or `origin`); `--stream` passes Git's progress and the pre-push hook's output as they come |
 | `undo-merge DIR` | undoes the last merge SwarmBox made in that repository, only while `HEAD` has not moved and the tree is clean |
+| `adopt PATH [--base REF]` | a worktree another program made under the worktree root becomes one of the box, with the branch it goes back to and the local files a new one gets |
 | `scan` | every folder under the worktree root: the worktrees Git knows (one without a record gets one back) and the orphans it does not |
 | `remove-orphan PATH` | deletes one orphan folder found by `scan` |
 

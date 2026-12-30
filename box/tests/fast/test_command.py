@@ -198,9 +198,9 @@ class Box(OneBox, unittest.TestCase):
 
     def test_t3_code_that_is_not_there_says_how_it_comes(self):
         self.assertIn("swarmbox addon install t3", self.ok("t3"))
-        self.assertEqual(contract.errors("group-state", {"group": "t3", "view": None, "state": self.ok("t3", "status", "--json")}, "box-v1"), [])
+        self.assertEqual(self.ok("t3", "status", "--json")["state"], "absent")
         for word in ("open", "pair", "restart"):
-            self.no("t3_not_installed", "t3", word)
+            self.no("unknown_page", "t3", word)
 
     def test_a_refusal_is_the_core_s(self):
         for argv, code in ((("share", "7681"), "port_of_the_box"), (("share", "x"), "bad_port"), (("share", "3030", "--name", "www"), "bad_name"), (("url", "3030"), "not_shared"), (("domain", "add"), "bad_domain")):

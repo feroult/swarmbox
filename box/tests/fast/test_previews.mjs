@@ -127,16 +127,18 @@ const H = await startHarness({ connectTimeoutMs: 50, headerTimeoutMs: 2000 });
 const Q = await startHarness({ connectTimeoutMs: 50, headerTimeoutMs: 80 });
 after(() => { H.close(); Q.close(); });
 
-/** T3 Code as the proxy sees it: it knows one cookie, and says so. */
-async function t3World(t, { link = async () => 'https://elsewhere.example/pair#token=ONE', says } = {}) {
+/** The page of an addon with a door of its own: it knows one cookie, and says so. */
+async function doorWorld(t, { link = async () => 'https://elsewhere.example/pair#token=ONE', says } = {}) {
   const app = http.createServer((req, res) => {
-    if (req.url !== '/api/auth/session') { res.end('T3'); return; }
-    res.end(says ?? JSON.stringify({ authenticated: req.headers.cookie === 't3=in', auth: { bootstrapMethods: ['one-time-token'] } }));
+    if (req.url !== '/in') { res.end('T3'); return; }
+    res.end(says ?? JSON.stringify({ let_in: req.headers.cookie === 't3=in' }));
   });
   await new Promise((ok) => { app.listen(0, '127.0.0.1', ok); });
   const { port } = app.address();
   const links = [];
-  const proxy = createPreviewProxy({ routes: createPreviewRoutes({ read: async () => ({ ports: [], domains: [], hosts: [], flat: [] }) }), t3: { port, link: () => { links.push(1); return link(); } } });
+  const routes = createPreviewRoutes({ read: async () => ({ ports: [{ port, name: 't3', door: { addon: 't3', path: '/in', field: 'let_in' } }], domains: [], hosts: [], flat: [] }) });
+  await routes.read();
+  const proxy = createPreviewProxy({ routes, link: (addon) => { links.push(addon); return link(); } });
   const front = http.createServer((req, res) => proxy.handleRequest(req, res, { ok: true, port, parent: 'localhost', host: 't3.localhost' }));
   await new Promise((ok) => { front.listen(0, '127.0.0.1', ok); });
   t.after(() => { for (const s of [app, front]) { s.close(); s.closeAllConnections(); } });
@@ -146,8 +148,8 @@ async function t3World(t, { link = async () => 'https://elsewhere.example/pair#t
 const PAGE = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
 
 describe('previews', { concurrency: true }, () => {
-test('who opens T3 Code and is not let in yet gets its link; who is in, and a page that only asks, do not', async (t) => {
-  const w = await t3World(t);
+test('who opens the page of an addon and is not let in yet gets its link; who is in, and a page that only asks, do not', async (t) => {
+  const w = await doorWorld(t);
   assert.deepEqual(await w.get('/', PAGE), [302, '/pair#token=ONE'], 'at the address that was asked');
   assert.deepEqual(await w.get('/', { accept: 'text/html,*/*' }), [302, '/pair#token=ONE'], 'a browser that does not say how it asks');
   w.links.length = 0;
@@ -156,10 +158,10 @@ test('who opens T3 Code and is not let in yet gets its link; who is in, and a pa
 });
 
 test('with no link, or another program on that port, its own page comes', async (t) => {
-  const none = await t3World(t, { link: async () => { throw new Error('away'); } });
+  const none = await doorWorld(t, { link: async () => { throw new Error('away'); } });
   assert.deepEqual(await none.get('/', PAGE), [200, undefined]);
-  for (const says of ['a site', '{"authenticated": false}', 'null']) {
-    const other = await t3World(t, { says });
+  for (const says of ['a site', '{"let_in": 0}', 'null']) {
+    const other = await doorWorld(t, { says });
     assert.deepEqual([await other.get('/', PAGE), other.links.length], [[200, undefined], 0], says);
   }
 });

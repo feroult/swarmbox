@@ -23,10 +23,10 @@ test('T3 Code is started once there is an agent, and hears of one that comes lat
   const dir = tempDir(t, 'sbm-');
   const [sock, state] = [path.join(dir, 'run'), path.join(dir, 'state')];
   const bin = path.join(dir, 't3');
-  fs.writeFileSync(bin, `#!/bin/sh\necho "$1" >> ${dir}/began\nexec sleep 600\n`, { mode: 0o755 });
+  fs.writeFileSync(bin, `#!/bin/sh\n[ "$1" = serve ] || exit 1\necho "$1" >> ${dir}/began\nexec sleep 600\n`, { mode: 0o755 });
   const core = await block(t, path.join(sock, 'core', 'box.sock'), { '/v1': { agents: [], journal: { head: 'x:0' } }, '/v1/sessions': { sessions: [], next: null } });
   await block(t, path.join(sock, 'bots', 'bots.sock'), { '/v1': { bots: [], journal: { head: 'x:0' } } });
-  const p = spawn(process.execPath, [path.join(T3, 'main.mjs')], { env: { PATH: process.env.PATH, HOME: dir, SB_RUN_DIR: sock, SB_STATE_DIR: state, SWARMBOX_TEST_T3_BIN: bin }, stdio: 'ignore' });
+  const p = spawn(process.execPath, [path.join(T3, 'main.mjs')], { env: { PATH: process.env.PATH, HOME: dir, SB_RUN_DIR: sock, SB_STATE_DIR: state, SWARMBOX_TEST_T3_BIN: bin, SWARMBOX_T3_PORT: '1' }, stdio: 'ignore' });
   const gone = new Promise((ok) => { p.on('exit', ok); });
   t.after(() => p.kill('SIGKILL'));
   const file = path.join(state, 't3', 'home', 'userdata', 'settings.json');
@@ -52,7 +52,7 @@ test('T3 Code gets its address when it starts, and gives it back when it is remo
   const dir = tempDir(t, 'sbm-');
   const [sock, bin] = [path.join(dir, 'run'), path.join(dir, 't3')];
   fs.writeFileSync(bin, '#!/bin/sh\nexec sleep 600\n', { mode: 0o755 });
-  const core = await block(t, path.join(sock, 'core', 'box.sock'), { '/v1': { agents: [agent('a')], journal: { head: 'x:0' } }, '/v1/sessions': { sessions: [], next: null }, '/v1/t3/actions': { result: {} }, '/v1/previews/actions': { result: {} } });
+  const core = await block(t, path.join(sock, 'core', 'box.sock'), { '/v1': { agents: [agent('a')], journal: { head: 'x:0' } }, '/v1/sessions': { sessions: [], next: null }, '/v1/pages/actions': { result: {} }, '/v1/previews/actions': { result: {} } });
   await block(t, path.join(sock, 'bots', 'bots.sock'), { '/v1': { bots: [], journal: { head: 'x:0' } } });
   const p = spawn(process.execPath, [path.join(T3, 'main.mjs')], { env: { PATH: process.env.PATH, HOME: dir, SB_RUN_DIR: sock, SB_STATE_DIR: path.join(dir, 'state'), SWARMBOX_TEST_T3_BIN: bin, SWARMBOX_TEST_T3_LOOK_MS: '20', SWARMBOX_T3_PORT: '4773' }, stdio: 'ignore' });
   const gone = new Promise((ok) => { p.on('exit', ok); });
@@ -60,7 +60,7 @@ test('T3 Code gets its address when it starts, and gives it back when it is remo
   await until(() => core.acts.length === 1, 'its address');
   fs.rmSync(bin);
   assert.equal(await gone, 0);
-  assert.deepEqual(core.acts, [['/v1/t3/actions', 'share', null], ['/v1/previews/actions', 'stop', '4773']]);
+  assert.deepEqual(core.acts, [['/v1/pages/actions', 'share', 't3'], ['/v1/previews/actions', 'stop', '4773']]);
 });
 
 test('an agent of T3 with no bridge says so and fails; the command says how it is used', async (t) => {
@@ -78,7 +78,7 @@ test('the link is the one T3 gives; one that it does not give is told in the wor
   const t3 = (body) => fs.writeFileSync(bin, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   t3('[ "$SWARMBOX_T3_ITSELF" = 1 ] && echo "{\\"id\\": \\"x\\", \\"pairUrl\\": \\"$9/pair#token=$5$T3CODE_HOME\\"}"');
   const given = await link();
-  assert.deepEqual([given.code, JSON.parse(given.out)], [0, { pairUrl: `https://t3.example.com/pair#token=15m${dir}/t3/home` }], given.err);
+  assert.deepEqual([given.code, JSON.parse(given.out)], [0, { link: `https://t3.example.com/pair#token=15m${dir}/t3/home` }], given.err);
   t3('echo "the store is locked" >&2; exit 1');
   assert.deepEqual(await link(), { code: 1, out: '', err: 'swarmbox-t3: the store is locked\n' });
   t3('exit 1');

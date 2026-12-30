@@ -75,6 +75,10 @@ class Addon(unittest.TestCase):
             self.assertEqual(call(*argv), ["box", "t3", word], argv)
         for argv in (["thread", "list"], ["serve", "--help"], ["--version"], ["project", "add", self.dir]):
             self.assertNotEqual(call(*argv)[:1], ["box"], argv)
+        for argv in (["connect"], ["connect", "--for", "a@example.com"]):
+            r = subprocess.run([t3] + argv, env=self.env, capture_output=True, text=True, timeout=10)
+            self.assertEqual((r.returncode, r.stdout, "t3 connect link" in r.stderr), (1, "", True), argv)
+        self.assertEqual(call("connect", "status")[1:], ["connect", "status"])
         self.assertEqual(call("serve", SWARMBOX_T3_ITSELF="1")[1:], ["serve"])
 
     def test_an_install_of_before_gets_the_launcher_of_this_box(self):

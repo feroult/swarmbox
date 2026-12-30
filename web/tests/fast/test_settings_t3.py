@@ -15,11 +15,11 @@ PAGE = r"""
 globalThis.location = { hostname: 'studio.example.com', host: 'studio.example.com', port: '', origin: 'https://studio.example.com', href: 'https://studio.example.com/' };
 state.settingsOpen = true; state.settingsSection = 't3';
 const urls = { public: ['https://t3.example.com/'], local: ['http://t3.localhost:7681/'] };
-let now = { state: 'up', installed: true, version: '0.1', port: 3773, urls };
+let now = { addon: 't3', state: 'up', installed: true, version: '0.1', port: 3773, urls };
 const done = [];
 const addon = (installed) => { state.boxConfig = { ...(state.boxConfig || {}), addons: [{ name: 't3', installed, version: installed ? '0.1' : null, description: '' }] }; };
 globalThis.answer = (m, url, body) => {
-  if (m === 'GET') return { status: 200, body: { group: 't3', view: null, state: now } };
+  if (m === 'GET') return { status: 200, body: { group: 'pages', view: null, state: { pages: [now] } } };
   done.push([url, body.action]);
   if (body.action === 'share') now = { ...now, urls };
   return { status: 200, body: { result: {}, job: null } };
@@ -62,7 +62,7 @@ urls.public = [];
 await byId('t3-share').click(); await tick(20);
 console.log(JSON.stringify({ before, after: Boolean(byId('t3-open')), home: Boolean(byId('t3-home-only')), done }));
 """)
-        self.assertEqual(got, {"before": False, "after": True, "home": True, "done": [["/box/v1/t3/actions", "share"]]})
+        self.assertEqual(got, {"before": False, "after": True, "home": True, "done": [["/box/v1/pages/actions", "share"]]})
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ so multiple coding agents can work concurrently on the same repository without c
   swarmbox-worktree scan
   swarmbox-worktree remove-orphan PATH
   swarmbox-worktree create DIR [--base REF] [--branch NAME] [--no-copy-env]
+  swarmbox-worktree adopt PATH [--base REF]
   swarmbox-worktree status PATH [--base REF] [--commits N] [--files N]
   swarmbox-worktree diff PATH [--base REF] [--file FILE]
   swarmbox-worktree sync PATH [--base REF] [--rebase]
@@ -1077,6 +1078,31 @@ def _adopt_meta(root, top, repo_root, meta_ids):
     _save_meta(root, rec)
     meta_ids.add(wt_id)
     return rec
+
+
+def adopt_worktree(target_path, base=None, env=None):
+    """A worktree another program made under the worktree root, as if create_worktree had: its record, with the base it was made from,
+    and what a new worktree gets from the main checkout. One that create_worktree made keeps its record."""
+    root = worktree_root(env)
+    top = _worktree_top(_real(os.path.expanduser(str(target_path))))
+    if not top:
+        raise WorktreeError("not_a_worktree", "not the folder of a git worktree: %s" % target_path)
+    path, repo_root = top
+    if not _is_under(path, root):
+        raise WorktreeError("not_managed", "not under %s: %s" % (root, path))
+    base_ref = (base or "").strip()
+    if base_ref and (base_ref.startswith("-") or not _base_exists(repo_root, base_ref)):
+        raise WorktreeError("bad_base", "cannot resolve base ref %r" % base_ref)
+    meta = _load_all_meta(root)
+    rec, stacks = meta.get(path), []
+    if not rec:
+        rec = _adopt_meta(root, path, repo_root, {m.get("id") for m in meta.values()})
+        _copy_local_files(repo_root, path, copy_env=read_prefs(env)["copy_env"])
+        stacks = _adopt_stacks(repo_root, path, env)
+    if base_ref and rec.get("adopted") and rec.get("base") != base_ref:
+        rec = {**rec, "base": base_ref}
+        _save_meta(root, rec)
+    return {"ok": True, **rec, "branch": _current_branch(path) or rec.get("branch"), "stacks": stacks}
 
 
 def scan_worktrees(env=None):
@@ -2695,6 +2721,11 @@ def run_cli(argv, env=None):
             copy_env=False if "--no-copy-env" in opts else None,
             env=env,
         )
+    if cmd == "adopt":
+        opts, rest = _parse_args(a, ("--base",), ())
+        if len(rest) != 1:
+            raise WorktreeError("usage", "usage: adopt PATH [--base REF]")
+        return adopt_worktree(rest[0], base=opts.get("--base"), env=env)
     if cmd == "status":
         opts, rest = _parse_args(a, ("--base", "--commits", "--files"), ())
         if len(rest) != 1:

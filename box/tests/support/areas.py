@@ -323,7 +323,7 @@ AREAS = {
         "test_t3_sides.mjs",
         "test_t3_service.py",
         "test_addon_t3.py",
-        "test_core_t3.mjs",
+        "test_core_pages.mjs",
     ),
     "release": (
         "test_changelog_fragments.py",

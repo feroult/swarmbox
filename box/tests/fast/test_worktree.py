@@ -345,6 +345,29 @@ class ScanAndOrphans(WorktreeCase):
         old = os.stat(path).st_mtime - 2 * wt.SCAN_MIN_AGE
         os.utime(path, (old, old))
 
+    def test_a_worktree_of_another_program_is_adopted_with_its_base(self):
+        git(self.repo, "branch", "develop")
+        with open(os.path.join(self.repo, ".env"), "w", encoding="utf-8") as f:
+            f.write("A=1\n")
+        path = os.path.join(wt.worktree_root(self.env), "shop-api", "other-1")
+        git(self.repo, "worktree", "add", "-q", "-b", "other/one", path, "develop")
+        r = wt.adopt_worktree(path, base="develop", env=self.env)
+        self.assertEqual((r["branch"], r["base"], os.path.exists(os.path.join(path, ".env"))), ("other/one", "develop", True))
+        st = wt.status_worktree(path, env=self.env)
+        self.assertEqual((st["managed"], st["base"]), (True, "develop"))
+        self.assertEqual(wt.adopt_worktree(path, env=self.env)["base"], "develop", "again, with no base: as it was")
+
+    def test_only_a_worktree_of_the_root_is_adopted_and_one_of_the_box_keeps_its_base(self):
+        git(self.repo, "branch", "develop")
+        made = wt.create_worktree(self.repo, env=self.env)
+        self.assertEqual(wt.adopt_worktree(made["path"], base="develop", env=self.env)["base"], "main")
+        away = os.path.join(self.tmp, "away")
+        git(self.repo, "worktree", "add", "-q", "-b", "away", away)
+        for path, base, code in ((away, None, "not_managed"), (self.repo, None, "not_a_worktree"), (made["path"], "nope", "bad_base")):
+            with self.assertRaises(wt.WorktreeError) as e:
+                wt.adopt_worktree(path, base=base, env=self.env)
+            self.assertEqual(e.exception.code, code)
+
     def test_a_worktree_that_lost_its_record_is_listed_again(self):
         made = wt.create_worktree(self.repo, env=self.env)
         self._age(made["path"])

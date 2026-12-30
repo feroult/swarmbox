@@ -16,6 +16,7 @@ import mcp from './mcp.mjs';
 import models from './models.mjs';
 import overview from './overview.mjs';
 import packages from './packages.mjs';
+import pages from './pages.mjs';
 import power from './power.mjs';
 import previews from './previews.mjs';
 import repositories from './repositories.mjs';
@@ -24,12 +25,11 @@ import settings from './settings.mjs';
 import show from './show.mjs';
 import stacks from './stacks.mjs';
 import storage from './storage.mjs';
-import t3 from './t3.mjs';
 import traces from './traces.mjs';
 import usage from './usage.mjs';
 import worktrees from './worktrees.mjs';
 
-const ALL = { addons, agents, box, browser, clients, containers, files, folders, logins, mcp, models, overview, packages, power, previews, repositories, screens, settings, show, stacks, storage, t3, traces, usage, worktrees };
+const ALL = { addons, agents, box, browser, clients, containers, files, folders, logins, mcp, models, overview, packages, pages, power, previews, repositories, screens, settings, show, stacks, storage, traces, usage, worktrees };
 export function groupsOf(tools) {
   const made = {};
   tools.read = (name) => made[name].read();
