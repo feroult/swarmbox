@@ -56,17 +56,18 @@ class Layout(unittest.TestCase):
     def test_every_fast_file_runs_in_the_environment_of_a_ci_runner(self):
         # support/clean_env.py: by itself, by helpers.py or by another file that has it
         def imports(name):
-            for layer in ("support", "fast"):
-                if os.path.exists(os.path.join(TESTS, layer, name + ".py")):
-                    return set(re.findall(r"(?m)^(?:import|from) (\w+)", read("tests", layer, name + ".py")))
+            for path in (os.path.join(TESTS, "support", name + ".py"), os.path.join(TESTS, "fast", name + ".py"), test_path("web/fast/%s.py" % name)):
+                if os.path.exists(path):
+                    with open(path, encoding="utf-8") as f:
+                        return set(re.findall(r"(?m)^(?:import|from) (\w+)", f.read()))
             return set()
-        for f in names("fast"):
+        for f in names("fast") + [f for f in os.listdir(os.path.join(WEB, "tests", "fast")) if f.endswith(".py")]:
             seen, left = set(), [f[:-3]]
             while left and "clean_env" not in seen:
                 one = left.pop()
                 seen.add(one)
                 left.extend(imports(one) - seen)
-            self.assertIn("clean_env", seen, "tests/fast/%s: `import clean_env` before the code of the box, or it reads the box it runs in" % f)
+            self.assertIn("clean_env", seen, "%s: `import clean_env` before the code of the box, or it reads the box it runs in" % f)
 
     def test_the_macos_list_names_existing_fast_files(self):
         listed = [ln.split("#")[0].strip() for ln in read("tests", "support", "macos.list").splitlines()]

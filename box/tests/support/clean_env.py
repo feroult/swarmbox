@@ -13,7 +13,8 @@ import shutil
 import sys
 import tempfile
 
-FAST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fast")
+_BOX = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+FAST = (os.path.join(_BOX, "tests", "fast"), os.path.join(os.path.dirname(_BOX), "web", "tests", "fast"))   # the box's, and those of the pages
 KEEP = ("PATH", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "USER", "LOGNAME")
 # the switches of the suite (tests/README.md), and those of python for a run by hand
 SWITCHES = ("SWARMBOX_TEST", "SWARMBOX_RUNNER_", "SWARMBOX_IMAGE_", "SWARMBOX_REAL_", "SB_TEST_", "PYTHON")
@@ -23,7 +24,7 @@ OF_THE_BOX = ("hc", "herdr-core", "swarmbox")
 
 
 def is_fast(path):
-    return os.path.dirname(os.path.abspath(path)) == FAST
+    return os.path.dirname(os.path.abspath(path)) in FAST
 
 
 def _of_the_box(folder, name):
