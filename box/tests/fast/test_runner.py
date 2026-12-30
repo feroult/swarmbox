@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 import areas  # noqa: E402
+import reads  # noqa: E402
 import runner as runner_mod  # noqa: E402
 
 # the runners these tests start never write the timing cache of the user (a test that needs one points it at a temporary file)
@@ -743,6 +744,200 @@ class ChangedPaths(unittest.TestCase):
 
 
 @unittest.skipUnless(runner_mod.USE_FORK, "the timings are measured in the forked child (Linux)")
+class Reads(unittest.TestCase):
+    """The selection of `loop` by what each test read (support/reads.py)."""
+
+    def setUp(self):
+        self.root, self.cache = tempfile.mkdtemp(), tempfile.mkdtemp()
+        for d in (self.root, self.cache):
+            self.addCleanup(shutil.rmtree, d, True)
+        self.put("a.txt", "a")
+        self.put("d/one", "")
+
+    def put(self, name, text):
+        path = os.path.join(self.root, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+        return path
+
+    def memory(self):
+        return reads.Memory(os.path.join(self.cache, "m.json"), self.root)
+
+    def why(self):
+        return self.memory().why("t")
+
+    def learn(self, passed=True, text="R a.txt\nE gone\nL d\n", meanwhile=None):
+        m = self.memory()
+        began = time.time() + 5      # all that is here is of before
+        if meanwhile:
+            meanwhile()
+            began = 0
+        m.learn({"t": (passed, text)}, began)
+
+    def test_a_file_runs_again_when_something_it_read_listed_or_asked_about_is_different(self):
+        self.assertEqual(self.why(), "new")
+        self.learn()
+        self.assertIsNone(self.why())
+        for name, text, why, back in (("a.txt", "b", "R a.txt", "a"), ("gone", "", "E gone", None), ("d/two", "", "L d", None)):
+            self.put(name, text)
+            self.assertEqual(self.why(), why)
+            self.put(name, back) if back else os.unlink(os.path.join(self.root, name))
+            self.assertIsNone(self.why(), "%s is as it was" % name)
+        self.put("d/one", "what is in a file that was only listed is not read")
+        self.assertIsNone(self.why())
+        os.chmod(os.path.join(self.root, "a.txt"), 0o700)
+        self.assertEqual(self.why(), "R a.txt")
+
+    def test_what_a_name_is_counts_where_it_was_only_asked_about_or_listed(self):
+        def link(to, name):
+            os.symlink(to, os.path.join(self.root, name))
+        for change in (lambda p: self.put("a.txt", "longer"), lambda p: os.chmod(p, 0o600), lambda p: (os.unlink(p), os.mkdir(p)),
+                       lambda p: (os.rename(p, p + "2"), link("a.txt2", "a.txt")), lambda p: (os.unlink(p), link("nowhere", "a.txt"))):
+            os.chmod(self.put("a.txt", "a"), 0o644)
+            self.learn(text="E a.txt\n")
+            self.assertIsNone(self.why())
+            change(os.path.join(self.root, "a.txt"))
+            self.assertEqual(self.why(), "E a.txt")
+            shutil.rmtree(self.root)
+        self.put("d/one", "")
+        self.learn(text="L d\n")
+        os.unlink(os.path.join(self.root, "d/one"))
+        os.mkdir(os.path.join(self.root, "d/one"))
+        self.assertIsNotNone(self.why(), "the same name, a folder now")
+
+    def test_a_state_it_passed_in_before_is_known_and_a_failure_runs_until_it_passes(self):
+        self.learn()
+        self.put("a.txt", "b")
+        self.learn(passed=False)
+        self.assertEqual(self.why(), "failed")
+        self.learn()
+        self.assertIsNone(self.why())
+        self.put("a.txt", "a")
+        self.assertIsNone(self.why(), "back to the first state")
+
+    def test_what_the_tests_stand_on_is_part_of_the_state(self):
+        with mock.patch.dict(os.environ, SWARMBOX_TEST_X="1"):
+            self.learn()
+            self.assertIsNone(self.why())
+        self.assertEqual(self.why(), "= ", "a switch of the suite")
+        self.learn()
+        with mock.patch.object(reads.shutil, "which", return_value=None):
+            self.assertEqual(self.why(), "= ", "a program a test is skipped without")
+        self.assertIsNone(self.why())
+        with mock.patch.object(reads, "OF_ALL", ("push.list",)):
+            self.assertEqual(self.why(), "= ", "the runner")
+
+    def test_the_switch_and_another_tree_leave_the_selection_to_the_areas(self):
+        for select, root, on in (("reads", "/r/", True), ("areas", "/r/", False), ("reads", "/other/", False), ("reads", None, False)):
+            with mock.patch.dict(os.environ, SWARMBOX_RUNNER_SELECT=select), mock.patch.object(reads, "_followed", return_value=root):
+                self.assertEqual(reads.on("/r"), on and sys.platform.startswith("linux"))
+
+    def test_what_changed_while_the_test_ran_proves_nothing(self):
+        path = os.path.join(self.root, "a.txt")
+
+        def dated():      # as cp -p, rsync -t and an older file moved over it leave it
+            self.put("a.txt", "b")
+            os.utime(path, (1, 1))
+        for name, meanwhile, text in (("edited", dated, "R a.txt\n"), ("deleted", lambda: os.unlink(path), "R a.txt\n"),
+                                      ("made", lambda: self.put("gone", ""), "E gone\n"), ("made in a new folder", lambda: self.put("n/gone", ""), "E n/gone\n"),
+                                      ("listed", lambda: self.put("d/two", ""), "L d\n")):
+            with self.subTest(name):
+                self.put("a.txt", "a")
+                self.learn(text=text, meanwhile=meanwhile)
+                self.assertEqual(self.why(), "failed")
+
+    def test_a_log_that_is_not_whole_and_a_cache_that_is_not_ours_prove_nothing(self):
+        for text in ("", "R a.txt\n! \n", "R a.txt\nR"):
+            self.learn(text=text)
+            self.assertEqual(self.why(), "failed", text)
+        self.learn()
+        with open(os.path.join(self.cache, "m.json")) as f:
+            good = f.read()
+        e = json.loads(good)["files"]["t"]
+        for bad in ("", good[:-9], "[]", "null", "\0", '{"version": 2}', '{"version": 2, "files": []}', '{"version": 2, "files": null}'):
+            self.put(os.path.join(self.cache, "m.json"), bad)
+            self.assertEqual(self.why(), "new", bad)
+        for entry in (None, [], {}, {"failed": False}, {"failed": 0, "passed": e["passed"]}, {"failed": False, "passed": None}, {"failed": False, "passed": [1]},
+                      {"failed": False, "passed": [{}]}, {"failed": False, "passed": [{"": ""}]}, {"failed": False, "passed": [dict(e["passed"][0], R="")]}):
+            self.put(os.path.join(self.cache, "m.json"), json.dumps({"version": reads.VERSION, "files": {"t": entry, "u": e}}))
+            self.assertEqual((self.why(), self.memory().why("u")), ("new", None), entry)
+        self.learn()
+        self.assertIsNone(self.why(), "and it is written again")
+
+    def test_since_adds_the_readers_of_what_differs_and_a_compiled_file_is_its_source(self):
+        self.learn(text="R a.txt\nR lib/__pycache__/m.cpython-313.pyc\nR box/.git/index\n")
+        m = self.memory()
+        self.assertEqual(m.select(["t"]), {})
+        self.assertEqual(m.select(["t"], ["other"]), {})
+        self.assertEqual(m.select(["t"], ["lib/m.py"]), {"t": "lib/m.py"})
+        self.assertEqual(sorted(m.files["t"]["passed"][0]), ["= ", "G ", "R a.txt", "R lib/m.py"])
+
+    CC = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+
+    def test_without_a_compiler_or_with_a_library_that_does_not_load_there_is_none_or_a_new_one(self):
+        with mock.patch.dict(os.environ, SWARMBOX_TEST_READS=self.cache):
+            with mock.patch.object(reads.shutil, "which", return_value=None):
+                self.assertIsNone(reads.library())
+            with mock.patch.object(reads.shutil, "which", return_value="/bin/false"):
+                self.assertIsNone(reads.library())
+            if not (runner_mod.USE_FORK and self.CC):
+                self.skipTest("needs Linux and a C compiler")
+            lib = reads.library()
+            with open(lib, "r+b") as f:
+                f.truncate(3000)
+            self.assertEqual(reads.library(), lib)
+            self.assertTrue(reads._loads(lib), "it was built again")
+
+    @unittest.skipUnless(runner_mod.USE_FORK and CC, "needs Linux and a C compiler")
+    def test_the_real_loop_runs_what_reads_the_edited_file_in_any_program(self):
+        """One file a way to read, list or ask, each about something of its own: all pass, nothing runs, and each edit brings back its own alone."""
+        ways = {      # name: (a python line, what is changed)
+            "sh": ("subprocess.check_output(['sh', '-c', 'cd ../; cat sh.txt'], env={'PATH': '/usr/bin:/bin'})", "sh.txt"),
+            "own": ("open('../own.txt').close()", "own.txt"),
+            "system": ("os.system('cat ../system.txt > /dev/null')", "system.txt"),
+            "dirfd": ("os.stat('dirfd.txt', dir_fd=os.open('..', os.O_RDONLY))", "dirfd.txt"),
+            "link": ("os.readlink('../link')", "link"),
+            "up": ("open('../to/../up.txt').close()", "far/up.txt"),
+            "missing": ("self.assertIsNone(__import__('importlib.util').util.find_spec('sb_missing'))", "box/tests/fast/sb_missing.py"),
+            "fold": ("subprocess.check_call(['ls', '../fold'], stdout=subprocess.DEVNULL)", "fold/new"),
+        }
+        if shutil.which("node"):
+            js = "subprocess.check_call(['node', '-e', %r])"
+            ways.update({"nodelist": (js % "require('fs').readdirSync('../nodelist')", "nodelist/new"), "nodestat": (js % "require('fs').statSync('../nodestat.txt')", "nodestat.txt"),
+                         "noderead": (js % "require('fs').readFileSync('../noderead.txt')", "noderead.txt")})
+        fast = "box/tests/fast/"
+        for name, (line, _) in ways.items():
+            self.put(fast + "test_%s.py" % name, "import os, subprocess, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        %s\nunittest.main()\n" % line)
+        self.put(fast + "test_env.py", "import subprocess, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n"
+                 "        self.assertEqual(subprocess.check_output(['env'], env={'A': '1'}), b'A=1\\n')\nunittest.main()\n")
+        for name in ("sh.txt", "own.txt", "system.txt", "dirfd.txt", "far/up.txt", "far/in/x", "fold/x", "nodelist/x", "nodestat.txt", "noderead.txt"):
+            self.put(name, "a")
+        os.symlink("a.txt", os.path.join(self.root, "link"))
+        os.symlink("far/in", os.path.join(self.root, "to"))
+        other = tempfile.mkdtemp()      # and the tree is reached by a link
+        self.addCleanup(shutil.rmtree, other)
+        os.symlink(self.root, other + "/r")
+        env = dict(os.environ, SWARMBOX_TESTS_DIR=other + "/r/box/tests", SWARMBOX_TEST_READS=self.cache, SWARMBOX_RUNNER_SELECT="reads")
+
+        def loop(*more):
+            r = run("loop", "--no-fail-fast", "-v", *more, env=env)
+            return r.returncode, sorted(re.findall(r"^fast/test_(\w+)\.py (\w+)", r.stdout, re.M))
+        self.assertEqual(loop(), (0, sorted((n, "OK") for n in list(ways) + ["env"])))
+        self.assertEqual(loop(), (0, []))
+        for name, (_, changed) in ways.items():
+            path = os.path.join(self.root, changed)
+            if name == "link":
+                os.unlink(path)
+                os.symlink("own.txt", path)
+            else:
+                self.put(changed, "other")
+        self.assertEqual(loop("--list")[0], 0)
+        rc, ran = loop()
+        self.assertEqual(ran, sorted((n, "FAIL" if n == "missing" else "OK") for n in ways), "each was seen to read what was changed, and the one that reads nothing did not run")
+        self.assertEqual((rc, loop()), (1, (1, [("missing", "FAIL")])), "it failed last time")
+
+
 class Timings(unittest.TestCase):
     def cache(self):
         d = tempfile.mkdtemp(prefix="swarmbox-test-runner-cache.")

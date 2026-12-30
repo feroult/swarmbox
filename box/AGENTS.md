@@ -3,7 +3,7 @@
 The rules of the repository root (`../AGENTS.md`, never touch a live box) apply here too. Every command below runs in `box/`.
 
 ## Test workflow
-- Inner loop (the tests of the changed areas + guards, fail-fast): `sh tests/run.sh loop` (or `--since <ref>`)
+- Inner loop (the tests that read what you changed + guards, fail-fast): `sh tests/run.sh loop` (or `--since <ref>`)
 - Targeted area: `sh tests/run.sh --area <name>` (`addons`, `bots`, `browser`, `chat`, `contracts`, `core`, `gateway`, `guards`, `herdr`, `host`, `mcp`, `models`, `release`, `runner`, `stack`, `start`, `studio-sysop`, `sysop`, `t3`, `tabs`, `voice`, `web`, `worktree`)
 - Single file (`.py` or `.mjs`): `sh tests/run.sh --only <file>` (add `-v` for per-file `OK` lines, `--timings` for slowest files)
 - Before committing: `sh tests/run.sh commit` (the fast tests of `box/tests/fast/` and `web/tests/fast/`, without the few that start chains of real processes: `tests/support/push.list`)

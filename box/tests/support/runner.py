@@ -6,8 +6,10 @@
 Selectors (see tests/README.md):
     fast    tests/fast/test_*      (.py, and .mjs run by node:test) no real multiplexer, browser, podman or network; run in parallel; the default
     commit  fast without what waits for the push (support/push.list: the files and classes that start chains of real processes): for each commit
-    loop    the tests of the changed areas (support/areas.py) and the static guards, or commit when everything's infrastructure changed; implies
-            --fail-fast unless --no-fail-fast is given
+    loop    the tests that read what changed since they last passed (support/reads.py), those that failed, and the static guards; implies
+            --fail-fast unless --no-fail-fast is given. The first time in a home it runs all, to learn what each reads. Without a C compiler, on
+            macOS and with SWARMBOX_RUNNER_SELECT=areas: the tests of the changed areas (support/areas.py), or commit when everything's
+            infrastructure changed
     slow    tests/slow/test_*.py   pty, Chromium, Podman, the image; they skip with a message when a program they need is missing
     smoke   alias for slow
     all     fast, then slow
@@ -16,7 +18,7 @@ Selectors (see tests/README.md):
 Options:
     -j N          files in parallel (default: fast, loop and macos the CPUs up to 8, slow 3, e2e 1; more may be given)
     --area NAME   run tests for named area(s) + guards (repeatable or comma-separated)
-    --since REF   (with loop) what differs from git REF, not only what is uncommitted (alias: --ref REF)
+    --since REF   (with loop) also the tests that read what differs from git REF, passed or not (alias: --ref REF)
     --fail-fast   stop scheduling new jobs and terminate running jobs on the first failing file
     --no-fail-fast disable --fail-fast (e.g. to override loop's default)
     --only LIST   comma-separated file names (a.py,b.py or web/fast/a.mjs); they are searched in the folders of the selector (every folder when no
@@ -61,6 +63,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import areas  # noqa: E402
 import clean_env  # noqa: E402
+import reads  # noqa: E402
 import reap_run  # noqa: E402
 
 TESTS = os.environ.get("SWARMBOX_TESTS_DIR") or os.path.dirname(HERE)
@@ -312,6 +315,8 @@ def select(o):
         fast_files = folder_files("fast")
         repo_root = os.path.dirname(os.path.abspath(TESTS))
         changed, err = areas.git_changed_files(repo_root, since=o["since"])
+        if o.get("reads") and (err is None or o["since"] is None):
+            return _select_by_reads(o, changed or [], fast_files)
         if err is not None:
             if o["since"] is not None:
                 usage("git diff --since %s failed: %s" % (o["since"], err))
@@ -331,6 +336,21 @@ def select(o):
             out.append(fast[n])
         return out
     return folder_files(sel)
+
+
+def _select_by_reads(o, changed, fast_files):
+    """The files that did not pass yet with all they read as it is now, and the guards (see reads.py)."""
+    box = os.path.basename(os.path.dirname(os.path.abspath(TESTS)))      # git_changed_files takes this folder off the paths in it
+    since = [x for p in changed for x in (p, box + "/" + p)] if o["since"] is not None else []
+    why = o["reads"].select(fast_files, since)
+    guards = [f for f in fast_files if os.path.basename(f) in areas.GUARDS]
+    o["first"] = set(f for f, w in why.items() if w == "failed")
+    new = sum(1 for w in why.values() if w == "new")
+    note = "loop: %d changed file(s); %d test files read what changed since they passed" % (len(changed), len(why) - new - len(o["first"]))
+    for n, what in ((len(o["first"]), "did not pass last time"), (new, "not known yet")):
+        note += ", %d %s" % (n, what) if n else ""
+    o["_note"] = note + "; and the guards"
+    return sorted(set(why) | set(guards))
 
 
 def _is_unittest_main_call(stmt):
@@ -583,7 +603,7 @@ def _finish_unit(pid, started, subreaper):
     os._exit(rc)
 
 
-def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
+def _exec_in_child(abs_path, classes, o, close_fds, w_fd, log=None):
     """Run one Python test file (or class shard) inside a freshly forked subreaper child."""
     for fd in close_fds:
         try:
@@ -596,6 +616,8 @@ def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
         os.environ.pop("SWARMBOX_RUNNER_PARALLEL", None)
     if clean_env.is_fast(abs_path):
         o["place"].enter()
+    if log:
+        reads.follow(log)
     try:
         os.setsid()
     except OSError:
@@ -678,7 +700,7 @@ def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
     os._exit(rc)
 
 
-def _exec_mjs_in_child(abs_path, o, close_fds, w_fd):
+def _exec_mjs_in_child(abs_path, o, close_fds, w_fd, log=None):
     """Run one JavaScript (node:test) file inside a freshly forked subreaper child without spawning Python reap_run.py."""
     for fd in close_fds:
         try:
@@ -691,6 +713,8 @@ def _exec_mjs_in_child(abs_path, o, close_fds, w_fd):
         os.environ.pop("SWARMBOX_RUNNER_PARALLEL", None)
     if clean_env.is_fast(abs_path):
         o["place"].enter()
+    if log:
+        reads.follow(log)
     try:
         os.setsid()
     except OSError:
@@ -745,9 +769,9 @@ def _start_task(unit, o, timeout, open_fds):
         pid = os.fork()
         if pid == 0:
             if rel.endswith(".py"):
-                _exec_in_child(abs_path, unit["classes"], o, list(open_fds) + [r_fd], w_fd)
+                _exec_in_child(abs_path, unit["classes"], o, list(open_fds) + [r_fd], w_fd, unit.get("log"))
             else:
-                _exec_mjs_in_child(abs_path, o, list(open_fds) + [r_fd], w_fd)
+                _exec_mjs_in_child(abs_path, o, list(open_fds) + [r_fd], w_fd, unit.get("log"))
         os.close(w_fd)
         os.set_blocking(r_fd, False)
         return {"unit": unit, "pid": pid, "popen": None, "r_fd": r_fd, "chunks": [], "t0": t0, "deadline": deadline, "timed_out": False}
@@ -1088,8 +1112,9 @@ def _failure_lines(text, timed_out, max_lines=60):
     return block
 
 
-def main(argv):
+def main(argv, memory=None):
     o = parse(argv)
+    o["reads"] = memory if o["sel"] == "loop" else None
     files = select(o)
     if o["list"]:
         for f in files:
@@ -1135,8 +1160,13 @@ def main(argv):
     wall0 = time.time()
     if USE_FORK and any(u["file"].endswith(".py") for u in todo):
         preimport()
+    if o.get("reads"):
+        todo.sort(key=lambda u: u["file"] not in o.get("first", ()))      # what failed last time says first whether it still does
+        for i, u in enumerate(todo):
+            u["log"] = os.path.join(o["place"].dir, "reads-%d" % i)
     results = []
     unit_results = []
+    ran_whole = {}
     pending_shards = {}
     active = {}
     selector = selectors.DefaultSelector()
@@ -1194,7 +1224,20 @@ def main(argv):
                 sys.stdout.write("::error title=%s failed::%s\n" % (rel, msg[-6000:]))
         sys.stdout.flush()
 
+    def note_reads(unit, r):
+        try:
+            with open(unit["log"], encoding="utf-8", errors="surrogateescape") as f:
+                text = f.read()
+        except OSError:
+            text = ""
+        seen = ran_whole.setdefault(unit["file"], {"left": unit["shard_count"] * o["repeat"], "passed": True, "text": ""})
+        seen["left"] -= 1
+        seen["passed"] = seen["passed"] and r["rc"] == 0 and bool(text)
+        seen["text"] += text
+
     def on_unit_done(unit, r):
+        if unit.get("log"):
+            note_reads(unit, r)
         r["classes"] = unit["classes"]
         unit_results.append(r)
         if unit["shard_count"] == 1:
@@ -1277,6 +1320,10 @@ def main(argv):
         reached = o["place"].reached()
         busy = max(1.0, os.getloadavg()[0] * 2 / cpus)      # several suites at once: each file takes longer, and none is slow (two processors are often one)
         slow = [x + (_far(x, busy),) for x in over_budget(results)]
+        if o.get("reads"):      # a file that is red here is red for the next loop too; which one reached the machine is not known, so none is known to pass
+            far = set(x[0] for x in slow if x[4])
+            learned = ((f, s["passed"] and os.path.basename(f) not in far, s) for f, s in ran_whole.items())
+            o["reads"].learn(dict((f, (ok, s["text"])) for f, ok, s in learned if (s["left"] == 0 and not reached) or not ok), wall0)
         o["place"].remove()
     save_timings(tpath, unit_results)
 
@@ -1360,6 +1407,11 @@ def _leave(sig, _):
     sys.exit(128 + sig)
 
 
+def _root():
+    """The root of the repository the tests folder is in (<root>/box/tests)."""
+    return os.path.dirname(os.path.dirname(os.path.realpath(TESTS)))
+
+
 def main_keeping_the_terminal(argv):
     """The terminal the runner was started in comes back as it was, whatever a test did to it (belt and braces: the files get no terminal at all)."""
     # A unit that is killed (fail-fast, its time limit) cannot end what its tests started in a session of their own: that comes to this process, which
@@ -1374,7 +1426,7 @@ def main_keeping_the_terminal(argv):
     except (ImportError, OSError, ValueError, termios.error):
         saved = None
     try:
-        return main(argv)
+        return main(argv, reads.Memory(root=_root()) if USE_FORK and reads.on(_root()) else None)
     finally:
         if here:
             reap_run.reap_orphans()
@@ -1386,4 +1438,7 @@ def main_keeping_the_terminal(argv):
 
 
 if __name__ == "__main__":
+    own = os.path.realpath(TESTS) == os.path.realpath(os.path.dirname(HERE)) and os.environ.get("SWARMBOX_TEST_TIMINGS") != ""
+    if "loop" in sys.argv[1:] and USE_FORK and (own or os.environ.get("SWARMBOX_TEST_READS")):
+        reads.begin(sys.argv, _root())
     sys.exit(main_keeping_the_terminal(sys.argv[1:]))
