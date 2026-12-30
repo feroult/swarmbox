@@ -83,6 +83,21 @@
         },
         "framed": true
       }
+    ],
+    "pages": [
+      {
+        "addon": "t3",
+        "port": 3773,
+        "status": "up",
+        "urls": {
+          "public": [
+            "https://t3.example.com/"
+          ],
+          "local": [
+            "http://t3.localhost:7681/"
+          ]
+        }
+      }
     ]
   }
 }

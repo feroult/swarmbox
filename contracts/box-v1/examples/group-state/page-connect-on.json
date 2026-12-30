@@ -1,0 +1,11 @@
+{
+  "group": "pages",
+  "view": "connect",
+  "state": {
+    "addon": "t3",
+    "state": "on",
+    "sign_in": null,
+    "account": "person@example.com",
+    "message": null
+  }
+}

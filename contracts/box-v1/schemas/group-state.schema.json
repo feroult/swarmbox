@@ -804,7 +804,8 @@
             "required": [
               "domains",
               "hosts",
-              "previews"
+              "previews",
+              "pages"
             ],
             "properties": {
               "domains": {
@@ -988,6 +989,66 @@
                     "framed": {
                       "description": "false: its page refuses to be shown in a frame of another address, so it opens in a tab of its own.",
                       "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "pages": {
+                "description": "The pages of installed addons (group `pages`), at the same addresses as a preview but none of them: nobody shares or stops one here. A link to one opens in a tab.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "addon",
+                    "port",
+                    "status",
+                    "urls"
+                  ],
+                  "properties": {
+                    "addon": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "port": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65535
+                    },
+                    "status": {
+                      "description": "Asked now: up: it answers HTTP; listening: it takes the connection and says nothing in time; down: nobody is there.",
+                      "enum": [
+                        "up",
+                        "listening",
+                        "down"
+                      ]
+                    },
+                    "urls": {
+                      "description": "The best one first: by its name before by its number. None while it is not shared.",
+                      "type": "object",
+                      "required": [
+                        "public",
+                        "local"
+                      ],
+                      "properties": {
+                        "public": {
+                          "description": "Through the tunnel.",
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uri"
+                          }
+                        },
+                        "local": {
+                          "description": "At home. A page reached at another port keeps its own.",
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uri"
+                          }
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "additionalProperties": false
@@ -1997,7 +2058,8 @@
                     "installed",
                     "version",
                     "port",
-                    "urls"
+                    "urls",
+                    "connects"
                   ],
                   "properties": {
                     "addon": {
@@ -2057,15 +2119,148 @@
                         },
                         {
                           "type": "null",
-                          "description": "It is not installed, or somebody stopped sharing it: `share` gives it an address again."
+                          "description": "It is not installed, or it did not start yet: `share` gives it its address."
                         }
                       ]
+                    },
+                    "connects": {
+                      "description": "Its maker has a way of its own to reach it from another machine, with the person's account there: the view `connect`, the actions `connect` and `disconnect`.",
+                      "type": "boolean"
                     }
                   },
                   "additionalProperties": false
                 }
               }
             },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "pages"
+          },
+          "view": {
+            "const": "connect"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "description": "The way of the maker of a page to reach it from another machine. It goes through the maker's servers, not through the login of the box.",
+            "type": "object",
+            "required": [
+              "addon",
+              "state",
+              "sign_in",
+              "account",
+              "message"
+            ],
+            "properties": {
+              "addon": {
+                "type": "string",
+                "minLength": 1
+              },
+              "state": {
+                "description": "preparing: it downloads what it needs. signing_in: it waits for the person, who has `sign_in`. starting: the person said yes, and the link is being made. unreachable: it is on, and other machines do not reach the box now.",
+                "enum": [
+                  "off",
+                  "preparing",
+                  "signing_in",
+                  "starting",
+                  "on",
+                  "unreachable"
+                ]
+              },
+              "sign_in": {
+                "anyOf": [
+                  {
+                    "description": "Where the person says yes, in any browser, and the code that must show there.",
+                    "type": "object",
+                    "required": [
+                      "url",
+                      "code",
+                      "expires_at"
+                    ],
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      "code": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "expires_at": {
+                        "$ref": "common.schema.json#/$defs/timestamp"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "account": {
+                "description": "The account it is on with, as its maker says it. null: off, or it was turned on another way.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "message": {
+                "description": "Why it is off after a try, or why it is not reached, in the words of the maker.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "state": {
+                      "const": "signing_in"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "sign_in": {
+                      "type": "object"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "off",
+                        "preparing",
+                        "starting",
+                        "on",
+                        "unreachable"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "sign_in": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            ],
             "additionalProperties": false
           }
         }

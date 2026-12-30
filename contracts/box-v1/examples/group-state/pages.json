@@ -18,7 +18,8 @@
             "http://t3.localhost:7681/",
             "http://3773.localhost:7681/"
           ]
-        }
+        },
+        "connects": true
       }
     ]
   }
