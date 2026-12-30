@@ -281,7 +281,7 @@ export class Bridge {
         for (const o of [...r.open]) {
           const x = all.find((e) => e.id === o);
           if (x) this.give(peer, sid, mark, r, x);
-          if (!x || x.over) { if (o !== id) { r.open = r.open.filter((i) => i !== o); r.sent.delete(o); } } else left = true;
+          if (x) left ||= !x.over; else if (o !== id) { r.open = r.open.filter((i) => i !== o); r.sent.delete(o); } // the end of an answer may come after the message that followed it
         }
         this.asks(peer, sid, mark, r);
         const x = id && all.find((e) => e.id === id);
