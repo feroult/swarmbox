@@ -33,6 +33,8 @@ const bots = new BotsSide({ socketPath: path.join(run, 'bots', 'bots.sock'), nam
 const bridge = new Bridge({ sides: [box, bots], t3, file: path.join(dir, 'bridge.json'), log });
 bots.mine = bridge.memory.mine;
 bots.on('owns', () => bridge.save());
+box.efforts = bridge.memory.efforts;
+box.on('learned', () => bridge.save());
 
 t3.clear();
 fs.writeFileSync(path.join(run, 't3', 'program'), bin); // prepare.sh of the addon looks whether it is the installed one

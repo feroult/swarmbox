@@ -88,3 +88,10 @@ export function formsOf(ask) {
   const options = ask.options.map((o) => (typeof o === 'string' ? { value: o, label: o } : { value: o.id, label: o.label }));
   return [form('choice', text || 'It waits for you', { title: ask.kind === 'question' ? 'Question' : 'Approval', type: 'string', ...(options.length ? ONE(options) : {}) })];
 }
+
+/** The levels of effort of an agent as an option of T3, which shows them beside its name. T3 keeps the list, with its value, for all the threads of the
+ * agent: the value is always that nothing was chosen, and what a thread has is said by T3's own choice for it (t3.mjs). */
+export const EFFORT = 'effort';
+export const UNSET = 'default';
+const EFFORTS = { none: 'None', xhigh: 'Very high', max: 'Maximum' };
+export const effortOption = (levels) => ({ configId: EFFORT, name: 'Effort', category: 'thought_level', type: 'select', currentValue: UNSET, options: [{ value: UNSET, name: 'Default' }, ...levels.map((v) => ({ value: v, name: EFFORTS[v] || v[0].toUpperCase() + v.slice(1) }))] });

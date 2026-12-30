@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson, writeJson } from '../api/files.mjs';
 import { Server } from './server.mjs';
+import { EFFORT, UNSET } from './shape.mjs';
 
 const CALL_MS = 60000;
 const HOLD_MS = 10000;   // a server that lasted this long did start
@@ -87,10 +88,19 @@ export class T3 {
 
   /** Gives the number of the change: what T3 tells with a lower one is from before. */
   async rename(thread, title) { return (await this.server.dispatch('thread.metadata.update', { threadId: thread, title })).sequence; }
-  /** The agent its page shows for a thread. */
-  async choose(thread, model) { await this.server.dispatch('thread.model-selection.set', { threadId: thread, modelSelection: { instanceId: PROVIDER, model } }); }
-  /** `model`: the agent of the box chosen for a thread; null when it is not one of the box. */
-  follow(told) { return this.server.follow((x) => told({ ...x, model: x.model && x.model.instanceId === PROVIDER ? x.model.model : null })); }
+  /** The agent and the effort its page shows for a thread; no effort: that of the agent. Gives the number of the change, as `rename`. */
+  async choose(thread, model, effort) {
+    const modelSelection = { instanceId: PROVIDER, model, ...(effort ? { options: [{ id: EFFORT, value: effort }] } : {}) };
+    return (await this.server.dispatch('thread.model-selection.set', { threadId: thread, modelSelection })).sequence;
+  }
+
+  /** `chosen`: { model, effort } of a thread, as its page has them; null when it is with no agent of the box. */
+  follow(told) {
+    return this.server.follow(({ model: m, ...x }) => {
+      const { value = UNSET } = ((m && m.options) || []).find((o) => o.id === EFFORT) || {};
+      told({ ...x, chosen: m && m.instanceId === PROVIDER ? { model: m.model, effort: value === UNSET ? null : value } : null });
+    });
+  }
 
   /** Of a worktree T3 made for a new thread, the branch it was made from: { base }. null for any other folder. */
   async made(folder) {

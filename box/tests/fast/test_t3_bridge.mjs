@@ -312,6 +312,46 @@ test('a thread is in the worktree of its conversation, told between two turns', 
   assert.deepEqual([th.cwd, th.sessions, talk.did.some(([what]) => what === 'stop' || what === 'clear')], ['/work', 1, false]);
 });
 
+test('an effort chosen on one side is that of the other; one the agent cannot have is put back', async (t) => {
+  const { t3, W, begun } = await world(t);
+  const given = [];
+  const { talk, th } = await begun('a', { effort: null, efforts: ['low', 'high'], setEffort: async function set(v) { const err = this.refuses.shift(); if (err) throw err; given.push(v); this.effort = v; } });
+  const shown = (v) => until(() => th.effort === v && !W.bridge.roomIn(th.id).keeping, `the effort ${v} in T3`);
+  t3.picks(th.id, 'm1', 'high');
+  await until(() => talk.effort === 'high');
+  talk.effort = 'low';
+  talk.now();
+  await shown('low');
+  t3.told({ id: th.id, title: 'a', naming: false, chosen: { model: 'm1', effort: 'high' }, sequence: 1 }); // told late
+  for (const v of ['max', null]) { t3.picks(th.id, 'm1', v); await shown('low'); }
+  talk.refuses = [refusal('busy')];
+  t3.picks(th.id, 'm1', 'high');
+  await shown('low');
+  t3.picks(th.id, 'm2', 'high'); // of another agent: neither is taken
+  await until(() => th.model === 'm1');
+  await shown('low');
+  await th.call('session/set_config_option', { sessionId: th.session, configId: 'effort', value: 'high' }); // T3 says it with the message
+  await th.over(await th.say('with it'));
+  assert.deepEqual([given, talk.effort, W.bridge.roomIn(th.id).mem.effort], [['high', 'high'], 'high', 'high']);
+});
+
+test('T3 that does not take a choice is asked again with the next change, and the log says it once', async (t) => {
+  const { t3, W, begun } = await world(t);
+  const { talk, th } = await begun('a', { effort: 'low', efforts: ['low', 'high'] });
+  await until(() => th.effort === 'low');
+  const { choose } = t3;
+  t3.choose = async () => { throw new Error('no such command'); };
+  talk.effort = 'high';
+  talk.now();
+  await sleep(10);
+  talk.now();
+  await sleep(10);
+  assert.equal(W.lines.filter((l) => /a choice was not taken/.test(l)).length, 1);
+  t3.choose = choose;
+  talk.now();
+  await until(() => th.effort === 'high');
+});
+
 test('a name given on one side is that of the other, once', async (t) => {
   const { t3, begun } = await world(t);
   const given = [];

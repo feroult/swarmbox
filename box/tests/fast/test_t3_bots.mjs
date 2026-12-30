@@ -129,7 +129,7 @@ test('T3 hears of every agent in every thread; another agent chosen in a thread 
   await until(() => t3.chosen?.length === 1, 'the choice put back');
   t3.picks(th.id, 'bot-other');
   await until(() => t3.chosen.length === 2, 'the choice put back at once');
-  assert.deepEqual(t3.chosen, [[th.id, 'bot-sysop'], [th.id, 'bot-sysop']]);
+  assert.deepEqual(t3.chosen, [[th.id, 'bot-sysop', null], [th.id, 'bot-sysop', null]]);
   const next = await th.say('and now');
   await until(() => [...B.E.goals.keys()].length === 2 && B.E.end([...B.E.goals.keys()][1], { summary: 'now' }) !== null, 'the second turn');
   await th.over(next);

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import net from 'node:net';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { effortOption } from '../../container/t3/shape.mjs';
 import { T3 } from '../../container/t3/t3.mjs';
 import { assert, fs, path, sleep, until } from '../support/api/kit.mjs';
 
@@ -15,12 +16,15 @@ async function agent(log) {
   const out = (o) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...o })}\n`);
   const cwd = new Map();
   let n = 0;
+  let model = 'one';
+  let effort = null;
   readline.createInterface({ input: process.stdin }).on('line', (l) => {
     const { id, method, params: p = {} } = JSON.parse(l);
     if (!method) return;
     fs.appendFileSync(log, `${JSON.stringify([process.env.T3CODE_THREAD_ID || null, method, p.cwd || null])}\n`);
     const up = (update) => out({ method: 'session/update', params: { sessionId: p.sessionId, update } });
-    const options = { configOptions: [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: 'one', options: [{ value: 'one', name: 'One' }, { value: 'two', name: 'Two' }] }] };
+    if (method === 'session/set_config_option') { if (p.configId === 'model') model = p.value; else effort = p.value; }
+    const options = { configOptions: [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: model, options: [{ value: 'one', name: 'One' }, { value: 'two', name: 'Two' }] }, effortOption(model === 'one' ? ['low', 'high'] : ['max'])] };
     let result = {};
     if (method === 'initialize') result = { protocolVersion: 2, info: { name: 'probe', title: 'Probe', version: '1' }, capabilities: { session: { prompt: { image: {} } } } };
     if (method === 'session/new') { const sessionId = `s-${process.pid}-${(n += 1)}`; cwd.set(sessionId, p.cwd); result = { sessionId, ...options }; }
@@ -32,7 +36,7 @@ async function agent(log) {
     const slow = p.prompt.some((b) => /slowly/.test(b.text || ''));
     setImmediate(() => { up({ sessionUpdate: 'user_message', messageId: `u-${Date.now()}`, content: p.prompt }); up({ sessionUpdate: 'state_update', state: 'running' }); });
     setTimeout(() => {
-      up({ sessionUpdate: 'agent_message', messageId: `m-${Date.now()}`, content: [{ type: 'text', text: `I work in ${cwd.get(p.sessionId)}` }] });
+      up({ sessionUpdate: 'agent_message', messageId: `m-${Date.now()}`, content: [{ type: 'text', text: `${effort ? `With effort ${effort} ` : ''}I work in ${cwd.get(p.sessionId)}` }] });
       up({ sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
     }, slow ? 4000 : 50);
   });
@@ -86,7 +90,7 @@ async function main(bin) {
     });
     await step('another agent chosen is told, and the one it had is put back, also during a turn', async () => {
       const pick = (model) => t3.server.dispatch('thread.model-selection.set', { threadId: id, modelSelection: { instanceId: 'swarmbox', model } });
-      const is = (model) => until(() => threads.get(id)?.model === model, `the agent ${model}`);
+      const is = (model) => until(() => threads.get(id)?.chosen.model === model, `the agent ${model}`);
       await pick('two');
       await is('two');
       await t3.choose(id, 'one');
@@ -98,6 +102,17 @@ async function main(bin) {
       await t3.choose(id, 'one');
       await is('one');
       await said(id, /I work in /);
+    });
+    await step('T3 has the effort of each agent apart, and that of a thread reaches the agent and is of no other thread', async () => {
+      const kept = path.join(t3.home, 'caches');
+      const levels = () => { const f = fs.readdirSync(kept).find((x) => x.startsWith('acp-model-options')); return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(kept, f), 'utf8')).models).map(([k, [o]]) => [k, [o.currentValue, ...o.options.map((x) => x.id)]])); };
+      await t3.choose(id, 'one', 'high');
+      await until(() => threads.get(id).chosen.effort === 'high', 'the effort');
+      await t3.send(id, 'think');
+      await said(id, /^With effort high I work/);
+      assert.deepEqual(levels(), { one: ['default', 'default', 'low', 'high'], two: ['default', 'default', 'max'] });
+      await t3.choose(id, 'one', null);
+      await until(() => threads.get(id).chosen.effort === null, 'no effort');
     });
     await step('a thread goes back to its project', async () => { await placed(id, null); await t3.send(id, 'back'); await said(id, new RegExp(`I work in ${repo}$`)); });
     await step('a worktree of T3 is in the folder of the box, and says the branch it is from', async () => {
