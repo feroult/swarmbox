@@ -52,8 +52,8 @@ class Service(unittest.TestCase):
         self.program("t3", T3, self.dir)
         self.program("swarmbox-addon", '#!/bin/sh\n[ "$*" = "where t3 t3" ] && [ -x "$FAKE/t3" ] && printf "%s\\n" "$FAKE/t3"\n', bin_dir)
         self.env = dict(os.environ, HOME=self.dir, FAKE=self.dir, PATH=bin_dir + ":" + os.environ["PATH"], XDG_STATE_HOME=os.path.join(self.dir, "state"), SWARMBOX_TEST_LIB=os.path.join(ROOT, "container", "scripts"),
-                        SWARMBOX_TEST_BLOCKS_DIR=os.path.join(ROOT, "container"), SWARMBOX_TEST_RUN_DIR=self.run_dir, SWARMBOX_TEST_T3_LOOK_MS="50")
-        for k in ("SB_STATE_DIR", "T3CODE_HOME", "SWARMBOX_T3_PORT"):
+                        SWARMBOX_TEST_BLOCKS_DIR=os.path.join(ROOT, "container"), SWARMBOX_TEST_RUN_DIR=self.run_dir, SWARMBOX_TEST_T3_LOOK_MS="50", SWARMBOX_T3_PORT="1")  # nobody is there: the T3 of the box we are in has the usual one
+        for k in ("SB_STATE_DIR", "T3CODE_HOME"):
             self.env.pop(k, None)
         self.cmd = launcher(self, "t3")
         with open(os.path.join(self.dir, "blocks.mjs"), "w") as f:
@@ -89,7 +89,7 @@ class Service(unittest.TestCase):
         p = self.start(["bash", self.cmd, "run"])
         self.wait(lambda: self.servers())
         home = os.path.join(self.dir, "state", "swarmbox", "t3", "home")
-        self.assertEqual(self.servers()[0][1:], [home, "serve", "--host", "127.0.0.1", "--port", "3773"])
+        self.assertEqual(self.servers()[0][1:], [home, "serve", "--host", "127.0.0.1", "--port", "1"])
         with open(os.path.join(home, "userdata", "settings.json")) as f:
             self.assertIn("swarmbox", json.load(f)["providerInstances"])
         other = subprocess.run(["bash", self.cmd, "run"], env=self.env, stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
@@ -132,7 +132,7 @@ class Service(unittest.TestCase):
     def test_pair_shares_the_port_and_gives_the_link(self):
         r = subprocess.run(["bash", self.cmd, "pair"], env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
         self.assertEqual((r.returncode, r.stdout), (0, "https://t3.example.com/pair#token=T\n"), r.stderr)
-        self.assertIn("/v1/previews/actions share 3773 t3\n", self.read("t3.txt"))
+        self.assertIn("/v1/previews/actions share 1 t3\n", self.read("t3.txt"))
         self.assertRegex(self.read("t3.txt"), r"state/swarmbox/t3/home auth pairing create .*--base-url https://t3\.example\.com --json")
         os.unlink(self.t3)
         r = subprocess.run(["bash", self.cmd, "pair"], env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)

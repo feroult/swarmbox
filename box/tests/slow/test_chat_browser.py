@@ -193,7 +193,7 @@ class TheChatPage(unittest.TestCase):
         page.wait_for(one(".c-menu-item"))
         page.key("ArrowDown")
         page.key("Enter")
-        page.wait_for("%s.querySelector('[data-chip=model]').textContent === 'Two'" % PANE)
+        page.wait_for("%s.querySelector('[data-chip=model]').textContent === 'Two· Effort'" % PANE)
         self.assertTrue(page.eval("document.activeElement === %s.querySelector('[data-chip=model]')" % PANE))
 
     def test_arrow_up_and_down_recall_history_commands_stopped_turns_and_draft(self):

@@ -1,0 +1,148 @@
+# T3 Code as a first-class door to the box
+
+**Stages 0 and 1 are built; the rest is a plan.** Written 2026-12-30 against T3 Code `0.1.19-nightly.20261228.6952` and `47f996f1`. What exists today is in [box/docs/t3.md](../../box/docs/t3.md).
+
+## Goal
+
+Somebody who only ever opens T3 has all of SwarmBox that matters in daily work, and feels one product. The Web Studio, the phone app and the command stay
+whole, at the same time, on the same sessions. T3 is the attractive door; it is never the owner of anything.
+
+## The rules
+
+1. **The box decides, the adapter translates.** A rule about worktrees, merges, agents or bots lives in the core or the bots service. `container/t3` holds
+   only "what T3 calls this". If the Studio would want it too, it does not belong in the adapter.
+2. **Only the public contracts.** The adapter is a client of `box-v1` and `bots-v1` like any other. What it lacks is added to the contract for everybody.
+3. **T3's words stay in `container/t3`.** No core file, schema or client names T3.
+4. **T3 is not patched.** Settings, its agent protocol (ACP) and its own API are used as they come.
+5. **Removing the addon loses nothing** but T3's own view of it. Sessions, worktrees and bots remain.
+6. **One owner for each thing.** Worktrees, merges and clean-up belong to the box. T3's equivalents are pointed at the box or left off.
+
+```
+ T3 page ── T3 server ──ACP──> adapter (container/t3) ──box-v1──> core ──> agents, worktrees, previews
+                    <──its API──        └─────────────bots-v1──> bots (Sysop)
+ Studio, phone app, `swarmbox` ─────────────────────── box-v1, bots-v1 ──┘
+```
+
+## What was tried
+
+A throw-away T3 with a false agent, 2026-12-30:
+
+| Question | Answer |
+|---|---|
+| Can a thread that already runs be pointed at a worktree that exists? | **Yes.** `orchestration.dispatchCommand` with `thread.metadata.update` (`branch`, `worktreePath`). The next message resumes the same session with the new folder |
+| Does the page follow? | **Yes.** It shows the branch, the folder and "Changes vs main"; the diff panel lists the files of the worktree |
+| Do commands of ours show in the `/` menu? | **Yes**, by `available_commands_update`, with their descriptions |
+| Does the effort of an agent show? | **Yes**, beside the model, by a config option of the category `thought_level` |
+| How does the adapter log in to T3's API? | `t3 auth session issue`, then `/api/auth/websocket-ticket`, then `/ws?wsTicket=...&orchestrationProtocol=2` |
+
+Read in T3's settings, not tried: `worktreesDirectory` says where T3 creates its worktrees; every automatic clean-up of worktrees is off by default.
+
+## Where we are
+
+| Capability | In T3 today | Target |
+|---|---|---|
+| Sessions and bots, both ways, live | yes | keep |
+| Permissions, questions, stop, steer, images, plans, steps | yes | keep |
+| Worktree of an agent opened elsewhere | works there, but T3 shows the main checkout | right branch, folder and diff |
+| New agent in a worktree | T3 makes one the box does not manage | a worktree of the box |
+| Two agents in one folder | nobody warns | the box's `worktrees.when` is followed |
+| Commit, sync, merge, resolve | only by asking the agent | commands, with the box's checks |
+| Model, mode, effort | changed in the box | chosen in T3 |
+| Context and cost of a session | no | context meter; `/usage` |
+| Commands and skills of the agent | typed blind | in the `/` menu |
+| Agent not signed in | an error | the link to sign in, in the thread |
+| Previews | no | a link in the thread; `/previews` |
+| Administration of the box | no | the Sysop in plain words; a link to the Studio |
+| Opening T3 | addon, domain and pairing by hand | one address, one step |
+
+## The experience
+
+- **First visit.** The install offers T3 as the way in. `swarmbox url` and the Studio give its address with a pairing link. An agent with no login says so in its thread, with the link.
+- **New task.** Choose the repository, the agent, its model and effort, "New worktree" or "Current checkout", and write.
+- **Somebody is already there.** `ask`: a form, "Own worktree" or "Same folder", before the agent starts. `auto`: a worktree at once. `off`: the same folder.
+- **During.** Steps, plans, questions, diff against the base, context used. The same session in the Studio at the same time.
+- **The end.** `/merge`: the result, or why not, with the next step. The thread then says where the work went, and points at the repository when its worktree is gone.
+- **Everything else.** "Sysop, install Codex", "Sysop, share port 3000": it asks before it acts, as today.
+
+### Commands
+
+| Command | Box call | Says |
+|---|---|---|
+| `/status` | `worktrees/status` | branch, base, ahead and behind, whether it can merge |
+| `/commit` | `worktrees` `commit` | the agent commits |
+| `/sync` | `worktrees` `sync` | done, or the conflicts |
+| `/resolve` | `worktrees` `resolve` | the agent resolves |
+| `/merge [squash] [push]` | `worktrees` `merge` | merged, waiting for the agent, or what blocks it |
+| `/isolate` | new: move a session to a worktree | the new branch |
+| `/previews` | `previews` | the addresses |
+| `/usage` | `usage` | tokens and estimate |
+| `/studio` | | a link to this session in the Studio |
+
+A command of the agent with the same name wins, and ours is then `/box-NAME`. The adapter runs its own commands and never sends them to the agent.
+
+## The stages
+
+Each one is of use alone and ends with the real T3 in a test box, the Studio open beside it.
+
+### 0. The ground
+- `container/t3/server.mjs`: a client of T3's API (login, ticket, reconnect, `dispatch`). The only file that knows that protocol.
+- At start it checks the version and that each call answers. What fails is switched off and logged; threads go on by the `t3` command as today.
+- The probe above becomes a test with a false agent, run before any change of the pinned version.
+- To prove before stage 2: one T3 provider for each agent (see Decisions).
+
+### 1. Worktrees, both ways
+- **Box to T3:** a session with a worktree has its thread at that branch and folder. It follows a change, and goes back to the repository when the worktree is removed.
+- **T3 to box:** `worktreesDirectory` is the box's folder, so that `scan` adopts what T3 creates. The base must be the branch the person chose, so the contract gains `worktrees` `adopt` (the folder; `base`).
+- **Collision:** the core answers it for every client (`repositories/check` with `worktrees.when`); the adapter only draws the form.
+- **Clean-up:** T3's stays off. When a session ends and its worktree is gone, its thread goes back to the repository.
+- **Names:** a thread and its session have one name, given on either side.
+- Done when: an agent made on either side has the same branch and diff in both, and merges from both.
+
+### 2. The controls
+- The commands above, and those the agent has (`conversation.live.commands`) in the same menu.
+- Model, mode and effort from `conversation.live`, changed by `PATCH /v1/sessions/ID`. A change in the Studio shows in T3.
+- Context used by `usage_update`.
+- Done when: a task goes from the first message to a pushed merge without leaving T3.
+
+### 3. The front door
+- `--with t3` in the first choices of the install; a setting for the client that `swarmbox url` gives first.
+- "Open in T3" in the Studio, with a pairing link; "Open in the Studio" from T3.
+- Sign-in of an agent in its thread, by the group `logins`.
+- Remote: the domain of the previews is set when T3 is installed, or the message says exactly what is missing.
+- Done when: a new user, on a clean machine and then on a phone, gets to the first answer without the documentation.
+
+### 4. The rest of the box
+- Previews an agent shares are said in its thread. Long jobs show their progress.
+- Threads by themselves: T3's fork, side chat, rollback and scheduled tasks, each tried over the box and then supported, or said not to work.
+- The Sysop has what it needs to administer from T3, with approvals.
+- Done when: every line of "Where we are" is at its target or in "What stays out".
+
+## What the contract gains
+
+Useful to every client, so written in `contracts/box-v1` first, with examples:
+
+- `worktrees` `adopt`: a worktree made by another program, with its base.
+- A session moved to a worktree (`/isolate`), refused while a turn runs. The agent's memory of the conversation may not follow the folder: to prove for each agent.
+- The answer to "may a new agent start here?" with the setting already applied.
+
+## Risks
+
+| Risk | Answer |
+|---|---|
+| T3's API is internal and its versions are nightly | pinned version, one file, the probe before each bump, the fall back to the `t3` command |
+| T3's own Git and pull request buttons pass by the box's checks | the box reads Git again and never trusts its own memory; said in the guide |
+| T3's own providers (Codex, Claude) start agents the box does not see | off at first, as today; said in the guide |
+| Two clean-ups remove each other's work | only the box's |
+| A second login (the pairing) puts people off | the link from the Studio and the install; the pairing stays, since T3 can run commands |
+| The Studio falls behind | rule 1: a feature lands in the core with a test on `box-v1`, then in the clients |
+
+## What stays out
+
+Terminals of the box's sessions, addons, stacks, settings, updates and the gallery of previews stay in the Studio, one link away. T3 has a terminal of its own, whose shells the box does not list.
+
+## Decisions for the owner
+
+1. **One provider for each agent, or one "SwarmBox".** Today the agent takes the place of the model, which leaves no natural place for the real model.
+   Agreed 2026-12-30: one for each agent, with its own models, if it is proved and old threads survive.
+2. **Default for a new agent from T3.** Agreed: follow `worktrees.when`, so that all clients behave alike.
+3. **Which client is offered first.** Agreed: the Studio until stage 3 is done, then T3 as the first choice of a new install.

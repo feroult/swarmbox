@@ -83,7 +83,9 @@ export function agent(self) {
   const update = (u) => say({ method: 'session/update', params: { sessionId: sid, update: u } });
   const text = (t, messageId) => update({ sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: t } });
   const ask = (method, params) => new Promise((r) => { n += 1; waits.set(n, r); say({ id: n, method, params: { sessionId: sid, ...params } }); });
+  let effort = null;
   const settings = () => ({
+    configOptions: [{ id: 'effort', name: 'Effort', category: 'thought_level', type: 'select', currentValue: effort, options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] }],
     modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'edits', name: 'Edits' }] },
     models: { currentModelId: 'm1', availableModels: [{ modelId: 'm1', name: 'One' }, { modelId: 'm2', name: 'Two' }] },
   });
@@ -178,6 +180,7 @@ export function agent(self) {
         say({ id: m.id, result: settings() });
         break;
       case 'session/set_mode': if (p.modeId === 'no') say({ id: m.id, error: { code: 1, message: 'no such mode' } }); else say({ id: m.id, result: {} }); break;
+      case 'session/set_config_option': effort = p.value; say({ id: m.id, result: { configOptions: settings().configOptions } }); break;
       case 'session/set_model': say({ id: m.id, result: {} }); break;
       case 'session/prompt': prompt(m.id, p.prompt); break;
       case 'session/cancel': stops += 1; break;

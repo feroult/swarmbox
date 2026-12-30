@@ -1,6 +1,7 @@
 // The rules of the bridge of T3 Code with no box and no T3: what a conversation looks like in ACP, what a question is as a form, T3's settings, and
 // the client's side of a WebSocket.
 // Run: node --test tests/fast/test_t3_rules.mjs
+import { execFileSync } from 'node:child_process';
 import http from 'node:http';
 import { test } from 'node:test';
 import { Client } from '../../container/api/client.mjs';
@@ -8,6 +9,7 @@ import { accept, connect } from '../../container/api/ws.mjs';
 import { BoxSide } from '../../container/t3/box.mjs';
 import { said } from '../../container/t3/said.mjs';
 import { actionTitle, formsOf, images, updatesOf } from '../../container/t3/shape.mjs';
+import { Server } from '../../container/t3/server.mjs';
 import { T3, settingsWith } from '../../container/t3/t3.mjs';
 import { assert, fs, path, tempDir, until } from '../support/t3/kit.mjs';
 
@@ -133,6 +135,82 @@ test('a thread begins in the project of its repository, a worktree with it, and 
   assert.deepEqual(asked, [`${dir}/repo`, `${dir}/plain`, `${dir}/bots/.. My bot`]);
   assert.deepEqual([t3.folderOf(asked[2]), t3.folderOf(asked[0])], [null, `${dir}/repo`]);
   assert.equal(await t3.send('gone', 'x'), false);
+});
+
+test('T3 makes its worktrees where those of the box are, unless the person chose a place', () => {
+  const at = { socketPath: '/s', stdio: '/x', worktrees: '/data/worktrees' };
+  assert.deepEqual([null, { worktreesDirectory: '' }, { worktreesDirectory: '/mine' }].map((had) => settingsWith(had, at).worktreesDirectory), ['/data/worktrees', '/data/worktrees', '/mine']);
+});
+
+test('a thread is given the top of its worktree and what to compare its branch with; the branch a worktree of T3 is from is one of the repository', async (t) => {
+  const dir = fs.realpathSync(tempDir(t));
+  const [repo, wt] = [path.join(dir, 'repo'), path.join(dir, 'wt')];
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-C', repo, ...a], { encoding: 'utf8' }).trim();
+  fs.mkdirSync(repo);
+  git('init', '-q', '-b', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'one');
+  git('branch', 'develop');
+  git('worktree', 'add', '-q', '-b', 'sb/x', wt);
+  fs.mkdirSync(path.join(wt, 'part'));
+  const t3 = new T3({ dir, env: process.env, port: 1 });
+  const told = [];
+  t3.server = { dispatch: async (...a) => { told.push(a); } };
+  assert.deepEqual([await t3.made(repo), await t3.made(wt), await t3.made(dir)], [null, null, null]);
+  await t3.place('th', { folder: path.join(wt, 'part'), branch: 'sb/x', base: 'develop' });
+  await t3.place('th', null);
+  assert.deepEqual(told, [['thread.metadata.update', { threadId: 'th', branch: 'sb/x', worktreePath: wt }], ['thread.metadata.update', { threadId: 'th', branch: null, worktreePath: null }]]);
+  assert.deepEqual(await t3.made(wt), { base: 'develop' });
+  git('config', 'branch.sb/x.t3-merge-base', 'origin/develop');
+  assert.deepEqual(await t3.made(wt), { base: 'develop' });
+  git('config', 'branch.sb/x.t3-merge-base', 'origin/other');
+  assert.deepEqual(await t3.made(wt), { base: 'origin/other' });
+});
+
+test('a command goes to the API of T3 with a ticket; a token that is over is asked for again, and a refusal has the words of T3', async (t) => {
+  const heard = [];
+  const server = http.createServer((req, res) => { const ok = req.headers.authorization === 'Bearer new'; res.writeHead(ok ? 200 : 401); res.end(ok ? '{"ticket":"a b"}' : '{}'); });
+  server.on('upgrade', (req, socket) => {
+    const ws = accept(req, socket);
+    ws.on('message', (m) => {
+      const { tag, payload } = JSON.parse(m);
+      heard.push([req.url, tag, payload.type, payload.threadId]);
+      ws.send(JSON.stringify([{ _tag: 'Exit', requestId: '1', exit: payload.threadId === 'th' ? { _tag: 'Success', value: { sequence: 3 } } : { _tag: 'Failure', cause: [{ _tag: 'Fail', error: { message: 'no such thread' } }] } }]));
+    });
+  });
+  await new Promise((ok) => { server.listen(0, '127.0.0.1', ok); });
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const tokens = ['old', 'new', 'new'];
+  const s = new Server({ port: server.address().port, login: async () => tokens.shift() });
+  assert.deepEqual(await s.dispatch('thread.metadata.update', { threadId: 'th' }), { sequence: 3 });
+  await assert.rejects(s.dispatch('thread.metadata.update', { threadId: 'other' }), { message: 'no such thread' });
+  assert.deepEqual([heard[0], tokens.length], [['/ws?wsTicket=a%20b&orchestrationProtocol=2', 'orchestration.dispatchCommand', 'thread.metadata.update', 'th'], 1]);
+  Object.assign(s, { token: 'bad', login: async () => 'bad' });
+  await assert.rejects(s.dispatch('x', {}), /no way in \(401\)/);
+});
+
+test('the threads T3 tells of are followed, over a connection that is lost', async (t) => {
+  const server = http.createServer((req, res) => res.end('{"ticket":"t"}'));
+  let n = 0;
+  const acks = [];
+  server.on('upgrade', (req, socket) => {
+    const ws = accept(req, socket);
+    n += 1;
+    const thread = { id: 'th', title: `name ${n}`, modelSelection: { instanceId: 'swarmbox', model: 'a' }, titleRegeneration: n === 1 ? { requestId: 'r' } : null };
+    ws.on('message', (m) => {
+      const { _tag: tag } = JSON.parse(m);
+      if (tag === 'Ack') { acks.push(n); if (n === 1) socket.destroy(); return; }
+      ws.send(JSON.stringify([{ _tag: 'Chunk', requestId: '1', values: [n === 1 ? { kind: 'snapshot', snapshot: { snapshotSequence: 5, threads: [thread] } } : { kind: 'thread.updated', sequence: 9, thread }, { kind: 'project.updated', sequence: 9 }] }]));
+    });
+  });
+  await new Promise((ok) => { server.listen(0, '127.0.0.1', ok); });
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const s = new Server({ port: server.address().port, login: async () => 'x', againMs: 5 });
+  const told = [];
+  const over = s.follow((x) => told.push(x));
+  await until(() => acks.length === 2);
+  s.close();
+  await over;
+  assert.deepEqual(told, [{ id: 'th', title: 'name 1', naming: true, model: { instanceId: 'swarmbox', model: 'a' }, sequence: 5 }, { id: 'th', title: 'name 2', naming: false, model: { instanceId: 'swarmbox', model: 'a' }, sequence: 9 }]);
 });
 
 test('a plan keeps how far each step is, and what a bot did is a line with what it was about', () => {

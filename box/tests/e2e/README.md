@@ -22,6 +22,7 @@ E2E_IMAGE=swarmbox-test-NAME sh tests/e2e/core_agents.sh claude codex
 | `command.sh [AGENT]` | the command `swarmbox` in the box ([commands.md](../../docs/commands.md)) |
 | `studio.sh [AGENT]` | the Web Studio in a real browser on a whole box; with `E2E_WAV` (a WAV file with speech) also the microphone of the page, through the voice of the box, to the Sysop ([web-terminal.md](../../docs/web-terminal.md)) |
 | `cockpit.sh [AGENT]` | the terminal cockpit on a real pty ([cockpit.md](../../docs/cockpit.md)) |
+| `t3_api.sh [T3]` | what the bridge uses of T3 Code's own API, on the real program, with no box and no model |
 | `t3.sh` | T3 Code on the box ([t3.md](../../docs/t3.md)) |
 
 Each is a shell file that brings the box up and a `.mjs` that drives it by its APIs. `sh tests/run.sh e2e` runs them all, one after the other.

@@ -12,7 +12,7 @@ export { ask, assert, fs, path, sleep, tempDir, until } from '../api/kit.mjs';
 const STDIO = path.join(blockOf('t3'), 'stdio.mjs');
 
 class Thread {
-  constructor(t3, id, { model = null, cwd, title = '' } = {}) { Object.assign(this, { t3, id, model, cwd, title, settled: false, turns: [], queue: [], session: null, sessions: 0, waits: new Map(), n: 0 }); }
+  constructor(t3, id, { model = null, effort = null, cwd, title = '' } = {}) { Object.assign(this, { t3, id, model, effort, cwd, home: cwd, title, settled: false, turns: [], queue: [], session: null, sessions: 0, waits: new Map(), n: 0 }); }
 
   get turn() { return this.turns.at(-1); }
   get reply() { return texts(this.turn); }
@@ -44,6 +44,7 @@ class Thread {
     if (r.sessionId) { this.session = r.sessionId; this.sessions += 1; }
     this.options = r.configOptions;
     if (this.model && this.options.length && this.options[0].options.length > 1) this.options = (await this.call('session/set_config_option', { sessionId: this.session, configId: 'model', value: this.model })).configOptions;
+    if (this.effort) this.options = (await this.call('session/set_config_option', { sessionId: this.session, configId: 'effort', value: this.effort })).configOptions;
   }
 
   call(method, params) {
@@ -129,6 +130,30 @@ export class FakeT3 {
     return true;
   }
 
+  /** As the real one, it refuses during a turn, lets its agent go and comes back in the other folder. */
+  async place(id, at) {
+    this.up();
+    const t = this.threads.get(id);
+    if (t.turn && !t.turn.over) throw new Error('it has a turn');
+    if (this.refusesPlaces) throw new Error('no such command');
+    t.place = at;
+    t.cwd = at ? at.folder : t.home;
+    if (!t.proc) return;
+    t.busy = true;
+    await t.leave();
+    t.busy = false;
+    t.next();
+  }
+
+  async rename(id, title) { this.up(); this.threads.get(id).title = title; this.seq = (this.seq || 0) + 1; return this.seq; }
+  /** A person names a thread on the page of T3, or T3 itself does (`naming`). */
+  names(id, title, { naming = false, sequence = this.seq = (this.seq || 0) + 1 } = {}) { this.threads.get(id).title = title; this.told({ id, title, naming, sequence }); }
+
+  async choose(id, model, effort) { this.up(); (this.chosen ||= []).push([id, model, effort]); return this.picks(id, model, effort); }
+  /** A person chooses for a thread on the page of T3. */
+  picks(id, model, effort = null) { const t = this.threads.get(id); Object.assign(t, { model, effort }); this.seq = (this.seq || 0) + 1; this.told({ id, title: t.title, naming: false, chosen: { model, effort }, sequence: this.seq }); return this.seq; }
+
+  async made(folder) { return (this.makes || {})[folder] || null; }
   async settle(id) { this.up(); this.threads.get(id).settled = true; }
   folderOf(cwd) { return cwd.startsWith(path.join(this.dir, 'bots')) ? null : cwd; }
   /** The thread of what was said elsewhere. */
@@ -149,8 +174,10 @@ export async function serve(t, dir, { core, bots, side, home, times, direct = Bo
     if (core) sides.push(new BoxSide({ socketPath: core, name: 't3', home, log, retryMs: 20 }));
     const b = bots ? new BotsSide({ socketPath: bots, name: 't3', log, retryMs: 20 }) : null;
     if (b) sides.push(b);
-    W.bridge = new Bridge({ sides, t3, file: path.join(dir, 'bridge.json'), log, times: { together: 5, steer: 400, retry: 30, rest: 300, opened: 60, ...times } });
+    W.bridge = new Bridge({ sides, t3, file: path.join(dir, 'bridge.json'), log, times: { together: 5, steer: 400, retry: 30, rest: 300, opened: 60, gone: 20, ...times } });
+    t3.told = (x) => W.bridge.named(x);
     if (b) { b.mine = W.bridge.memory.mine; b.on('owns', () => W.bridge.save()); }
+    for (const s of sides) if (s.learn) { s.efforts = W.bridge.memory.efforts; s.on('learned', () => W.bridge.save()); s.on('models', () => W.bridge.tellModels()); }
     const socks = new Set();
     const server = net.createServer((s) => { socks.add(s); s.on('close', () => socks.delete(s)); new Peer(s, W.bridge, log); }); // eslint-disable-line no-new
     await new Promise((ok) => { server.listen(t3.sock, ok); });

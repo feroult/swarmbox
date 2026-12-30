@@ -33,6 +33,8 @@ const bots = new BotsSide({ socketPath: path.join(run, 'bots', 'bots.sock'), nam
 const bridge = new Bridge({ sides: [box, bots], t3, file: path.join(dir, 'bridge.json'), log });
 bots.mine = bridge.memory.mine;
 bots.on('owns', () => bridge.save());
+box.efforts = bridge.memory.efforts;
+box.on('learned', () => bridge.save());
 
 t3.clear();
 fs.writeFileSync(path.join(run, 't3', 'program'), bin); // prepare.sh of the addon looks whether it is the installed one
@@ -45,8 +47,8 @@ for (const s of [box, bots]) {
     if (now === models || !bridge.models().length) return;
     const first = !models;
     models = now;
-    if (first || !bridge.tellModels()) t3.configure(createHash('sha256').update(now).digest('hex').slice(0, 12));
-    if (first) { t3.serve(); log(`T3 Code on 127.0.0.1:${t3.port}`); } // T3 asks for the agents when it starts: it starts once they are known
+    if (first || !bridge.tellModels()) t3.configure(createHash('sha256').update(now).digest('hex').slice(0, 12), box.worktrees);
+    if (first) { t3.serve(); t3.follow((x) => bridge.named(x)); log(`T3 Code on 127.0.0.1:${t3.port}`); } // T3 asks for the agents when it starts: it starts once they are known
   });
 }
 server.listen(socketPath, () => { log(`listening on ${socketPath}`); box.start(); bots.start(); });

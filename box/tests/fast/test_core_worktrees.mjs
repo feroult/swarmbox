@@ -79,6 +79,19 @@ describe('worktrees', { concurrency: 8 }, () => {
     assert.equal(main.worktree, null);
   });
 
+  test('a worktree another program made is adopted, and a session opened in it has its base', async (t) => {
+    const w = await world(t);
+    git(w.repo, 'branch', 'develop');
+    const { root } = await w.api.group('worktrees/place');
+    const dir = path.join(root, 'shop', 'other-1');
+    git(w.repo, 'worktree', 'add', '-q', '-b', 'other/one', dir, 'develop');
+    const r = await w.act('worktrees', 'adopt', dir, { base: 'develop' });
+    assert.deepEqual([r.branch, r.base], ['other/one', 'develop']);
+    const { session: s } = await w.api.post('/v1/sessions', opening({ agent: 'demo', view: 'terminal', folder: { root: 'box', path: dir.slice(1) } }));
+    assert.deepEqual([s.worktree.id, s.worktree.branch, s.worktree.base], [r.worktree, 'other/one', 'develop']);
+    assert.equal((await w.api.refuses('worktrees', 'adopt', w.repo)).code, 'not_a_worktree');
+  });
+
   test('merging tells the world, and with clean the worktree, its branch and its agent go', async (t) => {
     const w = await world(t);
     const a = await w.agent('calc');
