@@ -154,14 +154,19 @@ const chrome = await import('./ui-chrome.js');
 state.terminals = [{ address: 'a1', name: 'api', labels: {} }];
 (await import('./feed.js')).theFeed().facts.screens.set('a1', { tab: 'a1', session: 'ses_a1' });
 globalThis.answer = () => (""" + REFUSED + r""");
-await chrome.commitInlineRename('a1', 'new name');
+const going = chrome.commitInlineRename('a1', 'new name');
+const name = () => state.terminals[0].labels['swarmbox.title'] || '';
+const names = [name()];
+await going;
+names.push(name());
 const refused = toast();
 globalThis.answer = () => null;
 await chrome.commitInlineRename('a1', 'new name');
-console.log(JSON.stringify({ refused, offline: toast(), calls }));
+console.log(JSON.stringify({ refused, names, offline: toast(), calls }));
 """)
         self.assertEqual(got["refused"]["tone"], "error")
         self.assertIn("disk full", got["refused"]["text"])
+        self.assertEqual(got["names"], ["new name", ""], "the new name at once, the old one back")
         self.assertEqual(got["offline"], {"text": "Could not rename the session.", "tone": "error"})
         self.assertEqual(got["calls"], ["PATCH /box/v1/sessions/ses_a1", "PATCH /box/v1/sessions/ses_a1"])
 

@@ -11,7 +11,7 @@ import { theFeed } from './feed.js';
 import { statBoxPathCached, openFilePreview } from './file-preview.js';
 import { renderMermaidBlocks, followThemeChanges } from '../viewer/mermaid.js';
 import { KEEP_ITEMS, blocksOf, childrenOf, createModel, promptHistory } from './chat-model.js';
-import { ICONS, askEl, drawFold, drawItem, foldEl, seconds, setKids, spinEl } from './chat-cards.js';
+import { ICONS, askEl, drawFold, drawItem, foldEl, seconds, setKids, shineEl } from './chat-cards.js';
 import { createComposer } from './chat-composer.js';
 import { createChatScroll } from './chat-scroll.js';
 import { createTurns } from './chat-turns.js';
@@ -37,10 +37,10 @@ export function createPane(session, { openTerminal }) {
   const clearLit = () => { clearTimeout(litTimer); litTimer = 0; if (litEl) { delete litEl.dataset.lit; litEl = null; } };
 
   const feed = el('div', { class: 'c-feed' });
-  const older = el('div', { class: 'c-older', hidden: '' }, spinEl(), el('span', { text: t('chat.loading_older') }));
+  const older = el('div', { class: 'c-older', hidden: '' }, shineEl(t('chat.loading_older')));
   const empty = el('div', { class: 'c-empty', hidden: '' });
   const wants = el('div', { class: 'c-wants' });
-  const working = el('div', { class: 'c-working', hidden: '' }, el('span', { class: 'c-pulse', 'aria-hidden': 'true' }), el('span', { class: 'c-working-text' }), el('span', { class: 'c-working-time' }));
+  const working = el('div', { class: 'c-working', hidden: '' }, shineEl('', 'c-working-text'), el('span', { class: 'c-working-time' }));
   const inner = el('div', { class: 'c-inner' }, empty, feed, wants, working);
   const scroll = el('div', { class: 'c-scroll', tabindex: '-1', role: 'log', 'aria-live': 'off', 'aria-label': t('chat.conversation') }, inner);
   const down = el('button', { type: 'button', class: 'c-down', hidden: '', title: t('chat.to_end'), 'aria-label': t('chat.to_end') });
@@ -77,9 +77,9 @@ export function createPane(session, { openTerminal }) {
       return { ok: false, error, reason: (error && err.message) || t('chat.failed') };
     }
   }
-  const tell = (text, act = null) => {
+  const tell = (text, act = null, live = false) => {
     line.hidden = !text;
-    line.replaceChildren(...(text ? [el('span', { text }), act, act ? null : closeOf()].filter(Boolean) : []));
+    line.replaceChildren(...(text ? [live ? el('span', {}, shineEl(text)) : el('span', { text }), act, act || live ? null : closeOf()].filter(Boolean) : []));
   };
   const closeOf = () => { const b = el('button', { type: 'button', class: 'c-icon-btn', title: t('chat.dismiss'), 'aria-label': t('chat.dismiss'), onClick: () => tell('') }); b.innerHTML = ICONS.close; return b; };
   async function ask(method, where, body) {
@@ -112,7 +112,7 @@ export function createPane(session, { openTerminal }) {
   const socket = createChatSocket(session, {
     after: () => M.cursor,
     take: (o) => { M.apply(o); mark(); },
-    lost: () => tell(t('chat.reconnecting'), spinEl()),
+    lost: () => tell(t('chat.reconnecting'), null, true),
     found: () => { tell(''); M.dirty.live = true; mark(); },
     gone: () => { M.gone = true; }, // its row leaves the list, and the Studio shows another
   });
@@ -268,12 +268,12 @@ export function createPane(session, { openTerminal }) {
     if (Boolean(i.turn) !== wasTurn) M.dirty.list = true;
     wasTurn = Boolean(i.turn);
     working.hidden = !turn;
-    if (turn) { working.children[1].textContent = activityWords(); tick(); ticker ||= setInterval(tick, 1000); } else if (ticker) { clearInterval(ticker); ticker = null; }
+    if (turn) { working.children[0].textContent = activityWords(); tick(); ticker ||= setInterval(tick, 1000); } else if (ticker) { clearInterval(ticker); ticker = null; }
     tasks.hidden = !(i.tasks || []).length;
     const key = JSON.stringify(i.tasks || []);
     if (tasks.dataset.key !== key) {
       tasks.dataset.key = key;
-      tasks.replaceChildren(...(i.tasks || []).map((x) => el('div', { class: 'c-task' }, spinEl(), el('span', { class: 'c-task-name', text: t('chat.background', { name: x.name }), title: x.name }),
+      tasks.replaceChildren(...(i.tasks || []).map((x) => el('div', { class: 'c-task' }, el('span', { class: 'c-task-name', title: x.name }, shineEl(t('chat.background', { name: x.name }))),
         i.can.has('tasks') ? el('button', { type: 'button', class: 'c-link', text: t('chat.stop'), onClick: () => act('stop_task', { task_id: x.id }) }) : null)));
     }
     if (i.login) {
@@ -334,7 +334,7 @@ export function createPane(session, { openTerminal }) {
     return false;
   }
 
-  // To a message of the person (the last-prompt bar), through the older ones when the page let it go or never had it
+  // To a message of the person (the list of earlier prompts), through the older ones when the page let it go or never had it
   async function reveal(id) {
     clearLit();
     while (id && !root.hidden && !M.byId.has(id) && M.before > 0) {

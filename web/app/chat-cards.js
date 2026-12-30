@@ -301,14 +301,18 @@ const picturesEl = (images, ctx) => el('div', { class: 'c-pics' }, images.map((i
 // How far a long file is, while it is written
 const linesOf = (it) => { const n = it.kind === 'edit' ? typedOf(it.input).text.split('\n').length : 0; return n > 3 ? t('chat.n_lines', { n }) : null; };
 
-// A step is redrawn at each piece of its output, faster than the spinner turns: a new one goes on from the angle of the one it replaces
-export const spinEl = () => el('span', { class: 'c-spin', 'aria-hidden': 'true', style: { animationDelay: `${-Math.round(performance.now())}ms` } });
+// Words with a light that goes over them and back: what is happening now. A step is redrawn at each piece of its output, faster than the light
+// goes over it: new words go on from where the light of the ones they replace was
+export const shineEl = (text, cls = '') => el('span', { class: `${cls} c-shine`.trim(), text, style: { animationDelay: `${-Math.round(performance.now())}ms` } });
+const isLive = (it) => (it.type === 'thought' ? Boolean(it.live) : it.status === 'writing' || it.status === 'running');
 
 function stepMeta(it) {
-  if (it.type === 'thought') return it.live ? spinEl() : null;
+  if (it.type === 'thought') return null;
   switch (it.status) {
-    case 'writing': case 'running':
-      return el('span', { class: 'c-meta' }, it.background ? t('chat.in_background') : null, it.status === 'writing' ? linesOf(it) : null, it.seconds ? seconds(it.seconds) : null, spinEl());
+    case 'writing': case 'running': {
+      const words = [it.background ? t('chat.in_background') : null, it.status === 'writing' ? linesOf(it) : null, it.seconds ? seconds(it.seconds) : null].filter(Boolean);
+      return words.length ? el('span', { class: 'c-meta' }, words) : null;
+    }
     case 'pending': return el('span', { class: 'c-meta is-ask', text: t('chat.status_pending') });
     case 'failed': return el('span', { class: 'c-meta is-bad', text: it.exit_code ? t('chat.exit_code', { n: it.exit_code }) : t('chat.status_failed') });
     case 'denied': return el('span', { class: 'c-meta is-off', text: t('chat.status_denied') });
@@ -393,7 +397,7 @@ function drawStep(e, it, ctx) {
   // the line keeps its nodes when only its words changed: a finger may be on it
   const n = kids ? kids.children.length : 0;
   const right = [n ? el('span', { class: 'c-meta', text: t('chat.steps', { n }) }) : null, stepMeta(it), can ? icon('chevron', 'c-chev') : null].filter(Boolean);
-  head.replaceChildren(...[icon(e.dataset.kind), el('span', { class: 'c-verb', text: verb }), target ? el('code', { class: `c-target${about ? ' is-more' : ''}`, text: target.split('\n')[0], title: target }) : null, peek ? el('span', { class: 'c-peek', text: peek }) : null,
+  head.replaceChildren(...[icon(e.dataset.kind), isLive(it) ? shineEl(verb, 'c-verb') : el('span', { class: 'c-verb', text: verb }), target ? el('code', { class: `c-target${about ? ' is-more' : ''}`, text: target.split('\n')[0], title: target }) : null, peek ? el('span', { class: 'c-peek', text: peek }) : null,
     right.length ? el('span', { class: 'c-step-right' }, right) : null].filter(Boolean));
   if (can) { head.removeAttribute('aria-disabled'); head.setAttribute('aria-expanded', open ? 'true' : 'false'); } else { head.setAttribute('aria-disabled', 'true'); head.removeAttribute('aria-expanded'); }
   if (!(open && can)) { e.__body.replaceChildren(); e.__sig = ''; e.__typing = null; return; }
@@ -484,7 +488,7 @@ const DRAW = {
   text(e, it, ctx) {
     e.className = 'c-answer';
     if (it.looking) { // the answer to a command, on its way
-      e.replaceChildren(el('div', { class: 'c-looking', role: 'status' }, spinEl(), el('span', { text: t('chat.looking') })));
+      e.replaceChildren(el('div', { class: 'c-looking', role: 'status' }, shineEl(t('chat.looking'))));
       return;
     }
     if (!e.__md) {

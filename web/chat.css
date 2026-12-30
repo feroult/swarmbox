@@ -7,6 +7,16 @@
    Semantic colours always come from theme-aware --ok / --warn / --error (never hardcoded --green / --red). */
 .stage-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .term-wrap[hidden], .chat-view[hidden], .chat-pane[hidden], .chat-pane [hidden] { display: none !important; }
+/* A shell under the tab shown, in its folder (app/under.js) */
+.under { flex: none; position: relative; display: flex; flex-direction: column; height: clamp(120px, var(--under-h, 36%), 75%); border-top: 1px solid var(--border); background: var(--bg); }
+.under[hidden] { display: none; }
+.under-edge { position: absolute; z-index: 3; top: -4px; left: 0; right: 0; height: 8px; cursor: ns-resize; touch-action: none; }
+.under-edge:is(:hover, :focus-visible), .under[data-dragging="1"] .under-edge { background: linear-gradient(transparent 3px, var(--border-strong) 3px 5px, transparent 5px); outline: none; }
+.under-head { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 10px 0 16px; }
+.under-place { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font: var(--fs-sm) var(--mono); }
+.under-host { flex: 1; min-height: 0; position: relative; margin: 4px 14px 10px 16px; cursor: text; }
+#btn-under[aria-pressed="true"] { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
+
 .chat-view { flex: 1; min-height: 0; position: relative; background: var(--bg); container-type: inline-size; }
 .chat-view::before {
   content: ""; position: absolute; z-index: 2; top: 0; left: 0; right: 12px; height: calc(14px * var(--ui, 1));
@@ -14,15 +24,6 @@
 }
 .app[data-view="chat"] :is(#btn-interrupt, #btn-mobile-keys) { display: none !important; }
 .app[data-view="chat"] .term-toast { bottom: auto; top: 14px; }
-
-/* ---- The last-prompt bar over a chat: on a phone, as over a terminal, and gone while it is empty. A desk has the marks at the left of the
-   conversation instead (chat-turns.js); the earlier prompts open under the top bar, from its clock or Alt+H */
-.app[data-view="chat"] .ask-bar:is([data-blank="1"], [data-empty="1"]) { height: 0; border-bottom: 0; overflow: hidden; pointer-events: none; }
-.app:not([data-view="chat"]) .chat-asked { display: none; }
-@media (min-width: 861px) {
-  .app[data-view="chat"] .ask-bar { height: 0; border-bottom: 0; }
-  .app[data-view="chat"] .ask-row { display: none; }
-}
 
 /* ---- one mark for each message of the person, at the left of the conversation */
 .c-turns { position: absolute; z-index: 4; left: 14px; top: 0; bottom: calc(150px * var(--ui, 1)); display: flex; align-items: center; pointer-events: none; }
@@ -174,15 +175,14 @@
 .c-verb { flex: none; color: var(--text-muted); font-weight: 500; }
 .c-step[data-kind="edit"] > .c-step-head .c-verb,
 .c-step:is([data-status="running"], [data-status="writing"], [data-status="pending"], [data-status="failed"]) > .c-step-head .c-verb { color: var(--text); }
-.c-step[data-kind="thought"][data-status="running"] > .c-step-head .c-verb {
-  background: linear-gradient(90deg, var(--text-dim) 0%, var(--text) 50%, var(--text-dim) 100%);
-  background-size: 200% 100%;
+.c-shine, .c-step-head .c-verb.c-shine {
+  background: linear-gradient(90deg, var(--text-dim) 35%, var(--text) 50%, var(--text-dim) 65%) 100% 0 / 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: c-shimmer 2.2s linear infinite;
+  animation: c-shine 1.4s ease-in-out infinite alternate;
 }
-@keyframes c-shimmer { to { background-position: -200% 0; } }
+@keyframes c-shine { to { background-position: 0 0; } }
 .c-fold .c-verb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 .c-target.is-more { color: var(--text-dim); flex: 0 100 auto; }
 .c-step-head > .c-verb { flex: 0 0 auto; max-width: 100%; }
@@ -238,8 +238,6 @@
 .c-kids > .c-step { padding: 0 8px 0 14px; }
 .c-kids > .c-answer { padding: 4px 8px 4px 14px; }
 .c-kids .c-md.sbv-md { font-size: calc(13.5px * var(--ui, 1)); }
-.c-spin { flex: none; display: inline-block; width: 11px; height: 11px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--border-strong); border-top-color: var(--text-muted); animation: c-turn var(--dur-spin) linear infinite; }
-@keyframes c-turn { to { transform: rotate(1turn); } }
 
 /* ---- Unified Command / Terminal Card (.c-term) & Recessed Output (.c-out) */
 .c-term {
@@ -382,7 +380,6 @@
 /* One that answers at once shows nothing of this */
 .c-looking { animation: c-late .2s .2s backwards; }
 @keyframes c-late { from { opacity: 0; } }
-.c-pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); animation: sb-breathe var(--dur-pulse) ease-in-out infinite; }
 .c-working-time { color: var(--text-dim); font-family: var(--mono); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 
 /* ---- under the conversation: what waits for the person, and the composer */
@@ -683,10 +680,7 @@
 }
 
 /* ---- the top bar's way to the other view, and the Sysop of a phone (its capsule is under the terminal only) */
-.chat-place { display: inline-flex; align-items: center; gap: 6px; }
-.chat-place[hidden], .chat-sysop { display: none !important; }
-.chat-place svg { flex: none; }
-.chat-place[data-to="terminal"] .is-chat, .chat-place[data-to="chat"] .is-terminal { display: none; }
+.chat-sysop { display: none !important; }
 
 /* ---- New agent: the Chat or the terminal (new-agent.js) */
 .nag-opt[hidden], .nag-opts:not(:has(> :not([hidden]))) { display: none; }
@@ -750,19 +744,11 @@
   .app[data-view="chat"] .mobile-dock { padding: 0; border: 0; min-height: 0; background: none; }
   .app[data-view="chat"] .mobile-dock > :not(.mobile-approval) { display: none !important; }
   .app[data-view="chat"] .mobile-approval { bottom: 8px; }
-  .chat-place { height: 38px; padding: 0 10px; }
-  .chat-place > span { display: none; }
   .app[data-view="chat"] .auth-connect-pill { display: none; } /* the chat says itself that its agent is not signed in */
   .app[data-view="chat"] .chat-sysop { display: inline-flex !important; align-items: center; gap: 6px; width: auto; height: 38px; padding: 0 9px; font-size: var(--fs); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .c-step[data-kind="thought"][data-status="running"] > .c-step-head .c-verb {
-    background: none;
-    -webkit-background-clip: border-box;
-    background-clip: border-box;
-    color: var(--text-muted);
-    animation: none;
-  }
+  .c-shine, .c-step-head .c-verb.c-shine { background: none; color: var(--text-muted); animation: none; }
 }
 @media (forced-colors: active) {
   .chat-pane :is(button, [tabindex="0"], input, summary, a):focus-visible { outline: 2px solid Highlight; box-shadow: none; }

@@ -377,7 +377,7 @@ function endDrag(d, cancelled) {
 function onPointerDown(e) {
   if (drag || e.button > 0 || !state.layout) return;
   const target = e.target;
-  if (!target || !target.closest || target.closest('button, input, a, .agent-card-reply')) return;
+  if (!target || !target.closest || target.closest('button, input, a')) return;
   const card = target.closest('.repo-group-cards > .agent-card');
   const head = !card && target.closest('.repo-group-head');
   const item = card || (head && head.closest('.repo-group'));

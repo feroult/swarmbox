@@ -315,17 +315,21 @@ export function startInlineRename(address) {
   });
 }
 
+const retitled = (address, title) => {
+  state.terminals = state.terminals.map((x) => (x.address === address ? { ...x, labels: { ...x.labels, 'swarmbox.title': title } } : x));
+};
+
 export async function commitInlineRename(address, nextTitle) {
   const clean = String(nextTitle || '').trim();
+  const had = ((state.terminals.find((x) => x.address === address) || {}).labels || {})['swarmbox.title'];
   state.editingTabId = null;
+  // the new name shows at once, and the old one again if the box refuses it
+  if (clean) retitled(address, clean);
   if (typeof actions.renderTabs === 'function') actions.renderTabs();
-  if (!clean) {
-    if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
-    return;
-  }
-  // the list still shows the old title (it follows the server), so a refused rename only needs to say why
-  await tried(() => renameTab(address, clean), 'chrome.rename_failed');
   if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
+  if (!clean || await tried(() => renameTab(address, clean), 'chrome.rename_failed')) return;
+  retitled(address, had);
+  if (typeof actions.renderTabs === 'function') actions.renderTabs();
 }
 
 /** A parked session is let go. */
@@ -382,7 +386,8 @@ export function openCardMenu(term, anchor, cardEl = null) {
     const head = document.createElement('div');
     head.className = 'card-ctx-head';
     head.innerHTML = '<span></span><span class="card-ctx-branch"></span>';
-    head.firstChild.textContent = t('chrome.menu_worktree');
+    const kind = cardEl && cardEl.dataset.kindLabel;
+    head.firstChild.textContent = kind ? `${kind} · ${t('chrome.menu_worktree')}` : t('chrome.menu_worktree');
     head.querySelector('.card-ctx-branch').textContent = `${wtBranch} → ${wtBase}`;
     menu.appendChild(head);
 
@@ -400,7 +405,7 @@ export function openCardMenu(term, anchor, cardEl = null) {
     menu.appendChild(mItem);
   }
 
-  // a stuck row of the sessions sheet does not show its agent's kind (one pill, one action): its menu names it
+  // a card and a row show their agent by its icon only: their menu names it
   if (!wtBranch && cardEl && cardEl.dataset.kindLabel) {
     const head = document.createElement('div');
     head.className = 'card-ctx-head';
@@ -456,6 +461,9 @@ export function openCardMenu(term, anchor, cardEl = null) {
     menu.appendChild(pItem);
   }
 
+  // its folder, and its conversation in the other view (under.js, chat.js)
+  for (const it of typeof actions.cardMenuPlaces === 'function' ? actions.cardMenuPlaces(term) : []) menu.appendChild(menuItem(it));
+
   // a sidebar card's own items (tabs.js cardMenuExtras): move it, keep it awake
   const extras = typeof actions.cardMenuExtras === 'function' ? actions.cardMenuExtras(term, cardEl) || [] : [];
   if (extras.length) {
@@ -497,8 +505,10 @@ function menuItem(it) {
   b.className = 'card-ctx-item';
   b.setAttribute('role', 'menuitem');
   if (it.disabled) b.disabled = true;
+  if (it.view) b.dataset.view = it.view;
   b.innerHTML = '<span class="card-ctx-item-l"><span></span></span>';
   setLabel(b, '.card-ctx-item-l > span', it.label);
+  if (it.ico) b.firstChild.prepend(it.ico);
   if (it.kbd) {
     const k = document.createElement('span');
     k.className = 'card-ctx-kbd';

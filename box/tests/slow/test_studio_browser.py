@@ -511,14 +511,14 @@ class StudioInTheBrowser(unittest.TestCase):
                         self.assertEqual(m["tabW"], 1, "%s %s: one width per segment" % (name, loc))
                 self.assert_no_errors(page)
 
-    def test_the_busy_pill_holds_one_line_in_the_header_and_the_sessions_sheet_in_every_language(self):
+    def test_the_busy_pill_holds_one_line_in_the_sessions_sheet_in_every_language(self):
         # 1 needs you and 3 stuck (and 12 and 10), as laid out: one line as tall as a one-word pill, within its head, the words whole
         measure = """(async () => {
           const I = await import('/app/i18n.js');
           const { busyPill } = await import('/app/tabs.js');
           await document.fonts.ready;
           const out = [];
-          for (const id of ['agents-busy-count', 'mobile-sessions-busy']) {
+          for (const id of ['mobile-sessions-busy']) {
             const el = document.getElementById(id);
             if (!el.getClientRects().length && !el.classList.contains('hidden')) continue;
             const head = el.closest('.sidebar-head, .sessions-sheet-head');
@@ -539,7 +539,7 @@ class StudioInTheBrowser(unittest.TestCase):
           }
           return out;
         })()"""
-        for name, size in (("desk", DESK), ("phone", (360, 780, True))):
+        for name, size in (("phone", (360, 780, True)),):
             page = self.open(size)
             with self.step(page, name):
                 got = page.eval(measure)

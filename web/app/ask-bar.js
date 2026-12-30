@@ -1,15 +1,13 @@
-// The last-prompt bar (box/docs/last-prompt.md): the second row of an agent's header, with the last prompt the user sent it, when, and its
-// buttons: show it in the terminal (only where the terminal keeps a history), copy it, and the earlier ones (Alt+H). A button that
-// cannot work is not shown.
+// The earlier prompts (box/docs/last-prompt.md): what the user sent to the active agent, the newest first, under the clock of the top bar
+// (Alt+H), over a terminal and over a chat. One leads back to its place in the conversation, or is copied.
 //
 // Prompts come from the core (view `asked` of the group `screens`): the newest of each tab in every picture (state.prompts), the list
 // when it is opened. This page records what is typed in its own terminals (capturePromptInput, prompt-capture.js) and keeps,
 // for each, a marker on the line of the cursor at Enter: the way back. A prompt sent elsewhere (another page, the phone, a button)
 // has no marker: its words are looked for in the history. An agent in the alternate screen keeps no history in the terminal, so its
-// bar has no way back (the button says why). A chat has its messages and the way to each itself (tab-views.js reveal).
+// prompts have no way back (the list says why). A chat has its messages and the way to each itself (tab-views.js reveal).
 //
-// The bar's row is always there, so every tab's terminal has one size and a tab switch resizes nothing: an agent tab fills it, with or
-// without a prompt; a shell (or no tab) leaves it blank (data-blank, nothing in it to see, read or reach).
+// The clock is there for an agent's tab only. The list opens over the stage and takes no height, so a tab switch resizes no terminal.
 
 import { agoText } from './ago.js';
 import { state, actions, activeSession } from './state.js';
@@ -25,12 +23,12 @@ import {
 
 const MAX_MARKS = 20;
 const FLASH_MS = 1600;
+const COPY_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>';
 let els = null;
-let shownFor = null;     // the agent address the bar shows, or null (blank)
-let popMode = '';        // '', 'full' or 'history'
-let history = [];        // the history popover's prompts, newest first
+let shownFor = null;     // the agent the clock is of, or null (a shell, no tab)
+let popOpen = false;
+let history = [];        // the prompts of the open list, newest first
 let kbIdx = -1;
-let tick = null;
 
 function $(id) { return document.getElementById(id); }
 
@@ -38,10 +36,7 @@ function getEls() {
   if (els) return els;
   const bar = $('ask-bar');
   if (!bar) return null;
-  els = {
-    bar, when: $('ask-when'), text: $('ask-text'), pop: $('ask-pop'),
-    jump: $('ask-jump'), copy: $('ask-copy'), hist: $('ask-history'), histN: $('ask-hist-n'), asked: $('btn-chat-asked'),
-  };
+  els = { bar, pop: $('ask-pop'), clock: $('btn-asked') };
   return els;
 }
 
@@ -167,37 +162,16 @@ export async function jumpToPrompt(prompt) {
   return true;
 }
 
-// ---- the bar ------------------------------------------------------------------------------------------------------------------
-
-// The earlier prompts open from the bar, and over a chat on a desk, where the bar is not shown, from the top bar
-function sayOpen(e, open) {
-  for (const b of [e.hist, e.asked]) if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
-}
+// ---- the clock and its list ---------------------------------------------------------------------------------------------------
 
 function closePop() {
   const e = getEls();
-  popMode = '';
+  popOpen = false;
   kbIdx = -1;
   if (!e) return;
   e.pop.hidden = true;
   e.pop.replaceChildren();
-  e.bar.dataset.pop = '';
-  sayOpen(e, false);
-  e.text.setAttribute('aria-expanded', 'false');
-}
-
-function current() {
-  return shownFor ? state.prompts[shownFor] || null : null;
-}
-
-// blank: the row keeps its height (never display:none, which would resize the terminal) with nothing in it to see, read or focus
-function setBlank(e, blank) {
-  const v = blank ? '1' : '0';
-  if (e.bar.dataset.blank === v) return;
-  e.bar.dataset.blank = v;
-  e.bar.inert = blank;
-  if (blank) e.bar.setAttribute('aria-hidden', 'true');
-  else e.bar.removeAttribute('aria-hidden');
+  e.clock.setAttribute('aria-expanded', 'false');
 }
 
 export function renderAskBar() {
@@ -205,60 +179,12 @@ export function renderAskBar() {
   if (!e) return;
   const addr = state.activeId;
   const kind = addr ? agentOf(addr) : '';
-  const show = Boolean(kind);
-  const wasShown = Boolean(shownFor);
-  if (!show) {
-    if (wasShown) { shownFor = null; closePop(); }
-    setBlank(e, true);
-    return;
-  }
-  if (shownFor !== addr) closePop();
-  shownFor = addr;
-  setBlank(e, false);
+  const now = kind ? addr : null;
+  if (shownFor !== now) closePop();
+  shownFor = now;
+  e.clock.hidden = !kind;
   const a = state.agentReg.byId.get(kind);
   e.bar.style.setProperty('--ask-ac', (a && a.color) || '');
-  const p = current();
-  e.bar.dataset.empty = p ? '0' : '1';
-  e.text.replaceChildren();
-  if (p) {
-    p.text.split(/\s*\n\s*/).forEach((part, i) => {
-      if (i) { const nl = document.createElement('span'); nl.className = 'ask-nl'; nl.textContent = '⏎'; e.text.append(nl); }
-      e.text.append(part);
-    });
-  } else {
-    e.text.textContent = tr('terminal.prompt_empty');
-  }
-  e.text.title = p ? tr('terminal.prompt_expand') : '';
-  e.when.textContent = p ? `${clockText(p.at)} · ${agoText(p.at)}` : '';
-  e.when.title = p && p.src && p.src !== 'terminal' ? tr(`terminal.prompt_src_${p.src}`) : '';
-  const sess = activeSession();
-  const tui = Boolean(sess && sess.address === addr && fullScreen(sess));
-  // no way back on a full screen: no button for it (the history's foot says why)
-  e.jump.hidden = !p || tui;
-  e.histN.textContent = p && p.n > 1 ? String(p.n) : '';
-  if (popMode === 'full' && p) fillFull();
-}
-
-function fillFull() {
-  const e = getEls();
-  const p = current();
-  if (!p) { closePop(); return; }
-  const pre = document.createElement('div');
-  pre.className = 'ask-full';
-  pre.textContent = p.text;
-  e.pop.replaceChildren(pre);
-}
-
-function toggleFull() {
-  const e = getEls();
-  if (!e || !current()) return;
-  if (popMode === 'full') { closePop(); return; }
-  closePop();
-  popMode = 'full';
-  e.bar.dataset.pop = 'full';
-  e.text.setAttribute('aria-expanded', 'true');
-  fillFull();
-  e.pop.hidden = false;
 }
 
 function drawHistory() {
@@ -291,11 +217,19 @@ function drawHistory() {
     const tm = document.createElement('span');
     tm.className = 'ask-hist-time';
     tm.textContent = clockText(p.at);
-    tm.title = agoText(p.at);
+    tm.title = [agoText(p.at), p.src && p.src !== 'terminal' ? tr(`terminal.prompt_src_${p.src}`) : ''].filter(Boolean).join(' · ');
     const tx = document.createElement('span');
     tx.className = 'ask-hist-text';
     tx.textContent = p.text;
-    row.append(tm, tx);
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'ask-btn';
+    copy.tabIndex = -1;
+    copy.innerHTML = COPY_SVG;
+    copy.title = tr('terminal.prompt_copy');
+    copy.setAttribute('aria-label', copy.title);
+    copy.addEventListener('click', (ev) => { ev.stopPropagation(); copyText(p.text); });
+    row.append(tm, tx, copy);
     row.addEventListener('mousedown', (ev) => ev.preventDefault());
     row.addEventListener('click', () => pickHistory(i));
     list.append(row);
@@ -345,20 +279,18 @@ function pickHistory(i) {
 export async function toggleHistory() {
   const e = getEls();
   if (!e || !shownFor) return;
-  if (popMode === 'history') { closePop(); focusTerminalIfDesktop(); return; }
-  closePop();
+  if (popOpen) { closePop(); focusTerminalIfDesktop(); return; }
   const addr = shownFor;
-  popMode = 'history';
-  e.bar.dataset.pop = 'history';
-  sayOpen(e, true);
-  const last = current();
+  popOpen = true;
+  e.clock.setAttribute('aria-expanded', 'true');
+  const last = state.prompts[addr];
   history = last ? [last] : [];
   kbIdx = 0;
   drawHistory();
   e.pop.hidden = false;
   try {
     const asked = await askedAt(addr);
-    if (popMode !== 'history' || shownFor !== addr) return;
+    if (!popOpen || shownFor !== addr) return;
     if (asked.length) {
       history = asked.reverse();
       kbIdx = Math.min(Math.max(kbIdx, 0), history.length - 1);
@@ -368,9 +300,8 @@ export async function toggleHistory() {
 }
 
 function onKey(ev) {
-  if (!popMode) return;
+  if (!popOpen) return;
   if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePop(); focusTerminalIfDesktop(); return; }
-  if (popMode !== 'history') return;
   if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
     ev.preventDefault();
     ev.stopPropagation();
@@ -381,11 +312,6 @@ function onKey(ev) {
     ev.stopPropagation();
     pickHistory(kbIdx);
   }
-}
-
-async function copyPrompt() {
-  const p = current();
-  if (p) await copyText(p.text);
 }
 
 async function copyText(text) {
@@ -403,15 +329,10 @@ export function initAskBar() {
   actions.capturePromptInput = capturePromptInput;
   actions.renderAskBar = renderAskBar;
   actions.togglePromptHistory = toggleHistory;
-  e.text.addEventListener('click', toggleFull);
-  e.jump.addEventListener('click', async () => { const p = current(); if (p && await jumpToPrompt(p)) focusTerminalIfDesktop(); });
-  e.copy.addEventListener('click', copyPrompt);
-  e.hist.addEventListener('click', toggleHistory);
-  if (e.asked) e.asked.addEventListener('click', toggleHistory);
+  e.clock.addEventListener('click', toggleHistory);
   document.addEventListener('keydown', onKey, true);
   document.addEventListener('mousedown', (ev) => {
-    if (popMode && !e.bar.contains(ev.target) && !(e.asked && e.asked.contains(ev.target))) closePop();
+    if (popOpen && !e.bar.contains(ev.target) && !e.clock.contains(ev.target)) closePop();
   }, true);
-  if (!tick) tick = setInterval(() => { if (shownFor) renderAskBar(); }, 30000);
   renderAskBar();
 }

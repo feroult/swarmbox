@@ -26,7 +26,6 @@ export const dom = {
   mobileWtBtnEl: byId('mobile-wt-btn'),
   popoverBackdropEl: byId('studio-popover-backdrop'),
   popoverEl: byId('studio-popover'),
-  agentsBusyCountEl: byId('agents-busy-count'),
   topbarTabsEl: byId('topbar-tabs'),
   mobileSwitcherBtn: byId('btn-mobile-switcher'),
   mobileSessionBtn: byId('btn-mobile-session'),
@@ -138,7 +137,10 @@ export const dom = {
   touchKeysEl: byId('touch-keys'),
   btnInterruptEl: byId('btn-interrupt'),
   chatViewEl: byId('chat-view'),
-  btnChatPlace: byId('btn-chat-place'),
+  btnFilesEl: byId('btn-files'),
+  btnUnderEl: byId('btn-under'),
+  underEl: byId('under'),
+  underHostEl: byId('under-host'),
   btnChatSysop: byId('btn-chat-sysop'),
 };
 
@@ -169,6 +171,7 @@ export const state = {
   lastTerminalKeyMs: 0,   // the last key in a terminal of this page (follow-tab.js)
   currentThemeKey: 'catppuccin',
   tabSessions: new Map(),
+  underId: '', // the shell in the panel under the tab shown (under.js)
   eventsWs: null,
   eventsConnected: false,
   ptyConnected: false,

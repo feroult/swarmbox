@@ -347,7 +347,7 @@ class TheChatPage(unittest.TestCase):
             page.wait_for(AT_END)
             page.wait_for("%s.querySelector('.c-down').hidden" % PANE)
 
-    def test_the_last_prompt_bar_leads_to_a_message_the_page_does_not_have(self):
+    def test_the_earlier_prompts_lead_to_a_message_the_page_does_not_have(self):
         a = self.chat("the first words")
         for text in ("many 400", "the last words"):
             self.stack.say(a, text)
@@ -357,17 +357,20 @@ class TheChatPage(unittest.TestCase):
             page = self.open(size)
             self.ready(page, a)
             self.says(page, "You said: the last words", 20)
-            page.wait_for("document.getElementById('ask-text').textContent === 'the last words'")
             self.assertFalse(page.eval("%s.innerText.includes('You said: the first words')" % PANE))
-            self.click(page, "#btn-chat-asked" if size is DESK else "#ask-history")
+            self.click(page, "#btn-asked")
             page.wait_for("document.querySelectorAll('.ask-hist-row').length === 3")
             self.shot(page, "history")
             self.click(page, ".ask-hist-row:last-child")
             page.wait_for(lit + " === 'the first words'", 10, "the first message, lit")
             self.shot(page, "there")
-            self.click(page, ".c-turn:last-child" if size is DESK else "#ask-jump")
+            if size is DESK:
+                self.click(page, ".c-turn:last-child")
+            else:
+                self.click(page, "#btn-asked")
+                self.click(page, ".ask-hist-row")
             page.wait_for(lit + " === 'the last words'", 10, "the last message, lit")
-            self.assertEqual(page.eval("%s.querySelector('.c-turns').getClientRects().length > 0" % PANE), size is DESK, "a phone has the bar, a desk the marks")
+            self.assertEqual(page.eval("%s.querySelector('.c-turns').getClientRects().length > 0" % PANE), size is DESK, "only a desk has room for the marks")
 
     def test_a_command_the_adapter_answers_says_that_it_is_on_its_way(self):
         for size in (DESK, PHONE):
@@ -402,19 +405,18 @@ class TheChatPage(unittest.TestCase):
         self.assertEqual(len(set(seen)), 1, seen)
         self.assertTrue(page.eval(AT_END))
 
-    def test_the_spinner_of_a_command_that_prints_all_the_time_turns_all_the_way(self):
+    def test_the_light_over_a_command_that_prints_all_the_time_goes_all_the_way(self):
         a = self.chat("hello")
         page = self.open()
         self.ready(page, a)
         self.write(page, "noisy")
         self.click(page, ".c-send")
-        page.wait_for(one(".c-feed .c-spin"))
-        # each quarter of the turn is seen, though no one spinner lives for a quarter of it
-        page.eval("(() => { window.__quarters = new Set(); window.__spins = new Set(); const look = () => { const e = %s.querySelector('.c-feed .c-spin'); if (e) { __spins.add(e);"
-                  " const m = new DOMMatrix(getComputedStyle(e).transform); __quarters.add(Math.floor((Math.atan2(m.b, m.a) / Math.PI + 1) * 2) %% 4); }"
+        page.wait_for(one(".c-feed .c-verb.c-shine"))
+        # the light is seen in each quarter of its way, though no one piece of text lives for a quarter of it
+        page.eval("(() => { window.__quarters = new Set(); window.__words = new Set(); const look = () => { const e = %s.querySelector('.c-feed .c-verb.c-shine'); if (e) { __words.add(e);"
+                  " __quarters.add(Math.min(3, Math.floor(parseFloat(getComputedStyle(e).backgroundPositionX) / 25))); }"
                   " requestAnimationFrame(look); }; look(); })()" % PANE)
-        page.wait_for("window.__spins.size > 20")
-        self.assertEqual(page.eval("window.__quarters.size"), 4)
+        page.wait_for("window.__words.size > 20 && window.__quarters.size === 4")
 
     def test_what_an_agent_is_writing_keeps_its_lines_and_the_place_of_its_reader(self):
         page = self.open()
@@ -596,6 +598,66 @@ class TheChatPage(unittest.TestCase):
         page.navigate(self.stack.url + "/")      # the box remembers the tab that was open
         self.ready(page, a)
 
+    def test_a_click_in_the_message_box_closes_what_a_button_opened(self):
+        a = self.chat("hello")
+        page = self.open()
+        self.ready(page, a)
+        for chip in ("model", "mode"):
+            self.click(page, "[data-chip=%s]" % chip)
+            page.wait_for(one(".c-menu:not([hidden])"))
+            self.click(page, "textarea")
+            page.wait_for("!" + one(".c-menu:not([hidden])"), 5, "no menu after a click in the message box")
+        self.assertTrue(page.eval("document.activeElement === " + INPUT))
+
+    def test_a_shell_in_the_folder_of_the_agent_opens_under_its_conversation(self):
+        a = self.chat("hello")
+        page = self.open()
+        self.ready(page, a)
+        self.says(page, "You said: hello")
+        shown = "!!document.querySelector('#under-host .term-pane.active:not(.hydrating)')"
+        self.click(page, "#btn-under")
+        page.wait_for(shown, 15, "the shell under the conversation")
+        self.assertTrue(page.eval("document.activeElement.closest('#under-host') !== null"))    # the keys are its
+        shell = page.eval("document.querySelector('#under-host .term-pane').dataset.addr")
+        page.send("Input.insertText", {"text": "echo in-$((40+2))-$PWD"})
+        page.key("Enter")
+        folder = page.eval("import('/app/state.js').then((m) => m.state.terminals.find((x) => x.address === %s).cwd)" % js(a))
+        page.wait_for("import('/app/state.js').then((m) => { const b = m.state.tabSessions.get(%s).term.buffer.active; let s = ''; for (let i = 0; i < b.length; i += 1) s += b.getLine(i).translateToString(true);"
+                      " return s.includes(%s); })" % (js(shell), js("in-42-" + folder)), 10, "the shell in the folder of the agent")
+        self.assertTrue(page.eval("!!%s && import('/app/state.js').then((m) => m.state.activeId === %s)" % (PANE, js(a))))  # the page stays at the agent
+        self.shot(page, "under")
+        # hidden it goes on, and it is the same one the next time, after a reload too
+        self.click(page, "#btn-under-close")
+        page.wait_for("document.getElementById('under').hidden")
+        page.key("i", "alt")
+        page.wait_for(shown)
+        page.navigate(self.stack.url + "/")
+        self.ready(page, a)
+        page.wait_for(shown, 15, "the shell after a reload")
+        self.assertEqual(page.eval("document.querySelector('#under-host .term-pane').dataset.addr"), shell)
+        # as a tab it leaves the panel, and the panel takes it back
+        self.click(page, "#btn-under-tab")
+        page.wait_for("!!document.querySelector('#terminal .term-pane.active:not(.hydrating)') && document.getElementById('under').hidden", 15, "the shell as a tab")
+        self.assertTrue(page.eval("document.getElementById('btn-under').hidden"))
+
+    def test_the_folder_and_the_other_view_are_in_the_menu_of_the_card(self):
+        a = self.chat("hello")
+        page = self.open()
+        self.ready(page, a)
+        self.says(page, "You said: hello")
+        self.click(page, "#btn-files")
+        page.wait_for("!!document.querySelector('#file-drawer .sbv-dir-view')", 10, "the files of the folder")
+        page.key("Escape")
+        page.wait_for("document.getElementById('file-drawer-backdrop').classList.contains('hidden')")
+        page.wait_for("import('/app/state.js').then((m) => { const card = [...document.querySelectorAll('.agent-card')].find((x) => x.dataset.rowFor === m.state.activeId);"
+                      " return Boolean(card) && !card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 200 })); })", 10, "the card")
+        page.wait_for("!!document.querySelector('.card-ctx-menu [data-view=terminal]')")
+        self.shot(page, "menu")
+        page.eval("document.querySelector('.card-ctx-menu [data-view=terminal]').click()")
+        page.wait_for("document.getElementById('app').dataset.view === 'terminal'", 20, "the conversation as a terminal")
+        # the fake agent runs no program in its terminal, so its row there is a shell's: what the card of a real one has in its menu
+        self.assertEqual(page.eval("Promise.all([import('/app/state.js'), import('/app/tab-views.js')]).then(([s, v]) => v.viewMoves({ address: s.state.activeId, agent: 'demo' }).map((x) => x.view))"), ["chat"])
+
     # ---- the engine goes away
 
     def test_an_engine_that_dies_is_told_and_the_conversation_goes_on(self):
@@ -604,7 +666,7 @@ class TheChatPage(unittest.TestCase):
         self.ready(page, a)
         self.says(page, "You said: hello")
         self.stack.kill_engine()
-        page.wait_for("!!document.querySelector('.c-line:not([hidden]) .c-spin') || !document.querySelector('.chat-pane')", 10, "the line, or the tab gone from the list")
+        page.wait_for("!!document.querySelector('.c-line:not([hidden]) .c-shine') || !document.querySelector('.chat-pane')", 10, "the line, or the tab gone from the list")
         self.shot(page, "lost")
         self.stack.start_engine()
         self.ready(page, a)
@@ -700,7 +762,7 @@ class TheChatPage(unittest.TestCase):
           const updated = e.querySelector('.c-thought').innerText.includes('Second bold line');
           item.live = false;
           drawItem(e, item, ctx);
-          const settled = e.dataset.open === '1' && !e.querySelector('.c-thought .is-writing') && !e.querySelector('.c-spin');
+          const settled = e.dataset.open === '1' && !e.querySelector('.c-thought .is-writing') && !e.querySelector('.c-shine');
           e.querySelector('.c-step-head').click();
           const closed = e.dataset.open === '0' && !e.querySelector('.c-thought');
           e.remove();

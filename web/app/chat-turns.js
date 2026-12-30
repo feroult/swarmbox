@@ -1,6 +1,6 @@
 // The marks at the left of a conversation of the Chat (box/docs/chat-mode.md, "The page"): one for each message of the person the page
-// has, the one being read longer. The pointer on a mark, or the focus, shows its words; a press leads to it. They stand where the
-// last-prompt bar would (ask-bar.js), which a chat on a desk does not show; a narrow pane has no room for them (chat.css).
+// has, the one being read longer. The pointer on a mark, or the focus, shows its words; a press leads to it. A
+// narrow pane has no room for them (chat.css): there the list under the clock leads to a message (ask-bar.js).
 import { el } from './dom.js';
 import { t, locale } from './i18n.js';
 import { agoText } from './ago.js';

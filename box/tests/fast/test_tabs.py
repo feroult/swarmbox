@@ -1353,6 +1353,7 @@ globalThis.document = {
   getElementById: () => null,
   querySelector: (sel) => root.querySelector(sel),
   querySelectorAll: (sel) => root.querySelectorAll(sel),
+  addEventListener() {},
 };
 globalThis.fetch = async () => ({ ok: false, json: async () => ({}) });
 const { state, dom, setAgentRegistry } = await import('./state.js');
@@ -1503,11 +1504,11 @@ console.log(JSON.stringify({
         script = r"""
 const { setLocale } = await import('./i18n.js');
 setLocale(LOC);
-for (const k of ['agentsBusyCountEl', 'mobileSessionsBusyEl', 'statusbarSummaryEl']) dom[k] = root.appendChild(new El('span'));
+for (const k of ['mobileSessionsBusyEl', 'statusbarSummaryEl']) dom[k] = root.appendChild(new El('span'));
 const sp = (s) => (s || '').replace(/\u00a0/g, ' ');
 const pill = (el) => [sp(el.textContent), el.querySelectorAll('.busy-more').map((m) => m.textContent).join(),
   sp(el.title), sp(el.getAttribute('aria-label')), el.classList.contains('hidden')];
-const badge = () => ({ head: pill(dom.agentsBusyCountEl), sheet: pill(dom.mobileSessionsBusyEl),
+const badge = () => ({ sheet: pill(dom.mobileSessionsBusyEl),
   bar: sp(dom.statusbarSummaryEl.textContent.split(' · ').slice(2).join(' · ')) });
 state.terminals = [...state.terminals, agent('t4', 'web', 'x'), agent('t5', 'ops', 'y')]
   .map((t) => (t.address === 't3' ? { ...t, status: { ...t.status, state: 'blocked' } } : t));
@@ -1526,10 +1527,25 @@ console.log(JSON.stringify({ mixed, working, none: badge() }));
         pt = run_studio(self, script.replace("LOC", "'pt-BR'"))
         for got, short, full in ((en, "1 needs you+3", "1 needs you · 3 stuck"), (pt, "1 te espera+3", "1 te espera · 3 travados")):
             pill = [short, "+3", full, full, False]
-            self.assertEqual(got["mixed"], {"head": pill, "sheet": pill, "bar": full}, "never '4 busy'; the pill one line, its name whole")
-        self.assertEqual(en["working"]["head"], ["2 working", "", "2 working", "2 working", False])
+            self.assertEqual(got["mixed"], {"sheet": pill, "bar": full}, "never '4 busy'; the pill one line, its name whole")
+        self.assertEqual(en["working"]["sheet"], ["2 working", "", "2 working", "2 working", False])
         self.assertEqual(pt["working"]["bar"], "2 trabalhando")
-        self.assertEqual(en["none"], {"head": ["", "", "", "", True], "sheet": ["", "", "", "", True], "bar": ""})
+        self.assertEqual(en["none"], {"sheet": ["", "", "", "", True], "bar": ""})
+
+    def test_the_second_line_of_a_card_says_what_happens_now_else_where_it_works_and_never_the_agent_the_prompt_or_the_answer(self):
+        got = run_studio(self, r"""
+const line = (a) => { const l = rows()[`card:${a}`].querySelector('.agent-card-line');
+  return l.children.filter((c) => !c.hidden).map((c) => c.textContent.trim()).filter(Boolean); };
+const as = (over) => { state.terminals = [{ ...agent('t1', 'api', ''), repo: { branch: 'main' }, ...over }]; tabs.renderTabs(true); return line('t1'); };
+state.replies = { t1: { text: 'All done.' } };
+state.summaries = { t1: { text: 'Fixing the api' } };
+state.prompts = { t1: { text: 'fix the api, please', at: 1 } };
+const st = (s, msg) => ({ status: { app: 'claude-code', state: s, msg } });
+console.log(JSON.stringify({ works: as(st('working', 'reading')), told: as(st('working', 'fix the api')), asks: as(st('blocked', 'Run it?')),
+  silent: as(st('blocked')), quiet: as(st('idle', 'x')), done: as(st('done')) }));
+""")
+        self.assertEqual(got, {"works": ["reading", "main"], "told": ["main"], "asks": ["Run it?", "main"], "silent": ["Answer it now", "main"],
+                               "quiet": ["main"], "done": ["main"]})
 
     def test_in_pt_the_sidebar_card_wears_the_short_ask_word_so_the_agent_name_is_not_cut(self):
         got = run_studio(self, r"""

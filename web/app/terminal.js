@@ -451,7 +451,7 @@ export function fitAndResize() {
   syncAppearanceControls();
   const active = activeSession();
   for (const sess of state.tabSessions.values()) {
-    if (sess === active) fitSession(sess, true);
+    if (sess === active || sess.address === state.underId) fitSession(sess, true);
     else sess.needsFit = true;
   }
   noteRestSize();
@@ -462,6 +462,7 @@ export function scheduleFit() {
   // While the Sysop panel's edge is dragged, its width changes at every move: a pause of the hand would send the PTY a size on
   // the way. The drag's end fits once (app.js endResize).
   if (dom.appEl && dom.appEl.dataset.sysopResizing === '1') return;
+  if (dom.underEl && dom.underEl.dataset.dragging === '1') return; // the same for the panel under the stage
   if (window.innerWidth <= 860) {
     // Debounce all mobile fit triggers (ResizeObserver, window.resize, keyboard slide animation)
     // so a 250ms iOS keyboard slide sends 1 clean final SIGWINCH instead of 5 intermediate ones.
@@ -651,6 +652,7 @@ function typingElsewhere() {
 export function focusTerminalIfDesktop({ user = false } = {}) {
   if (state.settingsOpen) return;
   if (window.innerWidth <= 860 || (!user && (document.activeElement === dom.goalInputEl || typingElsewhere()))) return;
+  if (!user && state.underId && dom.underEl.contains(document.activeElement)) return; // the keys are the shell's under it
   const view = viewUp();
   const sess = activeSession();
   if (view) view.focus(); else if (sess) sess.term.focus();
@@ -668,7 +670,7 @@ export function sendPtyInput(data, targetSession = null) {
   // The terminal is shown offline (a real outage, not a blip): typing waits, and the card (or the terminal's own notice) says so: a key is never
   // dropped without a word, nor replayed into the shell minutes later
   const dropped = !open && sess === activeSession() && dom.termWrapEl.classList.contains('term-offline');
-  // the last-prompt bar keeps what is sent to an agent at Enter (ask-bar.js), reading the screen before the agent answers; keys that are
+  // the list of earlier prompts keeps what is sent to an agent at Enter (ask-bar.js), reading the screen before the agent answers; keys that are
   // dropped send no prompt, and a prompt goes the way of its keys (sendPromptRecord)
   if (!dropped && typeof actions.capturePromptInput === 'function') actions.capturePromptInput(sess, data);
   if (open) {
@@ -720,20 +722,16 @@ export function claimSessionViewport(sess) {
     sess.resizeAwaitingServer = true;
     beginResizeCycle(sess);
   }
-  sess.ws.send(JSON.stringify({
-    type: 'focus',
-    focused: true,
-    claim: true,
-    cols,
-    rows,
-  }));
+  // the shell under the tab shown takes its size only: the tab in front of the box is still the agent
+  const under = sess.address === state.underId;
+  sess.ws.send(JSON.stringify(under ? { type: 'resize', claim: true, cols, rows, view: viewTag(sess) } : { type: 'focus', focused: true, claim: true, cols, rows }));
 }
 
 // Self-heal if the server reports a PTY size that disagrees with our fitted xterm viewport
 // ONLY when this client is the active PTY owner. Never fight another device's ownership.
 export function verifyServerPtySize(sess, serverCols, serverRows) {
   if (!sess || !serverCols || !serverRows) return;
-  if (state.activeId !== sess.address || sess.hydrating || sess.resizing) return;
+  if (!onScreen(sess.address) || sess.hydrating || sess.resizing) return;
   if (!sess.isOwner || sess.passiveAttach) return;
   fitSession(sess, false);
   const wantCols = sess.term.cols || 0;
@@ -760,10 +758,9 @@ export function verifyServerPtySize(sess, serverCols, serverRows) {
 }
 
 function onUserChannelActivity() {
-  const sess = activeSession();
-  if (!sess || sess.hydrating || !sess.ws || sess.ws.readyState !== 1) return;
-  if (sess.isOwner !== true || sess.passiveAttach) {
-    claimSessionViewport(sess);
+  for (const sess of [activeSession(), state.tabSessions.get(state.underId)]) {
+    if (!sess || sess.hydrating || !sess.ws || sess.ws.readyState !== 1) continue;
+    if (sess.isOwner !== true || sess.passiveAttach) claimSessionViewport(sess);
   }
 }
 
@@ -843,9 +840,10 @@ export function ensureConnectionsAlive() {
   if (!state.eventsWs || state.eventsWs.readyState === 2 || state.eventsWs.readyState === 3) {
     if (typeof actions.connectEvents === 'function') actions.connectEvents();
   }
-  const sess = activeSession();
-  if (sess && (!sess.ws || sess.ws.readyState === 2 || sess.ws.readyState === 3)) {
-    openSessionSocket(sess, { silent: true, reset: true, reconnect: true });
+  for (const sess of [activeSession(), state.tabSessions.get(state.underId)]) {
+    if (sess && (!sess.ws || sess.ws.readyState === 2 || sess.ws.readyState === 3)) {
+      openSessionSocket(sess, { silent: true, reset: true, reconnect: true });
+    }
   }
 }
 
@@ -911,7 +909,7 @@ export function evictOldestSessionIfNeeded() {
     let oldestAddr = null;
     let oldestTs = Infinity;
     for (const [addr, sess] of state.tabSessions.entries()) {
-      if (addr === state.activeId) continue;
+      if (onScreen(addr)) continue;
       if (sess.lastUsed < oldestTs) {
         oldestTs = sess.lastUsed;
         oldestAddr = addr;
@@ -1253,6 +1251,9 @@ export function pasteFromClipboard() {
   });
 }
 
+// The terminals a person sees: the tab shown, and the shell in the panel under it (under.js)
+const onScreen = (address) => address === state.activeId || address === state.underId;
+
 export function createTabSession(address) {
   evictOldestSessionIfNeeded();
   const paneEl = document.createElement('div');
@@ -1347,7 +1348,7 @@ export function createTabSession(address) {
     lastUsed: Date.now(),
   };
   sess.stopLinkMarks = attachLinkMarks(term, address);
-  // the last-prompt bar shows the way back only while the agent draws on the normal screen (ask-bar.js)
+  // the list of earlier prompts leads back only while the agent draws on the normal screen (ask-bar.js)
   try {
     term.buffer.onBufferChange(() => {
       if (address === state.activeId && typeof actions.renderAskBar === 'function') actions.renderAskBar();
@@ -1592,7 +1593,7 @@ export function openSessionSocket(sess, opts = {}) {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const isReconnect = Boolean(opts.reconnect);
     const isPassive = Boolean(opts.passive);
-    const isActiveFocused = state.activeId === sess.address && !isPassive;
+    const isActiveFocused = state.activeId === sess.address && !isPassive; // the one under it never says it is in front
     sess.passiveAttach = isReconnect || !isActiveFocused;
     sess.isOwner = isActiveFocused && !isReconnect;
     sess.resyncCount = 0;
@@ -1619,15 +1620,15 @@ export function openSessionSocket(sess, opts = {}) {
       if (state.activeId === sess.address) {
         state.ptyConnected = true;
         syncConnection();
-        if (isActiveFocused && !isReconnect) {
-          ws.send(JSON.stringify({
-            type: 'focus',
-            focused: true,
-            claim: true,
-            cols: sess.term.cols || initCols,
-            rows: sess.term.rows || initRows,
-          }));
-        }
+      }
+      if (state.activeId === sess.address && isActiveFocused && !isReconnect) {
+        ws.send(JSON.stringify({
+          type: 'focus',
+          focused: true,
+          claim: true,
+          cols: sess.term.cols || initCols,
+          rows: sess.term.rows || initRows,
+        }));
       }
       // Only resize if viewport dimensions changed while the WebSocket was opening
       fitSession(sess, true);
@@ -1754,6 +1755,29 @@ export function openSessionSocket(sess, opts = {}) {
 }
 
 /** The box knows whether a person has the page before them, and what may wait for one. */
+// The shell in the panel under the stage: its pane moves there from the terminal's place, and back when it leaves ('' for none)
+export function showUnder(address) {
+  if (state.underId === address) return;
+  const was = state.tabSessions.get(state.underId);
+  if (was) {
+    was.paneEl.classList.remove('active');
+    was.paneEl.inert = true;
+    was.needsFit = true;
+    dom.terminalHostEl.appendChild(was.paneEl);
+  }
+  state.underId = address;
+  dom.underEl.hidden = !address;
+  if (!address) return;
+  const known = state.tabSessions.get(address);
+  const sess = known || createTabSession(address);
+  dom.underHostEl.appendChild(sess.paneEl);
+  sess.lastUsed = Date.now();
+  sess.paneEl.classList.add('active');
+  sess.paneEl.inert = false;
+  if (sess.ws && sess.ws.readyState < 2) claimSessionViewport(sess);
+  else openSessionSocket(sess, { silent: true, reset: Boolean(known) });
+}
+
 function tellPresence(here) { if (state.eventsWs && state.eventsWs.readyState === 1) state.eventsWs.here(here); }
 
 export function connectPty(address, opts = {}) {
@@ -1772,6 +1796,7 @@ export function connectPty(address, opts = {}) {
   }
 
   state.activeId = address;
+  if (typeof actions.syncUnder === 'function') actions.syncUnder(); // before the size is measured
   if (typeof actions.termTabSwitched === 'function') actions.termTabSwitched();
   if (!opts.passive && document.visibilityState !== 'hidden') {
     tellPresence(true);
@@ -1870,6 +1895,7 @@ export function initTerminal() {
   if (typeof ResizeObserver === 'function' && dom.termWrapEl) {
     const ro = new ResizeObserver(scheduleFit);
     ro.observe(dom.termWrapEl);
+    if (dom.underHostEl) ro.observe(dom.underHostEl);
   }
   window.addEventListener('resize', scheduleFit);
 
@@ -1936,6 +1962,7 @@ export function initTerminal() {
   document.addEventListener('paste', (e) => {
     lastNativePasteTs = Date.now();
     if (state.settingsOpen || isRealFormField(e.target)) return;
+    if (dom.underEl && dom.underEl.contains(e.target)) return; // the shell's own
     const view = viewUp();
     if (view) { view.paste(e.clipboardData); return; }
     const imgs = extractClipboardImages(e.clipboardData);
