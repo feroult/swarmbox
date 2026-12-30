@@ -27,7 +27,7 @@ async function step(name, f) {
 
 await step('it opens on a shell of the box, and what is typed there runs', async () => {
   await c.shows('TERMINALS');
-  await c.shows(/╰─ ❯/); // the prompt of the box
+  await c.shows(/❯/); // the prompt of the box
   c.keys('echo sum-$((40+2))\r');
   await c.shows('sum-42');
 });

@@ -41,10 +41,10 @@ class Config(unittest.TestCase):
         self.assertEqual(cfg["palette"], "swarmbox")
         self.assertIn("swarmbox", cfg["palettes"])
 
-    def test_the_prompt_is_two_lines_under_a_blank_line(self):
+    def test_the_prompt_is_two_lines(self):
         cfg = load()
         self.assertEqual(cfg["format"].count("$line_break"), 1, "the context on one line, the ❯ on the next")
-        self.assertIs(cfg.get("add_newline"), True, "the blank line above every prompt keeps one command off the last output")
+        self.assertIs(cfg.get("add_newline"), False, "the init script prints the blank line, so a new terminal starts without one")
 
     def test_it_uses_no_nerd_font_glyph(self):
         # private-use characters are where the Nerd Font icons and powerline separators live: the prompt must look the same in any font
@@ -77,33 +77,31 @@ class Rendering(unittest.TestCase):
         with open(os.path.join(self.repo, "app.py"), "a") as f:
             f.write("print(2)\n")
 
-    def prompt(self, status=0):
+    def prompt(self, status=0, cwd=None):
+        """the lines of the prompt, without colors"""
         env = {"HOME": self.tmp, "PATH": os.environ["PATH"], "STARSHIP_CONFIG": os.path.abspath(CONFIG),
                "STARSHIP_SHELL": "bash"}
-        r = subprocess.run(["starship", "prompt", "--status=%d" % status, "--terminal-width=120"], cwd=self.repo,
+        r = subprocess.run(["starship", "prompt", "--status=%d" % status, "--terminal-width=120"], cwd=cwd or self.repo,
                            env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        return r
-
-    def test_it_renders_without_warnings_and_shows_the_repository(self):
-        r = self.prompt()
         self.assertEqual(r.stderr.strip(), "", "starship warned about the config")
-        plain = re.sub(r"\x1b\[[0-9;]*m|\\\[|\\\]|[\x01\x02]", "", r.stdout)
-        self.assertIn("main", plain)
-        self.assertIn("proj", plain)
+        return re.sub(r"\x1b\[[0-9;]*m|\\\[|\\\]|[\x01\x02]", "", r.stdout).split("\n")
 
-    def test_it_prints_a_blank_line_then_the_context_and_then_the_rail_with_the_cursor(self):
-        r = self.prompt()
-        plain = re.sub(r"\x1b\[[0-9;]*m|\\\[|\\\]|[\x01\x02]", "", r.stdout)
-        self.assertTrue(plain.startswith("\n"), "the blank line above the prompt")
-        context, typing = plain.strip("\n").split("\n")
-        self.assertTrue(context.startswith("╭─ "), context)
-        self.assertEqual(typing.strip(), "╰─ ❯")
+    def test_at_the_root_of_a_repository_it_says_the_branch_and_not_the_folder(self):
+        self.assertEqual(self.prompt(), ["main*", "❯ "])
 
-    def test_a_failed_command_leaves_its_code_on_the_rail_without_a_cross(self):
-        plain = re.sub(r"\x1b\[[0-9;]*m|\\\[|\\\]|[\x01\x02]", "", self.prompt(status=1).stdout)
-        self.assertEqual(plain.strip("\n").split("\n")[1].strip(), "╰─ 1 ❯")
-        self.assertNotIn("✕", plain)
+    def test_below_the_root_it_adds_the_whole_path_from_it(self):
+        deep = os.path.join(self.repo, "a", "b", "c", "d")
+        os.makedirs(deep)
+        self.assertEqual(self.prompt(cwd=deep)[0], "main  /a/b/c/d*")
+
+    def test_outside_a_repository_it_says_the_path(self):
+        plain = os.path.join(self.tmp, "plain")
+        os.makedirs(plain)
+        self.assertEqual(self.prompt(cwd=plain)[0], "~/plain")
+
+    def test_a_failed_command_leaves_its_code_on_the_first_line(self):
+        self.assertEqual(self.prompt(status=1), ["main*  1", "❯ "])
 
 class InitScript(unittest.TestCase):
     def setUp(self):
@@ -142,6 +140,21 @@ class InitScript(unittest.TestCase):
         on, config, _ = self.source()
         self.assertTrue(on)
         self.assertEqual(config, "unset", "left unset so starship reads the user's file")
+
+    def gaps(self, script, env=None):
+        """what the shell prints when `script` runs after the init script; `draw` stands for a prompt"""
+        os.symlink("/usr/bin/true", os.path.join(self.bin, "clear"))   # the real one fails without a terminal
+        e = {"HOME": self.home, "PATH": self.bin + os.pathsep + "/usr/bin:/bin"}
+        e.update(env or {})
+        r = subprocess.run(["bash", "-i", "-c", '. "%s"; draw() { "${starship_precmd_user_func-:}"; echo P; }; %s' % (INIT, script)],
+                           env=e, capture_output=True, text=True, timeout=30)
+        return r.stdout
+
+    def test_a_blank_line_parts_the_prompts_but_not_the_top_of_a_new_or_cleared_terminal(self):
+        self.assertEqual(self.gaps("draw; draw; clear; draw; draw"), "P\n\nP\nP\n\nP\n")
+
+    def test_a_personal_config_gets_no_blank_line_of_ours(self):
+        self.assertEqual(self.gaps("draw; draw", {"STARSHIP_CONFIG": "/mine.toml"}), "P\nP\n")
 
     def test_it_is_harmless_when_starship_is_not_installed(self):
         on, config, r = self.source(with_shim=False)

@@ -1,0 +1,1 @@
+- Changed: the shell prompt is quieter, to match the Web Studio: no rail, grays with one mauve `❯`. In a git repository it shows the branch and the path below the root, so a worktree no longer says its name twice; the versions of languages are gone, changes are a `*`, and a new or cleared terminal starts without a blank line.

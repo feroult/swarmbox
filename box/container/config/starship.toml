@@ -2,172 +2,79 @@
 
 # SwarmBox prompt (Starship), installed as /etc/swarmbox/starship.toml.
 #
-# Mocha Rail: a two-line prompt in Catppuccin Mocha, the default theme of the Web Studio, drawn in the same voice as
-# swarmbox-statusline (╶─ …/swarmbox ─ main ! ─ …). The first line hangs from a dim "╭─" and holds the context: the
-# directory in mauve, the git branch in lavender with its status in peach, the runtime only when relevant, and the
-# duration of a command that took 2s or more. The second line, "╰─ ❯", is where you type, so a command always starts
-# in the same column. A failed command leaves its exit code in soft maroon on the rail and turns the ❯ maroon: no
-# cross, no bold red. Zero Nerd Font glyphs; the box-drawing characters join up in any terminal that draws them as
-# full cells (the Web Studio, Windows Terminal, Ghostty).
+# Quiet: two lines in the grays of Catppuccin Mocha, the default theme of the Web Studio, with one accent, the mauve ❯.
+# The first line says where you are: in a git repository the branch, then the path below its root (nothing at the root:
+# a worktree's folder is named after its branch); elsewhere the path. After it, only when there is something to say: a *
+# for changes, how long a command of 2s or more took, and the exit code of a failed command, in soft maroon like the ❯
+# after it. The second line is where you type, so a command always starts in the same column. No Nerd Font glyphs.
 #
 # Every color lives in [palettes.swarmbox] (Catppuccin Mocha values; see docs/theme.md).
 # Your own ~/.config/starship.toml, if it exists, is used instead of this file.
 
-add_newline = true   # a blank line above every prompt, so one command does not stick to the output of the one before
+add_newline = false   # scripts/starship-init.sh prints the blank line between commands, and none at the top of a terminal
 
-format = """\
-[╭─ ](fg:color_rail)\
+format = """
 $username\
-$directory\
 $git_branch\
+$directory\
 $git_status\
-$c\
-$cpp\
-$rust\
-$golang\
-$nodejs\
-$bun\
-$php\
-$java\
-$kotlin\
-$haskell\
-$python\
-$docker_context\
-$conda\
-$pixi\
 $cmd_duration\
-$line_break\
-[╰─](fg:color_rail)\
 $status\
+$line_break\
 $character"""
 
 palette = 'swarmbox'
 
 [palettes.swarmbox]   # Catppuccin Mocha
-color_rail = '#585b70'   # surface2: the rail and its ─ dividers
-color_user = '#a6adc8'   # subtext0
-color_path = '#cba6f7'   # mauve
-color_vcs = '#b4befe'    # lavender
-color_dim = '#7f849c'    # overlay1: runtimes
-color_ok = '#cba6f7'     # mauve: the ❯
-color_err = '#eba0ac'    # maroon: a failed command, a read-only folder, root
-color_alt = '#f5c2e7'    # pink: vi replace mode
-color_git = '#fab387'    # peach: the git status
-color_warn = '#f9e2af'   # yellow: a slow command, vi visual mode
+color_text = '#a6adc8'   # subtext0: where you are, the branch or the folder
+color_dim = '#7f849c'    # overlay1: everything else
+color_ok = '#cba6f7'     # mauve: the ❯, the only accent
+color_err = '#eba0ac'    # maroon: a failure, root, read-only
 
 [username]
 show_always = false
-style_user = 'fg:color_user'
-style_root = 'bold fg:color_err'
-format = '[$user]($style)[ ─ ](fg:color_rail)'
+style_user = 'fg:color_dim'
+style_root = 'fg:color_err'
+format = '[$user]($style)  '
 
-[directory]
-truncation_length = 3
-truncation_symbol = '…/'
-truncate_to_repo = false
-home_symbol = '~'
+[directory]   # below the root of a repository, only the path from it; elsewhere, the whole path
+truncation_length = 0   # a cut path would lose the root, and with it repo_root_format
+truncate_to_repo = true
+repo_root_style = 'fg:color_text'
+repo_root_format = '(  [$path](fg:color_dim))[$read_only]($read_only_style)'
 read_only = ' ro'
 read_only_style = 'fg:color_err'
-format = '[$path](bold fg:color_path)[$read_only]($read_only_style)'
+format = '[$path](fg:color_text)[$read_only]($read_only_style)'
 
 [git_branch]
 symbol = ''
-format = '[ ─ ](fg:color_rail)[$branch](fg:color_vcs)'
+format = '[$branch](fg:color_text)'
 
-[git_status]
-conflicted = '=${count}'
+[git_status]   # one * for each kind of change
+format = '[(${conflicted}${staged}${modified}${renamed}${deleted}${untracked})( $ahead_behind)](fg:color_dim)'
+conflicted = '*'
+staged = '*'
+modified = '*'
+renamed = '*'
+deleted = '*'
+untracked = '*'
 ahead = '↑${count}'
 behind = '↓${count}'
 diverged = '↑${ahead_count}↓${behind_count}'
-untracked = '?${count}'
-stashed = '*${count}'
-modified = '!${count}'
-staged = '+${count}'
-renamed = '»${count}'
-deleted = '-${count}'
-format = '[( $all_status$ahead_behind)](fg:color_git)'
-
-[c]
-symbol = 'c '
-version_format = '${major}.${minor}'
-format = '[ ─ ](fg:color_rail)[$symbol($version)](fg:color_dim)'
-
-[cpp]
-symbol = 'c++ '
-version_format = '${major}.${minor}'
-format = '[ ─ ](fg:color_rail)[$symbol($version)](fg:color_dim)'
-
-[rust]
-symbol = 'rs '
-version_format = '${major}.${minor}'
-format = '[ ─ ](fg:color_rail)[$symbol($version)](fg:color_dim)'
-
-[golang]
-symbol = 'go '
-version_format = '${major}.${minor}'
-format = '[ ─ ](fg:color_rail)[$symbol($version)](fg:color_dim)'
-
-[nodejs]
-symbol = 'node '
-version_format = '${major}.${minor}'
-format = '[ ─ ](fg:color_rail)[$symbol($version)](fg:color_dim)'
-
-[bun]
-symbol = 'bun '
-version_format = '${major}.${minor}'
-format = '[ ─ ](fg:color_rail)[$symbol($version)](fg:color_dim)'
-
-[php]
-symbol = 'php '
-version_format = '${major}.${minor}'
-format = '[ ─ ](fg:color_rail)[$symbol($version)](fg:color_dim)'
-
-[java]
-symbol = 'java '
-version_format = '${major}.${minor}'
-format = '[ ─ ](fg:color_rail)[$symbol($version)](fg:color_dim)'
-
-[kotlin]
-symbol = 'kt '
-version_format = '${major}.${minor}'
-format = '[ ─ ](fg:color_rail)[$symbol($version)](fg:color_dim)'
-
-[haskell]
-symbol = 'hs '
-version_format = '${major}.${minor}'
-format = '[ ─ ](fg:color_rail)[$symbol($version)](fg:color_dim)'
-
-[python]
-symbol = 'py '
-version_format = '${major}.${minor}'
-detect_env_vars = []
-format = '[ ─ ](fg:color_rail)[$symbol($version)](fg:color_dim)'
-
-[docker_context]
-symbol = ''
-format = '[ ─ ](fg:color_rail)[$context](fg:color_dim)'
-
-[conda]
-symbol = 'conda '
-format = '[ ─ ](fg:color_rail)[$symbol$environment](fg:color_dim)'
-
-[pixi]
-symbol = 'pixi '
-format = '[ ─ ](fg:color_rail)[$symbol($version)( $environment)](fg:color_dim)'
 
 [cmd_duration]
 min_time = 2000
-format = '[ ─ ](fg:color_rail)[$duration](fg:color_warn)'
+format = '  [$duration](fg:color_dim)'
 
 [status]
 disabled = false
-format = '[ $status](fg:color_err)'
+format = '  [$status](fg:color_err)'
 
 [character]
-format = ' $symbol '
-success_symbol = '[❯](bold fg:color_ok)'
-error_symbol = '[❯](bold fg:color_err)'
-vimcmd_symbol = '[❮](bold fg:color_ok)'
-vimcmd_replace_one_symbol = '[❮](bold fg:color_alt)'
-vimcmd_replace_symbol = '[❮](bold fg:color_alt)'
-vimcmd_visual_symbol = '[❮](bold fg:color_warn)'
+format = '$symbol '
+success_symbol = '[❯](fg:color_ok)'
+error_symbol = '[❯](fg:color_err)'
+vimcmd_symbol = '[❮](fg:color_ok)'
+vimcmd_replace_one_symbol = '[❮](fg:color_ok)'
+vimcmd_replace_symbol = '[❮](fg:color_ok)'
+vimcmd_visual_symbol = '[❮](fg:color_ok)'

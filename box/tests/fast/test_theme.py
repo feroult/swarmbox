@@ -25,7 +25,7 @@ def prompt_palette():
 
 class OneLook(unittest.TestCase):
     def test_the_palettes_are_not_empty(self):
-        self.assertGreaterEqual(len(prompt_palette()), 8)
+        self.assertGreaterEqual(len(prompt_palette()), 4)
 
 
 def web_theme():

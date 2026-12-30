@@ -23,27 +23,25 @@ palette below.
 | The band | `#27222f` | what is "selected" (the current tab) |
 | Signals | `#ff6b78` red, `#4ade80` green, `#fbbf24` amber, `#e879f9` fuchsia | errors, success, warnings, the bash mode of Claude Code: the usual hues, kept, in tones of the same family |
 
-## The prompt: Mocha Rail
+## The prompt: Quiet
 
-The Starship prompt follows the Web Studio's default theme, Catppuccin Mocha, rather than the purple glow, and speaks in the voice of the Claude Code status line below:
+The Starship prompt follows the Web Studio's default theme, Catppuccin Mocha, rather than the purple glow: grays, and one accent.
 
 ```
-╭─ …/box/container/core ─ main !2?1 ─ node 24.22 ─ 4s
-╰─ 1 ❯
+main  /box/container/core*  4s  1
+❯
 ```
 
 | Piece | Mocha color |
 |---|---|
-| The rail `╭─` `╰─` and the `─` between pieces | surface2 `#585b70` |
-| The directory, the `❯` | mauve `#cba6f7` |
-| The branch | lavender `#b4befe` |
-| The git status (`!` modified, `?` untracked, `+` staged, `↑↓` ahead and behind) | peach `#fab387` |
-| A runtime (`node 24.22`, `py 3.13`), only in a project that has one | overlay1 `#7f849c` |
-| How long a command took, from 2s | yellow `#f9e2af` |
+| Where you are: the branch in a git repository, the path elsewhere | subtext0 `#a6adc8` |
+| The path below the root of the repository (nothing at the root) | overlay1 `#7f849c` |
+| The git status (a `*` for each kind of change, `↑↓` ahead and behind) | overlay1 `#7f849c` |
+| How long a command took, from 2s | overlay1 `#7f849c` |
+| The `❯` | mauve `#cba6f7` |
 | The exit code of a failed command, and the `❯` after it | maroon `#eba0ac` |
 
-A failed command shows only its code, in a soft maroon on the rail, with no cross and no bold red. The command always starts in the same column, however long the path. The box-drawing characters join into one rail in terminals that draw
-them as full cells (the Web Studio, Windows Terminal, Ghostty).
+The command always starts in the same column, however long the path. A blank line separates a prompt from the output above it; a new or cleared terminal starts without one.
 
 ## Where each piece lives
 
