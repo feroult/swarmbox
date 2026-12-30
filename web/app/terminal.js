@@ -668,7 +668,7 @@ export function sendPtyInput(data, targetSession = null) {
   // The terminal is shown offline (a real outage, not a blip): typing waits, and the card (or the terminal's own notice) says so: a key is never
   // dropped without a word, nor replayed into the shell minutes later
   const dropped = !open && sess === activeSession() && dom.termWrapEl.classList.contains('term-offline');
-  // the last-prompt bar keeps what is sent to an agent at Enter (ask-bar.js), reading the screen before the agent answers; keys that are
+  // the list of earlier prompts keeps what is sent to an agent at Enter (ask-bar.js), reading the screen before the agent answers; keys that are
   // dropped send no prompt, and a prompt goes the way of its keys (sendPromptRecord)
   if (!dropped && typeof actions.capturePromptInput === 'function') actions.capturePromptInput(sess, data);
   if (open) {
@@ -1347,7 +1347,7 @@ export function createTabSession(address) {
     lastUsed: Date.now(),
   };
   sess.stopLinkMarks = attachLinkMarks(term, address);
-  // the last-prompt bar shows the way back only while the agent draws on the normal screen (ask-bar.js)
+  // the list of earlier prompts leads back only while the agent draws on the normal screen (ask-bar.js)
   try {
     term.buffer.onBufferChange(() => {
       if (address === state.activeId && typeof actions.renderAskBar === 'function') actions.renderAskBar();

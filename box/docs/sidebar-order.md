@@ -78,10 +78,11 @@ or focus they take the place of the state at the right end of that line, ✕ in 
 moves when they appear. A touch screen gets a taller target.
 
 **A card** has no border: the open tab's has a quiet fill and the one under the pointer a quieter one. The agent's avatar is at the left,
-in the middle of the card's height, and does not move; three lines are beside it: the title with the state at its end (how long it has
-worked and a dashed ring, an amber *needs you*, a red *error*, a green dot on an answer not read yet, else only how long ago), the last
-answer or what the agent does, and the agent with its branch and its work (`✓ main`, `↑2`, `●3`). On hover or focus the next step shows
-in the second line's place (*✓ Safe to close*, *→ Review and merge*, *→ Commit or discard*), so the card keeps its height. The Alt+N of
+in the middle of the card's height, and does not move; two lines are beside it. The first is the title with the state at its end (how long
+it has worked and a dashed ring, an amber *needs you*, a red *error*, a green dot on an answer not read yet, else only how long ago). The
+second says what the agent does or asks now, else the next step for the user (*Review and merge*, *Commit or discard*), then its branch
+and its work (`✓ main`, `↑2`, `●3`); a folder with no git is there only when nothing else is said. It never says the agent's name (the
+avatar does, and the ⋯ menu and the tooltip write it), the prompt or the answer. The line is always there, so a card keeps its height. The Alt+N of
 a card is not written on it; the keys work all the same.
 
 **A card** folds to one line in its place: its icon small, its name and its state. Its ⌄ folds it, and opens it
@@ -93,8 +94,7 @@ again. ← folds a focused card and → opens it, and opening its tab opens it. 
 A quiet agent (idle, or done with its answer read) goes down a ladder in its place, by the clock (`sidebar-order.js` `tideOf`):
 
 1. **A card**, with a thin fuse at its foot that empties on the way to its doze.
-2. **A doze**, after *Settings › Sessions › Quiet agents doze after* minutes: the one-line card, with the first line of its last answer
-   in place of its state.
+2. **A doze**, after *Settings › Sessions › Quiet agents doze after* minutes: the one-line card.
 3. **The dock**, after three times that: it leaves the list and is a face (whole, in a small box) in a row at the foot of its
    repository, a line with a hairline border like a card's, which ends with a sleep sign, `zZz` and how many; the sign, not a faded
    face, says the agent sleeps. On hover a face takes its agent's colour in its border and fill; nothing moves. A face says the agent's name and its answer on hover; a press opens
@@ -146,9 +146,8 @@ Waking is no mode: the agents are cards again, their clock from then, and doze a
 ## The Inbox
 
 What waits on the user, at the top of the agents: **one line of a fixed height, there only while something waits**. It neither comes nor
-goes while the pointer is on the list (`tideHeld`), so no card moves under it. The line: a tray, *Inbox*, the faces of who waits (up to three, an amber edge on one that asks; they give way first when the line is narrow), how many ask for
-the user (amber) and how many answers are new (green), a chevron, then ✓✓ (on hover: mark the new answers read, with Undo) and
-Alt+J. What is read under the pointer leaves the line saying *nothing waits* until the pointer goes.
+goes while the pointer is on the list (`tideHeld`), so no card moves under it. The line: who is first and what for (*api needs you*), how many ask for the
+user (amber) and how many answers are new (green), then ✓✓ (on hover: mark the new answers read, with Undo). What is read under the pointer leaves the line saying *nothing waits* until the pointer goes.
 
 A press on the line opens the list **over the cards** (it pushes none); Esc, a press outside it or the line again closes it. ↑/↓,
 Home and End move between its rows. One row per agent, two lines like a card:
@@ -167,9 +166,8 @@ An answer not read yet also marks its card *NEW* (`card-status.js`, the unseen t
 
 ## The last answer
 
-When an agent is quiet (done or idle), its card (and its row in the phone's sheet) shows the first line of the last thing it wrote,
-`↳` and one line, instead of its status line. It is text: a press on it opens the tab, as anywhere on the card, and the whole answer is
-in the terminal. A card and a row keep their height.
+The first line of the last thing a quiet agent (done or idle) wrote is in its row of the Inbox and on hover of its face in the dock. A
+card does not show it: the whole answer is in the tab.
 
 The core reads it from the agent's own transcript (`container/core/replies.mjs`) and says it in the picture the page draws from (`replied` of the view `screens`).
 
@@ -190,7 +188,7 @@ How the file is found:
 **The answer:** the last text after the user's last prompt. A turn stopped before any answer has none. Markdown marks are dropped and
 the text is clipped to 4000 characters.
 
-An agent without `REPLY` (OpenCode keeps its conversations in SQLite, others in formats not read yet) shows its status line.
+An agent without `REPLY` (OpenCode keeps its conversations in SQLite, others in formats not read yet) has its status line there.
 
 ## Not yet
 

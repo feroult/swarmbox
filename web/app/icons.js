@@ -229,6 +229,24 @@ export function tabSubtitle(t) {
   return (t && t.title) || (t && t.address) || '';
 }
 
+// What a tab's agent does or asks now, for the second line of its card: '' when nothing happens (the card then says only where it works).
+// Never what it was told or what it answered last: the title says what it is about, and the tab has the rest.
+export function tabLive(t) {
+  const st = (t && t.status) || {};
+  const msg = cleanStatusText(st.msg);
+  const tState = tabState(t);
+  if (tState === 'blocked') return msg || cleanStatusText(state.asks[t.address]) || '';
+  if (tState === 'error') return msg;
+  if (tState === 'working') {
+    const told = cleanStatusText((state.prompts[t.address] || {}).text);
+    return told && told.startsWith(msg.replace(/…$/, '')) ? '' : msg; // an agent may say its prompt as what it does
+  }
+  const bg = tabBackground(t);
+  return bg ? tr('chrome.in_background', { n: bg }) : '';
+}
+
+export const tabFolder = (t) => shortDisplayPath((t && t.foreground && t.foreground.cwd) || (t && t.cwd) || '');
+
 // The agent a tab has: the one that shows signs of life, else the one the box says is there. Never the tab name.
 export function tabAgentKind(t) {
   return tabAgentBadge(t) || resolveAgentName(t && t.agent);

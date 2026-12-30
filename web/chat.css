@@ -15,15 +15,6 @@
 .app[data-view="chat"] :is(#btn-interrupt, #btn-mobile-keys) { display: none !important; }
 .app[data-view="chat"] .term-toast { bottom: auto; top: 14px; }
 
-/* ---- The last-prompt bar over a chat: on a phone, as over a terminal, and gone while it is empty. A desk has the marks at the left of the
-   conversation instead (chat-turns.js); the earlier prompts open under the top bar, from its clock or Alt+H */
-.app[data-view="chat"] .ask-bar:is([data-blank="1"], [data-empty="1"]) { height: 0; border-bottom: 0; overflow: hidden; pointer-events: none; }
-.app:not([data-view="chat"]) .chat-asked { display: none; }
-@media (min-width: 861px) {
-  .app[data-view="chat"] .ask-bar { height: 0; border-bottom: 0; }
-  .app[data-view="chat"] .ask-row { display: none; }
-}
-
 /* ---- one mark for each message of the person, at the left of the conversation */
 .c-turns { position: absolute; z-index: 4; left: 14px; top: 0; bottom: calc(150px * var(--ui, 1)); display: flex; align-items: center; pointer-events: none; }
 .c-turn-list { position: relative; display: flex; flex-direction: column; max-height: 70%; pointer-events: auto; }

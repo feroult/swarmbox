@@ -15,7 +15,7 @@ they are in the git history.
 
 - [web-terminal.md](web-terminal.md): the Web Studio, the browser terminal of the box: keys, phone, language, logs.
 - [sidebar-order.md](sidebar-order.md): the agent list in your order: moving, folding, the Inbox, the last answer.
-- [last-prompt.md](last-prompt.md): the bar with the last prompt sent to an agent, and the way back to it in the history.
+- [last-prompt.md](last-prompt.md): the earlier prompts sent to an agent, and the way back to each in the history.
 - [stuck-detector.md](stuck-detector.md): how the box points at an agent that says it works but does not move.
 - [usage.md](usage.md): what the agents spent, per worktree, agent, model or session (`swarmbox usage`).
 - [theme.md](theme.md): the Studio's themes, the purple glow outside it, and schemes for your own terminal in [theme/](theme/).

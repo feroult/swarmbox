@@ -305,29 +305,14 @@ class TheAgentList(AgentListCase):
             self.assertEqual(close[0] - (more[0] + 20), 1, "more and close 1px apart")
             edge = page.eval("%s(%s)" % (box, card))
             self.assertEqual(edge[0] + edge[2] - (close[0] + 20), 5, "✕ flush right with Row 1 column")
-        with self.step(page, "the-pill-is-whole-and-the-step-shows-on-hover"):
-            # a card with inline git work tag and a last answer: borderless card & work chip, answer at rest, next step on hover with nothing moving
+        with self.step(page, "a-card-has-two-lines-whatever-it-says"):
             card = self.card("a1")
-            page.eval("""(() => { const c = %s; const footL = c.querySelector('.agent-card-foot-l');
-              const chip = document.createElement('span'); chip.className = 'work-chip'; chip.dataset.work = 'merged'; chip.textContent = '✓ main';
-              footL.appendChild(chip); const line = c.querySelector('.agent-card-line'); line.dataset.mode = 'reply';
-              const r = document.createElement('span'); r.className = 'agent-card-reply'; r.textContent = 'Done.'; line.appendChild(r);
-              const st = document.createElement('div'); st.className = 'agent-card-step';
-              st.innerHTML = '<span class="next-step" data-step="close">Safe to close</span>'; line.appendChild(st); })()""" % card)
-            box = "((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })"
-            self.assertEqual(page.eval("getComputedStyle(%s).borderTopWidth" % card), "0px", "borderless T3 card at rest")
-            self.assertEqual(page.eval("getComputedStyle(%s.querySelector('.work-chip')).borderTopWidth" % card), "0px", "borderless inline git tag")
-            vis = "[getComputedStyle(%s.querySelector('.agent-card-reply')).visibility, getComputedStyle(%s.querySelector('.agent-card-step')).visibility]" % (
-                card, card)
-            self.away(page)
-            self.assertEqual(page.eval(vis), ["visible", "hidden"], "the answer at rest")
-            rest = page.eval("[%s(%s), %s(%s.querySelector('.agent-card-line'))]" % (box, card, box, card))
-            x, y = self.center(page, "%s.querySelector('.agent-card-name')" % card)
-            self.mouse(page, "mouseMoved", x, y, 0)
-            page.wait_for("%s[1] === 'visible'" % vis, 5, "Safe to close on hover")
-            self.assertEqual(page.eval(vis), ["hidden", "visible"])
-            self.assertEqual(page.eval("[%s(%s), %s(%s.querySelector('.agent-card-line'))]" % (box, card, box, card)), rest, "nothing moves")
-            self.away(page)
+            self.assertEqual(page.eval("getComputedStyle(%s).borderTopWidth" % card), "0px")
+            line = "%s.querySelector('.agent-card-line')" % card
+            measure = "[%s, %s].map((e) => e.getBoundingClientRect().height)" % (card, line)
+            rest = page.eval(measure)
+            page.eval("(() => { const m = %s.querySelector('.agent-card-msg'); m.hidden = false; m.textContent = 'reading '.repeat(40); })()" % line)
+            self.assertEqual(page.eval(measure), rest)
         with self.step(page, "the-context-cools-with-age"):
             colour = ("(async (ago, st) => { const m = await import('/app/sysop-context.js'); const b = m.makeRepoCtxPill({ key: 'k', repo: 'gamma',"
                       " state: st, at: Date.now() - ago }); %s.querySelector('.repo-group-sig').appendChild(b);"
@@ -437,7 +422,7 @@ class TheAgentList(AgentListCase):
             self.mouse(page, "mouseMoved", x, y, 0)
             self.state(self.tabs["g1"], "blocked")
             page.wait_for("!!document.querySelector('.attn-count[data-kind=needs]')", 10, "g1 asks: the Inbox counts it")
-            self.assertEqual(page.eval("document.querySelector('.attn-title').textContent"), "Inbox")
+            self.assertRegex(page.eval("document.querySelector('.attn-title').textContent"), r"\S needs you$")
             self.assertEqual(page.eval("[%s, %s]" % (strip_h, first_card)), calm, "the pointer on the list: no card moves under it")
             self.away(page)
             page.wait_for("%s > 0" % strip_h, 5, "the pointer off the list, the Inbox has its line")
@@ -478,10 +463,11 @@ class TheAgentList(AgentListCase):
             card_h = "%s.getBoundingClientRect().height" % self.card("b1")
             working_h = page.eval(card_h)
             self.state(self.tabs["b1"], "done")
-            reply = "%s.querySelector('.agent-card-reply')" % self.card("b1")
-            page.wait_for("(%s)?.textContent === %s" % (reply, js(answer.split("\n")[0])), 15, "the answer's first line on b1's card")
-            self.assertEqual(page.eval(card_h), working_h, "the answer takes the message's line: the card keeps its height")
-            self.assertEqual(page.eval("getComputedStyle(%s).whiteSpace" % reply), "nowrap")
+            page.wait_for("%s.dataset.axis === 'done'" % self.card("b1"), 15, "b1's answer")
+            self.assertEqual(page.eval(card_h), working_h, "the card keeps its height")
+            self.assertNotIn(answer.split("\n")[0], page.eval("%s.textContent" % self.card("b1")), "the answer is in its tab, not on its card")
+            self.away(page)
+            page.wait_for("!!(document.querySelector('.attn-toggle')?.offsetParent)", 15, "the Inbox's line")
             self.click(page, "document.querySelector('.attn-toggle')")
             page.wait_for("!!document.querySelector('.attn-row')", 5, "the Inbox's list open")
             self.assertIn(self.tabs["b1"], [r.get("attnFor") for r in page.eval(
@@ -492,8 +478,6 @@ class TheAgentList(AgentListCase):
             page.wait_for("!document.querySelector('.attn-count[data-kind=ready]')", 5, "✓✓ marks it read")
             self.press(page, "z", "ctrl")
             page.wait_for("!!document.querySelector('.attn-count[data-kind=ready]')", 5, "Ctrl+Z gives it back")
-            self.click(page, reply)
-            page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "a press on the answer opens the tab")
 
     def test_4_on_a_phone_a_rows_menu_moves_it_and_its_repository(self):
         page = self.stack.browser.new_page(390, 844, True)
@@ -518,14 +502,6 @@ class TheAgentList(AgentListCase):
             page.wait_for("%s[0] === %s" % (rows, js(last)), 5, "the repository on top")
             self.assertTrue(studio_support.wait_until(
                 lambda: self.stack.layout()["groups"][0].endswith("/" + last), 5), "kept by the server")
-        row = "document.querySelector('.ms-row[data-row-for=%s]')" % js(self.tabs["b1"])
-        with self.step(page, "phone-answer-line"):
-            page.wait_for("!!(%s)?.querySelector('.agent-card-reply')" % row, 10, "b1's answer on its row")
-            self.assertEqual(page.eval("(%s).querySelector('.agent-card-reply').textContent" % row), "Done: the parser is fixed.")
-            self.assertTrue(page.eval("!document.querySelector('.reply-sheet')"), "no sheet of its own")
-            page.eval("(%s).querySelector('.agent-card-reply').click()" % row)
-            self.assertTrue(studio_support.wait_until(lambda: page.eval(
-                "!!document.querySelector('.agent-card.active[data-row-for=%s]')" % js(self.tabs["b1"])), 5), "a press on it opens b1")
 
 
 @unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")

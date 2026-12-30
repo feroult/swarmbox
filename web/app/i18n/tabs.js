@@ -4,6 +4,8 @@ export default {
   'en-US': {
     actions_for: 'Actions for {name}',
     attn_title: 'Inbox',
+    attn_first_needs: '{name} needs you',
+    attn_first_ready: '{name} has an answer',
     attn_count_needs: { one: '{n} agent asks for you', other: '{n} agents ask for you' },
     attn_count_ready: { one: '{n} new answer', other: '{n} new answers' },
     attn_read_all: { one: 'Mark the new answer as read', other: 'Mark the {n} new answers as read' },
@@ -169,6 +171,8 @@ export default {
   'pt-BR': {
     actions_for: 'Ações de {name}',
     attn_title: 'Inbox',
+    attn_first_needs: '{name} pede você',
+    attn_first_ready: '{name} respondeu',
     attn_count_needs: { one: '{n} agente pede você', other: '{n} agentes pedem você' },
     attn_count_ready: { one: '{n} resposta nova', other: '{n} respostas novas' },
     attn_read_all: { one: 'Marcar a resposta nova como lida', other: 'Marcar as {n} respostas novas como lidas' },

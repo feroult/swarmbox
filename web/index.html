@@ -59,14 +59,13 @@
     <div class="sidebar-head">
       <button type="button" class="brand" id="btn-about" title="About SwarmBox" data-i18n-title="page.about" aria-label="About SwarmBox" data-i18n-aria-label="page.about">
         <span class="brand-mark" aria-hidden="true"></span>
-        <span class="brand-name">SWARMBOX</span>
-        <span class="busy-pill brand-busy hidden" id="agents-busy-count" data-i18n="page.busy_none">0 busy</span>
+        <span class="brand-name">SwarmBox</span>
       </button>
       <button type="button" class="icon-btn" id="btn-new-agent" title="New agent in any project (Alt+A)" data-i18n-title="page.new_agent_any_title" aria-label="New agent" data-i18n-aria-label="page.new_agent">
         <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
       </button>
       <button class="icon-btn" id="btn-sidebar-close" title="Collapse sidebar (Alt+B)" data-i18n-title="page.collapse_sidebar_title" aria-label="Collapse sidebar" data-i18n-aria-label="page.collapse_sidebar">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>
       </button>
     </div>
 
@@ -130,7 +129,7 @@
     <header class="topbar">
       <div class="topbar-left">
         <button class="icon-btn desktop-only" id="btn-sidebar-open" title="Show sidebar (Alt+B)" data-i18n-title="page.show_sidebar_title" aria-label="Show sidebar" data-i18n-aria-label="page.show_sidebar">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>
         </button>
         <div class="topbar-ctx desktop-only" id="topbar-ctx">
           <span class="term-ctx-icon" id="term-ctx-icon" aria-hidden="true"></span>
@@ -173,7 +172,7 @@
           <span class="auth-pill-dot" aria-hidden="true"></span>
           <span data-i18n="auth.pill_connect">Connect agents</span>
         </button>
-        <button type="button" class="icon-btn desktop-only chat-asked" id="btn-chat-asked" aria-expanded="false" aria-controls="ask-pop" title="Earlier prompts (Alt+H)" data-i18n-title="terminal.prompt_history" aria-label="Earlier prompts" data-i18n-aria-label="terminal.prompt_history_title">
+        <button type="button" class="icon-btn" id="btn-asked" hidden aria-expanded="false" aria-controls="ask-pop" title="Earlier prompts (Alt+H)" data-i18n-title="terminal.prompt_history" aria-label="Earlier prompts" data-i18n-aria-label="terminal.prompt_history_title">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         </button>
         <button type="button" class="chip-btn chat-place" id="btn-chat-place" hidden>
@@ -194,21 +193,8 @@
         </button>
       </div>
     </header>
-    <!-- The last prompt sent to the active agent, with the way back to it in the terminal (ask-bar.js, box/docs/last-prompt.md) -->
-    <div class="ask-bar" id="ask-bar" role="region" aria-label="Last prompt" data-i18n-aria-label="terminal.prompt_bar" data-blank="1" aria-hidden="true" inert>
-      <div class="ask-row">
-        <span class="ask-mark" aria-hidden="true">❯</span>
-        <button type="button" class="ask-text" id="ask-text" aria-expanded="false" aria-controls="ask-pop"></button>
-        <span class="ask-when" id="ask-when"></span>
-        <span class="ask-acts">
-          <button type="button" class="ask-btn" id="ask-jump" title="Show it in the conversation" data-i18n-title="terminal.prompt_jump_title" aria-label="Show it in the conversation" data-i18n-aria-label="terminal.prompt_jump_title" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
-          <button type="button" class="ask-btn" id="ask-copy" title="Copy the prompt" data-i18n-title="terminal.prompt_copy" aria-label="Copy the prompt" data-i18n-aria-label="terminal.prompt_copy"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button>
-          <span class="ask-div" aria-hidden="true"></span>
-          <button type="button" class="ask-hist-btn" id="ask-history" aria-expanded="false" aria-controls="ask-pop" title="Earlier prompts (Alt+H)" data-i18n-title="terminal.prompt_history" aria-label="Earlier prompts" data-i18n-aria-label="terminal.prompt_history_title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="ask-hist-n" id="ask-hist-n"></span></button>
-        </span>
-      </div>
-      <div class="ask-pop" id="ask-pop" hidden></div>
-    </div>
+    <!-- The earlier prompts of the active agent, under the clock of the top bar (ask-bar.js, box/docs/last-prompt.md): no height of its own -->
+    <div class="ask-bar" id="ask-bar"><div class="ask-pop" id="ask-pop" hidden></div></div>
 
     <!-- The stage: the terminal, or the Chat in its place (app/chat.js) -->
     <div class="stage-body">
@@ -344,7 +330,7 @@
     <div class="sessions-sheet-head" id="sessions-sheet-head">
       <div class="sessions-sheet-title-wrap">
         <span class="brand-mark" aria-hidden="true"></span>
-        <h2 class="sessions-sheet-title" id="sessions-sheet-title">SWARMBOX</h2>
+        <h2 class="sessions-sheet-title" id="sessions-sheet-title">SwarmBox</h2>
         <span class="busy-pill brand-busy hidden" id="mobile-sessions-busy" data-i18n="page.busy_none">0 busy</span>
       </div>
       <button type="button" class="icon-btn sessions-sheet-close" id="btn-sessions-close" title="Close sessions" data-i18n-title="page.close_sessions" aria-label="Close sessions" data-i18n-aria-label="page.close_sessions">
@@ -379,10 +365,10 @@
     <div class="sheet-handle mobile-only" id="sheet-handle" aria-hidden="true"><span></span></div>
     <div class="sysop-head">
       <button class="icon-btn desktop-only sysop-sidebar-open-btn" id="btn-sysop-sidebar-open" title="Show sidebar (Alt+B)" data-i18n-title="page.show_sidebar_title" aria-label="Show sidebar" data-i18n-aria-label="page.show_sidebar">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>
       </button>
       <button class="icon-btn sysop-close-btn" id="btn-sysop-close" title="Collapse Sysop panel (Alt+S)" data-i18n-title="page.collapse_sysop_title" aria-label="Collapse Sysop panel" data-i18n-aria-label="page.collapse_sysop">
-        <svg class="desktop-only" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+        <svg class="desktop-only" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M10 2.5v11"/></svg>
         <svg class="mobile-only" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
       </button>
       <div class="sysop-title">

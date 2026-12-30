@@ -241,7 +241,7 @@ resize and detach, and each change of the active tab (`active`, with who moved i
 
 A resize makes the agent redraw its screen (Claude Code prints its conversation again), so a window sends one only when the room the
 terminal has really changes: the window, the sidebar or the Sysop panel opened or closed, the font. Switching tabs never does: the
-last-prompt bar's row is there for every tab, blank on a shell. The Sysop in focus, which takes the whole stage, leaves the terminal's
+top bar is one row for every tab. The Sysop in focus, which takes the whole stage, leaves the terminal's
 size as it was instead of sizing it to nothing, and dragging the Sysop panel's edge sends one size, at the end of the drag.
 
 ## Scrollback

@@ -1,6 +1,7 @@
 // Sidebar, topbar, mobile sessions sheet, and active tab status bar rendering.
 
 import { firstLine } from './first-line.js';
+import { formatShortcut } from './shortcuts.js';
 import { state, dom, actions, isAgentId, agentLabel, applyAgentColor } from './state.js';
 import {
   ICO_BRANCH_SVG,
@@ -17,6 +18,8 @@ import {
   tabTitleParts,
   tabState,
   tabSubtitle,
+  tabLive,
+  tabFolder,
   tabSummaryText,
   tabAgentKind,
   pixelIconHtml,
@@ -236,7 +239,7 @@ function busyParts({ needs = 0, stuck = 0, working = 0 }) {
   return parts;
 }
 
-// busyPill(el, busy): the header's and the sessions sheet's pill, always one line. The header has about 120 px at 1280, which "1 needs
+// busyPill(el, busy): the sessions sheet's pill, always one line. Its head is narrow, and "1 needs
 // you · 3 stuck" overflows in every language, so the pill says the most urgent part and the others as a dim "+3" ("1 needs you +3");
 // its title and its name say the full words. Nothing busy: the pill hides.
 export function busyPill(el, busy) {
@@ -768,8 +771,6 @@ export function goToNextAttention() {
 // A press on it opens the list over the cards (it pushes nothing): a row per agent, two lines like a card (its face, its name and
 // repository, a tag (asks / new) and how long ago, on hover what a click does; then the question or the first line of the answer).
 // A row opens its tab: the list closes and the card shows. Esc, a press outside it or the line again closes it.
-const ATTN_FACES = 3;
-const TRAY_SVG = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 7 2.8 2.4A1 1 0 0 1 3.8 1.7h4.4a1 1 0 0 1 1 .7L10.5 7v2.3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1Z"/><path d="M1.6 7h2.6l.7 1.3h2.2L7.8 7h2.6"/></svg>';
 const READ_ALL_SVG = '<svg viewBox="0 0 14 12" width="13" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 6.5 4 9l5-6M6.5 8.6 7 9l5.5-6"/></svg>';
 
 // ago(ms) -> how long ago, short ("now", "4m", "2h", "3d")
@@ -1011,14 +1012,15 @@ function attentionStripEl(items, info, { idPrefix = '', compact = false, host = 
   toggle.dataset.attnToggle = '1';
   toggle.setAttribute('aria-expanded', attnOpen ? 'true' : 'false');
   toggle.setAttribute('aria-controls', `${idPrefix}attn-pop`);
-  const ico = document.createElement('span');
-  ico.className = 'attn-ico';
-  ico.innerHTML = TRAY_SVG;
   const title = document.createElement('span');
   title.className = 'attn-title';
   title.id = `${idPrefix}attn-title`;
-  title.textContent = tr('tabs.attn_title');
-  toggle.append(ico, title);
+  // who is first in line and what for; the counts say the rest
+  const first = items[0];
+  title.textContent = first
+    ? tr(first.kind === 'needs' ? 'tabs.attn_first_needs' : 'tabs.attn_first_ready', { name: (info.get(first.address) || {}).name || first.address })
+    : tr('tabs.attn_title');
+  toggle.append(title);
   const asks = items.filter((it) => it.kind === 'needs').length;
   const news = items.length - asks;
   if (!items.length) {
@@ -1029,17 +1031,6 @@ function attentionStripEl(items, info, { idPrefix = '', compact = false, host = 
     toggle.title = tr('tabs.attn_none');
     toggle.appendChild(none);
   } else {
-    const faces = document.createElement('span');
-    faces.className = 'attn-faces';
-    faces.setAttribute('aria-hidden', 'true');
-    for (const it of items.slice(0, ATTN_FACES)) {
-      const meta = info.get(it.address) || {};
-      const f = makeMiniPixelIcon(meta.kind || 'agent');
-      f.classList.add('attn-face');
-      f.dataset.kind = it.kind;
-      if (meta.kind) applyAgentColor(f, meta.kind);
-      faces.appendChild(f);
-    }
     const counts = document.createElement('span');
     counts.className = 'attn-counts';
     const said = [];
@@ -1059,11 +1050,8 @@ function attentionStripEl(items, info, { idPrefix = '', compact = false, host = 
       counts.appendChild(c);
       said.push(tr('tabs.attn_count_ready', { n: news }));
     }
-    const chev = document.createElement('span');
-    chev.className = 'attn-chev';
-    chev.innerHTML = CHEVRON_SVG;
-    toggle.append(faces, counts, chev);
-    toggle.title = said.join(' · ');
+    toggle.append(counts);
+    toggle.title = `${said.join(' · ')} (${formatShortcut('attention')})`;
     toggle.setAttribute('aria-label', `${tr('tabs.attn_title')}: ${said.join(', ')}`);
     toggle.addEventListener('click', () => setAttnOpen(!attnOpen, { focus: attnOpen ? 'toggle' : 'row', host }));
   }
@@ -1078,14 +1066,6 @@ function attentionStripEl(items, info, { idPrefix = '', compact = false, host = 
     ra.setAttribute('aria-label', ra.title);
     ra.addEventListener('click', (e) => { e.stopPropagation(); markAllRead(); });
     acts.appendChild(ra);
-  }
-  if (!compact) {
-    const kbd = document.createElement('kbd');
-    kbd.className = 'attn-kbd';
-    kbd.dataset.shortcut = 'attention';
-    kbd.textContent = 'Alt+J';
-    kbd.title = tr('tabs.kbd_attention');
-    acts.appendChild(kbd);
   }
   bar.append(toggle, acts);
   wrap.appendChild(bar);
@@ -1254,18 +1234,6 @@ function axisOf(t) {
   return agentAxis(tabState(t), { stuck: Boolean(tabStuck(t)), starting: Boolean(stackLoad || (ctxSess && ctxSess.waiting)) });
 }
 
-// replyLine(t, axis) -> the line with a quiet agent's last answer (replies.mjs), or null: its first line, as text (the whole answer
-// is in its terminal: a press on the card opens it)
-function replyLine(t, axis) {
-  const reply = isQuiet(axis) && state.replies ? state.replies[t.address] : null;
-  if (!reply || !reply.text) return null;
-  const first = firstLine(reply.text);
-  const el = document.createElement('span');
-  el.className = 'agent-card-reply';
-  el.textContent = first;
-  return el;
-}
-
 // --- what a card says: the agent, its work, the next step (card-status.js) -----------------------------------------------------
 
 let cardsRenderQueued = false;
@@ -1409,7 +1377,7 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
     if (isUnseen) row.dataset.unseen = '1';
   }
 
-  // 1-line compact doze row (Tide stage 2): mini face + name + last reply + the sleep sign (not on one the user folded: that one does
+  // 1-line compact doze row (Tide stage 2): mini face + name + where it works + the sleep sign (not on one the user folded: that one does
   // not sleep); tapping wakes and opens the tab
   if (isAgent && dozing) {
     const cs = cardStatus(t, tState);
@@ -1420,11 +1388,9 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
     const nm = document.createElement('span');
     nm.className = 'ms-doze-name';
     nm.textContent = label;
-    const rep = replyLine(t, cs.agent);
     const sub = document.createElement('span');
-    sub.className = 'ms-doze-reply';
-    if (rep) sub.appendChild(rep);
-    else sub.textContent = tabSubtitle(t) || stateBadgeText(tState, t.status);
+    sub.className = 'ms-doze-place';
+    sub.textContent = shortBranch || repoBranch || tabFolder(t);
     row.append(ico, nm, sub);
     if (!isFolded(t)) row.append(zzzEl());
     row.addEventListener('click', () => {
@@ -1454,14 +1420,8 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
   titleEl.className = 'ms-title';
   titleEl.textContent = label;
   top.appendChild(titleEl);
-  // a stuck row keeps its name, the STUCK pill, its folder and one action: the agent's kind is named at the head of its ⋯ menu (G47)
-  if (isAgent && cs.agent === 'stuck') row.dataset.kindLabel = agentLabel(agentKind);
-  else if (isAgent) {
-    const tag = document.createElement('span');
-    tag.className = 'ms-tag';
-    tag.textContent = agentLabel(agentKind);
-    top.appendChild(tag);
-  }
+  // its icon says which agent it is, and the head of its ⋯ menu names it (G47)
+  if (isAgent) row.dataset.kindLabel = agentLabel(agentKind);
 
   const sub = document.createElement('div');
   sub.className = 'ms-sub';
@@ -1486,7 +1446,7 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
       // a stuck row gives its folder a line of its own (the pill never cuts it), shortened in the middle when long: where it sits,
       // not the agent's last words, which say nothing new while it is stuck
       const cwd = (nt.foreground && nt.foreground.cwd) || nt.cwd || '';
-      const detail = (stuckRow && shortDisplayPath(cwd)) || shortBranch || repoBranch || tabSubtitle(nt) || '';
+      const detail = (stuckRow && shortDisplayPath(cwd)) || shortBranch || repoBranch || tabLive(nt) || tabFolder(nt);
       const shown = midElidePath(detail, 34);
       meta.textContent = detail ? (stuckRow ? shown : `· ${detail}`) : '';
       meta.title = shown !== detail ? detail : '';
@@ -1519,15 +1479,8 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
   }
 
   info.prepend(top, sub);
-  // a quiet agent's last answer takes the place of "Read its answer"
-  const msReply = cs ? replyLine(t, cs.agent) : null;
-  if (msReply) {
-    const line = document.createElement('div');
-    line.className = 'ms-next ms-reply';
-    line.appendChild(msReply);
-    info.appendChild(line);
-  }
-  const msWork = cs && !msReply ? workLine(cs, 'ms-next') : null;
+  // a line of its own for its work and what to do with it; "answer it", "read it" are what the state's word says already
+  const msWork = cs && (cs.work || cs.agent === 'stuck') ? workLine(cs, 'ms-next') : null;
   if (msWork && cs.agent === 'stuck') {
     const ask = stuckAskButton(t, label, cs.silentSince);
     ask.dataset.place = 'sheet';
@@ -2167,8 +2120,9 @@ export function renderTabs(force = false) {
       stage.className = 'pixel-stage';
       stage.setAttribute('aria-hidden', 'true');
       stage.innerHTML = pixelIconHtml(agentKind);
+      card.dataset.kindLabel = agentLabel(agentKind);
 
-      // Right column: 3-row text stack (.agent-card-top, .agent-card-line, .agent-card-foot)
+      // Right column: the title with the state, then one line: what happens now and where it works
       const cInfo = document.createElement('div');
       cInfo.className = 'agent-card-info';
 
@@ -2265,10 +2219,9 @@ export function renderTabs(force = false) {
       cRight.appendChild(cTopActs);
       cTop.append(cName, cRight);
 
-      // Row 2: Next Step / Last Reply / Live Subtitle / Starting message (indented to align with title)
+      // Row 2: what the agent does or asks, else its next step, then where it works (its branch and work, or its folder). One height, always
       const cMsg = document.createElement('div');
       cMsg.className = 'agent-card-msg';
-      if (summaryText) cMsg.title = summaryText;
 
       if (stackLoad) {
         cMsg.className = 'agent-card-msg is-ctx-wait';
@@ -2292,41 +2245,26 @@ export function renderTabs(force = false) {
 
       const cLine = document.createElement('div');
       cLine.className = 'agent-card-line';
-      cLine.dataset.mode = !cs.step || ctxWaiting ? 'msg' : (cs.step.key === 'close' ? 'quiet' : 'step');
       cLine.appendChild(cMsg);
-      if (cLine.dataset.mode !== 'msg') {
-        const cStep = document.createElement('div');
+      let cStep = null;
+      // "safe to close" and "read its answer" are said by the work chip and the green dot: they stay in the card's tooltip
+      if (cs.step && !ctxWaiting && cs.step.key !== 'close' && cs.step.key !== 'read') {
+        cStep = document.createElement('div');
         cStep.className = 'agent-card-step';
         cStep.appendChild(cardStep(cs));
         cLine.appendChild(cStep);
       }
-      // a quiet agent's last answer (replies.mjs) takes the line
-      const rb = !ctxWaiting ? replyLine(t, cs.agent) : null;
-      if (rb) {
-        cLine.dataset.mode = 'reply';
-        cLine.appendChild(rb);
-      }
       cInfo.append(cTop, cLine);
       if (cStuck) wireStuckBadge(cStuck, t, card, cInfo, 'card');
 
-      // Row 3: Quiet micro-metadata (no separate bordered footer box)
-      const foot = document.createElement('div');
-      foot.className = 'agent-card-foot';
       const wtBranch = t.labels && t.labels['swarmbox.worktree'] ? (t.labels['swarmbox.branch'] || 'worktree') : '';
       const wtBase = (t.labels && t.labels['swarmbox.base']) || 'main';
       const shortBranch = wtBranch ? wtBranch.replace(/^sb\//, '') : '';
       const repoBranch = (!wtBranch && t.repo && t.repo.branch) ? t.repo.branch : '';
 
-      const footL = document.createElement('div');
-      footL.className = 'agent-card-foot-l';
-      const footAg = document.createElement('span');
-      footAg.className = 'agent-card-foot-ag';
-      footAg.textContent = agentLabel(agentKind);
-      footL.appendChild(footAg);
+      const cPlace = document.createElement('div');
+      cPlace.className = 'agent-card-place';
       if (wtBranch) {
-        const wtSep = document.createElement('span');
-        wtSep.className = 'agent-wt-sep';
-        wtSep.textContent = '·';
         const wtLink = document.createElement('button');
         wtLink.type = 'button';
         wtLink.className = 'agent-wt-link';
@@ -2338,32 +2276,29 @@ export function renderTabs(force = false) {
           closeCardMenu();
           openWorktreePopover(t.address);
         });
-        footL.append(wtSep, wtLink);
-      } else if (repoBranch) {
-        const brSep = document.createElement('span');
-        brSep.className = 'agent-wt-sep';
-        brSep.textContent = '·';
+        cPlace.append(wtLink);
+      } else {
         const brTxt = document.createElement('span');
-        brTxt.className = 'agent-card-foot-ag agent-card-foot-br';
-        brTxt.textContent = repoBranch;
-        brTxt.title = repoBranch;
-        footL.append(brSep, brTxt);
-        if (!fold.folded && cs.work) footL.appendChild(workChip(cs, true, true));
-      } else if (!fold.folded && cs.work) {
-        footL.appendChild(workChip(cs, true, true));
+        brTxt.className = 'agent-card-br';
+        brTxt.textContent = repoBranch || tabFolder(t);
+        if (!repoBranch) cPlace.dataset.folder = '1';
+        brTxt.title = brTxt.textContent;
+        cPlace.append(brTxt);
+        if (!fold.folded && cs.work) cPlace.appendChild(workChip(cs, true, true));
       }
-      const footR = document.createElement('span');
-      footR.className = 'agent-card-foot-r';
+      const cActs = document.createElement('span');
+      cActs.className = 'agent-card-acts';
       if (ctxSess && typeof actions.makeCtxChip === 'function') {
-        footR.appendChild(actions.makeCtxChip(t, ctxSess, true));
+        cActs.appendChild(actions.makeCtxChip(t, ctxSess, true));
       }
       if (cs.agent === 'stuck') {
         const ask = stuckAskButton(t, label, cs.silentSince, { short: true });
         ask.dataset.place = 'card';
-        footR.appendChild(ask);
+        cActs.appendChild(ask);
       }
-      foot.append(footL, footR);
-      cInfo.appendChild(foot);
+      // an action takes the room of the place when there are words too
+      if (!ctxWaiting && !(cActs.children.length && cStep)) cLine.appendChild(cPlace);
+      if (cActs.children.length) cLine.appendChild(cActs);
       card.append(stage, cInfo);
 
       if (ctxWaiting) {
@@ -2409,7 +2344,10 @@ export function renderTabs(force = false) {
         card.title = [sentence, cs.agentTitle, summaryText, tabHint].filter(Boolean).join('\n');
         card.setAttribute('aria-label', sentence);
         if (!ctxWaiting) {
-          cMsg.textContent = tabSubtitle(nt) || (nt.address || '');
+          const now = cs.agent === 'stuck' ? '' : tabLive(nt);
+          cMsg.textContent = now;
+          cMsg.hidden = !now;
+          if (cStep) cStep.hidden = Boolean(now);
         }
         const pct = nt.status && nt.status.progress;
         if (typeof pct === 'number') {
@@ -2447,8 +2385,6 @@ export function renderTabs(force = false) {
       btn.setAttribute('role', 'tab');
       btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
       markRow(btn, t.address, 'row');
-      btn.title = label;
-
       const info = document.createElement('div');
       info.className = 'tab-info';
       const titleEl = document.createElement('div');
@@ -2484,7 +2420,7 @@ export function renderTabs(force = false) {
       }
       const subEl = document.createElement('div');
       subEl.className = 'tab-sub';
-      onStatusTick(t, (nt) => { subEl.textContent = tabSubtitle(nt); });
+      onStatusTick(t, (nt) => { subEl.textContent = tabSubtitle(nt); btn.title = `${label}\n${subEl.textContent}`; });
       info.append(titleEl, subEl);
 
       const right = document.createElement('div');
@@ -2910,7 +2846,6 @@ export function renderTabs(force = false) {
   slideFrom(dom.sidebarAgentsEl, slide);
   if (focusAfterRender) placeGroupFocus();
   const busyText = busyWords(busy);
-  busyPill(dom.agentsBusyCountEl, busy);
   if (dom.btnNewAgent) {
     dom.btnNewAgent.classList.remove('hidden');
     dom.btnNewAgent.title = tr('page.new_agent_any_title');

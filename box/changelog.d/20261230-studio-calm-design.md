@@ -4,5 +4,9 @@
 - Added: two neutral themes, Obsidian (dark) and Zinc Light, in the Web Studio and the cockpit.
 - Fixed: after a model, a permission or an effort is chosen with the mouse, the focus goes back to the message box, so its button no longer keeps an outline after Alt+Tab.
 - Changed: in Chat, the model and its effort are one button with a search over the models; the worktree and the permissions are in a quiet line under the message box.
-- Added: in Chat on a computer, a mark at the left for each of your messages: its words on hover, and a click leads to it. It takes the place of the last-prompt bar; the earlier prompts are under the clock in the top bar (Alt+H).
+- Added: in Chat on a computer, a mark at the left for each of your messages: its words on hover, and a click leads to it.
 - Changed: the top bar shows the project, the session and the worktree, and no longer repeats that an agent is done. The top of the sidebar has a search and a `+` for a new agent, its foot only icons, and the Inbox shows only while something waits.
+- Changed: the top bar is one row over a terminal and over a chat, on a computer and on a phone. The row with the last prompt is gone; the clock beside the Terminal / Chat button (Alt+H) lists the earlier prompts, leads to one and copies it.
+- Changed: the card of an agent has two lines: its title and state, then what it does or asks now and its branch. The agent's name, the last prompt and the last answer are no longer on it. The rows of the phone's drawer follow.
+- Changed: the sidebar and the Sysop panel open and close with the same panel icon, and the Inbox's line says who waits.
+- Fixed: with the sidebar closed and the Sysop panel open, the open tabs no longer push the Terminal / Chat button out of the top bar.

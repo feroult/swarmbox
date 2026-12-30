@@ -382,7 +382,8 @@ export function openCardMenu(term, anchor, cardEl = null) {
     const head = document.createElement('div');
     head.className = 'card-ctx-head';
     head.innerHTML = '<span></span><span class="card-ctx-branch"></span>';
-    head.firstChild.textContent = t('chrome.menu_worktree');
+    const kind = cardEl && cardEl.dataset.kindLabel;
+    head.firstChild.textContent = kind ? `${kind} · ${t('chrome.menu_worktree')}` : t('chrome.menu_worktree');
     head.querySelector('.card-ctx-branch').textContent = `${wtBranch} → ${wtBase}`;
     menu.appendChild(head);
 
@@ -400,7 +401,7 @@ export function openCardMenu(term, anchor, cardEl = null) {
     menu.appendChild(mItem);
   }
 
-  // a stuck row of the sessions sheet does not show its agent's kind (one pill, one action): its menu names it
+  // a card and a row show their agent by its icon only: their menu names it
   if (!wtBranch && cardEl && cardEl.dataset.kindLabel) {
     const head = document.createElement('div');
     head.className = 'card-ctx-head';

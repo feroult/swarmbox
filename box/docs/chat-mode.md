@@ -150,7 +150,7 @@ The rules that keep it calm:
   said there comes back with it.
 - The end holds a reader who is there, and lets go at the first pixel up. Page Up and Page Down move the conversation from the composer too.
 - On a desk the marks at the left lead to each message of the person that the page has, and the clock of the top bar (Alt+H) lists the earlier prompts.
-  On a phone the last-prompt bar (`docs/last-prompt.md`) is over a chat as over a terminal.
+  A phone has only the clock (`docs/last-prompt.md`).
 - On a phone Enter is a new line and the button sends; the keys of the terminal and its Sysop bar make room, with the Sysop in the top bar.
 
 ## The adapter

@@ -26,7 +26,6 @@ export const dom = {
   mobileWtBtnEl: byId('mobile-wt-btn'),
   popoverBackdropEl: byId('studio-popover-backdrop'),
   popoverEl: byId('studio-popover'),
-  agentsBusyCountEl: byId('agents-busy-count'),
   topbarTabsEl: byId('topbar-tabs'),
   mobileSwitcherBtn: byId('btn-mobile-switcher'),
   mobileSessionBtn: byId('btn-mobile-session'),

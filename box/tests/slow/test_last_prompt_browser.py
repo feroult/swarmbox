@@ -40,7 +40,8 @@ try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); localStorage.setIte
 })();
 """
 CLOSE_PTY = "window.__pty.filter((w) => w.readyState === 1).forEach((w) => w.close()); true"
-BAR = "document.querySelector('#ask-text').textContent"
+# the newest prompt of the list under the clock, opened for the look and closed again
+NEWEST = "(() => { const b = document.getElementById('btn-asked'); b.click(); const t = document.querySelector('.ask-hist-text')?.textContent; b.click(); return t; })()"
 
 
 @unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
@@ -68,7 +69,7 @@ class TheLastPromptKeepsWhatTheAgentGot(unittest.TestCase):
         self.addCleanup(page.close)
         page.add_init_script(INIT)
         page.navigate(self.stack.url + "/")
-        page.wait_for("!!document.querySelector('#ask-bar') && document.querySelector('#ask-bar').dataset.blank === '0'", 15, "the last-prompt bar")
+        page.wait_for("document.querySelector('#btn-asked')?.hidden === false", 15, "the clock of the earlier prompts")
         return page
 
     def screen(self, addr=None):
@@ -93,22 +94,30 @@ class TheLastPromptKeepsWhatTheAgentGot(unittest.TestCase):
         self.page.eval("window.__blockPty = false; true")
         self.wait(lambda: "ok: pedido no blip" in self.screen(), "the agent's answer")
         self.wait(lambda: self.prompts() == ["pedido no blip"], "the prompt on the server")
-        self.page.wait_for("%s === 'pedido no blip'" % BAR, 5, "the prompt in the bar")
+        self.page.wait_for("%s === 'pedido no blip'" % NEWEST, 5, "the prompt in the list")
 
     def test_a_prompt_typed_while_the_terminal_is_offline_is_not_shown_nor_kept(self):
         self.type_prompt("pedido normal")
-        self.page.wait_for("%s === 'pedido normal'" % BAR, 5, "the first prompt in the bar")
+        self.page.wait_for("%s === 'pedido normal'" % NEWEST, 5, "the first prompt in the list")
         self.page.eval("window.__blockPty = true; " + CLOSE_PTY)
         self.page.wait_for("!!document.querySelector('.term-offline')", 10, "the terminal offline")
         self.type_prompt("pedido offline")
-        self.assertEqual(self.page.eval(BAR), "pedido normal")
+        self.assertEqual(self.page.eval(NEWEST), "pedido normal")
         self.assertEqual(self.prompts(), ["pedido normal"])
+
+    def test_the_stage_has_one_size_on_an_agent_and_on_a_shell(self):
+        size = "(() => { const r = document.querySelector('#term-wrap').getBoundingClientRect(); return [r.top, r.height]; })()"
+        agent = self.page.eval(size)
+        self.page.eval("document.querySelector('.tab-item').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); true")
+        self.page.wait_for("document.querySelector('#btn-asked').hidden", 10, "the shell open: no clock")
+        self.assertEqual(self.page.eval(size), agent)
+        self.assertEqual(agent[0], self.page.eval("document.querySelector('.topbar').getBoundingClientRect().bottom"), "the top bar is one row")
 
     def test_a_new_page_and_a_woken_session_show_the_prompts_kept(self):
         self.type_prompt("pedido normal")
         self.wait(lambda: self.prompts() == ["pedido normal"], "the prompt on the server")
         later = self.open_page()
-        later.wait_for("%s === 'pedido normal'" % BAR, 5, "the prompt in a new page")
+        later.wait_for("%s === 'pedido normal'" % NEWEST, 5, "the prompt in a new page")
         session = self.stack.session_at(self.addr)
         self.stack.do(self.addr, "park")
         self.stack.call("POST", "/box/v1/sessions/%s/actions" % session, {"action": "resume"})
