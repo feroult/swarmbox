@@ -76,6 +76,7 @@ console.log(JSON.stringify({ gap, next: bg.inputGap(), idle: bg.idleFor(70000) }
 
     def test_a_job_is_followed_with_background_reads(self):
         got = run_node(self, FAKE + r"""
+globalThis.setTimeout = (fn, ms, ...a) => (ms === 4000 ? firsts.push(fn) : realTimeout(fn, 0, ...a));
 const { followJob } = await import('./jobs.js');
 globalThis.answer = () => ({ status: 200, body: { id: 'j1', state: 'done' } });
 const ended = await followJob({ id: 'j1', state: 'running' });

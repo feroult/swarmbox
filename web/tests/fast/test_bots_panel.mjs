@@ -90,7 +90,7 @@ test('a turn being written comes only while somebody watches, and whole to who c
   const got = [];
   link.live = (m) => got.push(m);
   E.live('g1', { type: 'text.delta', block: 1, text: 'ing' });
-  await sleep(60);
+  await sleep(20);
   assert.deepEqual([got, link.begun()], [[], []]);
   link.watch(true);
   await until(() => got.length);

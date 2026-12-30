@@ -11,8 +11,10 @@ import subprocess
 import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 PUBLIC = WEB
 NODE = shutil.which("node")
@@ -22,6 +24,18 @@ NODE = shutil.which("node")
 PRELUDE = r"""
 const VOID = new Set(['img', 'br', 'input', 'path', 'rect', 'circle', 'polyline', 'line', 'source']);
 const PROPS = ['src', 'href', 'target', 'rel', 'alt', 'title', 'type', 'download', 'id'];
+class ClassList {
+  constructor(el) { this._el = el; }
+  _list() { const c = this._el.attrs.class; return c ? c.split(/\s+/).filter(Boolean) : []; }
+  add(...cs) {
+    const cur = this._list();
+    for (const c of cs) if (!cur.includes(c)) cur.push(c);
+    this._el.attrs.class = cur.join(' ');
+  }
+  remove(...cs) { this._el.attrs.class = this._list().filter((x) => !cs.includes(x)).join(' '); }
+  contains(c) { const s = this._el.attrs.class; return Boolean(s) && s.split(/\s+/).includes(c); }
+  toggle(c, on) { const want = on === undefined ? !this.contains(c) : Boolean(on); want ? this.add(c) : this.remove(c); return want; }
+}
 class El {
   constructor(tag) {
     this.tagName = String(tag).toUpperCase();
@@ -34,22 +48,24 @@ class El {
     this.dataset = {};
     this.scrollTop = 0;
     this.scrollLeft = 0;
-    const self = this;
-    const list = () => (self.attrs.class || '').split(/\s+/).filter(Boolean);
-    const put = (cs) => { self.attrs.class = cs.join(' '); };
-    this.classList = {
-      add: (...c) => put([...new Set([...list(), ...c])]),
-      remove: (...c) => put(list().filter((x) => !c.includes(x))),
-      contains: (c) => list().includes(c),
-      toggle: (c, on) => { const want = on === undefined ? !list().includes(c) : Boolean(on); want ? self.classList.add(c) : self.classList.remove(c); return want; },
-    };
+    this._cl = null;
   }
+  get classList() { return this._cl || (this._cl = new ClassList(this)); }
   get className() { return this.attrs.class || ''; }
   set className(v) { this.attrs.class = String(v); }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   appendChild(c) {
-    if (c.tagName === '#FRAG') { for (const k of [...c.children]) this.appendChild(k); return c; }
+    if (c.tagName === '#FRAG') {
+      const kids = c.children;
+      for (let i = 0; i < kids.length; i += 1) {
+        const k = kids[i];
+        k.parentNode = this;
+        this.children.push(k);
+      }
+      kids.length = 0;
+      return c;
+    }
     if (c.parentNode) c.parentNode.removeChild(c);
     c.parentNode = this;
     this.children.push(c);
@@ -62,7 +78,13 @@ class El {
   get childElementCount() { return this.children.filter((c) => c.tagName !== '#TEXT').length; }
   get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
   set textContent(v) { this._clear(); this._text = String(v); }
-  set innerHTML(html) { this._clear(); this.scrollTop = 0; parse(String(html), this); }
+  set innerHTML(html) {
+    this._clear();
+    this.scrollTop = 0;
+    const s = String(html);
+    if (s.indexOf('<') === -1) { this._text = s; return; }
+    parse(s, this);
+  }
   get innerHTML() { return ''; }
   _clear() { for (const c of this.children) c.parentNode = null; this.children = []; this._text = ''; }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
@@ -72,8 +94,23 @@ class El {
   scrollIntoView() {}
   get isContentEditable() { return false; }
   get offsetParent() { return {}; }
-  all() { return this.children.filter((c) => c.tagName !== '#TEXT').flatMap((c) => [c, ...c.all()]); }
-  querySelectorAll(sel) { const alts = sel.split(',').map((s) => s.trim()); return this.all().filter((e) => alts.some((s) => matches(e, s))); }
+  all(out = []) {
+    for (let i = 0; i < this.children.length; i += 1) {
+      const c = this.children[i];
+      if (c.tagName !== '#TEXT') { out.push(c); c.all(out); }
+    }
+    return out;
+  }
+  querySelectorAll(sel) {
+    const alts = sel.includes(',') ? sel.split(',').map((s) => s.trim()) : [sel.trim()];
+    const all = this.all();
+    if (alts.length === 1) {
+      const s = alts[0];
+      if (/^[a-z]+$/.test(s)) { const tag = s.toUpperCase(); return all.filter((e) => e.tagName === tag); }
+      if (/^\.[\w-]+$/.test(s)) { const cls = s.slice(1); return all.filter((e) => e.classList.contains(cls)); }
+    }
+    return all.filter((e) => alts.some((s) => matches(e, s)));
+  }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
 }
 for (const p of PROPS) {
@@ -114,7 +151,9 @@ globalThis.document = {
 globalThis.window = { location: { pathname: '/', search: '' }, history: { replaceState() {} } };
 let rafQueue = [];
 globalThis.requestAnimationFrame = (fn) => { rafQueue.push(fn); return rafQueue.length; };
-const tick = () => new Promise((r) => setTimeout(r, 0));
+const _realSetTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms = 0, ...a) => (ms === 0 ? setImmediate(() => fn(...a)) : _realSetTimeout(fn, ms, ...a));
+const tick = () => new Promise((r) => setImmediate(r));
 // frames(n): run n frames (each with the tasks it queued); with no n, until nothing is left
 async function frames(n = Infinity) {
   for (let i = 0; i < n; i++) {
@@ -170,7 +209,7 @@ const out = {};
 
 def run_node(test, body):
     script = PRELUDE + body + "\nconsole.log(JSON.stringify(out));\nprocess.exit(0);\n"
-    r = subprocess.run([NODE, "--input-type=module", "-e", script], cwd=PUBLIC, capture_output=True, text=True, timeout=30)
+    r = run_node_script(script, cwd=PUBLIC, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 

@@ -10,14 +10,16 @@ import subprocess
 import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 APP = os.path.join(WEB, "app")
 
 
 def run_node(test, body):
-    r = subprocess.run(["node", "--input-type=module", "-e", body], cwd=APP, capture_output=True, text=True, timeout=30)
+    r = run_node_script(body, cwd=APP, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout)
 

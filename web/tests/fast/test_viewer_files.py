@@ -9,26 +9,21 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 HERDR_DIR = WEB
 NODE = shutil.which("node")
 
 
 def run_node_json(script, env=None):
-    merged = dict(os.environ)
+    merged = None
     if env:
+        merged = dict(os.environ)
         merged.update(env)
-    p = subprocess.run(
-        [NODE, "--input-type=module", "-e", script],
-        cwd=HERDR_DIR,
-        env=merged,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        timeout=20,
-    )
+    p = run_node_script(script, cwd=HERDR_DIR, env=merged, timeout=20)
     if p.returncode != 0:
         raise AssertionError(f"node failed ({p.returncode}):\nSTDOUT:\n{p.stdout}\nSTDERR:\n{p.stderr}")
     return json.loads(p.stdout)

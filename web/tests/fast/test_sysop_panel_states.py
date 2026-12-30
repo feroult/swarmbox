@@ -15,9 +15,11 @@ import tempfile
 import time
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
 from test_sysop_labels import run_node, PANEL  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 APP = os.path.join(WEB, "app")
 
@@ -26,7 +28,7 @@ def panel_states(cases):
     body = ("import { sysopPanelState } from './sysop-layout.js';\n"
             "const cases = %s;\n"
             "console.log(JSON.stringify(cases.map(([snap, installed]) => sysopPanelState(snap, installed))));\n" % json.dumps(cases))
-    r = subprocess.run(["node", "--input-type=module", "-e", body], cwd=APP, capture_output=True, text=True, timeout=30)
+    r = run_node_script(body, cwd=APP, timeout=30)
     if r.returncode != 0:
         raise AssertionError(r.stderr)
     return json.loads(r.stdout)
@@ -108,7 +110,7 @@ def snapshot(test, tmp):
           "t.actions.length]), automations: s.automations.map((a) => a.id), notes: s.notes.length }));" % json.dumps(PANEL))
     env = dict(os.environ, SB_RUN_DIR=os.path.join(tmp, "run"), XDG_STATE_HOME=os.path.join(tmp, "state"), HOME=tmp)
     env.pop("SB_STATE_DIR", None)
-    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=30)
+    r = run_node_script(js, cwd=APP, env=env, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout)
 
@@ -174,7 +176,7 @@ console.log(JSON.stringify({ restarting, crashloop, back: feed.querySelectorAll(
 
 
 def node(body):
-    r = subprocess.run(["node", "--input-type=module", "-e", body], cwd=APP, capture_output=True, text=True, timeout=30)
+    r = run_node_script(body, cwd=APP, timeout=30)
     if r.returncode != 0:
         raise AssertionError(r.stderr)
     return json.loads(r.stdout)

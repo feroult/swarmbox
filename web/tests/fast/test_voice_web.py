@@ -9,9 +9,11 @@ import subprocess
 import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
 from voice_support import VOICE  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 APP = os.path.join(WEB, "app")
 
@@ -49,9 +51,27 @@ globalThis.document = { body: el('body'), documentElement: el('html'), activeEle
 document.activeElement = document.body;
 globalThis.window = globalThis;
 globalThis.innerWidth = 1200;
-globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 0);
+globalThis.requestAnimationFrame = (fn) => setImmediate(fn);
 const realTimeout = globalThis.setTimeout;
-globalThis.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms >= 100000 && globalThis.fastUpload ? 150 : ms, ...a);
+const realClearTimeout = globalThis.clearTimeout;
+const heldTimers = [];
+globalThis.setTimeout = (fn, ms, ...a) => {
+  if (ms === 60) return setImmediate(() => fn(...a));
+  if (ms >= 100000 && globalThis.fastUpload) {
+    const entry = { fn: () => fn(...a), cleared: false };
+    heldTimers.push(entry);
+    return entry;
+  }
+  return realTimeout(fn, ms, ...a);
+};
+globalThis.clearTimeout = (id) => {
+  if (id && typeof id === 'object' && 'cleared' in id) { id.cleared = true; return; }
+  realClearTimeout(id);
+};
+const fireHeld = async () => {
+  for (const h of heldTimers.splice(0)) if (!h.cleared) h.fn();
+  await tick();
+};
 const mic = { calls: 0, tracks: [], contexts: [], fail: null, pending: [] };
 const media = { getUserMedia() {
   mic.calls += 1;
@@ -74,7 +94,7 @@ const feed = (seconds) => {
   for (let i = 0; i < seconds && ctx.proc.onaudioprocess; i++) ctx.proc.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(48000).fill(globalThis.level) } });
 };
 const grant = async () => { for (const go of mic.pending.splice(0)) go(); await tick(); };
-const tick = (ms = 0) => new Promise((r) => realTimeout(r, ms));
+const tick = (ms = 0) => (ms ? new Promise((r) => realTimeout(r, ms)) : new Promise((r) => setImmediate(r)));
 globalThis.level = 0.05;   // what the microphone hears: 0 is a microphone that gives no sound at all
 globalThis.answer = { text: 'open the tests', confidence: 0.9 };
 globalThis.goals = [];   // what the page sent to the bot of the panel
@@ -98,17 +118,17 @@ const { state, dom, actions } = await import('./state.js');
 actions.sendGoal = async (text, opts) => { globalThis.goals.push([text, opts && opts.source]); return true; };
 const voice = await import('./voice.js');
 const region = () => document.body.children.find((c) => c.getAttribute('role') === 'status');
-const said = async () => { await tick(80); return region() ? region().textContent : ''; };
+const said = async () => { await tick(); await tick(); await tick(); return region() ? region().textContent : ''; };
 dom.sysopFeedEl = null;   // the Sysop's conversation is not drawn: the words are read from the status region
 state.voiceAddonAvailable = true;
 voice.initVoice();
-await tick(5);   // a page that has loaded: the box answered /voice/v1
+await tick();   // a page that has loaded: the box answered /voice/v1
 """
 
 
 def run_client(test, body, before=""):
     script = before + CLIENT_SETUP + body + "\nprocess.exit(0);\n"
-    r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=APP, capture_output=True, text=True, timeout=30)
+    r = run_node_script(script, cwd=APP, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -127,9 +147,10 @@ class VoiceClient(unittest.TestCase):
     def test_every_code_of_the_service_has_words_in_both_locales(self):
         codes = service_codes()
         self.assertTrue({"busy", "too_slow", "no_model", "bad_audio"} <= codes, codes)
-        r = subprocess.run(["node", "--input-type=module", "-e",
-                            "const c = (await import('./i18n/voice.js')).default; console.log(JSON.stringify(Object.fromEntries("
-                            "Object.entries(c).map(([l, k]) => [l, Object.keys(k)]))));"], cwd=APP, capture_output=True, text=True, timeout=30)
+        r = run_node_script(
+            "const c = (await import('./i18n/voice.js')).default; console.log(JSON.stringify(Object.fromEntries("
+            "Object.entries(c).map(([l, k]) => [l, Object.keys(k)]))));",
+            cwd=APP, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         for loc, keys in json.loads(r.stdout).items():
             self.assertEqual(sorted(c for c in codes if "code_" + c not in keys), [], loc)
@@ -142,7 +163,7 @@ dom.btnMic.click();
 const calls = mic.calls;
 feed(1);
 voice.stopVoiceCapture(true);
-await tick(20);
+await tick();
 console.log(JSON.stringify({ calls, tracks: mic.tracks.map((t) => t.stopped), closed: mic.contexts.map((c) => c.closed) }));
 """)
         self.assertEqual(got, {"calls": 1, "tracks": [True], "closed": [True]})
@@ -254,9 +275,9 @@ const out = {};
 globalThis.answer = 'fail';
 await record(); out.fail = await said();
 globalThis.answer = 'hang'; globalThis.fastUpload = true;
-await record(); await tick(5);
+await record(); await tick();
 dom.btnMic.click(); out.tap = await said();
-await tick(100); out.timeout = await said();
+await fireHeld(); out.timeout = await said();
 for (const code of ['busy', 'a_code_of_tomorrow']) {
   globalThis.answer = { error: { code, message: 'the speech recognizer is busy', retryable: true, request_id: null } };
   await record(); out[code] = await said();
@@ -282,7 +303,7 @@ globalThis.answer = () => new Promise((r) => { answer = () => r({ ok: true, json
 feed(61);
 out.auto = await said();
 answer();
-await tick(20);
+await tick();
 out.end = { pressed: dom.btnMic.getAttribute('aria-pressed'), focus: document.activeElement === dom.btnMic, said: await said() };
 console.log(JSON.stringify({ out, goals, regions: document.body.children.filter((c) => c.getAttribute('role') === 'status').map((c) => c.className),
   want: [i18n.t('voice.mic_listening'), i18n.t('voice.auto_stopped') + ' ' + i18n.t('sysop.voice_transcribing'), i18n.t('sysop.voice_sent')] }));
@@ -320,11 +341,11 @@ class FirstUse(unittest.TestCase):
 state.voiceAddonAvailable = false;
 globalThis.webkitSpeechRecognition = class { start() {} };
 dom.btnMic.click();
-await tick(20);
+await tick();
 const waiting = { state: dom.appEl.dataset.voiceState, calls: mic.calls };
 dom.btnMic.click();   // a second tap while it waits starts nothing more
 globalThis.openHealth();
-await tick(20);
+await tick();
 await grant();
 console.log(JSON.stringify({ waiting, calls: mic.calls, state: dom.appEl.dataset.voiceState }));
 """, before=HEALTH_PENDING)
@@ -333,15 +354,20 @@ console.log(JSON.stringify({ waiting, calls: mic.calls, state: dom.appEl.dataset
 
     def test_a_box_that_never_answers_is_said_after_the_wait_and_discard_ends_the_wait(self):
         got = run_client(self, r"""
-globalThis.setTimeout = ((st) => (fn, ms, ...a) => st(fn, ms === voice.HEALTH_WAIT_MS ? 20 : ms, ...a))(globalThis.setTimeout);
+const healthTimers = [];
+globalThis.setTimeout = ((st) => (fn, ms, ...a) => {
+  if (ms === voice.HEALTH_WAIT_MS) { const e = { fn: () => fn(...a), cleared: false }; healthTimers.push(e); return e; }
+  return st(fn, ms, ...a);
+})(globalThis.setTimeout);
+const fireHealth = async () => { for (const h of healthTimers.splice(0)) if (!h.cleared) h.fn(); await tick(); };
 state.voiceAddonAvailable = false;
 dom.btnMic.click();
 voice.stopVoiceCapture(false);   // Discard while it waits: nothing follows the wait
 const discarded = dom.appEl.dataset.voiceState;
-await tick(60);
+await fireHealth();
 const quiet = events.length;
 dom.btnMic.click();
-await tick(40);   // the wait, then the words
+await fireHealth();   // the wait, then the words
 const words = await said();
 console.log(JSON.stringify({ discarded, quiet, words, calls: mic.calls, events: events.map((e) => [e.event, e.error, e.health]) }));
 """, before=HEALTH_PENDING)
@@ -386,7 +412,7 @@ voice.stopVoiceCapture(true);
 const words = await said();
 globalThis.level = 0.05;
 dom.btnMic.click(); await grant(); feed(2);
-voice.stopVoiceCapture(true); await tick(20);
+voice.stopVoiceCapture(true); await tick();
 console.log(JSON.stringify({ words, uploads, events: events.map((e) => [e.event, e.engine]) }));
 """)
         self.assertIn("sent no sound at all", got["words"])

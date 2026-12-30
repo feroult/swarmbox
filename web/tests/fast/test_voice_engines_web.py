@@ -14,11 +14,17 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_voice_web import APP, CLIENT_SETUP, run_client  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 ENGINES_SETUP = CLIENT_SETUP + r"""
-// the wait for a language pack (voice.js INSTALL_WAIT_MS, 1.5 s) is short here
+// the wait for a language pack (voice.js INSTALL_WAIT_MS, 1.5 s) is triggered on demand here
 const setTimeout0 = globalThis.setTimeout;
-globalThis.setTimeout = (fn, ms, ...a) => setTimeout0(fn, ms === 1500 ? 30 : ms, ...a);
+const installTimers = [];
+globalThis.setTimeout = (fn, ms, ...a) => {
+  if (ms === 1500) { const e = { fn: () => fn(...a), cleared: false }; installTimers.push(e); return e; }
+  return setTimeout0(fn, ms, ...a);
+};
+const fireInstallWait = async () => { for (const h of installTimers.splice(0)) if (!h.cleared) h.fn(); await tick(); };
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k) };
@@ -83,7 +89,7 @@ i18n.setLocale('pt-BR');
 
 def _run(test, body):
     script = ENGINES_SETUP + body + "\nprocess.exit(0);\n"
-    r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=APP, capture_output=True, text=True, timeout=30)
+    r = run_node_script(script, cwd=APP, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -214,7 +220,7 @@ r.say('e roda');
 voice.stopVoiceCapture(true);
 const stopped = r.stopped;
 r.say('e roda os testes', true); r.end();
-await tick(20);
+await tick();
 console.log(JSON.stringify({ cfg, live1, live2, bar, barAfter: [meter.dataset.live || '', meter.children[0].children[0].textContent], stopped, sent, after: bubble(), tracks: mic.tracks.map((t) => t.stopped), state: dom.appEl.dataset.voiceState,
   whisperPosts: mic.contexts.filter((c) => c.proc).length }));
 """)
@@ -239,7 +245,7 @@ first.say('primeira parte', true); first.end();
 const second = rec();
 second.say('segunda parte', true);
 voice.stopVoiceCapture(true); second.end();
-await tick(20);
+await tick();
 console.log(JSON.stringify({ runs: recs.length, sent, live: dom.appEl.dataset.voiceState }));
 """)
         self.assertEqual(got, {"runs": 2, "sent": [["primeira parte segunda parte", "voice"]], "live": "idle"})
@@ -250,7 +256,7 @@ await settle();
 dom.btnMic.click(); await grant();
 rec().say('só isso', true);
 for (let i = 0; i < 5 && dom.appEl.dataset.voiceState === 'recording'; i++) rec().end();
-await tick(20);
+await tick();
 console.log(JSON.stringify({ runs: recs.length, sent }));
 """)
         self.assertEqual(got, {"runs": 3, "sent": [["só isso", "voice"]]})
@@ -279,10 +285,13 @@ dom.btnMic.click(); await grant();
 rec().say('não manda isso');
 voice.stopVoiceCapture(false);
 out.discard = { aborted: rec().aborted, bubble: bubble(), state: dom.appEl.dataset.voiceState };
+const realNow = Date.now;
+let nowOffset = 0;
+Date.now = () => realNow() + nowOffset;
 dom.btnMic.click(); await grant();
-await tick(300);
+nowOffset += 300;
 voice.stopVoiceCapture(true); rec().end();
-await tick(20);
+await tick();
 out.silence = await said();
 console.log(JSON.stringify({ out, sent, tracks: mic.tracks.map((t) => t.stopped), want: i18n.t('voice.nothing_heard') }));
 """)
@@ -345,7 +354,7 @@ let finish;
 globalThis.installAnswer = () => new Promise((r) => { finish = r; });
 await settle();
 dom.btnMic.click();
-await tick(60);
+await fireInstallWait();
 const meanwhile = await said();
 await grant();
 const whisper = mic.contexts.filter((c) => c.proc).length;

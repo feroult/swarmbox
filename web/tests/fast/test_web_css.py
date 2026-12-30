@@ -26,9 +26,12 @@ TOKENS = re.compile(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]', re
 def unbalanced(css):
     """The line of the first '}' with nothing open, or of the first '{' never closed; None when the sheet balances."""
     stack = []
+    line = 1
+    pos = 0
     for m in TOKENS.finditer(css):
         tok = m.group(0)
-        line = css.count("\n", 0, m.start()) + 1
+        line += css.count("\n", pos, m.start())
+        pos = m.start()
         if tok == "{":
             stack.append(line)
         elif tok == "}":

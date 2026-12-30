@@ -175,7 +175,7 @@ for (const open of [true, false]) {
   state.settingsOpen = open; state.boxBusy = null;
   core({ shows: { box: { ...state.box, run: 'g2' } } });
   box.followBoxJob(jobOf('box.update'));
-  await step(); await step(); await tick(40);
+  await step(); await step(); await tick(15);
   went.push([globalThis.replaced, globalThis.reloaded]);
 }
 console.log(JSON.stringify({ went }));
@@ -191,7 +191,7 @@ for (const [phase, message] of [['failed', 'cannot update: no network; nothing w
   follows('box.update', { state: 'failed', message: said, problem: { code: 'box_failed', message: said } }, () => ({ ...state.box, status: { ...state.box.status, job } }));
   state.boxMessage = null;
   const follow = box.followBoxJob(jobOf('box.update'));
-  await step(); await follow; await tick(20);
+  await step(); await follow; await tick(5);
   cards[phase] = { message: state.boxMessage, card: texts(document.body).filter((x) => /update|release|went back/i.test(x) && x.length > 30) };
 }
 console.log(JSON.stringify(cards));
@@ -208,10 +208,10 @@ const at = (phase, message) => ({ ...state.box, version: '0.9.1', update: { ...U
   status: { ...state.box.status, job: { verb: 'update', phase, message, finished: phase === 'done' ? new Date().toISOString() : null } } });
 let ended = false;
 core({ shows: { box: () => (ended ? at('done', 'update done') : at('switch', 'checking the Web Studio')) } });
-await box.loadBox(true); await tick(20);
+await box.loadBox(true); await tick(10);
 const during = { busy: state.boxBusy && state.boxBusy.verb, step: (document.querySelectorAll('[aria-current="step"]')[0] || { children: [{}, { textContent: null }] }).children[1].textContent };
 ended = true;
-await tick(60);
+await tick(15);
 const after = { busy: state.boxBusy, updated: Boolean(document.querySelector('.box-updated')) };
 console.log(JSON.stringify({ during, after }));
 """)

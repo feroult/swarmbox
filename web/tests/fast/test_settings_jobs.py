@@ -14,8 +14,10 @@ import subprocess
 import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 APP = os.path.join(WEB, "app")
 
@@ -94,7 +96,7 @@ globalThis.fetch = async (url, opts = {}) => {
   if (!a) throw new TypeError('Failed to fetch');
   return { ok: a.status >= 200 && a.status < 300, status: a.status, json: async () => a.body };
 };
-const tick = (ms = 0) => new Promise((r) => realTimeout(r, ms));
+const tick = (ms = 0) => (ms ? new Promise((r) => realTimeout(r, ms)) : new Promise((r) => setImmediate(r)));
 // The blocks of the box as a page asks them. `shows`: what each group shows ('packages', 'box/about'); `does`: what an action gives ('packages.add'), a
 // state, { job } or no(...); `job`: a job as it is read. A function is asked each time. What nobody says is an empty answer.
 const no = (status, code = 'internal', message = '', fields) => ({ no: { status, body: { error: { code, message, retryable: false, request_id: null, ...(fields ? { fields } : {}) } } } });
@@ -120,10 +122,20 @@ core();
 const asked = () => calls.filter((c) => c.method === 'POST').map((c) => [`${c.url.split('/')[3]}.${c.body.action}`, c.body.target, c.body.args]);
 // a read of a job (GET /box/v1/jobs/<id>) waits for step(), which lets one through and waits for the page to handle it
 const gate = [];
-const step = async () => { while (!gate.length) await tick(1); gate.shift()(); await tick(5); };
+let gateWake = null;
+const step = async () => {
+  if (!gate.length) await new Promise((r) => { gateWake = r; });
+  gate.shift()();
+  await tick(); await tick(); await tick();
+};
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, opts = {}) => {
-  if (String(url).startsWith('/box/v1/jobs/')) await new Promise((r) => gate.push(r));
+  if (String(url).startsWith('/box/v1/jobs/')) {
+    await new Promise((r) => {
+      gate.push(r);
+      if (gateWake) { const w = gateWake; gateWake = null; w(); }
+    });
+  }
   return realFetch(url, opts);
 };
 const { state, dom } = await import('./state.js');
@@ -137,7 +149,7 @@ const PKGS = { available: true, set_up: true, index: { release: 'nixpkgs-unstabl
 
 def run_node(test, body):
     script = PAGE + body + "\nprocess.exit(0);\n"
-    r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=APP, capture_output=True, text=True, timeout=60)
+    r = run_node_script(script, cwd=APP, timeout=60)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 

@@ -12,8 +12,10 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 PUBLIC = WEB
 
@@ -79,8 +81,8 @@ const done = (v) => { console.log(JSON.stringify(v)); process.exit(0); };
 def node(test, cwd, script):
     home = tempfile.mkdtemp(prefix="sb-box-calls-")
     test.addCleanup(shutil.rmtree, home, True)
-    r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=cwd, capture_output=True, text=True, timeout=30,
-                       env={"PATH": os.environ["PATH"], "HOME": home, "XDG_RUNTIME_DIR": home, "SB_RUN_DIR": os.path.join(home, "run")})
+    r = run_node_script(script, cwd=cwd, timeout=30,
+                        env={"PATH": os.environ["PATH"], "HOME": home, "XDG_RUNTIME_DIR": home, "SB_RUN_DIR": os.path.join(home, "run")})
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 

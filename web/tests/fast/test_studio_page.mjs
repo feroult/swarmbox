@@ -7,9 +7,19 @@ import { agentsIn, assert, fakeTabs, fs, path, programs, serve, tempDir, until }
 import { joinPage } from '../../../box/tests/support/page_net.mjs';
 
 const PROGRAM = fileURLToPath(new URL('../../../box/container/scripts/swarmbox-worktree.py', import.meta.url));
+// The program, started from what Python keeps of it compiled. How the repository is, which no test here looks at, is asked of it once: the page asks at each change.
+const START = 'import sys, importlib.machinery as m; p = sys.argv[1]; sys.argv = sys.argv[1:]; sys.path[0] = p.rsplit("/", 1)[0]; '
+  + 'exec(m.SourceFileLoader("__main__", p).get_code("__main__"), {"__name__": "__main__", "__file__": p})';
+const WORKTREE = `real() { python3 -S -c '${START}' ${PROGRAM} "$@"; }
+case "$1" in repo-status|fetch) ;; *) real "$@"; exit;; esac
+[ -s "$0.$1" ] || { real "$@" > "$0.$$" && mv "$0.$$" "$0.$1"; }
+cat "$0.$1"`;
 const WHO = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 const sockets = {};
 const net = joinPage(sockets);
+// What the page and the core put together before they tell it (15 to 50 ms) goes almost at once.
+const _setTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms, ...a) => _setTimeout(fn, ms >= 15 && ms <= 50 ? 1 : ms, ...a);
 const APP = '../../app';
 const T = await import(`${APP}/box-tabs.js`);
 const F = await import(`${APP}/box-files.js`);
@@ -33,7 +43,7 @@ before(async () => {
   fs.writeFileSync(path.join(shop, 'a.txt'), 'one\ntwo\n');
   git('add', '.');
   git('commit', '-qm', 'first');
-  const p = programs(dir, { 'swarmbox-worktree': `exec python3 ${PROGRAM} "$@"` });
+  const p = programs(dir, { 'swarmbox-worktree': WORKTREE });
   const tabs = fakeTabs();
   const env = { ...WHO, ...p.env, SWARMBOX_AGENTS_CMD: agentsIn(dir), SB_DATA_DIR: path.join(dir, 'data'), XDG_CONFIG_HOME: path.join(dir, 'home', '.config') };
   w = { ...(await serve(t, dir, { env, tabs })), tabs };
@@ -51,11 +61,14 @@ after(() => { theFeed().stop(); net.close(); for (const f of ends) f(); });
 
 test('a shell opens, takes a name and closes, and the list has it when each is over', async () => {
   const { address } = await T.openTab({ kind: 'shell', cwd: shop });
+  w.tabs.change();
   await until(() => row(address), 'its row');
   assert.deepEqual([row(address).cwd, row(address).agent], [shop, '']);
   await T.renameTab(address, 'the shop');
+  w.tabs.change();
   await until(() => row(address).labels['swarmbox.title'] === 'the shop', 'its name');
   await T.closeTab(address);
+  w.tabs.change();
   await until(() => !row(address), 'its end');
   await T.closeTab(address); // it is gone already, which is what was asked
   await assert.rejects(T.renameTab(address, 'x'), (err) => err.data.error === 'no_such_tab');
@@ -63,30 +76,37 @@ test('a shell opens, takes a name and closes, and the list has it when each is o
 
 test('where an agent works already the person chooses, and a worktree of its own goes with its last tab', async () => {
   const first = await T.openTab({ kind: 'agent', cwd: shop });
+  w.tabs.change();
   await until(() => row(first.address), 'the first one');
   const asked = await T.openTab({ kind: 'agent', cwd: shop });
   assert.deepEqual([asked.agent, asked.collision.here.length, asked.address], ['demo', 1, undefined]);
   const own = await T.openTab({ kind: 'agent', cwd: shop, where: 'new' });
+  w.tabs.change();
   await until(() => row(own.address), 'the one apart');
   const dir = row(own.address).labels['swarmbox.worktree'];
   assert.deepEqual([own.worktree.branch, dir !== shop && fs.existsSync(dir)], [row(own.address).labels['swarmbox.branch'], true]);
   await T.closeTab(own.address);
+  w.tabs.change();
   assert.deepEqual([fs.existsSync(dir), now.worktrees], [false, []]);
   const same = await T.openTab({ kind: 'agent', cwd: shop, where: 'same' });
   assert.equal(same.worktree, null);
   for (const a of [first.address, same.address]) await T.closeTab(a);
+  w.tabs.change();
 });
 
 test('a parked session leaves the tabs and goes on where it was', async () => {
   const { address, session } = await T.openTab({ kind: 'agent', cwd: shop });
+  w.tabs.change();
   await T.parkTab(address);
   w.tabs.change(); // herdr-core tells that the terminal ended
   await until(() => now.parked.length === 1 && !row(address), 'it is parked');
   assert.deepEqual([now.parked[0].id, now.parked[0].cwd], [session.id, shop]);
   const back = await T.resumeParked(session.id);
+  w.tabs.change();
   await until(() => row(back.address) && !now.parked.length, 'it is back');
   assert.equal(row(back.address).session, session.id);
   await T.closeTab(back.address);
+  w.tabs.change();
 });
 
 test('a path is found as it is written, and what is not to be shown says why', async () => {

@@ -282,9 +282,16 @@ globalThis.fetch = async (url) => {
   return { ok: true, json: async () => ({ ready: true, runs_on: 'cpu', recognizer: probes > 1 ? 'whisper' : '' }) };
 };
 state.voiceBox = { runsOn: 'cpu', recognizer: 'parakeet', language: '', vocabulary: '' };
+const restartTimers = [];
+const st0 = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms, ...a) => {
+  if (ms === 0 || ms === 30) { const e = { fn: () => fn(...a), cleared: false }; restartTimers.push(e); return e; }
+  return st0(fn, ms, ...a);
+};
 voice.VOICE_RESTART_PROBES_MS.splice(0, voice.VOICE_RESTART_PROBES_MS.length, 0, 30);
 voice.followVoiceRestart();
-await tick(120);
+for (const h of restartTimers.splice(0)) { if (!h.cleared) h.fn(); await tick(); }
+await tick();
 console.log(JSON.stringify({ probes, recognizer: state.voiceBox.recognizer }));
 """)
         self.assertEqual(got, {"probes": 2, "recognizer": "whisper"})

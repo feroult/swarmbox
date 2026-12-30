@@ -11,8 +11,10 @@ import subprocess
 import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import ROOT, WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 PUBLIC = WEB
 PRELUDE = """
@@ -31,8 +33,7 @@ const told = (M, ...changes) => { M.apply({ op: 'changes', changes }); return M.
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class ChatPage(unittest.TestCase):
     def run_js(self, body):
-        p = subprocess.run(["node", "--input-type=module", "-e", PRELUDE + body], cwd=PUBLIC, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           universal_newlines=True, timeout=60)
+        p = run_node_script(PRELUDE + body, cwd=PUBLIC, timeout=60)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_a_change_names_only_the_items_to_draw_again(self):

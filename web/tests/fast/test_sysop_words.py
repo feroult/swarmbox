@@ -19,6 +19,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_sysop_labels import DOM, APP, PANEL  # noqa: E402
+from _node_runner import LEAVE, run_node_script  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "container", "addons", "sysop", "lib"))
 from swarmbox_sysop import automations as A  # noqa: E402
@@ -42,7 +43,7 @@ document.getElementById = (id) => body.querySelector('#' + id) ||
 
 def run_node(test, body):
     dom = DOM.replace("const { state } = await import('./state.js');", EXTRA + "const { state } = await import('./state.js');")
-    r = subprocess.run(["node", "--input-type=module", "-e", dom + body], cwd=APP, capture_output=True, text=True, timeout=60)
+    r = run_node_script(dom + body + LEAVE, cwd=APP, timeout=60)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 

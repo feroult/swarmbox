@@ -13,8 +13,10 @@ import subprocess
 import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 APP = os.path.join(WEB, "app")
 
@@ -103,7 +105,7 @@ const toast = () => ({ text: dom.termToastEl.textContent, tone: dom.termToastEl.
 
 def run_node(test, body):
     script = PAGE + body + "\nprocess.exit(0);\n"
-    r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=APP, capture_output=True, text=True, timeout=30)
+    r = run_node_script(script, cwd=APP, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -195,16 +197,50 @@ console.log(JSON.stringify({ toast: toast(), calls }));
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class HiddenTab(unittest.TestCase):
+    FAKE_CLOCK = r"""
+let _now = 1_800_000_000_000;
+let _seq = 0;
+let _timers = [];
+Date.now = () => _now;
+globalThis.setTimeout = (fn, ms = 0, ...a) => {
+  const t = { id: ++_seq, fn: () => fn(...a), at: _now + Math.max(0, ms), interval: 0 };
+  _timers.push(t);
+  return t.id;
+};
+globalThis.clearTimeout = (id) => { _timers = _timers.filter((t) => t.id !== id); };
+globalThis.setInterval = (fn, ms = 0, ...a) => {
+  const step = Math.max(1, ms);
+  const t = { id: ++_seq, fn: () => fn(...a), at: _now + step, interval: step };
+  _timers.push(t);
+  return t.id;
+};
+globalThis.clearInterval = (id) => { _timers = _timers.filter((t) => t.id !== id); };
+const flushMicro = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
+const advance = async (ms) => {
+  const end = _now + ms;
+  for (;;) {
+    await flushMicro();
+    const due = _timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0];
+    if (!due) break;
+    _now = Math.max(_now, due.at);
+    if (due.interval) due.at = _now + due.interval; else _timers = _timers.filter((t) => t !== due);
+    due.fn();
+  }
+  _now = end;
+  await flushMicro();
+};
+"""
+
     def test_follow_job_reads_nothing_while_hidden_and_shows_the_end_when_the_tab_comes_back(self):
-        got = run_node(self, r"""
+        got = run_node(self, self.FAKE_CLOCK + r"""
 const { followJob } = await import('./jobs.js');
 globalThis.answer = () => ({ status: 200, body: { id: 'j1', state: 'done', progress: 'done' } });
 globalThis.hidden = true;
 let ended = null;
 followJob({ id: 'j1', state: 'running' }).then((j) => { ended = j; });
-await tick(1700);
+await advance(1700);
 const whileHidden = { calls: calls.length, ended };
-globalThis.hidden = false; document.fire('visibilitychange'); await tick(50);
+globalThis.hidden = false; document.fire('visibilitychange'); await advance(50);
 console.log(JSON.stringify({ whileHidden, calls, ended: ended && ended.state, left: document.listeners('visibilitychange') }));
 """)
         self.assertEqual(got["whileHidden"], {"calls": 0, "ended": None})
@@ -213,22 +249,22 @@ console.log(JSON.stringify({ whileHidden, calls, ended: ended && ended.state, le
         self.assertEqual(got["left"], 0)
 
     def test_the_context_counter_stops_while_hidden_and_resumes_once(self):
-        got = run_node(self, r"""
+        got = run_node(self, self.FAKE_CLOCK + r"""
 const counter = document.body.appendChild(new El('span'));
 counter.setAttribute('data-ctx-since', String(Date.now() - 5000));
 counter.dataset.ctxSince = String(Date.now() - 5000);
 let ticks = 0;
-const real = globalThis.setInterval;
-globalThis.setInterval = (fn, ms) => real(() => { ticks += 1; fn(); }, ms);
+const fakeInterval = globalThis.setInterval;
+globalThis.setInterval = (fn, ms) => fakeInterval(() => { ticks += 1; fn(); }, ms);
 const ctx = await import('./sysop-context.js');
 globalThis.hidden = true;
 ctx.initSysopContext();
-await tick(1300);
+await advance(1300);
 const hiddenTicks = ticks;
 const hiddenText = counter.textContent;
 globalThis.hidden = false; document.fire('visibilitychange'); document.fire('visibilitychange');
 const shown = counter.textContent;
-await tick(1100);
+await advance(1100);
 console.log(JSON.stringify({ hiddenTicks, hiddenText, shown, ticks }));
 """)
         self.assertEqual(got["hiddenTicks"], 0)

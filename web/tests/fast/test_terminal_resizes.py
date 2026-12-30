@@ -78,17 +78,37 @@ t.fitSession(a, true);
 out.real = resizes(a);
 
 // ---- the Sysop panel's edge dragged: no fit while it moves, one at the end
+let _vnow = 1_800_000_000_000;
+let _vseq = 0;
+let _vtimers = [];
+globalThis.setTimeout = (fn, ms = 0, ...a) => {
+  const t = { id: ++_vseq, fn: () => fn(...a), at: _vnow + Math.max(0, ms) };
+  _vtimers.push(t);
+  return t.id;
+};
+globalThis.clearTimeout = (id) => { _vtimers = _vtimers.filter((t) => t.id !== id); };
+const advance = (ms) => {
+  const end = _vnow + ms;
+  for (;;) {
+    const due = _vtimers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0];
+    if (!due) break;
+    _vtimers = _vtimers.filter((t) => t !== due);
+    _vnow = Math.max(_vnow, due.at);
+    due.fn();
+  }
+  _vnow = end;
+};
 const b = session({ clientWidth: 2021, clientHeight: 928 });
 state.tabSessions.set('t1', b);
 state.activeId = 't1';
 dom.appEl = { dataset: { sysopResizing: '1' } };
 b.term.element.parentElement.clientWidth = 1800;
 t.scheduleFit();
-await new Promise((r) => setTimeout(r, 200));
+advance(200);
 const during = resizes(b);
 dom.appEl.dataset.sysopResizing = '0';
 t.scheduleFit();
-await new Promise((r) => setTimeout(r, 200));
+advance(200);
 out.drag = { during, after: resizes(b) };
 
 // ---- the phone: an upright one with its keyboard up (393x333) keeps its font

@@ -14,8 +14,10 @@ import subprocess
 import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 APP = os.path.join(WEB, "app")
 
@@ -46,12 +48,25 @@ globalThis.document = { getElementById: (id) => els[id] || null,
   querySelectorAll: (sel) => (sel === '[data-panel="usage"]' ? usageBtns : sel === '[data-previews-up]' ? badges : []) };
 globalThis.document.createElement = () => ({ id: '', hidden: false, textContent: '', classList: cls([]), setAttribute() {},
   addEventListener(type, fn) { this.onclick = fn; }, append(...kids) { for (const k of kids) if (k.id) els[k.id] = k; } });
-// the panel's 10 s load timeout is collected, never waited for; no request of the page answers
+// the panel's 10 s load timeout and the 700 ms preview-signin grace timeout are collected, never waited for
 const timers = [];
+const graceTimers = [];
 const realSetTimeout = globalThis.setTimeout;
 const realClearTimeout = globalThis.clearTimeout;
-globalThis.setTimeout = (fn, ms) => (ms >= 1000 ? timers.push(fn) : realSetTimeout(fn, ms));
-globalThis.clearTimeout = (id) => (typeof id === 'number' ? (timers[id - 1] = () => {}) : realClearTimeout(id));
+globalThis.setTimeout = (fn, ms) => {
+  if (ms >= 1000) return timers.push(fn);
+  if (ms >= 500) { const entry = { fn, cleared: false }; graceTimers.push(entry); return entry; }
+  return realSetTimeout(fn, ms);
+};
+globalThis.clearTimeout = (id) => {
+  if (typeof id === 'number') { timers[id - 1] = () => {}; return; }
+  if (id && typeof id === 'object' && 'cleared' in id) { id.cleared = true; return; }
+  realClearTimeout(id);
+};
+const fireGrace = async () => {
+  for (const g of graceTimers.splice(0)) if (!g.cleared) g.fn();
+  await new Promise((r) => setImmediate(r));
+};
 globalThis.fetch = () => new Promise(() => {});
 globalThis.location = { origin: 'http://studio' };
 const opened = [];
@@ -73,7 +88,7 @@ const sub = () => ({ preview: state.pagePanelPreview, site: els['page-panel-site
 
 
 def run_node(test, body):
-    r = subprocess.run(["node", "--input-type=module", "-e", DOM + body], cwd=APP, capture_output=True, text=True, timeout=30)
+    r = run_node_script(DOM + body, cwd=APP, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout)
 
@@ -283,7 +298,7 @@ console.log(JSON.stringify({ refused, asPage: panel.openPanel('site'), page: sta
 globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
 panel.openPanel('previews');
 panel.openPreview('https://5173-app.example.dev/', 'app');
-await new Promise((r) => setTimeout(r, 20));
+await new Promise((r) => setImmediate(r));
 const loading = { load: panel.frameLoad().site, site: els['page-panel-site'].src };
 panel.frameLoaded('site');
 console.log(JSON.stringify({ loading, after: panel.frameLoad().site }));
@@ -324,7 +339,7 @@ const waiting = { ...look(), checking: els['page-panel-site-wrap'].classList.con
 word(check);
 const signedIn = { ...look(), gone: check.gone };
 
-const refused = async () => { panel.frameLoaded('site'); check.loaded(); await new Promise((r) => realSetTimeout(r, 900)); };
+const refused = async () => { panel.frameLoaded('site'); check.loaded(); await fireGrace(); };
 panel.reloadPreview();
 await refused();
 const out = look();

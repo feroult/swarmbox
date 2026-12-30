@@ -13,8 +13,10 @@ import subprocess
 import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 APP = os.path.join(WEB, "app")
 
@@ -39,7 +41,7 @@ const run = (ms) => { now += ms; for (const t of timers) if (t.live && t.at <= n
 
 
 def run_node(test, body):
-    r = subprocess.run(["node", "--input-type=module", "-e", SETUP + body], cwd=APP, capture_output=True, text=True, timeout=30)
+    r = run_node_script(SETUP + body, cwd=APP, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -111,7 +113,7 @@ console.log(JSON.stringify({
                                "history": [False]})
 
     def test_keys_typed_while_the_box_is_slow_go_into_the_open_terminal_socket(self):
-        r = subprocess.run(["node", "--input-type=module", "-e", r"""
+        r = run_node_script(r"""
 const term = await import('./terminal.js');
 // a terminal socket the front door holds: open to the page, nothing comes back
 const sent = [];
@@ -119,7 +121,7 @@ const sess = { ws: { readyState: 1, send: (d) => sent.push(Buffer.from(d).toStri
 term.sendPtyInput('l', sess);
 term.sendPtyInput('s\r', sess);
 console.log(JSON.stringify({ sent, pending: sess.pendingInput }));
-"""], cwd=APP, capture_output=True, text=True, timeout=30)
+""", cwd=APP, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(got, {"sent": ["l", "s\r"], "pending": []})

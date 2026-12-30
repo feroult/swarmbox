@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 
+const _setTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms, ...a) => { const timer = _setTimeout(fn, ms === 40 ? 2 : ms, ...a); if (ms > 100) timer.unref(); return timer; }; // no test waits for the longer ones
+
 const { createFeed } = await import('../../app/feed.js');
 const example = (kind, name) => JSON.parse(fs.readFileSync(new URL(`../../../contracts/box-v1/examples/${kind}/${name}.json`, import.meta.url)));
 const working = example('screen', 'an-agent-at-work');
@@ -85,7 +88,7 @@ test('what the box says is new makes another picture, and the same again makes n
   const n = w.seen.length;
   w.event('session.changed', { session: { ...mine, revision: 4, stuck_since: '2026-12-28T22:00:00Z' } }, mine.id); // older than what the page has
   w.tell({ op: 'screens', whole: false, screens: [working], gone: [], front: { tab: 't3', by: null } });
-  await new Promise((ok) => { setTimeout(ok, 60); });
+  await new Promise((ok) => { setTimeout(ok, 12); });
   assert.equal(w.seen.length, n);
   w.event('session.changed', { session: { ...mine, revision: 6, stuck_since: '2026-12-28T22:00:00Z' } }, mine.id);
   await until(() => w.last().stuck[working.tab], 'it is stuck');
@@ -137,6 +140,6 @@ test('a worktree with nobody in it shows as left, but not while its tab is closi
   w.box.groups.worktrees = { worktrees: [] };
   end();
   await closing;
-  await new Promise((ok) => { setTimeout(ok, 60); });
+  await new Promise((ok) => { setTimeout(ok, 12); });
   assert.deepEqual(w.seen.slice(-1)[0].worktrees, []);
 });

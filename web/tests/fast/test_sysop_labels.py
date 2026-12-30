@@ -15,8 +15,10 @@ import tempfile
 import time
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import ROOT, WEB  # noqa: E402
+from _node_runner import LEAVE, run_node_script  # noqa: E402
 
 APP = os.path.join(WEB, "app")
 PANEL = os.path.join(ROOT, "tests", "support", "bots", "panel.mjs")
@@ -31,10 +33,28 @@ class Node0 {
   get lastChild() { return this.childNodes[this.childNodes.length - 1] || null; }
   get children() { return this.childNodes.filter((n) => n.nodeType === 1); }
   get lastElementChild() { const c = this.children; return c[c.length - 1] || null; }
-  get textContent() { return this.childNodes.map((n) => n.textContent).join(''); }
-  set textContent(v) { this.childNodes.forEach((n) => { n.parentNode = null; }); this.childNodes = []; if (v !== '') this.appendChild(new Text0(String(v))); }
+  get textContent() {
+    const ns = this.childNodes;
+    if (ns.length === 0) return '';
+    if (ns.length === 1) return ns[0].textContent;
+    let s = '';
+    for (let i = 0; i < ns.length; i += 1) s += ns[i].textContent;
+    return s;
+  }
+  set textContent(v) {
+    const ns = this.childNodes;
+    for (let i = 0; i < ns.length; i += 1) ns[i].parentNode = null;
+    ns.length = 0;
+    if (v !== '') this.appendChild(new Text0(String(v)));
+  }
   _adopt(n) { if (typeof n === 'string') n = new Text0(n); if (n.nodeType === 11) return n.childNodes.splice(0); if (n.parentNode) n.parentNode.removeChild(n); return [n]; }
   insertBefore(n, ref) {
+    if (ref === null && typeof n === 'object' && n.nodeType !== 11) {
+      if (n.parentNode) n.parentNode.removeChild(n);
+      n.parentNode = this;
+      this.childNodes.push(n);
+      return n;
+    }
     const list = this._adopt(n);
     let at = ref ? this.childNodes.indexOf(ref) : -1;
     if (at < 0) at = this.childNodes.length;
@@ -42,7 +62,15 @@ class Node0 {
     this.childNodes.splice(at, 0, ...list);
     return n;
   }
-  appendChild(n) { return this.insertBefore(n, null); }
+  appendChild(n) {
+    if (typeof n === 'object' && n.nodeType !== 11) {
+      if (n.parentNode) n.parentNode.removeChild(n);
+      n.parentNode = this;
+      this.childNodes.push(n);
+      return n;
+    }
+    return this.insertBefore(n, null);
+  }
   append(...ns) { for (const n of ns) this.appendChild(n); }
   removeChild(n) { const i = this.childNodes.indexOf(n); if (i >= 0) this.childNodes.splice(i, 1); n.parentNode = null; return n; }
   remove() { if (this.parentNode) this.parentNode.removeChild(this); }
@@ -50,9 +78,50 @@ class Node0 {
   replaceChild(n, old) { this.insertBefore(n, old); this.removeChild(old); }
   contains(n) { for (; n; n = n.parentNode) if (n === this) return true; return false; }
   get isConnected() { let n = this; while (n.parentNode) n = n.parentNode; return n === document.body; }
-  _all(out = []) { for (const c of this.children) { out.push(c); c._all(out); } return out; }
-  querySelectorAll(sel) { return this._all().filter((el) => el.matches(sel, this)); }
-  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  _all(out = []) {
+    const ns = this.childNodes;
+    for (let i = 0; i < ns.length; i += 1) {
+      const c = ns[i];
+      if (c.nodeType === 1) { out.push(c); c._all(out); }
+    }
+    return out;
+  }
+  querySelectorAll(sel) {
+    const out = [];
+    const simpleClass = sel.charCodeAt(0) === 46 && !/[\s,[\]#:]/.test(sel) && sel.indexOf('.', 1) === -1;
+    const cls = simpleClass ? sel.slice(1) : '';
+    const walk = (node) => {
+      const ns = node.childNodes;
+      for (let i = 0; i < ns.length; i += 1) {
+        const c = ns[i];
+        if (c.nodeType === 1) {
+          if (simpleClass ? c.classList.contains(cls) : c.matches(sel, this)) out.push(c);
+          walk(c);
+        }
+      }
+    };
+    walk(this);
+    return out;
+  }
+  querySelector(sel) {
+    const simpleClass = sel.charCodeAt(0) === 46 && !/[\s,[\]#:]/.test(sel) && sel.indexOf('.', 1) === -1;
+    const cls = simpleClass ? sel.slice(1) : '';
+    const simpleId = sel.charCodeAt(0) === 35 && !/[\s,[\].:]/.test(sel);
+    const id = simpleId ? sel.slice(1) : '';
+    const walk = (node) => {
+      const ns = node.childNodes;
+      for (let i = 0; i < ns.length; i += 1) {
+        const c = ns[i];
+        if (c.nodeType === 1) {
+          if (simpleId ? c.id === id : simpleClass ? c.classList.contains(cls) : c.matches(sel, this)) return c;
+          const hit = walk(c);
+          if (hit) return hit;
+        }
+      }
+      return null;
+    };
+    return walk(this);
+  }
 }
 class Text0 extends Node0 {
   constructor(v) { super(); this.nodeType = 3; this.data = v; }
@@ -61,10 +130,14 @@ class Text0 extends Node0 {
   get nodeValue() { return this.data; }
 }
 class Frag0 extends Node0 { constructor() { super(); this.nodeType = 11; } }
+const ONE_RE = /([a-z]+)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:="([^"]*)")?\]/g;
 const one = (el, part) => {
-  const re = /([a-z]+)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:="([^"]*)")?\]/g;
+  if (part.charCodeAt(0) === 46 && part.indexOf('.', 1) === -1 && part.indexOf('[') === -1 && part.indexOf('#') === -1) {
+    return el.classList.contains(part.slice(1));
+  }
+  ONE_RE.lastIndex = 0;
   let m;
-  while ((m = re.exec(part))) {
+  while ((m = ONE_RE.exec(part))) {
     if (m[1] && el.tagName !== m[1].toUpperCase()) return false;
     if (m[2] && el.id !== m[2]) return false;
     if (m[3] && !el.classList.contains(m[3])) return false;
@@ -72,23 +145,39 @@ const one = (el, part) => {
   }
   return true;
 };
+class ClassList0 {
+  constructor(el) { this._el = el; }
+  contains(c) { const s = this._el.attrs.get('class'); return Boolean(s) && s.split(/\s+/).includes(c); }
+  add(...cs) {
+    for (const c of cs) if (!this.contains(c)) {
+      const s = this._el.attrs.get('class') || '';
+      this._el.attrs.set('class', s ? s + ' ' + c : c);
+    }
+  }
+  remove(...cs) {
+    const s = this._el.attrs.get('class');
+    if (s) this._el.attrs.set('class', s.split(/\s+/).filter((x) => x && !cs.includes(x)).join(' '));
+  }
+  toggle(c, on) {
+    const want = on === undefined ? !this.contains(c) : Boolean(on);
+    if (want) this.add(c); else this.remove(c);
+    return want;
+  }
+}
+const DATASET_HANDLER = {
+  get: (el, k) => el.attrs.get('data-' + kebab(String(k))),
+  set: (el, k, v) => { el.attrs.set('data-' + kebab(String(k)), String(v)); return true; },
+};
 class El0 extends Node0 {
   constructor(tag) {
     super();
     this.nodeType = 1; this.tagName = tag.toUpperCase(); this.attrs = new Map(); this.style = { setProperty() {} };
     this.listeners = {}; this.hidden = false; this.scrollTop = 0; this.scrollHeight = 0; this.clientHeight = 0; this.offsetParent = null;
-    const self = this;
-    this.dataset = new Proxy({}, {
-      get: (_, k) => self.attrs.get('data-' + kebab(String(k))),
-      set: (_, k, v) => { self.attrs.set('data-' + kebab(String(k)), String(v)); return true; },
-    });
-    this.classList = {
-      contains: (c) => self.className.split(/\s+/).includes(c),
-      add: (...cs) => { for (const c of cs) if (!self.classList.contains(c)) self.className = (self.className + ' ' + c).trim(); },
-      remove: (...cs) => { self.className = self.className.split(/\s+/).filter((x) => x && !cs.includes(x)).join(' '); },
-      toggle: (c, on) => { const want = on === undefined ? !self.classList.contains(c) : Boolean(on); if (want) self.classList.add(c); else self.classList.remove(c); return want; },
-    };
+    this._ds = null;
+    this._cl = null;
   }
+  get dataset() { return this._ds || (this._ds = new Proxy(this, DATASET_HANDLER)); }
+  get classList() { return this._cl || (this._cl = new ClassList0(this)); }
   get className() { return this.attrs.get('class') || ''; }
   set className(v) { this.attrs.set('class', String(v)); }
   get id() { return this.attrs.get('id') || ''; }
@@ -136,6 +225,22 @@ globalThis.document = {
 };
 globalThis.window = { addEventListener() {}, innerWidth: 1280 };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
+const _realSetTimeout = globalThis.setTimeout;
+const _realClearTimeout = globalThis.clearTimeout;
+const _shortTimers = new Set();
+globalThis.setTimeout = (fn, ms = 0, ...a) => {
+  if (ms === 0 || ms === 60) {
+    let done = false;
+    const h = setImmediate(() => { if (!done) { done = true; _shortTimers.delete(h); fn(...a); } });
+    _shortTimers.add(h);
+    return h;
+  }
+  return _realSetTimeout(fn, ms, ...a);
+};
+globalThis.clearTimeout = (h) => {
+  if (_shortTimers.delete(h)) { clearImmediate(h); return; }
+  _realClearTimeout(h);
+};
 globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 0);
 globalThis.CSS = { escape: (s) => s };
 globalThis.queueMicrotask = globalThis.queueMicrotask || ((fn) => Promise.resolve().then(fn));
@@ -159,13 +264,18 @@ const chat = await import('./sysop-chat.js');
 const events = await import('./sysop-events.js');
 const I = await import('./i18n.js');
 I.setBotName('Sysop');   // the name the service gives the main bot
-const settle = () => new Promise((r) => setTimeout(r, 120));
+const settle = async () => {
+  for (let i = 0; i < 64; i += 1) {
+    await new Promise((r) => setImmediate(r));
+    if (_shortTimers.size === 0 && i >= 4) break;
+  }
+};
 """
 
 
 def run_node(test, body, cwd=APP, dom_extra=""):
     dom = DOM.replace("const { state } = await import('./state.js');", dom_extra + "const { state } = await import('./state.js');")
-    r = subprocess.run(["node", "--input-type=module", "-e", dom + body + "\nprocess.stdout.write('', () => process.exit(0));"], cwd=cwd, capture_output=True, text=True, timeout=60)
+    r = run_node_script(dom + body + LEAVE, cwd=cwd, timeout=60)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -186,7 +296,7 @@ def store_turns(test, automations, goals):
         json.dump({"pid": os.getpid(), "bus": "connected", "current": "", "queue": []}, f)
     js = "import { readSysopSnapshot } from %s;\nconsole.log(JSON.stringify(readSysopSnapshot([]).turns));" % json.dumps(PANEL)
     env = dict(os.environ, SB_RUN_DIR=os.path.join(tmp, "run"), XDG_STATE_HOME=os.path.join(tmp, "state"), HOME=tmp)
-    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=30)
+    r = run_node_script(js, cwd=APP, env=env, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout)
 
@@ -552,7 +662,7 @@ console.log(JSON.stringify({ drawn, redrawn, opened, reopened, same: feed.queryS
         js = ("import { callAct } from %s;\nconst text = 'beta changed: ' + 'z'.repeat(386);\n"
               "console.log(JSON.stringify([callAct({ tool: 'notify', args: { text } }).args.text.length,"
               " callAct({ tool: 'input', args: { tab: 'beta', text } }).args.text.length]));" % json.dumps(PANEL))
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
+        r = run_node_script(js, cwd=APP, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), [400, 120])
 
@@ -933,7 +1043,7 @@ const own = [{ id: 'u', g: { source: 'web', state: 'done' } }];
 for (let n = 1; n <= 20; n++) own.push({ id: 'r' + n, g: { source: 'schedule', automation: 'a1', state: n %% 2 ? 'done' : 'failed' } });
 console.log(JSON.stringify({ host: chatWindow(items).length, own: chatWindow(own).length }));
 """ % json.dumps("file://" + PANEL)
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
+        r = run_node_script(js, cwd=APP, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), {"host": 21, "own": 15})      # one row for all 20; with failures of their own work, 15 rows of 1
 
@@ -1017,7 +1127,7 @@ for (let q = 1; q <= 6; q++) {
 const w = chatWindow(items);
 console.log(JSON.stringify({ first: w[0].id, n: w.length }));
 """ % json.dumps("file://" + PANEL)
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
+        r = run_node_script(js, cwd=APP, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout)
         self.assertEqual(got, {"first": "u2", "n": 55})                           # the last 5 stretches whole: 15 rows, 55 goals

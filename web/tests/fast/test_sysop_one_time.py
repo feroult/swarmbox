@@ -16,6 +16,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_sysop_labels import DOM, APP, PANEL  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 from test_sysop_mission import EXTRA  # noqa: E402
 
 NOW = 1_800_000_000          # the fake document's clock (Date.now), on a minute
@@ -96,7 +97,7 @@ class OneRunOneTime(unittest.TestCase):
         env = state_folder(self)
         dom = DOM.replace("const { state } = await import('./state.js');", EXTRA + "const { state } = await import('./state.js');")
         body = BODY % {"store": json.dumps(PANEL), "runs": json.dumps(RUNS)}
-        r = subprocess.run(["node", "--input-type=module", "-e", dom + body], cwd=APP, env=env, capture_output=True, text=True, timeout=60)
+        r = run_node_script(dom + body, cwd=APP, env=env, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout.strip().splitlines()[-1])
         end, start = got["ended"], got["started"]
@@ -134,7 +135,7 @@ const turns = readSysopSnapshot([]).turns;
 const shape = (list) => chat.foldRuns(list).map((x) => (x.row ? `row ${x.runs.map((r) => r.id)}` : `turn ${x.id}`));
 console.log(JSON.stringify([shape(turns), shape([{ ...turns[0], running: true, state: 'running' }])]));
 """ % json.dumps(PANEL)
-        r = subprocess.run(["node", "--input-type=module", "-e", DOM + body], cwd=APP, env=env, capture_output=True, text=True, timeout=60)
+        r = run_node_script(DOM + body, cwd=APP, env=env, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         ended, live = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertIn("turn r1", ended)

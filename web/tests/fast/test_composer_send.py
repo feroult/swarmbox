@@ -13,8 +13,10 @@ import subprocess
 import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 APP = os.path.join(WEB, "app")
 
@@ -43,8 +45,7 @@ const view = () => ({ value: input.value, sel: input.sel, hidden: line.hidden, t
 
 
 def run_node(test, body, cwd=APP, setup=SETUP):
-    r = subprocess.run(["node", "--input-type=module", "-e", setup + body + "\nprocess.exit(0);\n"], cwd=cwd, capture_output=True,
-                       text=True, timeout=30)
+    r = run_node_script(setup + body + "\nprocess.exit(0);\n", cwd=cwd, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout)
 

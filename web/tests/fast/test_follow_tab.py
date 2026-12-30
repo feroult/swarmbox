@@ -11,14 +11,16 @@ import subprocess
 import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 
 
 def run_node(test, body, **env):
-    r = subprocess.run(["node", "--input-type=module", "-e", body], cwd=WEB, capture_output=True, text=True, timeout=30,
-                       env=dict(os.environ, **env))
+    merged = dict(os.environ, **env) if env else None
+    r = run_node_script(body, cwd=WEB, env=merged, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 

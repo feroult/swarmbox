@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 import repo_scan  # noqa: E402
 from helpers import ROOT, WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 PUBLIC = WEB
 I18N_JS = os.path.join(PUBLIC, "app", "i18n.js")
@@ -25,7 +26,7 @@ LOCALES = ["en-US", "pt-BR"]
 
 
 def run_node(test, body, timeout=30):
-    r = subprocess.run(["node", "--input-type=module", "-e", body], capture_output=True, text=True, timeout=timeout)
+    r = run_node_script(body, cwd=PUBLIC, timeout=timeout)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout)
 
@@ -100,9 +101,8 @@ class DynamicKeys(unittest.TestCase):
 class Catalogs(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        r = subprocess.run(["node", "--input-type=module", "-e",
-                            "import C from %s; console.log(JSON.stringify(C));" % json.dumps("file://" + os.path.join(CATALOG_DIR, "index.js"))],
-                           capture_output=True, text=True, timeout=30)
+        r = run_node_script("import C from %s; console.log(JSON.stringify(C));" % json.dumps("file://" + os.path.join(CATALOG_DIR, "index.js")),
+                            cwd=PUBLIC, timeout=30)
         if r.returncode:
             raise AssertionError(r.stderr)
         cls.catalogs = json.loads(r.stdout)

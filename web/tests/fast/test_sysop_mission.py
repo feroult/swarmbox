@@ -20,6 +20,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_sysop_labels import DOM, APP, PANEL  # noqa: E402
+from _node_runner import LEAVE, run_node_script  # noqa: E402
 
 # the Now view's elements, and an agent registry that knows Claude Code's OSC 7501 name
 EXTRA = r"""
@@ -75,7 +76,7 @@ class NowView(unittest.TestCase):
 
     def run_now(self, body):
         dom = DOM.replace("const { state } = await import('./state.js');", EXTRA + "const { state } = await import('./state.js');")
-        r = subprocess.run(["node", "--input-type=module", "-e", dom + SETUP + body], cwd=APP, capture_output=True, text=True, timeout=60)
+        r = run_node_script(dom + SETUP + body + LEAVE, cwd=APP, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -643,7 +644,7 @@ console.log(JSON.stringify({ parts, last: texts(box.querySelector('.sysop-now-la
             json.dump({"items": items}, f)
         js = "const { readAutomations } = await import(%s); console.log(JSON.stringify(readAutomations(%s)));" % (
             json.dumps("file://" + PANEL), json.dumps(d))
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
+        r = run_node_script(js, cwd=APP, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         a2, a3, a4 = json.loads(r.stdout)
         self.assertEqual([(a["counted"], a["ok_runs"], a["failed_runs"]) for a in (a2, a4)], [(12, 12, 0), (5, 5, 2)],
@@ -819,7 +820,7 @@ console.log(JSON.stringify({ opened, menu: Boolean(box.querySelector('.sysop-now
             json.dump({"items": [{"id": "a2", "kind": "schedule", "state": "active", "name": "Pulse", "every": 60, "runs": 4, "history": h}]}, f)
         js = "const { readAutomations } = await import(%s); console.log(JSON.stringify(readAutomations(%s)[0].history));" % (
             json.dumps("file://" + PANEL), json.dumps(d))
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
+        r = run_node_script(js, cwd=APP, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         runs = json.loads(r.stdout)
         self.assertEqual([bool(x.get("same_as_prev")) for x in runs], [False, True, False, False])

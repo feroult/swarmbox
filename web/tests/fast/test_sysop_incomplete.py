@@ -106,6 +106,26 @@ console.log(JSON.stringify({ out, posts, row: feed.querySelectorAll('.turn-resen
 
     def test_the_phone_strip_never_says_how_a_turn_ended_while_its_foot_is_on_screen(self):
         got = run_node(self, r"""
+let _vnow = now;
+let _vseq = 0;
+let _vtimers = [];
+globalThis.setTimeout = (fn, ms = 0, ...a) => {
+  const t = { id: ++_vseq, fn: () => fn(...a), at: _vnow + Math.max(0, ms) };
+  _vtimers.push(t);
+  return t.id;
+};
+globalThis.clearTimeout = (id) => { _vtimers = _vtimers.filter((t) => t.id !== id); };
+const advance = async (ms) => {
+  const end = _vnow + ms;
+  for (;;) {
+    const due = _vtimers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0];
+    if (!due) break;
+    _vtimers = _vtimers.filter((t) => t !== due);
+    _vnow = Math.max(_vnow, due.at);
+    due.fn();
+  }
+  _vnow = end;
+};
 const feed = document.getElementById('sysop-feed');
 const strip = document.getElementById('sysop-live-strip');
 const text = document.getElementById('sysop-live-strip-text');
@@ -127,7 +147,7 @@ const cycle = async (id) => {
   chat.syncLiveStrip(false, [d], '', 0);
   watch();
   chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [d] });
-  await new Promise((res) => setTimeout(res, 400));
+  await advance(400);
   watch();
   return { seen: [...seen], hidden: strip.classList.contains('hidden') };
 };

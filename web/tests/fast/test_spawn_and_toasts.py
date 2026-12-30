@@ -14,8 +14,10 @@ import subprocess
 import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "box", "tests", "support"))
 from helpers import WEB  # noqa: E402
+from _node_runner import run_node_script  # noqa: E402
 
 APP = os.path.join(WEB, "app")
 
@@ -96,7 +98,30 @@ globalThis.fetch = async (url, opts = {}) => {
 };
 let unhandled = 0;
 process.on('unhandledRejection', () => { unhandled += 1; });
-const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+let _now = 1_800_000_000_000;
+let _tseq = 0;
+let _timers = [];
+globalThis.setTimeout = (fn, ms = 0, ...a) => {
+  const t = { id: ++_tseq, fn: () => fn(...a), at: _now + Math.max(0, ms) };
+  _timers.push(t);
+  return t.id;
+};
+globalThis.clearTimeout = (id) => { _timers = _timers.filter((t) => t.id !== id); };
+const tick = async (ms = 0) => {
+  const end = _now + ms;
+  for (;;) {
+    for (let i = 0; i < 12; i += 1) await Promise.resolve();
+    await new Promise((r) => setImmediate(r));
+    const due = _timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0];
+    if (!due) break;
+    _timers = _timers.filter((t) => t !== due);
+    _now = Math.max(_now, due.at);
+    due.fn();
+  }
+  _now = end;
+  for (let i = 0; i < 12; i += 1) await Promise.resolve();
+  await new Promise((r) => setImmediate(r));
+};
 const { state, dom } = await import('./state.js');
 dom.termToastEl = document.body.appendChild(new El('div'));
 dom.popoverBackdropEl = document.body.appendChild(new El('div'));
@@ -109,7 +134,7 @@ const ui = await import('./ui-chrome.js');
 
 def run_node(test, body):
     script = PAGE + body + "\nprocess.exit(0);\n"
-    r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=APP, capture_output=True, text=True, timeout=30)
+    r = run_node_script(script, cwd=APP, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 
