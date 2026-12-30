@@ -15,22 +15,25 @@
 .app[data-view="chat"] :is(#btn-interrupt, #btn-mobile-keys) { display: none !important; }
 .app[data-view="chat"] .term-toast { bottom: auto; top: 14px; }
 
-/* ---- Clean glass last-prompt bar in Chat mode; collapses smoothly when blank or empty */
-.app[data-view="chat"] .ask-bar {
-  background: color-mix(in srgb, var(--surface) 78%, var(--bg));
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-bottom-color: var(--border);
-  max-height: calc(40px * var(--ui, 1));
-  transition: opacity var(--dur) var(--ease), border-color var(--dur) var(--ease);
+/* ---- The last-prompt bar over a chat: on a phone, as over a terminal, and gone while it is empty. A desk has the marks at the left of the
+   conversation instead (chat-turns.js); the earlier prompts open under the top bar, from its clock or Alt+H */
+.app[data-view="chat"] .ask-bar:is([data-blank="1"], [data-empty="1"]) { height: 0; border-bottom: 0; overflow: hidden; pointer-events: none; }
+.app:not([data-view="chat"]) .chat-asked { display: none; }
+@media (min-width: 861px) {
+  .app[data-view="chat"] .ask-bar { height: 0; border-bottom: 0; }
+  .app[data-view="chat"] .ask-row { display: none; }
 }
-.app[data-view="chat"] .ask-bar:is([data-blank="1"], [data-empty="1"]) {
-  max-height: 0;
-  opacity: 0;
-  border-bottom-color: transparent;
-  overflow: hidden;
-  pointer-events: none;
-}
+
+/* ---- one mark for each message of the person, at the left of the conversation */
+.c-turns { position: absolute; z-index: 4; left: 14px; top: 0; bottom: calc(150px * var(--ui, 1)); display: flex; align-items: center; pointer-events: none; }
+.c-turn-list { position: relative; display: flex; flex-direction: column; max-height: 70%; pointer-events: auto; }
+.c-turn { flex: 0 1 calc(11px * var(--ui, 1)); min-height: 3px; height: calc(11px * var(--ui, 1)); width: calc(26px * var(--ui, 1)); padding: 0; border: 0; border-radius: 4px; background: transparent; display: flex; align-items: center; cursor: pointer; }
+.c-turn::before { content: ""; width: 10px; height: 2px; border-radius: 2px; background: var(--text-dim); opacity: 0.45; transition: width var(--dur) var(--ease), opacity var(--dur) var(--ease); }
+.c-turn[aria-current]::before { width: 16px; background: var(--text); opacity: 1; }
+.c-turn-tip { position: absolute; left: calc(32px * var(--ui, 1)); transform: translateY(-50%); width: max-content; max-width: calc(320px * var(--ui, 1)); padding: 8px 11px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); font-size: var(--fs); line-height: 1.45; pointer-events: none; }
+.c-turn-tip p { margin: 0; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.c-turn-tip span { color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+@container (max-width: 700px) { .c-turns { display: none; } }
 
 .chat-pane {
   --c-fs: calc(15.5px * var(--ui, 1));
@@ -553,7 +556,8 @@
   white-space: nowrap; cursor: pointer; max-width: calc(196px * var(--ui, 1));
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
-.c-chip[data-chip="model"] { flex: 0 1 auto; min-width: 64px; } /* the long name gives way, not the chip after it */
+.c-chip[data-chip="model"] { flex: 0 1 auto; min-width: 64px; max-width: calc(300px * var(--ui, 1)); }
+.c-chip > .c-chip-more { flex: none; color: var(--text-dim); font-weight: 400; }
 .c-chip > span { overflow: hidden; text-overflow: ellipsis; }
 .c-chip svg { color: var(--text-dim); flex: none; }
 .c-chip[data-tone="bypass"] { color: var(--warn); background: transparent; border: 0; }
@@ -586,6 +590,33 @@
 .c-stop.is-stopping { opacity: 0.5; }
 .c-send:disabled { opacity: 0.24; cursor: default; box-shadow: none; }
 :is(.c-send, .c-stop):active:not(:disabled) { transform: scale(0.94); }
+
+/* the line under the box: where the agent works, and what it may do */
+.c-under { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 5px 4px -8px; }
+.c-under .c-chip, .c-where { height: calc(24px * var(--ui, 1)); padding: 0 7px; border-radius: 6px; font-size: var(--fs-sm); font-weight: 450; }
+.c-under .c-chip:not([data-tone="bypass"], [data-tone="plan"], [aria-expanded="true"]), .c-where { color: var(--text-dim); }
+.c-where { display: inline-flex; align-items: center; gap: 6px; min-width: 0; border: 0; background: transparent; cursor: pointer; }
+.c-where:disabled { cursor: default; }
+.c-where svg { flex: none; }
+.c-where > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* the model and its effort */
+.c-pop[data-menu="models"] { width: min(calc(480px * var(--ui, 1)), 100%); max-width: none; }
+.c-models { display: grid; outline: none; }
+.chat-pane .c-models:focus-visible, .chat-pane .c-models-q:focus-visible { box-shadow: none; }
+.c-models[data-cols="2"] { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.c-models-col { min-width: 0; display: flex; flex-direction: column; }
+.c-models-col + .c-models-col { border-left: 1px solid var(--border); }
+.c-models-search, .c-models-head { display: flex; align-items: center; gap: 8px; height: calc(38px * var(--ui, 1)); padding: 0 13px; box-sizing: border-box; border-bottom: 1px solid var(--border); color: var(--text-dim); font-size: var(--fs); }
+.c-models-search svg { flex: none; }
+.c-models-q { flex: 1; min-width: 0; border: 0; outline: none; padding: 0; background: transparent; color: var(--text); font: inherit; font-size: calc(13px * var(--ui, 1)); }
+.c-models-q::placeholder { color: var(--text-dim); }
+.c-models .c-menu-item { flex-direction: column; align-items: stretch; gap: 1px; padding: 6px 10px; font-size: calc(13px * var(--ui, 1)); }
+.c-models .c-menu-l { max-width: none; }
+.c-models .c-menu-a { font-size: var(--fs-sm); color: var(--text-dim); }
+.c-models .c-menu-item[data-on="1"] { position: relative; padding-right: 28px; }
+.c-models .c-menu-item[data-on="1"] .c-menu-l::after { position: absolute; right: 10px; }
+.c-models-none { margin: 0; padding: 8px 10px; color: var(--text-dim); font-size: var(--fs); }
 
 /* ---- Composer Popovers (anchored left for / @ chips, right for context) */
 .c-pop {
@@ -631,6 +662,8 @@
   .c-step-head:not([aria-disabled="true"]):hover .c-verb { color: var(--text); }
   .c-more:hover { background: var(--surface-hover); color: var(--text); }
   .c-step-head:hover .c-chev { opacity: 1; }
+  .c-turn:hover::before { width: 16px; opacity: 0.9; background: var(--text); }
+  .c-where:not(:disabled):hover { background: var(--surface-hover); color: var(--text-muted); }
   .c-icon-btn:hover, .c-chip:hover, .c-ctx:hover, .c-expand:hover { background: var(--surface-hover); color: var(--text); opacity: 1; }
   .c-chip[data-tone="bypass"]:hover { color: var(--warn); }
   .c-shot:hover { border-color: var(--border-strong); }
@@ -689,7 +722,10 @@
   .c-bar { padding: 4px 6px 6px; gap: 2px; }
   .c-chips { gap: 2px; padding-right: 10px; mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent); }
   .c-chip { flex: none !important; padding: 0 7px; }
-  .c-chip[data-chip="model"] { max-width: 124px; } /* keeps Effort chip visible instead of clipped mid-word */
+  .c-chip[data-chip="model"] { max-width: 190px; }
+  .c-under { display: none; }
+  .c-models-q { font-size: 16px; }
+  .c-models-search, .c-models-head { height: 44px; }
   .c-down { left: 50%; transform: translateX(-50%); min-width: 40px; height: 36px; }
   .c-copy, .c-line .c-icon-btn { width: 34px; height: 34px; }
   /* a finger reaches a little past what is drawn */

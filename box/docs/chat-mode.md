@@ -117,7 +117,8 @@ chooses, then the last choice), and always starts a new conversation. The top ba
 | `app/chat-model.js` | one conversation as the page knows it: a fold of the numbered changes, what must be drawn again, the blocks it is drawn in. No DOM |
 | `app/chat-text.js` | Markdown that is still being written |
 | `app/chat-cards.js` | one element per item, and the requests. A card follows the item's kind and status, never the agent |
-| `app/chat-composer.js` | the box to write in: drafts, pictures, `/`, `@`, permissions, model, effort, context |
+| `app/chat-composer.js` | the box to write in: drafts, pictures, `/`, `@`, context, the model with its effort (one panel, with a search); under it, where the agent works and its permissions |
+| `app/chat-turns.js` | the marks at the left: one for each message of the person, the one being read longer; a press leads to it |
 | `app/chat-pane.js` | one conversation on the page: what is drawn, the requests that wait, what a person does in it |
 | `app/chat-socket.js` | its connection: it goes on from a number, comes back, and notices one that died without a word (the gateway says every 8 s that it lives) |
 | `app/chat-scroll.js` | its scroll: it follows the end, or stays with the reader |
@@ -148,7 +149,8 @@ The rules that keep it calm:
 - A chat nobody wrote in starts new in the terminal when its agent has not saved it yet (Codex and Copilot save at the first message); what is
   said there comes back with it.
 - The end holds a reader who is there, and lets go at the first pixel up. Page Up and Page Down move the conversation from the composer too.
-- The last-prompt bar (`docs/last-prompt.md`) is over a chat as over a terminal: the person's messages, and the way to each.
+- On a desk the marks at the left lead to each message of the person that the page has, and the clock of the top bar (Alt+H) lists the earlier prompts.
+  On a phone the last-prompt bar (`docs/last-prompt.md`) is over a chat as over a terminal.
 - On a phone Enter is a new line and the button sends; the keys of the terminal and its Sysop bar make room, with the Sysop in the top bar.
 
 ## The adapter

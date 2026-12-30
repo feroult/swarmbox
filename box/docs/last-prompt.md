@@ -48,7 +48,8 @@ draws a full screen (the alternate screen): its history is inside the program, n
 
 ## Over a chat
 
-The bar is the same over a conversation of the Chat ([chat-mode.md](chat-mode.md)), and nothing is captured: the chat has its own
+On a phone the bar is the same over a conversation of the Chat ([chat-mode.md](chat-mode.md)); on a desk the conversation has a mark for
+each message instead, and the list opens from the clock of the top bar or with Alt+H. Nothing is captured: the chat has its own
 messages, and the page reads them from the conversation. The way back goes by the id of the message (`reveal` of `tab-views.js`), so it
 always leads to the message itself: the page asks for the older ones when it does not have it, puts it at the top and lights it for a moment.
 

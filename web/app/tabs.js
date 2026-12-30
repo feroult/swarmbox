@@ -87,6 +87,7 @@ import {
   wake,
   pushUndo,
   tideNow,
+  tideHeld,
   isDragging,
   undoLast,
 } from './sidebar-layout.js';
@@ -877,6 +878,7 @@ function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = nul
 
 // Whether the Inbox's list is open, and what it lists (the last full render's): a redraw draws it again as it was
 let attnOpen = false;
+let attnLine = false; // the sidebar's Inbox has its line: only while something waits, and it neither comes nor goes under the pointer
 let attnItems = [];
 let attnMeta = new Map();
 
@@ -983,6 +985,13 @@ function setAttnOpen(open, { focus = '', host = null } = {}) {
   }
 }
 
+// The Inbox's line of the sidebar comes and goes with what waits, once the pointer is off the list (sidebar-layout.js renders then, and
+// nothing else may have changed: renderTabs)
+function syncAttnLine(wrap = dom.sidebarAgentsEl && dom.sidebarAgentsEl.querySelector('.attn-strip')) {
+  if (!tideHeld()) attnLine = attnItems.length > 0;
+  if (wrap) wrap.hidden = !attnLine;
+}
+
 function attentionStripEl(items, info, { idPrefix = '', compact = false, host = null } = {}) {
   attnItems = items;
   attnMeta = info;
@@ -991,6 +1000,8 @@ function attentionStripEl(items, info, { idPrefix = '', compact = false, host = 
   wrap.className = `attn-strip${attnOpen ? ' is-open' : ''}${compact ? ' is-compact' : ''}`;
   if (idPrefix) wrap.dataset.idPrefix = idPrefix;
   if (!items.length) wrap.dataset.empty = '1';
+  if (compact) wrap.hidden = !items.length;
+  else syncAttnLine(wrap);
   const bar = document.createElement('div');
   bar.className = 'attn-bar';
   const toggle = document.createElement('button');
@@ -2051,6 +2062,7 @@ export function renderTabs(force = false) {
   const renderKey = tabsRenderKey();
   if (tabsDrawn && renderKey === lastTabsRenderKey && state.agentReg === lastAgentReg) {
     patchTabs(force);
+    syncAttnLine();
     return;
   }
   if (tabBarPointerHeld && !force) {
@@ -3042,7 +3054,9 @@ function renderActiveStrip(parked) {
     const aState = tabState(active);
     const aKind = tabAgentKind(active) || 'shell';
     // a chat at rest has its state in the badge beside it and nothing else to tell
-    const aSub = active.kind === 'chat' && ['done', 'idle', 'blocked'].includes(aState) ? '' : tabSubtitle(active);
+    const aText = active.kind === 'chat' && ['done', 'idle', 'blocked'].includes(aState) ? '' : tabSubtitle(active);
+    const aSub = aText === `✓ ${tr('chrome.st_done')}` ? '' : aText; // done with nothing to say of it: the card says it already
+    const aRepo = terminalRepoGroupInfo(active).name || '';
     if (dom.activeDotEl) dom.activeDotEl.dataset.state = aState;
     if (dom.activeNameEl) dom.activeNameEl.textContent = aParts.title;
     if (dom.mobileSwitcherIcoEl) {
@@ -3059,7 +3073,14 @@ function renderActiveStrip(parked) {
       dom.activeStatusEl.classList.toggle('hidden', !aSub);
     }
     if (dom.termCtxIconEl) dom.termCtxIconEl.innerHTML = pixelIconHtml(aKind);
-    if (dom.termCtxTitleEl) dom.termCtxTitleEl.textContent = aParts.pill ? `${aParts.title} (${agentLabel(aParts.pill)})` : aParts.title;
+    if (dom.termCtxTitleEl) {
+      dom.termCtxTitleEl.textContent = aParts.title;
+      dom.termCtxTitleEl.title = aParts.pill ? `${aParts.title} · ${agentLabel(aParts.pill)}` : aParts.title;
+    }
+    if (dom.termCtxRepoEl) {
+      dom.termCtxRepoEl.textContent = aRepo;
+      dom.termCtxRepoEl.classList.toggle('hidden', !aRepo || aRepo === aParts.title);
+    }
     const isLiveWt = Boolean(active.labels && active.labels['swarmbox.worktree'] && (!active.repo || active.repo.is_worktree));
     const aWtBranch = isLiveWt ? (active.labels['swarmbox.branch'] || 'worktree') : '';
     const aWtBase = (active.labels && active.labels['swarmbox.base']) || 'main';
@@ -3084,7 +3105,7 @@ function renderActiveStrip(parked) {
       if (!btn) continue;
       btn.classList.toggle('hidden', !aWtBranch);
       if (!aWtBranch) continue;
-      const text = btn === dom.topbarWtBtnEl ? `${aWtBranch} → ${aWtBase} ▾` : aWtBranch.replace(/^sb\//, '');
+      const text = aWtBranch.replace(/^sb\//, '');
       btn.innerHTML = `${ICO_BRANCH_SVG}<span>${escHtml(text)}${aWorkHtml}</span>`;
       if (aWork) {
         const words = aCs.stepText ? `${aCs.workTitle}. ${tr('tabs.next_label', { step: aCs.stepText })}` : aCs.workTitle;
@@ -3097,7 +3118,8 @@ function renderActiveStrip(parked) {
     }
     if (typeof actions.renderTopbarCtx === 'function') actions.renderTopbarCtx(active);
     if (dom.termCtxStateEl) {
-      dom.termCtxStateEl.classList.remove('hidden');
+      // at rest there is nothing to say: only what works, waits or went wrong has its word here
+      dom.termCtxStateEl.classList.toggle('hidden', ['done', 'idle'].includes(aState) && !(aCs && aCs.agent === 'stuck'));
       dom.termCtxStateEl.dataset.state = aState;
       dom.termCtxStateEl.dataset.axis = aCs ? aCs.agent : '';
       dom.termCtxStateEl.textContent = aCs && aCs.agent === 'stuck' ? tr('chrome.state_stuck') : stateBadgeText(aState, active.status);
@@ -3124,6 +3146,7 @@ function renderActiveStrip(parked) {
       dom.activeStatusEl.classList.toggle('hidden', !hasParked);
     }
     if (dom.termCtxIconEl) dom.termCtxIconEl.innerHTML = pixelIconHtml('shell');
+    if (dom.termCtxRepoEl) dom.termCtxRepoEl.classList.add('hidden');
     if (dom.termCtxTitleEl) dom.termCtxTitleEl.textContent = hasParked ? tr('tabs.sessions_parked') : tr('tabs.no_active_tab');
     if (dom.termCtxStateEl) {
       dom.termCtxStateEl.dataset.state = 'idle';

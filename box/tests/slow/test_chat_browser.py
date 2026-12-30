@@ -359,14 +359,15 @@ class TheChatPage(unittest.TestCase):
             self.says(page, "You said: the last words", 20)
             page.wait_for("document.getElementById('ask-text').textContent === 'the last words'")
             self.assertFalse(page.eval("%s.innerText.includes('You said: the first words')" % PANE))
-            self.click(page, "#ask-history")
+            self.click(page, "#btn-chat-asked" if size is DESK else "#ask-history")
             page.wait_for("document.querySelectorAll('.ask-hist-row').length === 3")
             self.shot(page, "history")
             self.click(page, ".ask-hist-row:last-child")
             page.wait_for(lit + " === 'the first words'", 10, "the first message, lit")
             self.shot(page, "there")
-            self.click(page, "#ask-jump")
+            self.click(page, ".c-turn:last-child" if size is DESK else "#ask-jump")
             page.wait_for(lit + " === 'the last words'", 10, "the last message, lit")
+            self.assertEqual(page.eval("%s.querySelector('.c-turns').getClientRects().length > 0" % PANE), size is DESK, "a phone has the bar, a desk the marks")
 
     def test_a_command_the_adapter_answers_says_that_it_is_on_its_way(self):
         for size in (DESK, PHONE):

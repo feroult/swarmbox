@@ -399,10 +399,10 @@ html.swarmbox-ready #sb-boot {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 2px;
   padding: 0 10px 0 14px;
-  border-bottom: 1px solid var(--border);
 }
+.sidebar-head .brand { margin-right: auto; }
 
 .brand {
   display: flex;
@@ -439,8 +439,8 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  padding: 10px 10px 8px;
-  gap: 14px;
+  padding: 4px 10px 8px;
+  gap: 10px;
 }
 
 .sidebar-section {
@@ -495,58 +495,31 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
 }
 .busy-more { margin-left: 4px; color: var(--text-dim); }
 
-/* New Agent row at top of sidebar: calm ghost/hairline action */
-.new-agent-cta {
+/* Search at the top of the sidebar: it opens the command palette, which finds the tabs too */
+.sidebar-search {
   appearance: none;
   flex-shrink: 0;
-  width: 100%;
-  height: 30px;
-  padding: 0 9px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text-muted);
-  font-family: var(--sans);
-  font-size: calc(12.5px * var(--ui, 1));
-  font-weight: 500;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  cursor: pointer;
-  transition: background var(--dur) ease, border-color var(--dur) ease, color var(--dur) ease;
-}
-.new-agent-cta:active { transform: scale(0.985); }
-.new-agent-cta:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring); }
-@media (hover: hover) {
-  .new-agent-cta:hover {
-    background: var(--surface-hover);
-    border-color: var(--border-strong);
-    color: var(--text);
-  }
-  .new-agent-cta:hover .new-agent-cta-left svg {
-    color: var(--text);
-  }
-}
-.new-agent-cta-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.new-agent-cta-left svg {
-  color: var(--text-dim);
-  flex-shrink: 0;
-  transition: color var(--dur) ease;
-}
-.new-agent-cta-kbd {
-  font-family: var(--mono);
-  font-size: calc(10px * var(--ui, 1));
-  font-weight: 500;
-  color: var(--text-dim);
+  gap: 9px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
-  border: none;
-  padding: 0;
+  color: var(--text-dim);
+  font-family: var(--sans);
+  font-size: calc(12.5px * var(--ui, 1));
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) ease, color var(--dur) ease;
 }
+.sidebar-search:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring); }
+.sidebar-search svg { flex-shrink: 0; }
+.sidebar-search-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-search kbd { font-family: var(--mono); font-size: calc(10px * var(--ui, 1)); color: var(--text-dim); border: 0; background: transparent; padding: 0; }
+@media (hover: hover) { .sidebar-search:hover { background: var(--surface-hover); color: var(--text); } }
 
 .agent-cards {
   display: flex;
@@ -1853,9 +1826,12 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-family: var(--mono);
-  font-size: calc(11.5px * var(--ui, 1));
+  font-family: var(--sans);
+  font-size: calc(13px * var(--ui, 1));
 }
+.term-ctx-repo { flex: 0 1 auto; min-width: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.term-ctx-slash { color: var(--text-dim); opacity: 0.6; }
+.term-ctx-repo.hidden + .term-ctx-slash { display: none; }
 .term-ctx-icon {
   width: calc(15px * var(--ui, 1));
   height: calc(15px * var(--ui, 1));
@@ -1869,7 +1845,7 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
 /* the drawings have their size in the markup: they grow with the words beside them */
 @media (min-width: 861px) { :is(.topbar, .sidebar, .chat-view, .nag-opts) svg { zoom: var(--ui, 1); } }
 .term-ctx-sep { color: var(--text-dim); opacity: 0.45; }
-.term-ctx-sub { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 460px; }
+.term-ctx-sub { color: var(--text-dim); font-size: calc(12px * var(--ui, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 460px; }
 .term-ctx-state {
   flex-shrink: 0;
   font-family: var(--sans);
@@ -2091,14 +2067,14 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   .dock-btn:hover { background: var(--surface-hover); color: var(--text); }
   .dock-btn.active:hover { background: var(--surface-active, var(--surface-hover)); color: var(--text); }
 }
+/* the sidebar's foot: the drawings alone, in one row, the words in their titles and for a screen reader */
+.studio-dock-side { align-items: center; gap: 2px; }
+.studio-dock-side .dock-btn { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 8px; }
+.studio-dock-side .dock-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.studio-dock-side .dock-btn-kbd { margin-left: auto; }
+.studio-dock-side .dock-badge { top: 0; left: calc(50% + 3px); }
 .dock-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dock-btn-kbd {
-  flex: 0 0 28px;
-  align-self: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 7px;
   color: var(--text-dim);
 }
 .dock-badge {
@@ -2293,12 +2269,12 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
    has one size and a tab switch resizes nothing (a shell's row is blank). The same surface as the topbar and the sidebar, the same inset: its ❯ sits in the column of the agent's icon
    above (12px + 15px) and its text starts where the agent's name does. The agent's colour (--ask-ac) is on the ❯ only. A button that
    cannot work is not shown (never a disabled one); the full text and the earlier prompts open over the terminal, never pushing it. */
-.stage:has(> .ask-bar) > .topbar { border-bottom-color: color-mix(in srgb, var(--border) 55%, transparent); }
+@media (min-width: 861px) { .topbar { border-bottom-color: transparent; } }
 .ask-bar {
   position: relative;
   flex-shrink: 0;
   z-index: 25;
-  background: var(--surface);
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
 .ask-bar[data-blank="1"] > * { visibility: hidden; }
@@ -2417,7 +2393,7 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
 .ask-hist-head { display: flex; justify-content: space-between; gap: 10px; }
 .ask-hist-row {
   display: grid;
-  grid-template-columns: 44px 1fr;
+  grid-template-columns: calc(62px * var(--ui, 1)) 1fr;
   gap: 10px;
   align-items: start;
   padding: 7px 8px;
@@ -2426,7 +2402,7 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
 }
 .ask-hist-row:hover, .ask-hist-row.kb { background: var(--surface-hover); }
 .ask-hist-row:first-child .ask-hist-text { color: var(--ask-ac, var(--accent)); }
-.ask-hist-time { font-family: var(--mono); font-size: calc(10.5px * var(--ui, 1)); color: var(--text-dim); padding-top: 2px; }
+.ask-hist-time { white-space: nowrap; font-family: var(--mono); font-size: calc(10.5px * var(--ui, 1)); color: var(--text-dim); padding-top: 2px; }
 .ask-hist-text {
   font-size: calc(12.5px * var(--ui, 1));
   line-height: 1.45;
@@ -5566,6 +5542,8 @@ summary.s-adv-summary > .s-badge {
 :root[data-color-scheme="light"] .chip-btn {
   background: rgba(0, 0, 0, 0.035);
 }
+
+:root[data-color-scheme="light"] .topbar .chip-btn:not(:hover, .auth-connect-pill) { background: transparent; }
 
 /* Font Slider + Live Typography Preview */
 .font-control-row {
@@ -9790,7 +9768,8 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   .tide-wake-all:hover .tide-wake-all-go { color: var(--text); }
 }
 
-/* the Inbox: one calm line of a fixed height, always there (a new answer or one read moves no card) */
+/* the Inbox: one calm line of a fixed height, there while something waits; it neither comes nor goes under the pointer (tabs.js) */
+.attn-strip[hidden] { display: none; }
 .attn-strip { position: relative; z-index: 6; margin: 0 0 10px; }
 .attn-bar {
   display: grid;

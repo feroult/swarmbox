@@ -40,7 +40,7 @@ function getEls() {
   if (!bar) return null;
   els = {
     bar, when: $('ask-when'), text: $('ask-text'), pop: $('ask-pop'),
-    jump: $('ask-jump'), copy: $('ask-copy'), hist: $('ask-history'), histN: $('ask-hist-n'),
+    jump: $('ask-jump'), copy: $('ask-copy'), hist: $('ask-history'), histN: $('ask-hist-n'), asked: $('btn-chat-asked'),
   };
   return els;
 }
@@ -169,6 +169,11 @@ export async function jumpToPrompt(prompt) {
 
 // ---- the bar ------------------------------------------------------------------------------------------------------------------
 
+// The earlier prompts open from the bar, and over a chat on a desk, where the bar is not shown, from the top bar
+function sayOpen(e, open) {
+  for (const b of [e.hist, e.asked]) if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
 function closePop() {
   const e = getEls();
   popMode = '';
@@ -177,7 +182,7 @@ function closePop() {
   e.pop.hidden = true;
   e.pop.replaceChildren();
   e.bar.dataset.pop = '';
-  e.hist.setAttribute('aria-expanded', 'false');
+  sayOpen(e, false);
   e.text.setAttribute('aria-expanded', 'false');
 }
 
@@ -345,7 +350,7 @@ export async function toggleHistory() {
   const addr = shownFor;
   popMode = 'history';
   e.bar.dataset.pop = 'history';
-  e.hist.setAttribute('aria-expanded', 'true');
+  sayOpen(e, true);
   const last = current();
   history = last ? [last] : [];
   kbIdx = 0;
@@ -402,9 +407,10 @@ export function initAskBar() {
   e.jump.addEventListener('click', async () => { const p = current(); if (p && await jumpToPrompt(p)) focusTerminalIfDesktop(); });
   e.copy.addEventListener('click', copyPrompt);
   e.hist.addEventListener('click', toggleHistory);
+  if (e.asked) e.asked.addEventListener('click', toggleHistory);
   document.addEventListener('keydown', onKey, true);
   document.addEventListener('mousedown', (ev) => {
-    if (popMode && !e.bar.contains(ev.target)) closePop();
+    if (popMode && !e.bar.contains(ev.target) && !(e.asked && e.asked.contains(ev.target))) closePop();
   }, true);
   if (!tick) tick = setInterval(() => { if (shownFor) renderAskBar(); }, 30000);
   renderAskBar();

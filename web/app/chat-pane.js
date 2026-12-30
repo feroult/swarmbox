@@ -1,7 +1,7 @@
 // One conversation of the Chat on the page (box/docs/chat-mode.md, "The page"): what is drawn, the requests that wait, and what a person does in
 // it. Its connection is chat-socket.js, its scroll chat-scroll.js, what it knows chat-model.js; its place in the Studio is chat.js.
 import { el, copyText } from './dom.js';
-import { state, agentLabel, dismissBoot } from './state.js';
+import { state, actions, agentLabel, dismissBoot } from './state.js';
 import { t, has } from './i18n.js';
 import { api, newRequest } from './box-api.js';
 import { findFiles } from './box-files.js';
@@ -14,6 +14,7 @@ import { KEEP_ITEMS, blocksOf, childrenOf, createModel, promptHistory } from './
 import { ICONS, askEl, drawFold, drawItem, foldEl, seconds, setKids, spinEl } from './chat-cards.js';
 import { createComposer } from './chat-composer.js';
 import { createChatScroll } from './chat-scroll.js';
+import { createTurns } from './chat-turns.js';
 import { createChatSocket } from './chat-socket.js';
 
 const PATH = /^((?:~?\/|\.{0,2}\/)?[\w.@+-]+(?:\/[\w.@+ -]+)*(?:\.\w{1,10}|\/)?)(?::(\d+)(?::\d+)?)?$/;
@@ -58,6 +59,17 @@ export function createPane(session, { openTerminal }) {
     return { ...M.live, agent, modes, can: new Set(can), login: st === 'login_needed' };
   };
 
+  // where the agent works, for the line under the composer: its worktree (a press opens its state) or its folder and branch
+  const place = () => {
+    const row = (state.terminals || []).find((x) => x.session === session);
+    const { labels = {}, repo = null } = row || {};
+    if (labels['swarmbox.worktree']) {
+      const name = (labels['swarmbox.branch'] || 'worktree').replace(/^sb\//, '');
+      return { text: t('chat.where_worktree', { name }), title: cwd(), open: () => actions.openWorktreePopover?.(row.address) };
+    }
+    return { text: [cwd().split('/').filter(Boolean).pop(), repo && repo.branch].filter(Boolean).join(' · '), title: cwd() };
+  };
+
   // One call to the box: whether it took it. A refusal is told in the line over the composer.
   async function call(method, where, body) {
     try { return { ok: true, data: await change(method, `/${session}${where}`, body) }; } catch (err) {
@@ -81,6 +93,7 @@ export function createPane(session, { openTerminal }) {
   const composer = createComposer({
     id: session,
     info,
+    place,
     set: (values) => ask('PATCH', '', values),
     stop: () => act('stop'),
     send,
@@ -94,6 +107,8 @@ export function createPane(session, { openTerminal }) {
     nearStart: () => { if (M.ready && M.before > 0 && !loading) loadOlder(); },
     toldEnd: () => { if (!matchMedia('(pointer: coarse)').matches) composer.focus(); },
   });
+  const turns = createTurns({ scroll, nodeOf: (id) => nodes.get(id), atEnd: () => reader.stuck, go: (id) => { reveal(id); } });
+  scroll.after(turns.root);
   const socket = createChatSocket(session, {
     after: () => M.cursor,
     take: (o) => { M.apply(o); mark(); },
@@ -293,6 +308,7 @@ export function createPane(session, { openTerminal }) {
     if (d.queue || d.list || d.all) drawWants();
     if (d.asks || d.all) drawAsks();
     drawEmpty();
+    if (d.all || d.list) turns.draw(M.items);
     if (d.all) dismissBoot();
     if ((d.items.size || d.list) && feed.lastElementChild !== before) reader.grew();
     reader.sync();
@@ -388,7 +404,7 @@ export function createPane(session, { openTerminal }) {
     hide() { root.hidden = true; composer.closeMenu(); socket.close(); },
     reveal,
     revive: socket.revive,
-    dispose() { socket.close(); reader.dispose(); clearInterval(ticker); clearLit(); root.remove(); },
+    dispose() { socket.close(); reader.dispose(); turns.dispose(); clearInterval(ticker); clearLit(); root.remove(); },
     say: tell,
   };
 }

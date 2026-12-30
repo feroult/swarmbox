@@ -3,7 +3,7 @@
 The Web Studio's sidebar lists the agents by repository: a group for each git repository (or folder), its agent cards under it. The
 order is the user's. Opening, closing or a change of state never moves a group or a card. The user moves them; a quiet agent goes
 down the tide in its place (a card, a one-line doze, a face in its repository's dock); and the agents that wait on the user are counted
-in the Inbox, one line at the top, instead of jumping up.
+in the Inbox, one line at the top while something waits, instead of jumping up.
 
 ## The order
 
@@ -145,10 +145,10 @@ Waking is no mode: the agents are cards again, their clock from then, and doze a
 
 ## The Inbox
 
-What waits on the user, at the top of the agents: **one line of a fixed height, always there**, so an answer that comes or is read
-never moves a card. The line: a tray, *Inbox*, the faces of who waits (up to three, an amber edge on one that asks; they give way first when the line is narrow), how many ask for
+What waits on the user, at the top of the agents: **one line of a fixed height, there only while something waits**. It neither comes nor
+goes while the pointer is on the list (`tideHeld`), so no card moves under it. The line: a tray, *Inbox*, the faces of who waits (up to three, an amber edge on one that asks; they give way first when the line is narrow), how many ask for
 the user (amber) and how many answers are new (green), a chevron, then ✓✓ (on hover: mark the new answers read, with Undo) and
-Alt+J. When nothing waits it says *nothing waits* and keeps its height.
+Alt+J. What is read under the pointer leaves the line saying *nothing waits* until the pointer goes.
 
 A press on the line opens the list **over the cards** (it pushes none); Esc, a press outside it or the line again closes it. ↑/↓,
 Home and End move between its rows. One row per agent, two lines like a card:

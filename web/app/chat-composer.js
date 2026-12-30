@@ -1,10 +1,11 @@
 // The composer of a chat (box/docs/chat-mode.md, "The page"): what the person writes, with `/` for the agent's commands and `@` for files,
-// pictures, and the agent's settings (permissions, model, effort) under it.
+// pictures, and the agent's settings: the model with its effort in the box, and under it where the agent works and what it may do.
 //   - what is typed is kept in the browser at each key, per chat, and comes back after a reload; pictures only while the page is open;
 //   - a message leaves the box at once and shows in the conversation; one the box refused comes back into it, with the reason;
 //   - while the agent works a message waits its turn: the engine keeps it, not the page.
 import { el } from './dom.js';
 import { t, has } from './i18n.js';
+import { ICO_BRANCH_SVG, ICO_FOLDER_SVG, ICO_SEARCH_SVG } from './icons.js';
 import { scrollWithin } from './ui-chrome.js';
 import { askedMenu, matchCommands, stepHistory } from './chat-model.js';
 
@@ -82,9 +83,15 @@ function formatSize(bytes) {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-// createComposer({ id, info(), set({ mode | model | effort }), stop(), send({ text, images }), files(word), notice(text), history() })
+// matchModels(models, words) -> the models whose name, id or description has every word
+export function matchModels(models, text) {
+  const asked = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
+  return models.filter((m) => { const all = `${m.label} ${m.id} ${m.about || ''}`.toLowerCase(); return asked.every((w) => all.includes(w)); });
+}
+
+// createComposer({ id, info(), place() -> { text, title, open? }, set({ mode | model | effort }), stop(), send({ text, images }), files(word), notice(text), history() })
 // -> { el, input, focus, sync, restore(text, images), isEmpty }
-export function createComposer({ id, info, set, stop, send, files, notice, history = () => [] }) {
+export function createComposer({ id, info, place = () => null, set, stop, send, files, notice, history = () => [] }) {
   const input = el('textarea', { class: 'c-input-box', rows: '2', 'data-chat-input': '1', 'aria-label': t('chat.message'), autocomplete: 'off', enterkeyhint: 'enter' });
   const shots = el('div', { class: 'c-shots', hidden: '' });
   const pick = el('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', tabindex: '-1', 'aria-hidden': 'true' });
@@ -97,10 +104,12 @@ export function createComposer({ id, info, set, stop, send, files, notice, histo
   const sendBtn = button('c-send', ICO.send, t('chat.send'));
   const stopBtn = button('c-stop', ICO.stop, t('chat.stop'));
   const chips = el('div', { class: 'c-chips' });
+  const where = el('button', { type: 'button', class: 'c-where', hidden: '' });
+  const under = el('div', { class: 'c-under' }, where, el('span', { class: 'c-gap' }));
   const context = el('button', { type: 'button', class: 'c-ctx', hidden: '' });
   const pop = el('div', { class: 'c-pop', hidden: '' });
-  const box = el('div', { class: 'c-box' }, shots, taWrap, el('div', { class: 'c-bar' }, attach, chips, el('span', { class: 'c-gap' }), context, stopBtn, sendBtn), pick);
-  const root = el('div', { class: 'c-composer' }, pop, box);
+  const box = el('div', { class: 'c-box' }, shots, taWrap, el('div', { class: 'c-bar' }, attach, el('span', { class: 'c-gap' }), chips, context, stopBtn, sendBtn), pick);
+  const root = el('div', { class: 'c-composer' }, pop, box, under);
   let pictures = [];
 
   // ---- the menu over the composer: commands, files, or the choices of a setting
@@ -147,7 +156,7 @@ export function createComposer({ id, info, set, stop, send, files, notice, histo
   }
   const move = (d) => { menu.at = (menu.at + d + menu.items.length) % menu.items.length; drawMenu(); };
   function menuKey(e) {
-    if (!menu) return false;
+    if (!menu || !menu.items.length) return false;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') move(e.key === 'ArrowDown' ? 1 : -1);
     else if (e.key === 'Enter' || e.key === 'Tab') menu.items[menu.at].run('keyboard');
     else if (e.key === 'Escape') closeMenu('from');
@@ -201,23 +210,108 @@ export function createComposer({ id, info, set, stop, send, files, notice, histo
 
   // ---- the settings of the agent
 
-  const chip = (key, name, open) => {
+  const chip = (host, key, name, open) => {
     const b = el('button', { type: 'button', class: 'c-chip', 'data-chip': key, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', title: name });
     b.addEventListener('click', (e) => open(e.detail === 0 ? 'keyboard' : 'pointer'));
     b.addEventListener('keydown', menuKey);
-    chips.append(b);
-    return { b, set: (text, tone = '') => {
+    host.append(b);
+    return { b, set: (text, tone = '', more = '') => {
       b.hidden = !text;
-      if (b.dataset.text === text && b.dataset.tone === tone) return; // not made again under a finger
-      Object.assign(b.dataset, { text, tone });
-      b.setAttribute('aria-label', `${name}: ${text}`);
-      b.innerHTML = `<span></span>${ICO.chev}`;
-      b.firstChild.textContent = text;
+      if (b.dataset.text === text && b.dataset.tone === tone && b.dataset.more === more) return; // not made again under a finger
+      Object.assign(b.dataset, { text, tone, more });
+      b.setAttribute('aria-label', `${name}: ${[text, more].filter(Boolean).join(', ')}`);
+      b.innerHTML = `<span></span>${more ? '<span class="c-chip-more"></span>' : ''}${ICO.chev}`;
+      b.children[0].textContent = text;
+      if (more) b.children[1].textContent = `· ${more}`;
     } };
   };
-  const mode = chip('mode', t('chat.permissions'), (via) => choose(mode.b, t('chat.permissions'), (info().modes || []).map((m) => ({ id: m.id, label: modeName(m), about: modeAbout(m) })), info().mode, (v) => set({ mode: v }), via));
-  const model = chip('model', t('chat.model'), (via) => choose(model.b, t('chat.model'), (info().models || []).map((m) => ({ id: m.id, label: m.name || m.id, about: m.about })), info().model, (v) => set({ model: v }), via));
-  const effort = chip('effort', t('chat.effort'), (via) => choose(effort.b, t('chat.effort'), (info().efforts || []).map((e) => ({ id: e, label: effortName(e) })), info().effort, (v) => set({ effort: v }), via));
+  const mode = chip(under, 'mode', t('chat.permissions'), (via) => choose(mode.b, t('chat.permissions'), (info().modes || []).map((m) => ({ id: m.id, label: modeName(m), about: modeAbout(m) })), info().mode, (v) => set({ mode: v }), via));
+  const model = chip(chips, 'model', t('chat.model_and_effort'), openModels);
+  // under the box on a desk; on a phone in it, where the line under it would take the height of a line of the conversation
+  const narrow = () => typeof window !== 'undefined' && window.innerWidth <= 860;
+  function placeMode() {
+    if (narrow()) { if (mode.b.parentElement !== chips) chips.prepend(mode.b); } else if (mode.b.parentElement !== under) under.append(mode.b);
+  }
+
+  // The model and its effort, side by side, with a search over the models. The focus is in the search (on a phone in the panel, or the
+  // keyboard would come up): up and down go through a column, left and right (or Tab) to the other one, Enter chooses.
+  function openModels(via = 'pointer') {
+    if (menu && menu.from === model.b) { closeMenu(via === 'keyboard' ? 'from' : 'input'); return; }
+    closeMenu();
+    const i = info();
+    const cols = [
+      { key: 'model', label: t('chat.model'), all: (i.models || []).map((m) => ({ id: m.id, label: m.name || m.id, about: m.about || '' })), current: i.model || 'default' },
+      { key: 'effort', label: t('chat.effort'), all: (i.efforts || []).map((e) => ({ id: e, label: effortName(e) })), current: i.effort },
+    ].filter((c) => c.all.length);
+    if (!cols.length) return;
+    let col = 0;
+    const search = cols[0].key === 'model' ? el('input', { type: 'text', class: 'c-models-q', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': `c-models-${id}-model`, 'aria-autocomplete': 'list', placeholder: t('chat.model_search'), 'aria-label': t('chat.model_search'), autocomplete: 'off', spellcheck: 'false' }) : null;
+    for (const c of cols) {
+      c.shown = c.all;
+      c.at = Math.max(0, c.all.findIndex((o) => o.id === c.current));
+      c.list = el('div', { class: 'c-menu', role: 'listbox', id: `c-models-${id}-${c.key}`, 'aria-label': c.label });
+    }
+    const pickOne = (c, o, how) => { closeMenu(how === 'keyboard' ? 'from' : 'input'); if (o.id !== c.current) set({ [c.key]: o.id }); };
+    const panel = el('div', { class: 'c-models', tabindex: '-1', 'data-cols': String(cols.length) }, cols.map((c) => {
+      const head = c.key === 'model' ? el('label', { class: 'c-models-search' }) : el('div', { class: 'c-models-head', text: c.label });
+      if (c.key === 'model') { head.innerHTML = ICO_SEARCH_SVG; head.append(search); }
+      return el('div', { class: 'c-models-col', 'data-col': c.key }, head, c.list);
+    }));
+    function draw() {
+      cols.forEach((c, n) => {
+        c.list.replaceChildren(...c.shown.map((o, k) => {
+          const on = n === col && k === c.at;
+          const e = el('div', { class: 'c-menu-item', role: 'option', id: `c-models-${id}-${c.key}-${k}`, 'aria-selected': on ? 'true' : 'false', 'data-on': o.id === c.current ? '1' : null, title: o.about || o.label },
+            el('span', { class: 'c-menu-l', text: o.label }), o.about ? el('span', { class: 'c-menu-a', text: o.about }) : null);
+          e.addEventListener('pointerdown', (ev) => { if (ev.pointerType === 'mouse') ev.preventDefault(); });
+          e.addEventListener('click', () => pickOne(c, o, 'pointer'));
+          return e;
+        }));
+        if (!c.shown.length) c.list.append(el('p', { class: 'c-models-none', text: t('chat.model_none') }));
+      });
+      const c = cols[col];
+      const on = c.list.children[c.at];
+      if (on && c.shown.length) { scrollWithin(c.list, on); (search || panel).setAttribute('aria-activedescendant', on.id || ''); } else (search || panel).removeAttribute('aria-activedescendant');
+    }
+    if (search) {
+      search.addEventListener('input', () => { col = 0; cols[0].shown = matchModels(cols[0].all, search.value); cols[0].at = 0; draw(); });
+    }
+    panel.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      const c = cols[col];
+      const n = c.shown.length;
+      const side = e.key === 'Tab' || ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(search && search.value));
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (n) c.at = (c.at + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; } else if (side) col = (col + 1) % cols.length;
+      else if (e.key === 'Enter') { if (n) pickOne(c, c.shown[c.at], 'keyboard'); } else if (e.key === 'Escape') closeMenu('from');
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (menu) draw();
+    });
+    pop.dataset.align = 'right';
+    pop.dataset.menu = 'models';
+    pop.replaceChildren(panel);
+    pop.hidden = false;
+    menu = { items: [], at: 0, from: model.b };
+    model.b.setAttribute('aria-expanded', 'true');
+    draw();
+    (search && !touch.matches ? search : panel).focus({ preventScroll: true });
+  }
+
+  let whereOpen = null;
+  where.addEventListener('click', () => { if (whereOpen) whereOpen(); });
+  function drawWhere() {
+    const p = place();
+    where.hidden = !(p && p.text);
+    if (where.hidden) return;
+    whereOpen = p.open || null;
+    where.disabled = !whereOpen;
+    where.title = p.title || '';
+    if (where.dataset.text === p.text) return;
+    where.dataset.text = p.text;
+    where.innerHTML = `${whereOpen ? ICO_BRANCH_SVG : ICO_FOLDER_SVG}<span></span>`;
+    where.lastChild.textContent = p.text;
+  }
 
   context.addEventListener('click', (e) => {
     if (menu && menu.from === context) { closeMenu(e.detail === 0 ? 'from' : 'input'); return; }
@@ -350,6 +444,7 @@ export function createComposer({ id, info, set, stop, send, files, notice, histo
   };
   const onWindowResize = () => {
     if (mounted && !root.isConnected) { cleanupResize(); return; }
+    placeMode();
     scheduleGrow();
   };
   const boxObserver = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
@@ -420,8 +515,11 @@ export function createComposer({ id, info, set, stop, send, files, notice, histo
     const i = info();
     mode.set(modeName((i.modes || []).find((m) => m.id === i.mode)) || i.mode || '', ((i.modes || []).find((m) => m.id === i.mode) || {}).role || '');
     const m = (i.models || []).find((x) => x.id === (i.model || 'default'));
-    model.set((i.models || []).length ? (m ? (/^default\b/i.test(m.name || m.id) ? t('chat.model_default') : m.name || m.id) : i.model || '') : '');
-    effort.set((i.efforts || []).length ? (i.effort ? effortName(i.effort) : t('chat.effort')) : '');
+    const modelText = (i.models || []).length ? (m ? (/^default\b/i.test(m.name || m.id) ? t('chat.model_default') : m.name || m.id) : i.model || '') : '';
+    const effortText = (i.efforts || []).length ? (i.effort ? effortName(i.effort) : t('chat.effort')) : '';
+    model.set(modelText || effortText, '', modelText ? effortText : '');
+    placeMode();
+    drawWhere();
     const c = i.context;
     context.hidden = !(c && c.size);
     if (c && c.size) {

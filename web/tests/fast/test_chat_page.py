@@ -294,11 +294,7 @@ class ChatPage(unittest.TestCase):
           set innerHTML(v) {
             this._html = v;
             this.children = [];
-            if (String(v).startsWith('<span></span>')) {
-              const s = new El('span');
-              s.parentElement = this;
-              this.children.push(s);
-            }
+            for (const _ of String(v).match(/<span/g) || []) this.append(new El('span'));
           }
           get firstChild() { return this.children[0] || null; }
           get lastChild() { return this.children[this.children.length - 1] || null; }
@@ -376,8 +372,11 @@ class ChatPage(unittest.TestCase):
         chip.dispatch('click', { detail: 1 });
         assert.equal(pop.hidden, false);
         assert.equal(chip.getAttribute('aria-expanded'), 'true');
-        const opts = pop.queryAll((n) => n.classList.contains('c-menu-item'));
+        const inCol = (key) => pop.queryAll((n) => n.dataset.col === key)[0].queryAll((n) => n.classList.contains('c-menu-item'));
+        const opts = inCol('model');
         assert.equal(opts.length, 2);
+        assert.equal(inCol('effort').length, 2, 'the effort is beside the models');
+        assert.equal(document.activeElement.tagName, 'INPUT', 'the search has the focus');
         focused.length = 0;
         opts[1].dispatch('click', { detail: 1 });
         assert.equal(pop.hidden, true);
@@ -399,9 +398,10 @@ class ChatPage(unittest.TestCase):
         chip.focus();
         chip.dispatch('click', { detail: 0 });
         assert.equal(pop.hidden, false);
-        chip.dispatch('keydown', { key: 'ArrowDown' });
+        const panel = () => pop.queryAll((n) => n.classList.contains('c-models'))[0];
+        panel().dispatch('keydown', { key: 'ArrowDown' });
         focused.length = 0;
-        chip.dispatch('keydown', { key: 'Enter' });
+        panel().dispatch('keydown', { key: 'Enter' });
         assert.equal(pop.hidden, true);
         assert.equal(document.activeElement, chip);
         assert.deepEqual(patches, [{ model: 'two' }, { model: 'one' }]);
@@ -409,9 +409,33 @@ class ChatPage(unittest.TestCase):
         // 4. Keyboard Escape -> closes and keeps focus on chip
         chip.dispatch('click', { detail: 0 });
         assert.equal(pop.hidden, false);
-        chip.dispatch('keydown', { key: 'Escape' });
+        panel().dispatch('keydown', { key: 'Escape' });
         assert.equal(pop.hidden, true);
         assert.equal(document.activeElement, chip);
+
+        // 5. The arrow to the side goes to the effort, and Enter chooses it
+        chip.dispatch('click', { detail: 0 });
+        for (const key of ['ArrowRight', 'ArrowUp', 'Enter']) panel().dispatch('keydown', { key });
+        assert.deepEqual(patches.at(-1), { effort: 'low' });
+
+        // 6. The search keeps the models with every word; with none there Enter chooses nothing
+        chip.dispatch('click', { detail: 0 });
+        const q = document.activeElement;
+        q.value = 'tw';
+        q.dispatch('input');
+        assert.equal(inCol('model').length, 1);
+        q.value = 'nothing';
+        q.dispatch('input');
+        const n = patches.length;
+        panel().dispatch('keydown', { key: 'Enter' });
+        assert.equal(patches.length, n);
+        """)
+
+    def test_the_mark_of_the_message_being_read_is_the_last_that_began_above_the_line(self):
+        self.run_js(r"""
+        const { turnRead } = await import('./app/chat-turns.js');
+        assert.equal(turnRead([-900, -200, 100, 700], 300), 2);
+        assert.equal(turnRead([400, 700], 300), 0, 'none began: the first');
         """)
 
 

@@ -2280,7 +2280,10 @@ export function renderShortcutHint(box) {
 
 // The keys printed in the static markup (data-shortcut="<id>"), as this platform prints them.
 function applyShortcutLabels(root) {
-  for (const node of root.querySelectorAll('[data-shortcut]')) node.textContent = formatShortcut(node.dataset.shortcut);
+  for (const node of root.querySelectorAll('[data-shortcut]')) {
+    const keys = formatShortcut(node.dataset.shortcut);
+    node.textContent = node.dataset.first ? keys.split(' · ')[0] : keys; // where there is room for one of its keys
+  }
 }
 
 export function initSettings() {

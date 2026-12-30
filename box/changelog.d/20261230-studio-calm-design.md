@@ -3,3 +3,6 @@
 - Changed: while the sidebar is open there is no status bar under the conversation; a keyboard button beside Settings opens the list of all shortcuts, and the cards no longer show their Alt+number (the keys still work).
 - Added: two neutral themes, Obsidian (dark) and Zinc Light, in the Web Studio and the cockpit.
 - Fixed: after a model, a permission or an effort is chosen with the mouse, the focus goes back to the message box, so its button no longer keeps an outline after Alt+Tab.
+- Changed: in Chat, the model and its effort are one button with a search over the models; the worktree and the permissions are in a quiet line under the message box.
+- Added: in Chat on a computer, a mark at the left for each of your messages: its words on hover, and a click leads to it. It takes the place of the last-prompt bar; the earlier prompts are under the clock in the top bar (Alt+H).
+- Changed: the top bar shows the project, the session and the worktree, and no longer repeats that an agent is done. The top of the sidebar has a search and a `+` for a new agent, its foot only icons, and the Inbox shows only while something waits.

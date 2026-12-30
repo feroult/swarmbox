@@ -185,8 +185,8 @@ class StudioInTheBrowser(unittest.TestCase):
                 walk.append(page.eval(FOCUSED))
             self.assertEqual(walk[0]["id"], "skip-to-terminal", walk[:3])
             rows = [i for i, f in enumerate(walk) if f["row"]]
-            # skip link, About, Collapse sidebar, New agent, New terminal tab: the list is the 6th stop, and one stop for all its rows
-            self.assertTrue(rows and rows[0] < 6, walk[:7])
+            # skip link, About, New agent, Collapse sidebar, Search, New terminal tab: the list is the 7th stop, and one stop for all its rows
+            self.assertTrue(rows and rows[0] < 7, walk[:8])
             self.assertEqual(len(rows), 1, [walk[i] for i in rows])
             hidden = [f for f in walk if f["hidden"]]
             self.assertEqual(hidden, [], "Tab landed on a hidden element")

@@ -50,6 +50,7 @@ export const dom = {
   activeStatusEl: byId('active-status'),
   termCtxIconEl: byId('term-ctx-icon'),
   termCtxTitleEl: byId('term-ctx-title'),
+  termCtxRepoEl: byId('term-ctx-repo'),
   termCtxStateEl: byId('term-ctx-state'),
   statusbarSummaryEl: byId('statusbar-summary'),
   connTextEl: byId('conn-text'),

@@ -62,18 +62,19 @@
         <span class="brand-name">SWARMBOX</span>
         <span class="busy-pill brand-busy hidden" id="agents-busy-count" data-i18n="page.busy_none">0 busy</span>
       </button>
+      <button type="button" class="icon-btn" id="btn-new-agent" title="New agent in any project (Alt+A)" data-i18n-title="page.new_agent_any_title" aria-label="New agent" data-i18n-aria-label="page.new_agent">
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+      </button>
       <button class="icon-btn" id="btn-sidebar-close" title="Collapse sidebar (Alt+B)" data-i18n-title="page.collapse_sidebar_title" aria-label="Collapse sidebar" data-i18n-aria-label="page.collapse_sidebar">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
     </div>
 
     <div class="sidebar-body">
-      <button type="button" class="new-agent-cta" id="btn-new-agent" title="New agent in any project (Alt+A)" data-i18n-title="page.new_agent_any_title" aria-label="New agent" data-i18n-aria-label="page.new_agent">
-        <span class="new-agent-cta-left">
-          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
-          <span data-i18n="page.new_agent">New agent</span>
-        </span>
-        <kbd class="new-agent-cta-kbd" data-shortcut="new_agent">Alt+A</kbd>
+      <button type="button" class="sidebar-search" id="btn-sidebar-search" title="Search tabs, agents and actions" data-i18n-title="page.search_title">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.4"/><path d="M10.4 10.4L13.6 13.6"/></svg>
+        <span class="sidebar-search-l" data-i18n="page.search">Search sessions…</span>
+        <kbd data-shortcut="palette" data-first="1">Alt+K</kbd>
       </button>
 
       <div class="sidebar-section sidebar-agents" id="sidebar-agents-section">
@@ -133,6 +134,8 @@
         </button>
         <div class="topbar-ctx desktop-only" id="topbar-ctx">
           <span class="term-ctx-icon" id="term-ctx-icon" aria-hidden="true"></span>
+          <span class="term-ctx-repo hidden" id="term-ctx-repo"></span>
+          <span class="term-ctx-slash" aria-hidden="true">/</span>
           <span class="term-ctx-title" id="term-ctx-title">—</span>
           <button type="button" class="topbar-wt-btn hidden" id="topbar-wt-btn" title="Worktree status &amp; merge" data-i18n-title="page.wt_status"></button>
           <button type="button" class="topbar-ctx-btn hidden" id="topbar-ctx-btn"></button>
@@ -169,6 +172,9 @@
         <button type="button" class="chip-btn auth-connect-pill hidden" id="btn-connect-agents" title="Connect your coding agents" data-i18n-title="auth.pill_title">
           <span class="auth-pill-dot" aria-hidden="true"></span>
           <span data-i18n="auth.pill_connect">Connect agents</span>
+        </button>
+        <button type="button" class="icon-btn desktop-only chat-asked" id="btn-chat-asked" aria-expanded="false" aria-controls="ask-pop" title="Earlier prompts (Alt+H)" data-i18n-title="terminal.prompt_history" aria-label="Earlier prompts" data-i18n-aria-label="terminal.prompt_history_title">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         </button>
         <button type="button" class="chip-btn chat-place" id="btn-chat-place" hidden>
           <svg class="is-terminal" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 6.2l2 1.8-2 1.8M8.4 10h2.8"/></svg>

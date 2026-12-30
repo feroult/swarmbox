@@ -430,16 +430,23 @@ class TheAgentList(AgentListCase):
             page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "b1 open")
             strip_h = "document.querySelector('.attn-strip').getBoundingClientRect().height"
             first_card = "document.querySelector('#sidebar-agents .agent-card').getBoundingClientRect().top"
+            self.away(page)
+            page.wait_for("%s === 0" % strip_h, 5, "nothing waits: the Inbox is not there")
             calm = page.eval("[%s, %s]" % (strip_h, first_card))
+            x, y = self.center(page, self.card("b1"))
+            self.mouse(page, "mouseMoved", x, y, 0)
             self.state(self.tabs["g1"], "blocked")
             page.wait_for("!!document.querySelector('.attn-count[data-kind=needs]')", 10, "g1 asks: the Inbox counts it")
             self.assertEqual(page.eval("document.querySelector('.attn-title').textContent"), "Inbox")
-            self.assertEqual(page.eval("[%s, %s]" % (strip_h, first_card)), calm, "the Inbox is one line: no card moves")
+            self.assertEqual(page.eval("[%s, %s]" % (strip_h, first_card)), calm, "the pointer on the list: no card moves under it")
+            self.away(page)
+            page.wait_for("%s > 0" % strip_h, 5, "the pointer off the list, the Inbox has its line")
+            asking = page.eval("[%s, %s]" % (strip_h, first_card))
             # its line opens the list over the cards; a row opens its tab and closes the list
             self.click(page, "document.querySelector('.attn-toggle')")
             page.wait_for("document.querySelector('.attn-row[data-kind=needs]')?.dataset.attnFor === %s" % js(self.tabs["g1"]), 5,
                           "g1 in the Inbox's list")
-            self.assertEqual(page.eval(first_card), calm[1], "the list is over the cards: it pushes none")
+            self.assertEqual(page.eval(first_card), asking[1], "the list is over the cards: it pushes none")
             self.click(page, "document.querySelector('.attn-row[data-kind=needs]')")
             page.wait_for("%s.classList.contains('active')" % self.card("g1"), 5, "a row opens its tab")
             self.assertTrue(page.eval("!document.querySelector('.attn-pop')"), "and the list closes")
@@ -450,7 +457,9 @@ class TheAgentList(AgentListCase):
             page.wait_for("%s.classList.contains('active')" % self.card("g1"), 5, "Alt+J opens it")
             self.state(self.tabs["g1"], "working")
             page.wait_for("!!document.querySelector('.attn-strip[data-empty]')", 10, "nothing waits")
-            self.assertEqual(page.eval("[%s, %s]" % (strip_h, first_card)), calm, "the Inbox keeps its line")
+            self.away(page)
+            page.wait_for("%s === 0" % strip_h, 5, "the Inbox is gone")
+            self.assertEqual(page.eval("[%s, %s]" % (strip_h, first_card)), calm, "and the cards are where they were")
         with self.step(page, "last-answer"):
             proj = os.path.join(self.stack.env["HOME"], ".claude", "projects", "-beta")
             os.makedirs(proj, exist_ok=True)

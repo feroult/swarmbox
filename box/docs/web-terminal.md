@@ -30,7 +30,10 @@ press: its ✕ turns into *End?* for about 4 seconds, and Esc, moving away or pr
 opens its popover first. An agent that says it is working but has not moved for 10 minutes shows a *stuck?* badge
 ([stuck-detector.md](stuck-detector.md)); it only reports.
 
-**Toolbar.** Usage, Previews and Settings sit together at the bottom left: in the sidebar's foot, in the status bar while the sidebar is
+**Top of the sidebar.** `+` starts an agent (Alt+A); the search opens the command palette, which finds tabs, agents and actions. The bar
+over the terminal says the project, the session and its worktree, and a state only when the agent works, waits or went wrong.
+
+**Toolbar.** Usage, Previews and Settings sit together at the bottom left: in the sidebar's foot (the drawings alone), in the status bar while the sidebar is
 hidden, and in the foot of the sessions sheet on a phone. Usage ([usage.md](usage.md)) and Previews ([previews.md](previews.md)) open in a
 side panel (a full-screen sheet on a phone); a Ctrl/Cmd, Shift or middle click opens them in a browser tab instead. A button is lit while
 what it opens is open, and Previews shows how many shared previews answer. The keyboard button beside them opens the list of all shortcuts.
