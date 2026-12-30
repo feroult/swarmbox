@@ -29,12 +29,12 @@ test('a chat is opened with what was asked and nothing more; what a chat cannot 
   const w = await world(t);
   w.chats.on.chats = ends(w.chats);
   await w.api.post('/v1/sessions', opening());
-  await w.api.post('/v1/sessions', opening({ mode: 'yolo', model: 'm1', title: 'Till', owner: { service: 'house', id: 'k' }, listed: false }));
+  await w.api.post('/v1/sessions', opening({ mode: 'yolo', model: 'm1', effort: 'high', title: 'Till', owner: { service: 'house', id: 'k' }, listed: false }));
   const [plain, full] = w.chats.posts.filter(([where]) => where === 'chats').map(([, b]) => b);
   assert.deepEqual([Object.keys(plain).sort(), plain.cwd], [['agent', 'context', 'cwd', 'labels'], w.home]);
-  assert.deepEqual([full.mode, full.model, full.title, full.title_source, full.owner, full.listed], ['yolo', 'm1', 'Till', 'user', { service: 'house', id: 'k' }, false]);
+  assert.deepEqual([full.mode, full.model, full.effort, full.title, full.title_source, full.owner, full.listed], ['yolo', 'm1', 'high', 'Till', 'user', { service: 'house', id: 'k' }, false]);
   const n = w.chats.posts.length;
-  for (const more of [{ resume: 'last' }, { keep: false }]) assert.equal((await w.api.bad('POST', '/v1/sessions', opening(more))).code, 'unsupported', JSON.stringify(more));
+  for (const more of [{ resume: 'last' }, { keep: false }, { view: 'terminal', effort: 'high' }]) assert.equal((await w.api.bad('POST', '/v1/sessions', opening(more))).code, 'unsupported', JSON.stringify(more));
   assert.equal(w.chats.posts.length, n);
 });
 

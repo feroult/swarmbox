@@ -215,7 +215,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   const parked = () => new Refusal('parked', 'it is parked: resume it first', 409);
   const does = {
     async open(_, body, asked) {
-      const { agent, view, mode, model, message, owner = null, listed = true, profile = null } = body;
+      const { agent, view, mode, model, effort, message, owner = null, listed = true, profile = null } = body;
       const title = titled(body.title);
       if (body.folder.root === 'session' && !profile) throw badRequest('a new session has no folder yet: give one of home or box');
       let r = sessions.get(asked.session);
@@ -235,7 +235,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       if (view === 'terminal' && (owner || !listed)) throw unsupported('a session of a service is a chat');
       if (view === 'chat' && !body.keep) throw unsupported('a chat is always kept');
       if (view === 'chat' && body.resume) throw unsupported('a chat does not go on with the conversation of a terminal: open the terminal, then to_chat');
-      if (view === 'terminal' && model) throw unsupported('the model of a terminal is chosen in it');
+      if (view === 'terminal' && (model || effort)) throw unsupported('the model and the effort of a terminal are chosen in it');
       if (view === 'terminal' && message && (agent || message.images.length)) throw unsupported('open the terminal, then send the message when the agent is idle');
       const role = mode && (((chat.get(agent) || {}).modes || []).find((m) => m.id === mode) || {}).role;
       if (view === 'terminal' && mode && role !== 'ask' && role !== 'bypass') throw unsupported('a terminal opens in the mode that asks or in the one that never does');
@@ -247,7 +247,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       try {
         if (view === 'chat') {
           const made = chats.post('chats', {
-            agent, cwd: folder, labels, context: body.context, ...(owner ? { owner } : {}), ...(listed ? {} : { listed }), ...(profile ? { profile } : {}), ...(mode ? { mode } : {}), ...(model ? { model } : {}), ...(title ? { title, title_source: 'user' } : {}),
+            agent, cwd: folder, labels, context: body.context, ...(owner ? { owner } : {}), ...(listed ? {} : { listed }), ...(profile ? { profile } : {}), ...(mode ? { mode } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(title ? { title, title_source: 'user' } : {}),
             ...(message ? { text: message.text, images: message.images, message_id: uuidOf(asked.about) } : {}),
           });
           // answered as soon as the session is there: the engine answers when the first message was taken

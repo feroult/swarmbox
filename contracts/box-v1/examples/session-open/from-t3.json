@@ -6,6 +6,7 @@
   "worktree": null,
   "mode": "ask",
   "model": null,
+  "effort": "high",
   "title": "Update the README",
   "resume": null,
   "context": true,
