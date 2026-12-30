@@ -1,4 +1,4 @@
-"""The agent card in the browser: a real worktree stepping through the work axis (~/cards-taxonomy.md, studio/app/card-status.js), and
+"""The agent card in the browser: a real worktree stepping through the work axis (~/cards-taxonomy.md, web/app/card-status.js), and
 the keyboard flow of the session list (Alt+A, Alt+1..3, the arrows between rows, the worktree popover from the card).
 
 The stack (tests/support/studio_support.py) shares nothing with the box it runs in, with real_worktree=True: the worktree's own

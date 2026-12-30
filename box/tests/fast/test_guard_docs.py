@@ -118,7 +118,7 @@ class Readme(unittest.TestCase):
 class Links(unittest.TestCase):
     def test_every_relative_link_of_the_documents_resolves_and_the_fences_are_balanced(self):
         files = [os.path.join(REPO, n) for n in ("README.md", "CONTRIBUTING.md", "AGENTS.md") + POLICY_FILES]
-        files += sorted(glob.glob(os.path.join(REPO, "*", "*.md")) + glob.glob(os.path.join(ROOT, "docs", "*.md")))   # box/, site/, mobile/
+        files += sorted(glob.glob(os.path.join(REPO, "*", "*.md")) + glob.glob(os.path.join(ROOT, "docs", "*.md")))   # box/, web/, site/, mobile/
         files = sorted(set(files))
         bad = []
         for f in files:
@@ -156,7 +156,7 @@ class RepoFiles(unittest.TestCase):
             self.assertIn(needle, t, needle)
         self.assertRegex(t, r"(?i)never .*(live|running) (box|swarmbox)|(live|running) (box|swarmbox).* never|never touch")
         # box/ paths, or the box's own paths (this guide is about box/), or the root's
-        paths = set(re.findall(r"`((?:box/)?(?:tests|docs|container|lib|dev)/[\w./-]+|(?:\.github|site|mobile)/[\w./-]+|[\w-]+\.(?:sh|md|py|yml))`", t))
+        paths = set(re.findall(r"`((?:box/)?(?:tests|docs|container|lib|dev)/[\w./-]+|(?:\.github|site|mobile|web)/[\w./-]+|[\w-]+\.(?:sh|md|py|yml))`", t))
         self.assertTrue(paths)
         for p in sorted(paths):
             if "*" in p or "<" in p or p.startswith("test_"):

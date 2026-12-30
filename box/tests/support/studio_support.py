@@ -28,10 +28,10 @@ import threading
 import time
 import urllib.request
 
-from helpers import reserve_port  # (a sibling module: the tests put this folder on sys.path)
+from helpers import reserve_port, WEB  # (a sibling module: the tests put this folder on sys.path)
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-PAGES = os.path.join(ROOT, "container", "studio")
+PAGES = WEB
 SCRIPTS = os.path.join(ROOT, "container", "scripts")
 # xterm, Mermaid and the fonts, which the worktree does not have: the ones of a box, or of an image made from it
 VENDOR = os.environ.get("SWARMBOX_TEST_STUDIO_VENDOR") or "/usr/local/share/swarmbox/studio/vendor"

@@ -20,7 +20,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
-from helpers import ROOT  # noqa: E402
+from helpers import ROOT, WEB  # noqa: E402
+sys.path.append(os.path.join(WEB, "tests", "fast"))   # test_sysop_labels: the small page of the panel
 
 from swarmbox_sysop import connect, model  # noqa: E402
 
@@ -152,7 +153,7 @@ class Connect(unittest.TestCase):
 
 
 PANEL = os.path.join(ROOT, "tests", "support", "bots", "panel.mjs")
-APP = os.path.join(ROOT, "container", "studio", "app")
+APP = os.path.join(WEB, "app")
 
 
 def node(body, cwd=APP):

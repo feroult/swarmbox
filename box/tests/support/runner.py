@@ -192,13 +192,26 @@ def parse(argv):
     return o
 
 
+def layer_of(rel):
+    return rel.split("/")[-2]
+
+
+def path_of(rel):
+    """The file of a name as folder_files gives it."""
+    return os.path.join(areas.WEB_TESTS, rel[len("web/"):]) if rel.startswith("web/") else os.path.join(TESTS, rel)
+
+
 def folder_files(layer):
-    d = os.path.join(TESTS, layer)
-    if not os.path.isdir(d):
-        return []
-    if layer == "e2e":
-        return sorted(os.path.join(layer, f) for f in os.listdir(d) if f.endswith(".sh"))
-    return sorted(os.path.join(layer, f) for f in os.listdir(d) if re.match(r"test_.*\.(py|mjs)$", f))
+    """The files of a layer. The tests of the pages live with them, in web/tests, and are named web/<layer>/<file>; a tests folder of its own
+    (SWARMBOX_TESTS_DIR) has none."""
+    own = os.path.realpath(TESTS) == os.path.realpath(os.path.dirname(HERE))
+    want = r".*\.sh$" if layer == "e2e" else r"test_.*\.(py|mjs)$"
+    out = []
+    for base, prefix in ((TESTS, ""), (areas.WEB_TESTS if own else "", "web/")):
+        d = os.path.join(base, layer) if base else ""
+        if os.path.isdir(d):
+            out += sorted("%s%s/%s" % (prefix, layer, f) for f in os.listdir(d) if re.match(want, f))
+    return out
 
 
 def over_budget(results):
@@ -208,7 +221,7 @@ def over_budget(results):
     slow = {}
     for r in results:
         name = os.path.basename(r["file"])
-        if r["file"].startswith("fast/") and name not in known and r["secs"] > BUDGET_S:
+        if layer_of(r["file"]) == "fast" and name not in known and r["secs"] > BUDGET_S:
             slow[name] = min(r["secs"], slow.get(name, r["secs"]))
     return sorted(slow.items(), key=lambda x: -x[1])
 
@@ -261,7 +274,7 @@ def select(o):
         out = []
         for n in macos_names():
             if n not in fast:
-                usage("tests/support/macos.list names %s, which is not in tests/fast" % n)
+                usage("tests/support/macos.list names %s, which is not in tests/fast or web/tests/fast" % n)
             out.append(fast[n])
         return out
     return folder_files(sel)
@@ -601,7 +614,7 @@ def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
 
 def _start_task(unit, o, timeout, open_fds):
     rel = unit["file"]
-    abs_path = os.path.join(TESTS, rel)
+    abs_path = path_of(rel)
     t0 = time.monotonic()
     deadline = (t0 + timeout) if timeout is not None else None
     if USE_FORK and rel.endswith(".py"):
@@ -827,7 +840,7 @@ def _plan_file(rel, table, hist, est, cap):
 def _plan_units(work, jobs, allow_shard, timings):
     """The units to run, longest first. A file with a history is estimated (and split) by the durations of its classes and tests; a
     file without one by its size (the old rule)."""
-    sizes = dict((rel, os.path.getsize(os.path.join(TESTS, rel))) for rel in set(work))
+    sizes = dict((rel, os.path.getsize(path_of(rel))) for rel in set(work))
     est = {}
     for rel in sizes:
         h = timings.get(rel)
@@ -844,11 +857,11 @@ def _plan_units(work, jobs, allow_shard, timings):
     for run_id, rel in enumerate(work):
         if rel not in plans:
             plan = [(None, est[rel])]
-            if allow_shard and rel.startswith("fast/") and rel.endswith(".py"):
+            if allow_shard and layer_of(rel) == "fast" and rel.endswith(".py"):
                 h = timings.get(rel)
                 if rel in timings and isinstance(h, dict) and isinstance(h.get("classes"), dict):
                     if est[rel] > cap:
-                        table = class_table(os.path.join(TESTS, rel))
+                        table = class_table(path_of(rel))
                         if table:
                             plan = _plan_file(rel, table, h, est[rel], cap)
                 else:
@@ -868,9 +881,9 @@ def _build_units(work, files_count, jobs, allow_shard):
     shard_cache = {}
     for run_id, rel in enumerate(work):
         buckets = None
-        if allow_shard and rel.startswith("fast/") and rel.endswith(".py"):
+        if allow_shard and layer_of(rel) == "fast" and rel.endswith(".py"):
             if rel not in shard_cache:
-                abs_path = os.path.join(TESTS, rel)
+                abs_path = path_of(rel)
                 size = os.path.getsize(abs_path)
                 if files_count <= jobs:
                     max_shards = min(12, max(4, jobs // max(1, files_count)))
@@ -921,7 +934,7 @@ def main(argv):
     tpath = timings_path() if USE_FORK else None
     allow_shard = USE_FORK and jobs > 1 and o.get("shuffle") is None
     if o.get("shuffle") is not None:
-        work.sort(key=lambda f: -os.path.getsize(os.path.join(TESTS, f)))
+        work.sort(key=lambda f: -os.path.getsize(path_of(f)))
         seed = o["shuffle"] if o["shuffle"] >= 0 else random.SystemRandom().randrange(1, 10**6)
         sys.stdout.write("shuffle seed %d (repeat with --shuffle %d)\n" % (seed, seed))
         random.Random(seed).shuffle(work)
@@ -1013,7 +1026,7 @@ def main(argv):
         while todo or active:
             while todo and len(active) < jobs and not aborted:
                 unit = todo.pop(0)
-                t = _start_task(unit, o, timeouts.get(unit["file"].split("/")[0]), active.keys())
+                t = _start_task(unit, o, timeouts.get(layer_of(unit["file"])), active.keys())
                 active[t["r_fd"]] = t
                 selector.register(t["r_fd"], selectors.EVENT_READ, t)
             if not active:
@@ -1096,7 +1109,7 @@ def main(argv):
             "the skip reasons seen:" if seen else "no skip reason was seen"))
         for why, count in sorted(seen.items(), key=lambda x: (-x[1], x[0])):
             sys.stdout.write("    skipped %d: %s\n" % (count, why))
-    skipped =sum(r["skipped"] for r in results if r["file"].startswith("slow/"))
+    skipped =sum(r["skipped"] for r in results if layer_of(r["file"]) == "slow")
     if skipped and not os.environ.get("SWARMBOX_TEST_REAL"):
         sys.stdout.write("note: %d slow tests were skipped here (a program they need is missing, or SWARMBOX_TEST_REAL=1 is not set): "
                          "sh dev/test-slow.sh runs them in Podman, where the programs are\n" % skipped)

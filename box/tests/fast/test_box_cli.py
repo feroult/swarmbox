@@ -266,7 +266,15 @@ class Rebuild(Base):
         self.assertTrue(build.startswith("build "))
         self.assertIn("SWARMBOX_ORIGIN_PATH=" + repo, build)
         self.assertTrue(build.endswith(os.path.join(repo, "box")))
+        self.assertNotIn("--build-context", build, "a checkout from before web/ has the pages in the box")
         self.assertEqual(save, "save --format oci-archive localhost/swarmbox-box-build:latest")
+
+    def test_the_pages_beside_the_box_are_a_context_of_the_build(self):
+        repo = self.checkout()
+        os.makedirs(os.path.join(repo, "web"))
+        self.warden([{"phase": "accepted"}, {"phase": "done"}])
+        self.assertEqual(self.run_cli("rebuild", "--from", repo, env=self.fake_env()).returncode, 0)
+        self.assertIn("--build-context web=%s " % os.path.join(repo, "web"), read(self.log).splitlines()[0])
 
     def test_scratch_containerfile_drops_the_apt_line_and_writes_origin(self):
         repo = self.checkout()

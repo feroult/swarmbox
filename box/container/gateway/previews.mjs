@@ -13,7 +13,7 @@
 // another origin than the Studio, so its scripts cannot call the APIs of the box with the Studio's origin, nor open its websockets.
 //
 // Two paths of a served preview are the box's, not its app's, for the login that may stand in front of the box (Cloudflare Access, a
-// cloud's own), which is kept per address and which no frame can show (studio/app/preview-signin.js):
+// cloud's own), which is kept per address and which no frame can show (web/app/preview-signin.js):
 //   /__swarmbox/frame                 a page that tells the Studio framing it that this address answers in a frame
 //   /__swarmbox/return?studio=<host>  back to the Studio at <host>, one that may frame this preview: the window came here to sign in
 //

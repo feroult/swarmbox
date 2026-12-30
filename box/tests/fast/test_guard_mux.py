@@ -1,4 +1,4 @@
-"""Architectural guard: herdr (herdr-core, `hc`) is the only multiplexer of the box. Nothing under container/ may run tmux or ttyd again, or
+"""Architectural guard: herdr (herdr-core, `hc`) is the only multiplexer of the box. Nothing under container/ or web/ may run tmux or ttyd again, or
 ship a file for them (a tmux.conf, a ttyd page).
 
 The host helper (container/host/) is not scanned: it only prints a warning for the removed MUX key.
@@ -43,7 +43,7 @@ def scan_container(files):
     """Return [(path, lineno, line, reason)] for every use of tmux or ttyd under container/."""
     findings = []
     for rel, text in sorted(files.items()):
-        if text is None or not rel.startswith("container/"):
+        if text is None or not rel.startswith(("container/", "web/")):
             continue
         if rel.endswith(".md") or rel.startswith("container/host/"):
             continue
@@ -57,7 +57,7 @@ def scan_container(files):
 class OnlyHerdr(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.files = {rel: repo_scan.read(rel) for rel in repo_scan.repo_files()}
+        cls.files = dict({rel: repo_scan.read(rel) for rel in repo_scan.repo_files()}, **repo_scan.web_texts())
 
     def test_nothing_under_container_runs_tmux_or_ttyd(self):
         found = scan_container(self.files)
@@ -65,7 +65,7 @@ class OnlyHerdr(unittest.TestCase):
         self.assertEqual(found, [], "tmux or ttyd came back (herdr is the only multiplexer):\n" + msg)
 
     def test_no_file_for_tmux_or_ttyd_is_shipped(self):
-        left = sorted(rel for rel in self.files if rel.startswith(("container/", "Dockerfile"))
+        left = sorted(rel for rel in self.files if rel.startswith(("container/", "web/", "Dockerfile"))
                       and re.search(r"(?i)(^|/)[^/]*(tmux|ttyd)[^/]*$", rel))
         self.assertEqual(left, [], "a tmux or ttyd file is still in the image sources")
 

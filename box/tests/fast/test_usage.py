@@ -2,7 +2,7 @@
 """Usage (docs/usage.md): swarmbox-usage copies what the agents' usage adapters read from their transcripts (Claude Code's projects,
 Codex's rollouts, agy's conversations, OpenCode's database) into its ledger and reports their tokens and estimated cost per worktree
 and agent, with an hourly timeline; the core hands its JSON to the usage page (/usage, the Studio's Usage panel), whose
-reshaping of it (studio/usage.js) is tested here too.
+reshaping of it (web/usage.js) is tested here too.
 
 The transcripts are fixtures written into a temporary HOME; the gateway test runs the real createGateway() on 127.0.0.1:0 with a
 fake HerdrClient and SWARMBOX_TEST_USAGE_BIN pointing at the real script. Nothing here reads the user's own transcripts.
@@ -23,7 +23,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT  # noqa: E402
+from helpers import ROOT, WEB  # noqa: E402
 
 CLI = os.path.join(ROOT, "container", "scripts", "swarmbox-usage.py")
 
@@ -420,7 +420,7 @@ class UsageCli(unittest.TestCase):
         self.assertIn("--compare-days", self.run_cli("--compare-days", "7", code=2).stderr)
 
 
-PUBLIC = os.path.join(ROOT, "container", "studio")
+PUBLIC = WEB
 
 
 def page_js(test, body):
@@ -432,7 +432,7 @@ def page_js(test, body):
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class UsagePage(unittest.TestCase):
-    """studio/usage.js: the numbers it shows and how it reshapes the report (the page itself is not drawn here)."""
+    """web/usage.js: the numbers it shows and how it reshapes the report (the page itself is not drawn here)."""
 
     def test_tokens_dollars_and_changes_read_short_and_a_cost_without_a_price_is_a_dash(self):
         got = page_js(self, "console.log(JSON.stringify([m.formatTokens(5.51e9), m.formatTokens(516679), m.formatTokens(312), "

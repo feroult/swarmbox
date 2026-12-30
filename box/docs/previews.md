@@ -82,7 +82,7 @@ bar with the preview's name and address, reload, `↗` (the system browser) and 
 terminal, opened by an agent (`swarmbox open`, `$BROWSER`) or linked from a Markdown file in the viewer, and a loopback address of a
 shared port (`http://localhost:5173/docs`, as a dev server prints it) opens as that port's preview. The system's Back, `Esc` and `×`
 close it; a Ctrl/Cmd or middle click keeps the browser tab. In a browser tab nothing changes: links open a new tab, as before. Where
-the link goes is `studio/app/link-router.js`.
+the link goes is `web/app/link-router.js`.
 
 Who may frame what is decided by who answers, and nothing changes it on the way:
 
@@ -113,7 +113,7 @@ a hidden frame, whether the box answers there. When something else does, a card 
   open in the frame.
 
 At home (`*.localhost`) no login stands in front of the box, and nothing is asked. Two paths of a shared preview are the box's own, never
-its app's, whether or not its server is up (`container/gateway/previews.mjs`; the page's side is `studio/app/preview-signin.js`):
+its app's, whether or not its server is up (`container/gateway/previews.mjs`; the page's side is `web/app/preview-signin.js`):
 
 - `/__swarmbox/frame`: a page that only tells the Studio framing it that this address answers. The same `frame-ancestors` as the preview.
 - `/__swarmbox/return?studio=<host>`: a redirect to `https://<host>/?preview=signed-in`, for a Studio that may frame this preview; 404
@@ -216,5 +216,5 @@ asks the core for the routes (`/v1/previews/routes`) and keeps them: it asks aga
 for an address it does not know, which may have been shared a moment ago.
 
 Tests: `tests/fast/test_core_previews.mjs` (what is shared, the servers found), `tests/fast/test_studio_previews.mjs` (the routes), `python3 tests/fast/test_previews.py` (the proxy),
-`python3 tests/fast/test_previews_page.py` (the page), `python3 tests/fast/test_cloudflare_setup.py` (the wildcard against a fake
+`python3 ../web/tests/fast/test_previews_page.py` (the page), `python3 tests/fast/test_cloudflare_setup.py` (the wildcard against a fake
 Cloudflare API).

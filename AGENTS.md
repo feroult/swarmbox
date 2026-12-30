@@ -1,8 +1,8 @@
 # SwarmBox agent notes
 
 ## The repository
-- `box/`: the box itself (host CLI, image, Web Studio, addons, stacks) with its tests, dev scripts, docs and changelog. Its own notes: `box/AGENTS.md`.
-- `site/`: the website. `mobile/`: the phone app (`mobile/AGENTS.md`). `contracts/`: what the box and the app agree on, as JSON Schemas and examples both sides test against (`contracts/README.md`; a change there is its own step).
+- `box/`: the box itself (host CLI, image, core and gateway, terminal cockpit, addons, stacks) with its tests, dev scripts, docs and changelog. Its own notes: `box/AGENTS.md`.
+- `web/`: the Web Studio (`web/AGENTS.md`), and `mobile/`: the phone app (`mobile/AGENTS.md`): the clients, which know the box only by its APIs. `site/`: the website. `contracts/`: what the box and its clients agree on, as JSON Schemas and examples both sides test against (`contracts/README.md`; a change there is its own step).
 - Each part runs its own commands from its own folder (`cd box`, `cd site`); a folder with a `devenv.nix` brings its own programs (`swarmbox-stack info`).
 
 ## Safety: never touch a live box

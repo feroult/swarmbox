@@ -112,7 +112,7 @@ What differs, on purpose:
 Plain JavaScript, like the rest of the Studio. New agent asks **Open as: Terminal or Chat** for an agent that has both (Terminal until somebody
 chooses, then the last choice), and always starts a new conversation. The top bar moves an open conversation from one to the other.
 
-| File (`container/studio/`) | What it does |
+| File (`web/`) | What it does |
 |---|---|
 | `app/chat-model.js` | one conversation as the page knows it: a fold of the numbered changes, what must be drawn again, the blocks it is drawn in. No DOM |
 | `app/chat-text.js` | Markdown that is still being written |

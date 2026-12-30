@@ -254,7 +254,7 @@ Whisper (whisper.cpp, on the GPU when there is one). Who asked decides what the 
 browser -> https://swarmbox.example.com -> Cloudflare Access (e-mail code) -> cloudflared (host) -> 127.0.0.1:7681 -> gateway -> core -> herdr-core (box)
 ```
 
-The Web Studio (`container/studio/`) is a folder of pages, a client of the APIs of the box. The port,
+The Web Studio (`web/`) is a folder of pages, a client of the APIs of the box. The port,
 `127.0.0.1:<WEB_PORT>` of the host, is the **gateway**'s ([gateway.md](gateway.md)): it refuses cross-origin websockets and mutating calls, knows the
 paired devices and what each may do, serves the previews, gives the Studio's pages and passes the rest to the APIs of the blocks. There is no login of its own
 on that port ([web-terminal.md](web-terminal.md)). `swarmbox remote` runs `cloudflare-setup.py` on the host: the Access application with
@@ -433,9 +433,10 @@ host's warden for `swarmbox update --latest` and a reset with rollback ([warden-
 ## 14. Repository layout
 
 `box/` holds `Dockerfile`, `container/` (`entrypoint.sh`, `scripts/`, `host/`, `addons/`, `mcp/`, `config/`, `stack/`, and a folder
-for each block and client: `api/` (what they share), `core/`, `bots/`, `chat/`, `gateway/`, `speech/`, `t3/`, `studio/`, `cockpit/`, `cli/`),
-`install.sh`, `cloudflare-setup.py`, `dev/`, `tests/` (`sh tests/run.sh`), `changelog.d/` and `docs/`. The workflows are in
-`.github/workflows/` at the repository root.
+for each block and client: `api/` (what they share), `core/`, `bots/`, `chat/`, `gateway/`, `speech/`, `t3/`, `cockpit/`, `cli/`),
+`install.sh`, `cloudflare-setup.py`, `dev/`, `tests/` (`sh tests/run.sh`), `changelog.d/` and `docs/`. Beside it, at the
+repository root: the clients `web/` (the Web Studio, built into the image) and `mobile/` (the phone app), which know the box only by
+`contracts/`, and the workflows in `.github/workflows/`.
 
 ## 15. Decisions
 

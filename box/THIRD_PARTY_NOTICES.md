@@ -222,14 +222,14 @@ in the image, where they were installed.
 
 ### Web Studio and Terminal Cockpit npm packages (`@xterm/xterm`, `@xterm/headless`, `@xterm/addon-canvas`, `@xterm/addon-fit`, `@xterm/addon-unicode11`, `@xterm/addon-web-links`, `@fontsource/noto-sans-symbols-2`, `@azurity/pure-nerd-font`)
 
-- Versions: `@xterm/xterm` 5.5.0, `@xterm/headless` 5.5.0, `@xterm/addon-canvas` 0.7.0, `@xterm/addon-fit` 0.10.0, `@xterm/addon-unicode11` 0.9.0, `@xterm/addon-web-links` 0.11.0, `@fontsource/noto-sans-symbols-2` 5.3.0, `@azurity/pure-nerd-font` 3.0.5 (pinned in `container/studio/package.json`; `@xterm/headless` in `container/cockpit/package.json`)
+- Versions: `@xterm/xterm` 5.5.0, `@xterm/headless` 5.5.0, `@xterm/addon-canvas` 0.7.0, `@xterm/addon-fit` 0.10.0, `@xterm/addon-unicode11` 0.9.0, `@xterm/addon-web-links` 0.11.0, `@fontsource/noto-sans-symbols-2` 5.3.0, `@azurity/pure-nerd-font` 3.0.5 (pinned in `web/package.json`; `@xterm/headless` in `container/cockpit/package.json`)
 - License: MIT (`@xterm/*`, `@azurity/pure-nerd-font`); OFL-1.1 (`@fontsource/noto-sans-symbols-2`, Noto Sans Symbols 2)
 - Source: https://github.com/xtermjs/xterm.js, https://github.com/notofonts/noto-fonts, and https://github.com/ryanoasis/nerd-fonts
 - [verified: `package.json` license and repository fields in installed packages and `npm view` for `@xterm/addon-canvas@0.7.0`, `@xterm/addon-unicode11@0.9.0`, `@fontsource/noto-sans-symbols-2@5.3.0`, and `@azurity/pure-nerd-font@3.0.5`; 2026-11-24]
 
 ### esbuild (bundler used at build time, not in the image)
 
-- Version: 0.28.2 (`container/studio/package.json`, pinned)
+- Version: 0.28.2 (`web/package.json`, pinned)
 - License: MIT
 - Source: https://github.com/evanw/esbuild
 - Used only while the image is built, in a stage of its own: it bundles the Web Studio's own ES modules into the finished files of

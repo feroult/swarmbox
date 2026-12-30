@@ -179,11 +179,12 @@ USER root
 # with that owner; Nix itself is installed into the volume on first use by `swarmbox-stack setup`, not here.
 RUN install -d -o agent -g agent -m 755 /nix && install -d -m 755 /etc/nix
 
-# --- The Web Studio: a folder of finished files (container/studio/build.mjs). What makes it, npm's packages among it, stays in this stage ---
+# --- The Web Studio: a folder of finished files (web/build.mjs). What makes it, npm's packages among it, stays in this stage ---
+# The Studio is a client beside the box, outside this build's context: every build names its folder (podman build --build-context web=../web).
 FROM base AS studio
 WORKDIR /studio
 RUN mkdir assets
-COPY container/studio/package.json package.json
+COPY --from=web package.json package.json
 RUN npm install --no-audit --no-fund --cache /tmp/npm-build-cache
 
 # Full upstream JetBrains Mono WOFF2 webfonts (OFL-1.1, pinned by SHA-256) with complete box-drawing,
@@ -211,7 +212,7 @@ RUN curl -fsSL -o /tmp/mermaid.tgz "https://registry.npmjs.org/mermaid/-/mermaid
     test -s /studio/assets/mermaid.min.js && \
     rm -f /tmp/mermaid.tgz
 
-COPY container/studio/ ./
+COPY --from=web / ./
 RUN node build.mjs /studio-out
 
 FROM base

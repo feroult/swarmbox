@@ -13,7 +13,7 @@ sys.path[:0] = [os.path.join(ROOT, "container", "cli"), os.path.join(ROOT, "cont
 from swarmbox_cli import common, main  # noqa: E402
 
 TEXT = (".md", ".py", ".sh", ".mjs", ".js", ".html", ".nix", ".conf")
-WHERE = ("docs", os.path.join("container"))
+WHERE = ("docs", "container", os.path.join("..", "web"))
 # what the command of the host does by itself with the name of a group, and the pages that keep how a thing was before
 HOST = {"addon": {"prefetch", "status"}}
 SAID = re.compile(r"swarmbox ([a-z0-9-]+)((?: +(?:--?[a-zA-Z][a-z-]*|[a-z][a-z-]*(?:\|[a-z][a-z-]*)*))*)")
@@ -47,7 +47,7 @@ def code_of(rel, text):
 def files():
     for top in WHERE:
         for d, dirs, names in os.walk(os.path.join(ROOT, top)):
-            dirs[:] = [x for x in dirs if x not in ("node_modules", "__pycache__", "dist", "vendor")]
+            dirs[:] = [x for x in dirs if x not in ("node_modules", "__pycache__", "dist", "vendor", "tests")]
             for n in names:
                 if n.endswith(TEXT) or n == "swarmbox-host":
                     p = os.path.join(d, n)

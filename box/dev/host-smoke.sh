@@ -144,7 +144,7 @@ s_podman() {
 s_build() {
   t0=$(date +%s)
   # shellcheck disable=SC2086
-  P build $NOCACHE -t "$IMG" "$ROOT" >"$WORK/build.log" 2>&1 || { tail -n 8 "$WORK/build.log" >&2; return 1; }
+  P build $NOCACHE --build-context web="$ROOT/../web" -t "$IMG" "$ROOT" >"$WORK/build.log" 2>&1 || { tail -n 8 "$WORK/build.log" >&2; return 1; }
   HAVE_IMG=1
   printf ' [image %s]' "$(P image inspect -f '{{.Size}}' "$IMG" | awk '{ printf "%.0f MB", $1 / 1048576 }')" >"$WORK/info"
 }

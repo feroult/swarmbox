@@ -6,6 +6,8 @@ import os
 import re
 import subprocess
 
+WEB_TESTS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "web", "tests"))
+
 GUARDS = (
     "test_layout.py",
     "test_dockerfile.py",
@@ -15,6 +17,8 @@ GUARDS = (
 )
 
 AREAS = {
+    # every test of the pages (web/tests/fast)
+    "web": tuple(sorted(f for f in os.listdir(os.path.join(WEB_TESTS, "fast")) if re.match(r"test_.*\.(py|mjs)$", f))),
     "guards": GUARDS,
     "contracts": ("test_contracts.py",),
     "herdr": (
@@ -104,6 +108,7 @@ AREAS = {
         "test_voice_gpu.py",
         "test_voice_service.py",
         "test_voice_soak.py",
+        "test_voice_prepare.py",
         "test_voice_web.py",
     ),
     "host": (
@@ -350,17 +355,18 @@ PATH_RULES = (
     ("tests/support/bots/", "areas", ("bots", "sysop", "studio-sysop", "herdr")),
     ("tests/support/api/", "areas", ("core", "bots")),
     ("container/chat/", "areas", ("chat", "core")),
-    ("container/studio/sysoplive.js", "areas", ("herdr", "studio-sysop")),
-    ("container/studio/app/sysop-*", "areas", ("herdr", "studio-sysop")),
-    ("container/studio/app/i18n/sysop.js", "areas", ("herdr", "studio-sysop")),
-    ("container/studio/app.css", "areas", ("herdr", "studio-sysop")),
+    ("web/sysoplive.js", "areas", ("herdr", "studio-sysop")),
+    ("web/app/sysop-*", "areas", ("herdr", "studio-sysop")),
+    ("web/app/i18n/sysop.js", "areas", ("herdr", "studio-sysop")),
+    ("web/app.css", "areas", ("herdr", "studio-sysop")),
     ("container/scripts/swarmbox-browser.py", "areas", ("browser",)),
-    ("container/studio/browser.*", "areas", ("herdr", "browser")),
-    ("container/studio/app/settings-browser.js", "areas", ("herdr", "browser")),
-    ("container/studio/app/settings-mcp.js", "areas", ("herdr", "mcp")),
+    ("web/browser.*", "areas", ("herdr", "browser")),
+    ("web/app/settings-browser.js", "areas", ("herdr", "browser")),
+    ("web/app/settings-mcp.js", "areas", ("herdr", "mcp")),
     ("container/cockpit/", "areas", ("herdr",)),
     ("tests/support/cockpit/", "areas", ("herdr",)),
-    ("container/studio/", "areas", ("herdr", "gateway")),
+    ("web/tests/", "areas", ("web",)),
+    ("web/", "areas", ("web", "herdr", "gateway", "tabs")),
     ("container/host/", "areas", ("host",)),
     ("install.sh", "areas", ("host",)),
     ("cloudflare-setup.py", "areas", ("host",)),
@@ -425,7 +431,7 @@ PATH_RULES = (
     (".grype.yaml", "areas", ("guards",)),
 )
 
-_FAST_TEST_RE = re.compile(r"^tests/fast/(test_[^/]+\.py)$")
+_FAST_TEST_RE = re.compile(r"^(?:web/)?tests/fast/(test_[^/]+\.py)$")
 
 
 def normalize_path(path):

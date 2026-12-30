@@ -58,7 +58,7 @@ Voice shows each way's state here (ready, needs its pack with a Download button,
 
 - The addon: `swarmbox addon install voice` builds `whisper.cpp` inside the box (a few minutes, needs the network and the compiler of the image), downloads one multilingual Whisper model (`small`, about 490 MB, the fallback) and then Parakeet, the default recognizer (about 530 MB, see "Parakeet"). Nothing is in the image. It needs no login and no other addon.
 - On a box with an NVIDIA GPU ([gpu.md](gpu.md)), the GPU part of Whisper too, once Whisper is the recognizer: see "The GPU" below.
-- The microphone is part of the Web Studio (`container/studio/app/voice.js`, the choice of the way in `speech.js`), not of the addon.
+- The microphone is part of the Web Studio (`web/app/voice.js`, the choice of the way in `speech.js`), not of the addon.
 - The service, `swarmbox-speech`: a block of the box like the others, with no port, on `<run>/voice/voice.sock`. It starts when the addon is installed, ends when
   it is removed, and nothing else starts again with it. `swarmbox-speech restart` starts it again; its log is `speech.log`. Pages reach it at `/voice/v1/...`
   through the [gateway](gateway.md), and so does a paired device that may `talk`.

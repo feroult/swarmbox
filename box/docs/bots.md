@@ -45,7 +45,7 @@ it, so the last conversation is there when it is off. What changes something goe
 
 ## The Web Studio and the cockpit
 
-They know a bot only by this service. `studio/app/bot-link.js` and `cockpit/bot.mjs` follow the main bot, or the first one that talks when nobody was chosen,
+They know a bot only by this service. `web/app/bot-link.js` and `cockpit/bot.mjs` follow the main bot, or the first one that talks when nobody was chosen,
 and draw what it has. A page calls it by its name, and gets a turn being written only while it is open. While the service starts again the last view
 stays, as off. Settings has a row for each setting the bot has, also for one the page has no words for, and the choice of the main bot when there is more
 than one.

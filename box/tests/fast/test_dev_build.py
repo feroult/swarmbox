@@ -12,7 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT, FakePodman  # noqa: E402
+from helpers import ROOT, WEB, FakePodman  # noqa: E402
 
 SCRIPT = os.path.join(ROOT, "dev", "dev-build.sh")
 
@@ -72,6 +72,8 @@ class DevBuild(unittest.TestCase):
                 b = build_call(fp)   # the build uses the scratch file and the repository as its context
                 self.assertEqual(b[b.index("-f") + 1], os.path.join(sd, "Dockerfile"))
                 self.assertEqual(os.path.realpath(b[-1]), os.path.realpath(ROOT))
+                name, _, web = b[b.index("--build-context") + 1].partition("=")   # and the pages, which live beside the box
+                self.assertEqual((name, os.path.realpath(web)), ("web", os.path.realpath(WEB)))
             finally:
                 shutil.rmtree(sd, ignore_errors=True)
         with FakePodman() as fp:   # by default the scratch copy is removed

@@ -17,7 +17,7 @@ again: pages and telephones come back by themselves, and no block or agent notic
 1. **The name it was asked at.** `3030.example.com` is a preview, whatever the address says ([previews.md](previews.md)).
 2. **`/device/...`** is a paired device. Everything there is signed.
 3. **`/box/v1`, `/bots/v1`, `/voice/v1`, `/gateway/v1`** are the APIs of the box for its own pages. A page of another origin is refused.
-4. **Anything else** is a page of the Web Studio: a finished file of `container/studio/`, which the gateway gives with the rules of what a page may load
+4. **Anything else** is a page of the Web Studio: a finished file of `web/`, which the gateway gives with the rules of what a page may load
    ([web-terminal.md](web-terminal.md)).
 
 An API is passed on as it is: the gateway keeps no answer, retries nothing and reads only what it needs to judge. It writes the author of a request

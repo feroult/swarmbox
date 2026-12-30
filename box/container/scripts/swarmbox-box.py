@@ -811,6 +811,9 @@ def cmd_rebuild(a):
         say("building %s at %s (the box keeps running)" % (path, commit or "an unknown commit"))
         cmd = [PODMAN, "build", "--build-arg", "SWARMBOX_COMMIT=" + commit, "--build-arg", "SWARMBOX_ORIGIN_PATH=" + path,
                "--build-arg", "SWARMBOX_ORIGIN_COMMIT=" + commit, "-f", cf, "-t", BUILD_TAG]
+        web = os.path.join(os.path.dirname(ctx), "web")
+        if os.path.isdir(web):   # the Web Studio beside the box; a checkout from before that has it in the context
+            cmd += ["--build-context", "web=" + web]
         if no_cache:
             cmd.append("--no-cache")
         cmd.append(ctx)

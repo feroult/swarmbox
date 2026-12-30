@@ -17,7 +17,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from tabs_support import FakeHc, InProcessHc, claude_term, load_module  # noqa: E402
-from helpers import ROOT  # noqa: E402
+from helpers import ROOT, WEB  # noqa: E402
 
 mod = load_module()
 KEY = "sk-" + "a1B2c3D4e5F6g7H8i9J0"
@@ -1246,9 +1246,9 @@ class TestCommand(Base):
         self.assertNotIn(b"tmux", r.stdout)
 
 
-# The Studio's session lists (studio/app/tabs.js renderTabs) under Node, on a small DOM of plain objects: enough for the rows, their
+# The Studio's session lists (web/app/tabs.js renderTabs) under Node, on a small DOM of plain objects: enough for the rows, their
 # classes, attributes and text, and a focus.
-STUDIO_APP = os.path.join(ROOT, "container", "studio", "app")
+STUDIO_APP = os.path.join(WEB, "app")
 STUDIO_DOM = r"""
 class El {
   constructor(tag) {

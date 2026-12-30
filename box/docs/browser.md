@@ -153,7 +153,7 @@ browser; `profile` applies from the next start (`running-profile` in the runtime
 
 ### Settings > Browser
 
-The Studio's Settings has a Browser section (`studio/app/settings-browser.js`):
+The Studio's Settings has a Browser section (`web/app/settings-browser.js`):
 
 - **Mode**: isolated or shared. The change runs `swarmbox-mcp sync`, so the control shows a spinner until the agents have the new
   list. When the host sets a remote browser, a note says it wins over the mode.

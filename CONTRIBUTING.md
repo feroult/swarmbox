@@ -3,8 +3,8 @@
 SwarmBox is a Podman-based sandbox for running AI coding agents in auto-approve mode. The architecture is in `docs/design.md`
 and the index of the documentation in `docs/README.md`. Contributions are accepted under the Apache License 2.0 (`LICENSE`). Please follow `CODE_OF_CONDUCT.md`; report security problems as `SECURITY.md` says, not in a public issue; user-visible changes go in a fragment file under `changelog.d/` (see `changelog.d/README.md`).
 
-The repository has parts: `box/` (the box: everything this guide is about), `site/` (the website) and `mobile/` (the
-phone app: `mobile/README.md`). **Unless a line says otherwise, the paths and commands of this guide are those of `box/`: run them there (`cd box`).**
+The repository has parts: `box/` (the box: everything this guide is about), `web/` (the Web Studio: `web/AGENTS.md`), `mobile/` (the
+phone app: `mobile/README.md`) and `site/` (the website). **Unless a line says otherwise, the paths and commands of this guide are those of `box/`: run them there (`cd box`).**
 
 ## Safety first: never touch a live box
 
@@ -21,7 +21,7 @@ Tests and experiments run on a machine where someone may have a real SwarmBox ru
 ## Running the tests
 
 Tests are Python `unittest` scripts that need only Python 3 and the standard library. The suite is small on purpose: one test per
-behaviour or branch, no copies of the same case, no tests of wording in docs. They live in three folders by what they need
+behaviour or branch, no copies of the same case, no tests of wording in docs. They live in three folders by what they need, and those of the pages of the Web Studio in `web/tests/fast/`, run by the same runner
 (`tests/README.md` has the layout, the gating rules and how to add a test):
 
 - `tests/fast/`: no real herdr-core, browser, Podman or network, no long waits; fakes and a `mktemp` world. The default, and what `dev/check.sh` and the pre-push hook run.
@@ -112,8 +112,8 @@ agent's name appears anywhere else in the product.
 ## Adding a language
 
 The Web Studio and the agents' language setting share one list of languages (`docs/web-terminal.md`, "Language"). A new language is a
-table in every namespace of `container/studio/app/i18n/` with the same keys, `{placeholders}` and plural forms
-(`tests/fast/test_ui_i18n.py` checks it), and its code in `UI_LOCALES` (`container/studio/app/i18n.js`), in
+table in every namespace of `web/app/i18n/` with the same keys, `{placeholders}` and plural forms
+(`web/tests/fast/test_ui_i18n.py` checks it), and its code in `UI_LOCALES` (`web/app/i18n.js`), in
 `LANGUAGES` (`container/core/settings.mjs`), in `container/core/prompts.mjs` and `container/cockpit/words.mjs`, and in `container/addons/sysop/lib/swarmbox_sysop/language.py`.
 
 ## Releasing
@@ -144,7 +144,7 @@ sh dev/dev-build.sh            # tag swarmbox-test-img-<random>; then: podman rm
 ```
 
 which builds from a scratch copy of the `Dockerfile` that carries the apt override (see below); the product file is never changed.
-`SWARMBOX_IMAGE_BUILD=1 python3 tests/slow/test_image_build.py` builds and inspects it. To try a change in your own box without a release, run `swarmbox-box rebuild --from <checkout>` in the box (it needs `swarmbox warden on --dev` on the host once, Linux and WSL with systemd): the box builds the image from the checkout with its own Podman, hands it to the host's warden, which loads it laundered and resets the box on it, and puts the box back on the previous image when it does not come up (docs/warden-design.md). `swarmbox-box release` goes back to the published image. When the change touches the host script, run `swarmbox update --local` on the host: it shows the diff of the script and the support files and asks before it installs them. To see what a user sees when installing, `sh dev/install-preview.sh --isolated` builds the image and runs the real `| sh` installer into a throwaway home (its header lists the other options). To build by hand: `podman build -t localhost/swarmbox:local .`
+`SWARMBOX_IMAGE_BUILD=1 python3 tests/slow/test_image_build.py` builds and inspects it. To try a change in your own box without a release, run `swarmbox-box rebuild --from <checkout>` in the box (it needs `swarmbox warden on --dev` on the host once, Linux and WSL with systemd): the box builds the image from the checkout with its own Podman, hands it to the host's warden, which loads it laundered and resets the box on it, and puts the box back on the previous image when it does not come up (docs/warden-design.md). `swarmbox-box release` goes back to the published image. When the change touches the host script, run `swarmbox update --local` on the host: it shows the diff of the script and the support files and asks before it installs them. To see what a user sees when installing, `sh dev/install-preview.sh --isolated` builds the image and runs the real `| sh` installer into a throwaway home (its header lists the other options). To build by hand: `podman build --build-context web=../web -t localhost/swarmbox:local .`
 (then install it as the README Quick start shows: `podman run --rm localhost/swarmbox:local install --default claude --image localhost/swarmbox:local | sh`; `SWARMBOX_BIN_DIR=DIR` installs somewhere else). Tests-only variables: `SWARMBOX_TEST_SUPPORT_DIR` (where the script keeps its support files), `SWARMBOX_TEST_HOST_DIR` and `SWARMBOX_TEST_CONTAINERENV` (what `install` reads).
 
 Caveats when building inside a SwarmBox (nested rootless Podman 4.3.1):

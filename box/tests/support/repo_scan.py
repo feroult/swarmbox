@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from helpers import ROOT  # noqa: E402
+from helpers import REPO, ROOT  # noqa: E402
 
 BINARY = (".pyc", ".png", ".gif", ".jpg", ".ico", ".woff", ".woff2", ".gz", ".tar")
 _files = None
@@ -63,3 +63,8 @@ def read(rel, root=ROOT):
 def texts(root=ROOT):
     """{relative path: text} of every text file of the repository."""
     return {rel: t for rel in repo_files(root) for t in [read(rel, root)] if t is not None}
+
+
+def web_texts():
+    """{web/...: text} of the pages of the Web Studio, without their tests: the client the image carries, held to the same rules as the box."""
+    return {rel: t for rel in repo_files(REPO) if rel.startswith("web/") and not rel.startswith("web/tests/") for t in [read(rel, REPO)] if t is not None}

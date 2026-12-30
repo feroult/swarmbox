@@ -27,7 +27,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT  # noqa: E402
+from helpers import ROOT, WEB  # noqa: E402
 
 TABS_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-tabs.py")
 ATTACH_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-attach.sh")
@@ -728,7 +728,7 @@ assert.equal(n[0].preview, 'quota resets at 14:00 / then tell it to go on');
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_tab_references_in_a_reply_are_one_chip_each(self):
-        """studio/tabrefs.js: every way a reply names a tab resolves to the same tab, with its name as the page shows it (the replies of a real
+        """web/tabrefs.js: every way a reply names a tab resolves to the same tab, with its name as the page shows it (the replies of a real
         session wrote `t2`, t3, `1:shell` and "`escritorio` (t8)" in one conversation, and only some of them were highlighted)"""
         if not shutil.which("node"):
             self.skipTest("node is not installed")
@@ -754,10 +754,10 @@ assert.equal(show('swarmbox'), '[swarmbox]');
 assert.equal(show('- `9:escritorio`: fresh; and 7:gone'), '- [escritorio*]: fresh; and [gone*]', 'a numbered label of a tab this page never saw is still a chip, by its name');
 assert.equal(show('Agendado: em 1 minuto (2026-11-27 13:24), de novo às `14:05`'), 'Agendado: em 1 minuto (2026-11-27 13:24), de novo às <code:14:05>', 'a time is never a numbered label');
 assert.equal(show('**Resumo:** **swarmbox** e **`sabrina`** ok'), '<bold:Resumo:> [swarmbox] e [sabrina] ok', 'markdown bold renders cleanly and bold tab names become chips');
-""" % json.dumps(os.path.join(ROOT, "container", "studio", "tabrefs.js"))
+""" % json.dumps(os.path.join(WEB, "tabrefs.js"))
         p = subprocess.run(["node", "-e", js], capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
-        with open(os.path.join(ROOT, "container", "studio", "index.html"), encoding="utf-8") as f:
+        with open(os.path.join(WEB, "index.html"), encoding="utf-8") as f:
             html = f.read()
         self.assertLess(html.index('src="/tabrefs.js"'), html.index('src="/app.js"'), "the parser loads before the page that uses it")
 
@@ -772,7 +772,7 @@ assert.equal(show('**Resumo:** **swarmbox** e **`sabrina`** ok'), '<bold:Resumo:
     def test_every_module_of_the_cockpit_and_the_studio_parses(self):
         if not shutil.which("node"):
             self.skipTest("node not on PATH")
-        cockpit, studio = os.path.join(ROOT, "container", "cockpit"), os.path.join(ROOT, "container", "studio")
+        cockpit, studio = os.path.join(ROOT, "container", "cockpit"), WEB
         files = [os.path.join(d, n) for d, end in ((cockpit, ".mjs"), (studio, ".js"), (os.path.join(studio, "app"), ".js")) for n in sorted(os.listdir(d)) if n.endswith(end)]
         js = """
 import fs from 'node:fs';
@@ -1028,8 +1028,8 @@ assert.deepEqual(readSysopSnapshot([]).turns.map((t) => t.same_as_prev), [false,
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_sysop_chat_and_worktrees_ui_action_rendering(self):
-        worktrees_js = os.path.join(ROOT, "container", "studio", "app", "worktrees.js")
-        sysop_chat_js = os.path.join(ROOT, "container", "studio", "app", "sysop-chat.js")
+        worktrees_js = os.path.join(WEB, "app", "worktrees.js")
+        sysop_chat_js = os.path.join(WEB, "app", "sysop-chat.js")
         js = r"""
 import assert from 'node:assert/strict';
 
@@ -1150,7 +1150,7 @@ assert.equal(uiFallback.find((e) => e.className === 'turn-ui-cmd-label').textCon
 
 
     def test_close_tab_asks_about_a_worktree_with_pending_work(self):
-        app_dir = os.path.join(ROOT, "container", "studio", "app")
+        app_dir = os.path.join(WEB, "app")
         js = r"""
 import assert from 'node:assert/strict';
 class FakeEl {

@@ -1,7 +1,7 @@
 """Shared helpers for the tests.
 
 ROOT is the box's folder (box/ of the repository) and REPO the repository itself, wherever the tests are run from: the box's code,
-tests and docs live under ROOT; README.md, AGENTS.md, the policy files, .github/ and the other products (site/, mobile/) under REPO.
+tests and docs live under ROOT; README.md, AGENTS.md, the policy files, .github/ and the other products (web/, site/, mobile/) under REPO.
 
 FakePodman is a fake `podman` that records its calls and answers from a script, so a test can run repository code
 that calls podman without a real container. Use it as a context manager:
@@ -56,6 +56,7 @@ if len(os.path.realpath(tempfile.gettempdir())) > 40 and os.path.isdir("/tmp"):
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 REPO = os.path.dirname(ROOT)
+WEB = os.path.join(REPO, "web")   # the Web Studio, a client of the box: its pages, and the tests of them in web/tests
 
 DEFAULTS_FILE = os.path.join(ROOT, "container", "host", "DEFAULTS")
 

@@ -13,7 +13,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT  # noqa: E402
+from helpers import REPO, ROOT, WEB  # noqa: E402
 
 
 def read(name):
@@ -57,6 +57,17 @@ class Image(unittest.TestCase):
         self.assertEqual([i for i in INS if i.startswith("USER ")][-1], "USER agent")
         self.assertIn("WORKDIR /home/agent", INS)
 
+    def test_every_build_of_the_image_names_the_folder_of_the_pages(self):
+        """Without it `COPY --from=web` has nothing to copy, and the build fails."""
+        seen = 0
+        for path in (".github/workflows/ci.yml", ".github/workflows/release.yml", "box/dev/dev-build.sh", "box/dev/host-smoke.sh", "CONTRIBUTING.md"):
+            with open(os.path.join(REPO, path), encoding="utf-8") as f:
+                for line in f:
+                    if re.search(r"\b(?:podman|P) build .*-t ", line) and "dev/test-image" not in line:
+                        seen += 1
+                        self.assertIn("--build-context web=", line, path)
+        self.assertGreaterEqual(seen, 6)
+
     def test_every_block_is_copied_whole_beside_the_library_it_imports(self):
         # a module that was imported and missing from the COPY: the image built, and the program crashed on start (ERR_MODULE_NOT_FOUND)
         for block in ("api", "core", "chat", "bots", "t3", "gateway", "speech", "cockpit"):
@@ -68,6 +79,8 @@ class Image(unittest.TestCase):
         self.assertIn('CMD ["serve"]', INS)
         self.assertIn("COPY container/entrypoint.sh /usr/local/lib/swarmbox/bin/swarmbox-entrypoint", CODE)
         for i in INS:
+            if i.startswith("COPY --from=web "):
+                self.assertTrue(os.path.exists(os.path.join(WEB, i.split()[2].lstrip("/"))), i)
             if i.startswith("COPY ") and "--from=" not in i:
                 for src in [p for p in i.split()[1:] if not p.startswith("--")][:-1]:
                     full = os.path.join(ROOT, src)

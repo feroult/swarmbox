@@ -12,7 +12,7 @@ fills it, with or without a prompt; a shell tab leaves it blank.
 
 The same for every agent, with nothing asked of it:
 
-- **Typed or pasted in the Studio's terminal** (`studio/app/prompt-capture.js`, fed by `sendPtyInput`): the page sees every key it
+- **Typed or pasted in the Studio's terminal** (`web/app/prompt-capture.js`, fed by `sendPtyInput`): the page sees every key it
   sends. Printable text and pastes are the prompt; Backspace, Ctrl+U, Ctrl+C, `\` then Enter, Alt+Enter and Ctrl+J edit it. A key
   that makes it unsure (Esc, an arrow, Home, Tab, a recalled prompt) makes the page read the agent's input box on the screen at Enter
   instead: the cursor is in it, so its line, and the lines of the same box above, are the prompt once the frame and the prompt mark

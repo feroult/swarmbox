@@ -72,7 +72,11 @@ def run_inproc(*args, env=None):
 
 
 def on_disk(layer):
-    return sorted("%s/%s" % (layer, f) for f in os.listdir(os.path.join(TESTS, layer)) if re.match(r"test_.*\.(py|mjs)$", f))
+    out = []
+    for base, prefix in ((TESTS, ""), (areas.WEB_TESTS, "web/")):
+        d = os.path.join(base, layer)
+        out += sorted("%s%s/%s" % (prefix, layer, f) for f in (os.listdir(d) if os.path.isdir(d) else ()) if re.match(r"test_.*\.(py|mjs)$", f))
+    return out
 
 
 def fake_tests(files):
@@ -411,11 +415,11 @@ class Runner(unittest.TestCase):
 
     def test_a_studio_sysop_change_selects_the_studio_sysop_tests(self):
         fast = on_disk("fast")
-        for path in ("container/studio/app/sysop-chat.js", "container/studio/app.css",
-                     "container/studio/app/i18n/sysop.js", "container/studio/sysoplive.js"):
+        for path in ("web/app/sysop-chat.js", "web/app.css",
+                     "web/app/i18n/sysop.js", "web/sysoplive.js"):
             selected, _, fallback = areas.resolve_changed([path], fast)
             self.assertFalse(fallback, path)
-            self.assertIn("fast/test_sysop_labels.py", selected, path)
+            self.assertIn("web/fast/test_sysop_labels.py", selected, path)
 
     def test_loop_clean_tree_domain_edit_test_edit_and_since(self):
         base_tests = {

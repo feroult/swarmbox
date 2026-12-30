@@ -1,7 +1,7 @@
 """A box that runs for weeks: what the Studio and the sysop keep for each tab and each goal follows what is live (100 come and go, the size is the live
 count). What a block keeps of a program is in test_api_run.mjs, and a multiplexer that stays down in test_core_wire.mjs.
 
-The Sysop panel (studio/app/sysop-chat.js) over the small fake document of test_sysop_labels.py; the sysop's autoname.py and summary.py with fake
+The Sysop panel (web/app/sysop-chat.js) over the small fake document of test_sysop_labels.py; the sysop's autoname.py and summary.py with fake
 tabs, in a temporary folder.
 Run with: python3 -W error tests/fast/test_long_session.py
 """
@@ -15,9 +15,10 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT  # noqa: E402
+from helpers import ROOT, WEB  # noqa: E402
+sys.path.append(os.path.join(WEB, "tests", "fast"))   # test_sysop_labels: the small page of the panel
 
-STUDIO = os.path.join(ROOT, "container", "studio")
+STUDIO = WEB
 SYSOP_LIB = os.path.join(ROOT, "container", "addons", "sysop", "lib")
 if SYSOP_LIB not in sys.path:
     sys.path.insert(0, SYSOP_LIB)

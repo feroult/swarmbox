@@ -325,7 +325,7 @@ Cost (2 GB image, section 9): about 32 s into the throwaway store plus 9 s into 
 
 ### 5.4 The build in the box
 
-`swarmbox-box rebuild [--from PATH]` builds like `dev/dev-build.sh`, with the nested Podman. The scratch Containerfile adds
+`swarmbox-box rebuild [--from PATH]` builds like `dev/dev-build.sh`, with the nested Podman and `web/` of the checkout as a second context. The scratch Containerfile adds
 `APT::Sandbox::User "root"` after the first `FROM` (needed for apt in a nested rootless build), **and removes it in a last step**, so
 the image matches a host build (`dev/dev-build.sh` leaves `99swarmbox-dev-sandbox` in the image). It writes `ORIGIN`, then
 `podman save --format oci-archive` straight into the socket after the `load` line, with no file in between. The build's layer

@@ -157,8 +157,8 @@ LEGIT_PHRASES = [
 LEGIT_FILES = [
     ("box/container/addons/sysop/lib/**", "the sysop serves tools to an LLM over MCP: mcpserver.py, model.py, policy.py, audit.py, service.py, ipc.py"),
     ("box/container/addons/sysop/README.md", "the tools of the sysop's brain"),
-    ("box/container/studio/app/chat*.js", "the page of the Chat: an agent's tool calls are cards of its conversation"),
-    ("box/container/studio/chat-catalog.js", "the catalogue of those cards"),
+    ("web/app/chat*.js", "the page of the Chat: an agent's tool calls are cards of its conversation"),
+    ("web/chat-catalog.js", "the catalogue of those cards"),
     ("box/tests/slow/test_chat_browser.py", "the test of that page"),
     ("box/container/chat/**", "the Chat: an agent's tool calls are items of its conversation"),
     ("box/container/addons/*/agent/chat.mjs", "an agent addon's chat adapter: the tool calls of its LLM"),
@@ -183,6 +183,8 @@ LEGIT_FILES = [
     ("box/tests/fast/test_command_bot.py", "the script of a brain's calls, as sysop_support.py takes it"),
     ("box/tests/e2e/command.mjs", "the smallest MCP server: its `tools/list`"),
     ("box/container/cli/swarmbox_cli/mcp.py", "the tools of an MCP server: a word of that protocol"),
+    ("web/tests/fast/test_sysop_*.py", "tests of the panel of the sysop: the same records, drawn"),
+    ("web/tests/fast/test_chat_page.py", "the test of the page of the Chat: tool calls as cards"),
     ("box/tests/*/test_sysop_*.py", "tests of the sysop: the tools of its brain, the records of their calls ({\"tool\": ...})"),
     ("box/tests/support/fixtures/sysop/**", "the fake `claude` that calls the sysop's MCP tools from a script"),
     ("box/container/scripts/swarmbox-mcp-lazy.py", "an MCP server's tools, listed and called by an LLM's agent: the proxy starts the server at the first tool call"),
@@ -192,13 +194,13 @@ LEGIT_FILES = [
     ("box/docs/mcp.md", "the box's MCP servers: the tools they give the agents' LLMs"),
     ("box/container/scripts/swarmbox-browser.py", "the shared Chromium starts at an agent's first browser tool call (an MCP tool of chrome-devtools)"),
     ("box/docs/browser.md", "the shared Chromium starts at an agent's first browser tool call (an MCP tool of chrome-devtools)"),
-    ("box/container/studio/browser.*", "the Browser page: each step is an MCP tool an agent called (its name, arguments and answer)"),
-    ("box/container/studio/app/i18n/browser.js", "the Browser page's words: an agent's browser tool call (an MCP tool)"),
+    ("web/browser.*", "the Browser page: each step is an MCP tool an agent called (its name, arguments and answer)"),
+    ("web/app/i18n/browser.js", "the Browser page's words: an agent's browser tool call (an MCP tool)"),
     ("box/tests/fast/test_browser*.py", "tests of the Browser page and the journal of the agents' MCP tool calls"),
     ("box/tests/fast/test_mcp_*.py", "tests of swarmbox-mcp: the tools/list and tools/call of MCP"),
     ("box/tests/support/mcp_fake.py", "a fake remote MCP server: its tools/list and tools/call"),
     ("box/tests/support/scripted_model.mjs", "a fake of the API of OpenAI: its tools and tool_calls"),
-    ("box/container/studio/app/settings-mcp.js", "Settings > MCP: the tools each MCP server offers the agents' LLMs (its test lists them)"),
+    ("web/app/settings-mcp.js", "Settings > MCP: the tools each MCP server offers the agents' LLMs (its test lists them)"),
 ]
 
 
@@ -309,7 +311,7 @@ def scan_old_names(files):
 
 # ---- 2. the default names ------------------------------------------------------------------------------------------------------------
 
-PRODUCT_ROOTS = ("box/Dockerfile", "box/cloudflare-setup.py", "box/container/", "box/dev/", ".github/", "box/tests/")
+PRODUCT_ROOTS = ("box/Dockerfile", "box/cloudflare-setup.py", "box/container/", "box/dev/", ".github/", "box/tests/", "web/")
 DEFAULTS = "box/container/host/DEFAULTS"
 FIXTURES = "box/tests/support/fixtures/"
 

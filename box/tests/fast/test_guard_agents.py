@@ -28,7 +28,7 @@ import repo_scan  # noqa: E402
 from helpers import ROOT  # noqa: E402
 
 ADDONS = os.path.join(ROOT, "container", "addons")
-SCOPE = ("Dockerfile", "install.sh", "cloudflare-setup.py", "container/")
+SCOPE = ("Dockerfile", "install.sh", "cloudflare-setup.py", "container/", "web/")
 
 _spec = importlib.util.spec_from_file_location("swarmbox_agents", os.path.join(ROOT, "container", "scripts", "swarmbox_agents.py"))
 REG = importlib.util.module_from_spec(_spec)
@@ -42,7 +42,7 @@ ALLOW = [
      "an example in the usage and in a message of the host, which cannot read the box's registry"),
     ("container/scripts/swarmbox-addon.sh", r"\(for example claude\)", "an example in the usage of swarmbox-addon"),
     ("container/scripts/swarmbox-install.sh", r"later, for example claude\)", "an example in the usage of the installer"),
-    ("container/studio/app/i18n/settings.js", r"^\s*addon_desc_\w+: ",
+    ("web/app/i18n/settings.js", r"^\s*addon_desc_\w+: ",
      "the addon's DESCRIPTION translated for Settings; an addon without one shows its addon.conf DESCRIPTION"),
     ("container/t3/t3.mjs", r"^const OTHERS = \[", "T3 Code's own names for the ways it runs agents by itself, which are off in a new T3"),
     ("container/addons/sysop/lib/swarmbox_sysop/digest.py", r'"claude\.md", "agents\.md"',
@@ -88,7 +88,7 @@ class TheRepository(unittest.TestCase):
     def setUp(self):
         self.names = agent_names(repo_env())
         self.agent_addons = sorted(set(self.names.values()))
-        self.texts = repo_scan.texts()
+        self.texts = dict(repo_scan.texts(), **repo_scan.web_texts())
 
     def test_the_registry_has_the_agents_this_guard_protects(self):
         for n in ("claude", "claude-code", "agy", "antigravity", "opencode"):

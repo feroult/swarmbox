@@ -12,13 +12,18 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT  # noqa: E402
+from helpers import ROOT, WEB  # noqa: E402
 
 TESTS = os.path.join(ROOT, "tests")
 
 
 def names(layer):
     return sorted(f for f in os.listdir(os.path.join(TESTS, layer)) if f.endswith(".py"))
+
+
+def test_path(name):
+    """The file of a name as the runner prints it: fast/x.py, or web/fast/x.py for a test of the pages."""
+    return os.path.join(WEB, "tests", name[len("web/"):]) if name.startswith("web/") else os.path.join(TESTS, name)
 
 
 def read(*parts):
@@ -32,6 +37,9 @@ class Layout(unittest.TestCase):
             stray = [f for f in os.listdir(os.path.join(TESTS, sub)) if re.match(r"test_.*\.py$", f)]
             self.assertEqual(stray, [], "test files belong in tests/fast or tests/slow, not in tests/%s" % sub)
         self.assertEqual(set(n for n in names("fast") if n.startswith("test_")) & set(names("slow")), set(), "one file, one layer")
+        of_web = [f for f in os.listdir(os.path.join(WEB, "tests", "fast")) if f.startswith("test_")]
+        self.assertEqual([f for f in of_web if os.path.exists(os.path.join(TESTS, "fast", f))], [], "a name is one file: --only and the areas go by it")
+        self.assertEqual([d for d in os.listdir(os.path.join(WEB, "tests")) if d != "fast"], [], "what starts a box or a browser is in box/tests")
         for layer in ("fast", "slow"):
             for f in names(layer):
                 if f.startswith("test_"):
@@ -63,15 +71,16 @@ class Layout(unittest.TestCase):
         # renaming or deleting a test that guards a past bug must be a decision, so the ledger has to be changed with it.
         import ast
         ledger = read("tests", "regressions.md")
-        ids = re.findall(r"`((?:fast|slow)/test_\w+\.py(?:::\w+){1,2})`", ledger)
+        ids = re.findall(r"`((?:web/)?(?:fast|slow)/test_\w+\.py(?:::\w+){1,2})`", ledger)
         self.assertGreater(len(ids), 60, "the ledger lists the tests that guard the bugs of version 1")
-        for name, title in re.findall(r"`((?:fast|slow)/test_\w+\.mjs)::([^`]+)`", ledger):
-            self.assertIn("test('%s'" % title, read("tests", name), "%s: no such test: %s" % (name, title))
+        for name, title in re.findall(r"`((?:web/)?(?:fast|slow)/test_\w+\.mjs)::([^`]+)`", ledger):
+            with open(test_path(name), encoding="utf-8") as f:
+                self.assertIn("test('%s'" % title, f.read(), "%s: no such test: %s" % (name, title))
         tree = {}
         for i in sorted(set(ids)):
             path, *rest = i.split("::")
             if path not in tree:
-                with open(os.path.join(TESTS, path), encoding="utf-8") as f:
+                with open(test_path(path), encoding="utf-8") as f:
                     tree[path] = {c.name: {m.name for m in c.body if isinstance(m, ast.FunctionDef)}
                                   for c in ast.parse(f.read()).body if isinstance(c, ast.ClassDef)}
             self.assertIn(rest[0], tree[path], "%s: no such class" % i)

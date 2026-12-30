@@ -1,6 +1,6 @@
 # Web terminal
 
-The box serves its terminals in a browser: the **Web Studio**, a folder of pages (`container/studio/`) with no server of its own. The
+The box serves its terminals in a browser: the **Web Studio**, a folder of pages (`web/`) with no server of its own. The
 [gateway](gateway.md) gives the files, and the pages are a client of the box as any other: all they show and do goes through the APIs of the
 [core](core.md) and of the [bots](bots.md). The terminals are herdr-core's (`hc`), so they survive closing the page. It is on by default; the
 gateway listens on `127.0.0.1:<WEB_PORT>` of your machine, port 7681 unless you change it. `swarmbox url` prints
@@ -44,7 +44,7 @@ answer, `Alt+W` wake every quiet agent of the list, `Alt+A` a new agent, `Alt+N`
 command palette; `Alt+B` the sidebar, `Alt+U` the usage, `Alt+P` the previews, `Alt+,` the settings, `Alt+H` the earlier prompts to the
 agent of the tab; `Alt+S` the sysop panel, `Alt+Shift+S` the sysop in center focus, `Alt+M` the sysop's Now view, `Alt+G` type a goal;
 `Alt+T` the next theme, `Alt+=` / `Alt+-` / `Alt+0` the font size. The same keys work with any keyboard layout (the page matches the
-physical key). They come from one table (`studio/app/shortcuts.js`): the cheat sheet in Settings › System lists them all, and the status
+physical key). They come from one table (`web/app/shortcuts.js`): the cheat sheet in Settings › System lists them all, and the status
 bar shows the ones that fit with an *All shortcuts* link to it.
 
 **Command palette** (`Ctrl+K`, `Cmd+K` or `Alt+K`): one fuzzy search over the open tabs (jump to one), the parked sessions (wake one),
@@ -64,7 +64,7 @@ saved in the box and its path typed into the terminal.
 ## The phone's keyboard
 
 The terminal keeps one size: the on-screen keyboard goes over it and never resizes the PTY, so an agent's screen is not redrawn (and
-nothing reflows) each time the keyboard comes or goes (`studio/app/kb-overlay.js`). While the keyboard is up the terminal slides up so
+nothing reflows) each time the keyboard comes or goes (`web/app/kb-overlay.js`). While the keyboard is up the terminal slides up so
 the rows by the cursor stay in view above it, the bottom of the screen by default, where a coding agent's prompt is; the rows it covers
 come back when it goes down; the font stays too (the short window the keyboard leaves is not a turned phone). The row of terminal keys,
 pinned by its button, goes over the terminal the same way. A Sysop approval floats over the bottom of the terminal, above the dock. A
@@ -73,10 +73,10 @@ arrows and Enter, **Paste** (the clipboard's text as a bracketed paste, or its i
 its *Paste* bubble).
 
 Backspace held on the phone's keyboard keeps deleting until it is let go, one character at a time and, after a second, faster and faster
-(`studio/app/hold-backspace.js`). iOS repeats the key only in a field with text before the caret, so there the terminal's hidden textarea
+(`web/app/hold-backspace.js`). iOS repeats the key only in a field with text before the caret, so there the terminal's hidden textarea
 keeps a filler of zero-width spaces: the system deletes from it, and each deletion goes to the terminal. Single taps always take one.
 
-A tap on the terminal (`studio/app/terminal-tap.js`) opens the link it is on, and never brings the keyboard then. In an agent's tab the
+A tap on the terminal (`web/app/terminal-tap.js`) opens the link it is on, and never brings the keyboard then. In an agent's tab the
 keyboard comes only for a tap on its input box: from the top of the box the cursor is in to the foot of the screen, the last four rows
 always; on the rest of the screen, or scrolled further up, a tap does nothing. In a shell a tap anywhere brings it.
 
@@ -88,17 +88,17 @@ opens then (within 3 seconds, unless something else was touched).
 
 herdr-core's replay, which a page gets when it is loaded or reconnects, keeps a hyperlink's words and colour and drops where it goes. The
 page takes it from the agent's transcript (the core's view `screens/links`; Claude Code and Codex): coloured words that are
-the label of a link in its answers go where that link goes (`studio/app/answer-links.js`). A label written with several targets is told
+the label of a link in its answers go where that link goes (`web/app/answer-links.js`). A label written with several targets is told
 apart by its order on the screen.
 
-What opens looks like a link (`studio/app/link-marks.js`): in an agent's tab the addresses, the absolute paths the box has and the links of
+What opens looks like a link (`web/app/link-marks.js`): in an agent's tab the addresses, the absolute paths the box has and the links of
 the answers are underlined, and take the theme's bright blue where the program left them in the default colour. No icon: it would cover a
 character or push the columns of the line. A relative name (`main.py`) opens with a tap but is not marked, or half of a coding
 agent's screen would be underlined. A full-screen program gets the colour and no underline (xterm.js hides it there).
 
 ## Selecting text on a phone
 
-A long press on the terminal opens the selection view (`studio/app/term-select.js`): the terminal's text, scrollback included, laid over
+A long press on the terminal opens the selection view (`web/app/term-select.js`): the terminal's text, scrollback included, laid over
 it row for row in its font, as plain text the phone selects natively (handles, magnifier, the system's Copy). What is copied, from that
 menu or the view's Copy button, goes through the same smart copy as a desk's selection (soft wraps and the agents' boxes undone). The view
 is a still of the terminal: Cancel, Esc, a copy from its button or another tab leaves it, and so does a plain tap on its text, which brings
@@ -110,7 +110,7 @@ shows: its bar is always whole, under the header. Nothing frames the view, since
 
 ## On a phone's Home Screen
 
-The Studio installs as an app (`studio/manifest.webmanifest`): Chrome's menu › Install app on Android or a computer, Share › Add to Home
+The Studio installs as an app (`web/manifest.webmanifest`): Chrome's menu › Install app on Android or a computer, Share › Add to Home
 Screen on an iPhone. It opens at `/` in its own window, with no address bar, and every page of the Studio links the same manifest, so
 the app is the same wherever it was added from. Behind Cloudflare Access ([cloudflare.md](cloudflare.md)) the manifest is fetched with
 the page's cookies (`crossorigin="use-credentials"`), or Access would answer it with its login page and the phone would add a plain
@@ -146,8 +146,8 @@ The box has two, in Settings › SwarmBox › Language, the settings `language.p
 **Interface** is the language of the Studio's words: `Auto` lets each browser show its own language (English when it is not a supported
 one), `English` or `Português (Brasil)` makes every device show that one; changing it reloads the page. **Language with Agents** is the
 language of the prompts the Studio's buttons type and of the Sysop; its default, `Same as interface`, is the interface's choice, or with
-`Auto` the browser that opened the Studio last. The words are in `studio/app/i18n/<namespace>.js`, both languages side by side
-(`tests/fast/test_ui_i18n.py` checks that they have the same keys).
+`Auto` the browser that opened the Studio last. The words are in `web/app/i18n/<namespace>.js`, both languages side by side
+(`web/tests/fast/test_ui_i18n.py` checks that they have the same keys).
 
 ## When the box does not answer
 
@@ -187,11 +187,11 @@ card when they are open in a tab of their own. A panel opened while the box is a
 - Every answer of the box carries `X-SwarmBox-Instance`, which the gateway writes. An answer without it (a proxy's error, a sign-in page) is
   not the box's, so the page goes on waiting. Nothing that stands before the box needs to know of any of this.
 
-The code is `studio/app/box-call.js` (`box-host.js` and `page-box.js` for the other pages) and, in the box, `container/api/requests.mjs`.
-`tests/fast/test_box_calls.py` lists the few requests that may go around it.
+The code is `web/app/box-call.js` (`box-host.js` and `page-box.js` for the other pages) and, in the box, `container/api/requests.mjs`.
+`web/tests/fast/test_box_calls.py` lists the few requests that may go around it.
 
 The terminal dims while its connection is down, and typing waits: a key pressed then is not kept, and the card says so. When only one
-terminal is down and the box answers, the notice is over that terminal instead. The code is `studio/app/connection.js`: a part of the
+terminal is down and the box answers, the notice is over that terminal instead. The code is `web/app/connection.js`: a part of the
 page that needs to say that the box is away uses it, not words of its own.
 
 ## Restart and rebuild

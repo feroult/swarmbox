@@ -4,7 +4,7 @@ import http from 'node:http';
 import { test } from 'node:test';
 import { createPreviewProxy } from '../../container/gateway/previews.mjs';
 import { createPreviewRoutes } from '../../container/gateway/routes.mjs';
-import { addressHere, previewsHere } from '../../container/studio/app/previews-here.js';
+import { addressHere, previewsHere } from '../../../web/app/previews-here.js';
 import { assert } from '../support/core/kit.mjs';
 import { send, world as gateway } from '../support/gateway/kit.mjs';
 

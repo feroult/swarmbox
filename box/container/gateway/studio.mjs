@@ -1,4 +1,4 @@
-// The Web Studio as the box gives it: a folder of finished files, the same for everybody (container/studio/build.mjs makes it). Nothing here knows what a
+// The Web Studio as the box gives it: a folder of finished files, the same for everybody (web/build.mjs makes it). Nothing here knows what a
 // page shows: it asks the APIs of the box for all of it, at this same address.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';

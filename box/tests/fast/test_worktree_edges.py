@@ -15,11 +15,11 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT  # noqa: E402
+from helpers import ROOT, WEB  # noqa: E402
 from test_worktree import WorktreeCase, git, run_wt, wt  # noqa: E402
 
 HERDR = os.path.join(ROOT, "container", "web", "herdr")
-APP = os.path.join(ROOT, "container", "studio", "app")
+APP = os.path.join(WEB, "app")
 
 
 class EdgeCase(WorktreeCase):

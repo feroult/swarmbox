@@ -2,7 +2,7 @@
 // Run with: node --test tests/fast/test_gateway_studio.mjs
 import test from 'node:test';
 import zlib from 'node:zlib';
-import { build, entriesOf, named } from '../../container/studio/build.mjs';
+import { build, entriesOf, named } from '../../../web/build.mjs';
 import { assert, fs, path, send, tempDir, world } from '../support/gateway/kit.mjs';
 
 const HTML = { accept: 'text/html,*/*' };

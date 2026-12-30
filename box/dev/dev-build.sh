@@ -3,7 +3,7 @@
 #
 # There, apt inside a build fails with a setgroups error unless APT::Sandbox::User "root"; is set. That line is a
 # property of this development box, not of the product, so it goes into a SCRATCH copy of the Dockerfile (a mktemp
-# directory outside the repository) and never into ./Dockerfile. The build context stays the repository.
+# directory outside the repository) and never into ./Dockerfile. The build context stays box/, with ../web beside it.
 #
 # Usage: dev/dev-build.sh [--tag swarmbox-test-<name>] [--keep-scratch] [--dry-run] [--no-cache]
 #                         [--build-arg K=V]... [--dockerfile FILE]
@@ -59,5 +59,5 @@ fi
 COMMIT=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)
 [ -n "$COMMIT" ] && [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ] && COMMIT="$COMMIT-dirty"
 # shellcheck disable=SC2086  # EXTRA is a list of options built above
-podman build --build-arg SWARMBOX_COMMIT="$COMMIT" $EXTRA -f "$SCRATCH/Dockerfile" -t "$TAG" "$ROOT"
+podman build --build-arg SWARMBOX_COMMIT="$COMMIT" --build-context web="$ROOT/../web" $EXTRA -f "$SCRATCH/Dockerfile" -t "$TAG" "$ROOT"
 echo "$TAG"

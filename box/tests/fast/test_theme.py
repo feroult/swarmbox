@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT, REPO  # noqa: E402
+from helpers import ROOT, REPO, WEB  # noqa: E402
 
 
 def read(*parts):
@@ -29,8 +29,8 @@ class OneLook(unittest.TestCase):
 
 
 def web_theme():
-    """the xterm colors of the Purple Glow theme of the Web Studio (container/studio/app/themes.js)"""
-    text = read("container", "studio", "app", "themes.js")
+    """the xterm colors of the Purple Glow theme of the Web Studio (web/app/themes.js)"""
+    text = read(WEB, "app", "themes.js")
     m = re.search(r"'purple-glow': \{.*?xterm: \{(.*?)\}", text, re.S)
     assert m, "the Purple Glow xterm theme of app/themes.js was not found"
     return dict(re.findall(r"(\w+): '(#[0-9a-fA-F]{6})'", m.group(1)))

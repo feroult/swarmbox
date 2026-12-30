@@ -63,6 +63,7 @@ import threading
 import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+WEB_TESTS = "../web/tests"   # the tests of the pages, which run the blocks of the box too
 SYSOP = "container/addons/sysop/lib/swarmbox_sysop/"
 VOICE = "container/addons/voice/lib/swarmbox_voice/"
 CORE, API, BOTS, T3, GATEWAY = "container/core/", "container/api/", "container/bots/", "container/t3/", "container/gateway/"
@@ -441,11 +442,11 @@ def make_plan(root, count, seed, only):
 
 def test_files(root):
     found = []
-    for p in sorted(glob.glob(os.path.join(root, "tests", "**", "test_*.*"), recursive=True)):
+    for p in sorted(p for tests in ("tests", WEB_TESTS) for p in glob.glob(os.path.join(root, tests, "**", "test_*.*"), recursive=True)):
         if not p.endswith((".py", ".mjs")):
             continue
         rel = os.path.relpath(p, root)
-        if rel.split(os.sep)[1] == "e2e":
+        if rel.split(os.sep)[-2] == "e2e":
             continue
         found.append(rel)
     return found
@@ -473,7 +474,7 @@ def text_with_helpers(root, rel, cache):
     for mod in sorted(set(IMPORT.findall(text))):
         if mod == "helpers":   # every test imports it, and it names the host script: following it would select every file
             continue
-        for folder in ("tests/support", "tests/fast", "tests/slow"):
+        for folder in ("tests/support", "tests/fast", "tests/slow", WEB_TESTS + "/fast"):
             cand = "%s/%s.py" % (folder, mod)
             if cand != rel and os.path.isfile(os.path.join(root, cand)):
                 parts.append(text_with_helpers(root, cand, cache))
@@ -631,9 +632,10 @@ def make_slots(root, n, work):
         base = os.path.join(work, "slot%d" % i)
         repo = os.path.join(base, "repo")
         shutil.copytree(root, repo, ignore=ignore, symlinks=True)
-        contracts = os.path.join(os.path.dirname(os.path.abspath(root)), "contracts")     # box-v1, read by the tests beside the box
-        if os.path.isdir(contracts):
-            shutil.copytree(contracts, os.path.join(base, "contracts"), symlinks=True)
+        for name in ("contracts", "web"):     # what the tests read beside the box
+            beside = os.path.join(os.path.dirname(os.path.abspath(root)), name)
+            if os.path.isdir(beside):
+                shutil.copytree(beside, os.path.join(base, name), ignore=ignore, symlinks=True)
         os.makedirs(os.path.join(base, "tmp"), exist_ok=True)
         os.makedirs(os.path.join(base, "home"), exist_ok=True)
         slots.put({"repo": repo, "tmp": os.path.join(base, "tmp"), "home": os.path.join(base, "home")})
@@ -705,7 +707,7 @@ def cmd_run(args):
     for m in plan:
         if m["file"] not in mapping:
             mapping[m["file"]] = [t for t in covering_tests(args.root, m["file"], durations, override)
-                                  if args.layer == "all" or t.split("/")[1] == args.layer]
+                                  if args.layer == "all" or t.split("/")[-2] == args.layer]
     extra_env = dict(kv.split("=", 1) for kv in args.env)
     print("%d mutants planned, %d already done, %d to run, %d jobs" % (len(plan), len(done), len(todo), args.jobs), flush=True)
     if not todo:

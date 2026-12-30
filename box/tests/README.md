@@ -9,6 +9,7 @@ tests/
   fast/               no real herdr-core, browser, Podman or network, no long waits. The default. dev/check.sh and the pre-push hook run it.
   slow/               integration: a pty, Podman, the image. Skips with a message when a program is missing.
   e2e/                whole boxes in nested Podman with the real agents (manual, never in a default run; its README)
+../web/tests/fast/    the tests of the pages of the Web Studio: fast ones, collected by this runner as web/fast/... (--area web)
   support/            helpers.py (FakePodman and friends), *_support.py, areas.py, fixtures/, reap_run.py, runner.py, macos.list
 ```
 
@@ -31,7 +32,7 @@ sh dev/test-slow.sh fast                # fast in the same offline, read-only co
 sh dev/check.sh                         # shellcheck + the fast tests in a clean environment (also run by the pre-push hook)
 ```
 
-`loop` maps uncommitted changes (or `--since <ref>`) through `support/areas.py` to matching `fast/` tests plus the static guards; edits to shared infrastructure or unmapped files fall back to the full `fast` suite, and a clean tree runs only the guards. Pass `--no-fail-fast` to keep running after a failure. `--area` accepts `guards`, `herdr`, `sysop`, `studio-sysop` (the Studio's sysop chat, CSS and words), `voice`, `host`, `tabs`, `start`, `worktree`, `addons`, `chat`, `core`, `stack`, `release`, and `runner`. `--fail-fast` stops scheduling and terminates running jobs on the first failing file.
+`loop` maps uncommitted changes (or `--since <ref>`) through `support/areas.py` to matching `fast/` tests plus the static guards; edits to shared infrastructure or unmapped files fall back to the full `fast` suite, and a clean tree runs only the guards. Pass `--no-fail-fast` to keep running after a failure. `--area` accepts `guards`, `web` (all the tests of the pages), `herdr`, `sysop`, `studio-sysop` (the Studio's sysop chat, CSS and words), `voice`, `host`, `tabs`, `start`, `worktree`, `addons`, `chat`, `core`, `stack`, `release`, and `runner`. `--fail-fast` stops scheduling and terminates running jobs on the first failing file.
 
 On Linux the runner splits the fast files into units (a file, a group of its classes, or the methods of one long class) and starts the longest first. It plans them from the
 durations of the last runs, which every forked file reports per class and per test: they are kept in `$XDG_CACHE_HOME/swarmbox-tests/timings.json`

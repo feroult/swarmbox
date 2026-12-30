@@ -4,7 +4,7 @@ Status: implemented; this page keeps the decisions that hold in the code today a
 
 The code is `container/addons/sysop/lib/swarmbox_sysop/` (the service, the MCP server, the model, automations, sessions, the
 feed of the sessions, summaries), the agents' `agent/chat.mjs` (how each one is closed and read) and `agent/agent.conf`, and `container/bots/goals/`,
-its side of the bots service ([bots.md](bots.md)), by which every client knows it (in the Web Studio, `studio/app/sysop-chat.js`).
+its side of the bots service ([bots.md](bots.md)), by which every client knows it (in the Web Studio, `web/app/sysop-chat.js`).
 
 ## Why a CLI brain behind MCP
 
@@ -85,11 +85,11 @@ happens, in order and resumable, with no polling hop between the model and the s
   connects gets the goal's events so far, compacted (consecutive deltas of one block merged, which loses nothing), then the live ones. A
   reloaded page, a phone, a restarted service lose nothing.
   Under backpressure a block's deltas are joined for that client; nobody blocks or buffers without bound.
-- **Pacing** (`paceLive` in `studio/app/sysop-chat.js`). The deltas come unevenly: free text in a steady ~30 chunks a second, a call's
+- **Pacing** (`paceLive` in `web/app/sysop-chat.js`). The deltas come unevenly: free text in a steady ~30 chunks a second, a call's
   arguments smoothly with one model and in bursts with another (a whole reply in 0.1 s), thinking as a hidden block that can last seconds. So
   the page reveals a burst at a steady rate that catches up within a few hundred milliseconds, and shows "thinking" from a thinking block's
   start.
-- **Following a run** (`studio/app/sysop-follow.js`). A `run` that is allowed sends `typing` (the tab, an agent or a shell) just before it
+- **Following a run** (`web/app/sysop-follow.js`). A `run` that is allowed sends `typing` (the tab, an agent or a shell) just before it
   types: the send's check and the settled screen that `call.end` waits for take up to several seconds. On a phone, a page that gets it live
   with the Sysop's sheet up closes the sheet and shows that tab, its newest lines. A desktop never moves (its panel sits beside the
   terminal), nor does a replay, a schedule's or trigger's run, or a hidden page.

@@ -1,6 +1,8 @@
 """Architectural guard: a block of the box (docs/core.md) reaches another one by its API only. It does not import its files, does not open what it
 keeps on disk, and only the terminals' block speaks to the multiplexer.
 
+The Web Studio (web/) is a client: it imports nothing outside its folder, and no block imports it.
+
 What still does is in KNOWN, which may only get shorter: a new name fails, and so does one that is no longer true.
 
 Run: python3 tests/fast/test_guard_blocks.py
@@ -18,7 +20,7 @@ import repo_scan  # noqa: E402
 BLOCKS = (
     ("container/core/", "core"),
     ("container/chat/", "chat"),
-    ("container/studio/", "studio"),
+    ("web/", "studio"),
     ("container/cockpit/", "cockpit"),
     ("container/gateway/", "gateway"),
     ("container/speech/", "speech"),
@@ -74,7 +76,12 @@ def crossings(files):
         body = code(rel, text)
         if rel.endswith((".mjs", ".js")):
             for to in IMPORT_JS.findall(body):
-                other = block_of(posixpath.normpath(posixpath.join(posixpath.dirname(rel), to)))
+                # the paths of the box are its own and those of web/ the repository's: box/ is where the two differ
+                to = re.sub(r"^(?:\.\./|box/)", "", posixpath.normpath(posixpath.join(posixpath.dirname(rel), to)))
+                if mine == "studio" and not to.startswith("web/"):
+                    found.add((rel, "leaves its folder"))
+                    continue
+                other = block_of(to)
                 if other and other != mine:
                     found.add((rel, "imports " + other))
         elif rel.endswith(".py"):
@@ -92,7 +99,7 @@ def crossings(files):
 
 class Blocks(unittest.TestCase):
     def test_no_block_reaches_into_another_but_where_it_is_known(self):
-        found = crossings({rel: repo_scan.read(rel) for rel in repo_scan.repo_files() if rel.startswith("container/")})
+        found = crossings({rel: repo_scan.read(rel) for rel in repo_scan.repo_files() if rel.startswith("container/")} | repo_scan.web_texts())
         self.assertEqual(sorted(found - KNOWN), [], "ask the other block by its API (docs/core.md)")
         self.assertEqual(sorted(KNOWN - found), [], "no longer true: take it out of KNOWN")
 
@@ -102,6 +109,10 @@ class Blocks(unittest.TestCase):
             ("container/core/a.mjs", "import { x } from '../chat/engine.mjs';", ["imports chat"]),
             ("container/core/a.mjs", "import { x } from './files.mjs';\n// from '../chat/engine.mjs'", []),
             ("container/cockpit/a.mjs", "const m = await import('../core/ids.mjs');", ["imports core"]),
+            ("web/app/a.js", "import { x } from '../../box/container/core/ids.mjs';", ["leaves its folder"]),
+            ("web/app/a.js", "import { x } from '../../contracts/x.js';", ["leaves its folder"]),
+            ("web/app/a.js", "import { x } from '../tabrefs.js';", []),
+            ("container/gateway/a.mjs", "import { x } from '../../../web/build.mjs';", ["imports studio"]),
             ("container/addons/sysop/lib/a.py", "import swarmbox_tabs_base", ["imports terminals"]),
             ("container/addons/voice/a.py", "from swarmbox_sysop import store", ["imports bots"]),
             ("container/core/a.mjs", "spawn('hc', ['ls'])", ["speaks to the multiplexer"]),

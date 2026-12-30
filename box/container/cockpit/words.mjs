@@ -2,7 +2,7 @@
 //
 // The language is the setting `language.people` of the box. `auto` there means "each device its own", and a terminal's own language is its locale:
 // LC_ALL, else LC_MESSAGES, else LANG; pt* gives pt-BR, anything else en-US.
-// pt-BR follows the Studio's glossary (studio/app/i18n/index.js): "a box", aba, Configurações; shell, prompt and worktree stay in English.
+// pt-BR follows the Studio's glossary (web/app/i18n/index.js): "a box", aba, Configurações; shell, prompt and worktree stay in English.
 //
 // t('key', { name: 'x' }) fills {name}; a key missing from pt-BR falls back to en-US, and one missing from both is shown as itself.
 
