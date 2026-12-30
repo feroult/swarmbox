@@ -418,7 +418,8 @@ def _status_parts(cwd, upstream=False):
     "/"), and with upstream=True the upstream and the counts against it (`# branch.ab +A -B`, only while the upstream exists).
     An untracked folder that holds only worktrees of the repository is left out: nested worktrees are nobody's uncommitted work.
     None when git status fails."""
-    args = ["-c", "core.quotePath=false", "status", "--porcelain=v2", "--branch"] + ([] if upstream else ["--no-ahead-behind"])
+    # no optional lock: a look never stands in the way of an agent that commits at that moment
+    args = ["--no-optional-locks", "-c", "core.quotePath=false", "status", "--porcelain=v2", "--branch"] + ([] if upstream else ["--no-ahead-behind"])
     r = _git(cwd, *args, check=False)
     if r.returncode != 0:
         return None

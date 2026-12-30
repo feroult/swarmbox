@@ -139,7 +139,7 @@ def git_state(path):
         head = subprocess.run([GIT, "-C", path, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10)
         if head.returncode != 0:
             return None
-        st = subprocess.run([GIT, "-C", path, "status", "--porcelain"], capture_output=True, text=True, timeout=20)
+        st = subprocess.run([GIT, "--no-optional-locks", "-C", path, "status", "--porcelain"], capture_output=True, text=True, timeout=20)
         return {"head": head.stdout.strip(), "dirty": bool(st.stdout.strip()) if st.returncode == 0 else None}
     except (OSError, subprocess.TimeoutExpired):
         return None

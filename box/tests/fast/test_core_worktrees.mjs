@@ -9,13 +9,7 @@ import { agentsIn, ask, assert, fakeTabs, fs, path, programs, serve, tempDir, un
 
 const PROGRAM = fileURLToPath(new URL('../../container/scripts/swarmbox-worktree.py', import.meta.url));
 const WHO = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-/** Again while another git has the index: the core looks at a worktree when it likes, and `git status` takes the lock for a moment. */
-function git(dir, ...a) {
-  for (let n = 0; ; n += 1) {
-    try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', env: { ...process.env, ...WHO }, stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch (err) { if (n > 50 || !/index\.lock/.test(err.stderr)) throw err; }
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-  }
-}
+const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', env: { ...process.env, ...WHO } }).trim();
 
 // one repository with a commit, copied for each world; and the program, warm
 const base = tempDir();
@@ -130,6 +124,17 @@ describe('worktrees', { concurrency: 8 }, () => {
     await until(() => !fs.existsSync(a.path));
     await until(() => w.tabs.rows.length === 0);
     assert.deepEqual(await w.told('worktree.merge_failed'), []);
+  });
+
+  test('a look at a worktree writes nothing in its index: an agent may commit at that moment', async (t) => {
+    const w = await world(t);
+    const { path: dir } = await w.made('calc');
+    const index = path.resolve(dir, git(dir, 'rev-parse', '--git-path', 'index'));
+    fs.utimesSync(path.join(dir, 'a.txt'), 1, 1); // git would write what it learnt of it
+    const was = fs.statSync(index);
+    assert.equal((await w.by('status', dir)).dirty, false);
+    const now = fs.statSync(index);
+    assert.deepEqual([now.ino, now.mtimeMs], [was.ino, was.mtimeMs]);
   });
 
   test('a turn that ends while the one before is looked at is looked at too', async (t) => {
