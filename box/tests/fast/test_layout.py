@@ -4,6 +4,7 @@ What the folders mean is in tests/README.md. These checks keep the layout from r
 needs a slow one, the macOS list made of real fast files, and the pins of dev/test-image/Containerfile equal to the root Dockerfile.
 Run: python3 tests/fast/test_layout.py
 """
+import ast
 import os
 import re
 import subprocess
@@ -96,6 +97,7 @@ class Layout(unittest.TestCase):
         listed = [ln.split("#")[0].strip() for ln in read("tests", "support", "push.list").splitlines()]
         listed = [x for x in listed if x]
         self.assertEqual(sorted(set(listed)), sorted(listed), "a name twice in support/push.list")
+        self.assertLessEqual(len(listed), 16, "each name is a debt: make a test cheaper before one more waits for the push")
         files, classes = runner.push_tier()
         self.assertEqual(sorted((files | set(classes)) - set(fast_test_names())), [], "support/push.list names nonexistent file(s)")
         self.assertEqual(sorted(files & set(areas.GUARDS)), [], "a guard runs in every loop and commit")
@@ -106,6 +108,21 @@ class Layout(unittest.TestCase):
             have = {c for c, _ in table}
             self.assertEqual(sorted(out - have), [], "%s: no such class" % name)
             self.assertTrue(have - out, "%s: every class waits: name the file" % name)
+
+    def test_no_fast_test_sleeps_for_a_time(self):
+        """A pause under half a second may show that something does not happen; what does happen is waited for (support/waiting.py, until() of support/api/kit.mjs)."""
+        long = []
+        for name in fast_test_names():
+            here = os.path.join(TESTS, "fast", name)
+            with open(here if os.path.exists(here) else test_path("web/fast/" + name), encoding="utf-8") as f:
+                text = f.read()
+            if name.endswith(".py"):      # not what is in a string: a program that hangs on purpose
+                found = [(n.lineno, n.args[0].value) for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Call) and getattr(n.func, "attr", getattr(n.func, "id", "")) == "sleep"
+                         and n.args and isinstance(n.args[0], ast.Constant)] if "sleep(" in text else []
+            else:
+                found = [(text.count("\n", 0, m.start()) + 1, int(m[1]) / 1000) for m in re.finditer(r"await sleep\((\d+)\)", text)]
+            long += ["%s:%d sleeps %g s" % (name, line, s) for line, s in found if s >= 0.5]
+        self.assertEqual(long, [])
 
     def test_no_path_rule_is_shadowed_by_shared_infra_or_an_earlier_rule(self):
         seen = []

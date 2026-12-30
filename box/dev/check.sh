@@ -124,6 +124,7 @@ if [ "$DO_TESTS" = 1 ]; then
         skipped=$(sed -n 's/^SKIPPED \([0-9][0-9]*\) of .*/\1/p' "$out" | tail -n 1)
         [ -n "$skipped" ] || skipped=$(sed -n 's/.* \([0-9][0-9]*\) skipped.*/\1/p' "$out" | awk '{s += $1} END {print s + 0}')
         ok "tests: $total"
+        grep '^over budget' "$out" | sed 's/^/     note: /'
         [ "$skipped" = 0 ] || say "     note: $skipped test(s) were skipped here; CI installs dash and busybox and runs them (the slow tests: sh dev/test-slow.sh)"
     else
         test_pid=

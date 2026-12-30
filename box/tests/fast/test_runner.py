@@ -331,8 +331,10 @@ class Runner(unittest.TestCase):
         folder, env = fake_tests({"test_nap.py": nap, known: nap})
         self.addCleanup(shutil.rmtree, folder, True)
         for budget, code in ((60, 0), (0.05, 0), (0.001, 1)):
-            with mock.patch.object(runner_mod, "BUDGET_S", budget), mock.patch.object(runner_mod, "OVER_BUDGET", 10):
+            with mock.patch.object(runner_mod, "BUDGET_S", budget), mock.patch.object(runner_mod, "OVER_BUDGET", 10), \
+                    mock.patch.object(runner_mod, "SUITE_S", 0.0001 if budget > 1 else 60):
                 p = run_inproc(env=env)
+            self.assertEqual("over budget: the fast files took" in p.stdout, budget > 1, "all of them together: said, and no failure")
             self.assertEqual([p.returncode, "test_nap.py took" in p.stdout], [code, budget < 1], p.stdout)
             self.assertNotIn("%s took" % known, p.stdout, "it waits for the push: it is not held to the time of a commit")
 

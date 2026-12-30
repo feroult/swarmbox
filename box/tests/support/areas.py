@@ -556,7 +556,8 @@ def _naming(rel):
         return lambda src, text: rx.search(text)
     if len(parts) == 2:
         rx = re.compile(r"(?<![\w-])%s(?![\w-])" % name + (r"|(?m:^\s*(?:import|from)\s[\w, ]*\b%s\b)" % re.escape(parts[-1][:-3]) if rel.endswith(".py") else ""))
-        return lambda src, text: rx.search(text)
+        word = os.path.splitext(parts[-1])[0]
+        return lambda src, text: word in text and rx.search(text)      # the search alone is slow where the word is not
     folder = "/".join(parts[:-1]) + "/"
     far = re.compile(r"(?<![\w-])%s(?:/|['\"], *['\"])%s(?![\w-])" % (re.escape(parts[-2]), name))
     near = re.compile(r"\./%s(?![\w-])|['\"]%s['\"]" % (name, name))

@@ -58,7 +58,8 @@ A test that leaks a process is a bug in that test: end children in `addCleanup`.
 Targets: `fast` (`box/tests/fast/` + `web/tests/fast/`, ~290 files) runs in parallel, offline, with a read-only root file system, and stays green even under heavy CPU load because tests wait for the effect they check rather than fixed wall-clock sleeps.
 
 **Time is a budget.** A fast file has 2 seconds. The runner names the ones over it at the end, and fails when one takes 4 times that. The files
-named in `support/push.list` are not held to it (`fast/test_layout.py` checks that every entry exists and that every fast file belongs to an area).
+named in `support/push.list` are not held to it (`fast/test_layout.py` checks that every entry exists and that every fast file belongs to an area). That list has a length it may not
+pass. A whole `fast` run says so too when its files together take more than `SUITE_S` (`support/runner.py`): no single file is slow, and the suite is. `dev/check.sh` shows both.
 
 **JavaScript.** A block written in JavaScript has its fast tests in JavaScript: `tests/fast/test_*.mjs` (and `../web/tests/fast/test_*.mjs`), with `node:test`, collected by the same runner
 (`sh tests/run.sh --only test_core_rules.mjs` runs one).
@@ -102,7 +103,7 @@ never part of `all` ([e2e/README.md](e2e/README.md)).
    from helpers import ROOT  # noqa: E402
    ```
    (`helpers` brings the clean environment; a file that does not use it has `import clean_env`. `fast/test_layout.py` checks it.)
-3. Use `support/helpers.py` (`ROOT`, `FakePodman`, ...) and the `*_support.py` of the area; fixtures live in `support/fixtures/`. Never sleep for a fixed time: `support/waiting.py` has `wait_until(fn, seconds)`. a guard that reads every file of the repository uses `support/repo_scan.py` (one `git ls-files`, each file read once).
+3. Read "A fast and stable test" below. Fixtures live in `support/fixtures/`; a guard that reads every file of the repository uses `support/repo_scan.py` (one `git ls-files`, each file read once).
 4. Name no default name, image repository or version as a literal (read `container/host/DEFAULTS`: `fast/test_guard_names.py` enforces it).
 5. Run it alone, with `--werror`, and with `--repeat 3` for anything with processes or timing; then `sh tests/run.sh`.
 6. If it must run on macOS (bash 3.2 as `/bin/sh`, a fake podman), add its file name to `support/macos.list`. That list is the only place CI reads.
@@ -111,18 +112,32 @@ CI (`.github/workflows/ci.yml`): `linux` runs fast (also in the dash and busybox
 `arm64` build the image and run `slow/smoke_image.py`; the scheduled `browser` job runs the whole slow suite with the gate set; `real-addons`
 installs the addons for real. `fast/test_workflows.py` keeps both workflows honest.
 
-## Tests that do not flake
+## A fast and stable test
 
-A test that passes on a quiet machine and fails on a loaded one is a bug of the test. What was found and fixed in this suite, as the rules to follow:
+**In memory first, and one real test for each blind spot.** Call the function, with a fake of what is outside it. What memory cannot show (the
+process starts, a signal reaches it, git really merges) gets one test of its own, not one in each file. Starting a program is what costs:
 
-- Wait for the effect, not for a duration: `support/waiting.py` `wait_until(fn, seconds)`. Where a service writes two things one after the other (the
-  state file of a goal, then its audit line), wait for the LAST one. A supervisor that starts a child in the background is not started yet when its readiness
-  marker appears.
-- Do not assert an exact split of work between threads or readers of a socket (`5` and `5`): a slow one changes it. Assert the sum.
-- A file that is cut and rewritten (the log trimmer) is empty for a moment: wait for the finished content, not for the size.
-- End what the test starts in `addCleanup`, with the same environment that started it.
-- Check a new test the way a loaded CI runner would: `taskset -c 0,1 sh tests/run.sh --only test_x.py --repeat 20` while four `python3 -c 'while True: pass'`
-  (started by you, stopped by PID) run on the same two cores.
+| What a test starts | CPU, about | Instead |
+| --- | --- | --- |
+| Node | 70 ms | import the module in a `.mjs` test; the pages of the Studio share one Node (`_node_host.mjs`) |
+| Python | 30 ms | import it, or `support/run_program.py` (a whole program in this process); asked many times by others: `support/warm.py` |
+| git, sh, sed, jq | 1 ms each | nothing for a few; a loop of hundreds is a finding, often about the product |
+| a service of the box | seconds | the fakes of its area: `support/*_support.py`, `support/<block>/kit.mjs`; one real start per service |
+
+**Wait for the effect, never for a duration.** `support/waiting.py` `wait_until(fn, seconds)`, and `until(fn)` of `support/api/kit.mjs`. A pause is only for showing that
+something does *not* happen: keep it under half a second (`fast/test_layout.py` checks it), with the clock injected or the constant shortened.
+
+What made tests of this suite fail one time in a hundred:
+
+- The first sign is not the last. A socket file is there before anybody listens (`waiting.listening`), a pid file before its text, the state of a goal before its audit
+  line, a cut log before its new content. Wait for the last thing that is written.
+- A deadline of the product, shortened to milliseconds, runs out on a loaded machine. Shorten only the one the test is about; leave the others long.
+- Who does the work is not fixed (`5` and `5` between two threads): assert the sum. Nor is the order of two processes.
+- What a test started and did not end holds a pipe or a port of the next one: `addCleanup`, with the environment that started it. A free port is asked for, not chosen.
+- The machine is not the test's: no size of `/tmp`, no program that only your box has.
+
+**Before you commit it:** `sh tests/run.sh --only FILE --repeat 20`, then the same with one core for four of them:
+`taskset -c 0,1 sh tests/run.sh --only FILE --repeat 20 -j 8`. And break the product on purpose once: a test that stays green guards nothing.
 
 ## The regression ledger
 

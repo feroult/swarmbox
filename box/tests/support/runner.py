@@ -73,6 +73,8 @@ JS_REPORTER = os.path.join(HERE, "js_reporter.mjs")
 # fails. What takes longer by its nature is in support/push.list, and is not part of `commit`.
 BUDGET_S = float(os.environ.get("SWARMBOX_TEST_BUDGET") or 2)
 OVER_BUDGET = 4
+# All the fast files together: a suite gets slow by a hundred files that each take a little more. Said, never a failure: it depends on the machine.
+SUITE_S = 160.0
 PUSH_LIST = os.path.join(HERE, "push.list")
 LAYERS = ("fast", "slow", "e2e")
 SELECTORS = ("fast", "commit", "loop", "slow", "smoke", "all", "e2e", "macos")
@@ -1380,6 +1382,8 @@ def main(argv, memory=None):
                 " (FAIL)" if far else "", name, max_s, work_s, shards, BUDGET_S))
         else:
             sys.stdout.write("over budget%s: %s took %.1f s, a fast file has %g s\n" % (" (FAIL)" if far else "", name, max_s, BUDGET_S))
+    if o["sel"] in (None, "fast") and not o["only"] and not o["area"] and o["repeat"] == 1 and total_s > SUITE_S * busy:
+        sys.stdout.write("over budget: the fast files took %.0f s together, they have %g s (--timing 20 names the slowest)\n" % (total_s, SUITE_S))
     if o["timing_set"]:
         show_timing = o["timing"]
     elif o["verbose"]:
