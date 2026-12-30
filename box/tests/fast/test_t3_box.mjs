@@ -1,7 +1,7 @@
 // The sessions of the box in T3 Code: the bridge between the real core, with the real Chat engine and a fake agent, and a T3 that behaves as the real
 // one (tests/support/t3). What is written on either side is on the other once.
 import { describe, test } from 'node:test';
-import { answering, doing, opening, say } from '../support/core/kit.mjs';
+import { answering, ask, doing, opening, say } from '../support/core/kit.mjs';
 import { boxAndT3 } from '../support/t3/box.mjs';
 import { assert, sleep, texts, tools, until } from '../support/t3/kit.mjs';
 
@@ -135,6 +135,16 @@ test('a session that is closed leaves the list of T3, and a thread T3 deleted is
   t3.threads.set(t.id, t);
   await api.act(s.id, 'actions', doing('close'));
   await until(() => u.settled, 'the thread at rest');
+});
+
+test('a session renamed in the box is renamed in T3, and the other way round', async () => {
+  const s = await open('to be named', { title: 'First name' });
+  const t = await t3.of('to be named');
+  await t.over();
+  await api.patch(`/v1/sessions/${s.id}`, ask({ title: 'Second name' }));
+  await until(() => t.title === 'Second name', 'the name in T3');
+  t3.names(t.id, 'Third name');
+  await until(async () => (await api.session(s.id)).title === 'Third name', 'the name in the box');
 });
 
 test('a session opened with no message has its thread, and what is written later goes on in it', async () => {

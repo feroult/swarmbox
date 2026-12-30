@@ -1,6 +1,7 @@
 // The rules of the bridge of T3 Code (container/t3/bridge.mjs, acp.mjs) between conversations written here and a T3 that behaves as the real one: what
 // happens when both sides do something at the same moment. With real sessions and bots it is in test_t3_box.mjs, test_t3_fall.mjs and test_t3_bots.mjs.
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
 import { describe, test } from 'node:test';
 import { message, step } from '../../container/t3/shape.mjs';
 import { assert, serve, sleep, tempDir, texts, tools, until } from '../support/t3/kit.mjs';
@@ -41,7 +42,14 @@ class Side extends EventEmitter {
   start() { for (const t of this.talks) this.emit('change', t); }
   stop() { this.removeAllListeners(); }
   talk(key, more) { const t = new Talk(this, key, more); this.talks.push(t); return t; }
-  async open({ model, text }) { const talk = this.ready || this.talk(`new-${this.talks.length}`, { model }); return { talk, name: await talk.say(text) }; }
+  async open({ model, text, folder, made, crowd }) {
+    this.asked = { folder, made };
+    const where = this.others ? await crowd(this.others) : 'same';
+    if (!where) return null;
+    this.asked.where = where;
+    const talk = this.ready || this.talk(`new-${this.talks.length}`, { model, folder, ...(this.place ? { place: this.place, folder: this.place.folder } : {}) });
+    return { talk, name: await talk.say(text) };
+  }
 }
 
 async function world(t, before = () => {}, times = {}) {
@@ -285,6 +293,106 @@ test('a conversation in its terminal is left there when the turn is stopped or t
   await th.over(next);
   await sleep(20);
   assert.deepEqual([next.forms.length, talk.said, talk.did.some(([what]) => what === 'back')], [1, [], false]);
+});
+
+test('a thread is in the worktree of its conversation, told between two turns', async (t) => {
+  const { begun } = await world(t);
+  const at = { folder: '/wt/one', branch: 'one', base: 'main' };
+  const { talk, th } = await begun('a', { place: at });
+  await until(() => th.place, 'the worktree');
+  assert.deepEqual([th.place, th.cwd, th.session !== null], [at, '/wt/one', true]);
+  const turn = await th.say('long work');
+  const x = await until(() => talk.all.find((e) => e.words === 'long work'));
+  talk.place = null;
+  talk.now();
+  await sleep(40);
+  assert.deepEqual([turn.over, th.place], [null, at], 'not while it works');
+  talk.says(x, 'done', true);
+  await until(() => !th.place, 'its project');
+  assert.deepEqual([th.cwd, th.sessions, talk.did.some(([what]) => what === 'stop' || what === 'clear')], ['/work', 1, false]);
+});
+
+test('a name given on one side is that of the other, once', async (t) => {
+  const { t3, begun } = await world(t);
+  const given = [];
+  const { talk, th } = await begun('a', { rename: async function rename(title, by) { given.push([title, by]); this.title = title; } });
+  const was = (s) => until(() => th.title === s, `the name ${s} in T3`);
+  t3.names(th.id, 'a');
+  talk.title = 'from the box';
+  talk.now();
+  await was('from the box');
+  t3.told({ id: th.id, title: 'a', naming: false, sequence: 1 }); // told late
+  t3.names(th.id, ' from T3 ');
+  await until(() => given.length === 1);
+  t3.names(th.id, 'from T3', { naming: true });
+  t3.names(th.id, 'found by T3');
+  await until(() => given.length === 2);
+  await sleep(20);
+  assert.deepEqual([given, talk.title], [[['from T3', 'person'], ['found by T3', 'program']], 'found by T3']);
+});
+
+test('a name T3 found does not take the place of one a person gave in the box', async (t) => {
+  const { t3, W, begun } = await world(t);
+  const { talk, th } = await begun('a', { rename: async () => { throw refusal('named_by_a_person'); } });
+  t3.names(th.id, 'a', { naming: true });
+  t3.names(th.id, 'found by T3');
+  await until(() => W.lines.some((l) => /a name was not taken/.test(l)));
+  await th.over(await th.say('two'));
+  talk.title = 'mine';
+  talk.now();
+  await until(() => th.title === 'mine');
+});
+
+test('a thread whose conversation is over leaves a worktree that is gone, and stays in one that is not', async (t) => {
+  const { begun } = await world(t);
+  const dirs = ['a', 'b'].map((k) => { const d = `${tempDir(t)}/${k}`; fs.mkdirSync(d); return d; });
+  const [a, b] = await Promise.all(dirs.map((folder, i) => begun(`k${i}`, { place: { folder, branch: 'x', base: 'main' } })));
+  await until(() => a.th.place && b.th.place);
+  fs.rmdirSync(dirs[0]);
+  for (const { talk } of [a, b]) { talk.gone = true; talk.now(); }
+  await until(() => !a.th.place, 'the project of the first');
+  await sleep(30);
+  assert.equal(b.th.place.folder, dirs[1]);
+});
+
+test('a T3 that takes no folder is asked some times, the log says it once, and the thread goes on', async (t) => {
+  const { t3, W, begun } = await world(t, () => {}, { retry: 1 });
+  t3.refusesPlaces = true;
+  const { th } = await begun('a', { place: { folder: '/wt/one', branch: 'one', base: 'main' } });
+  await until(() => W.lines.some((l) => /does not take its folder: no such command/.test(l)), 'the line');
+  await th.over(await th.say('two'));
+  await sleep(40);
+  assert.deepEqual([th.reply, W.lines.filter((l) => /its folder/.test(l)).length], ['re: two', 1]);
+});
+
+test('a thread T3 began in a worktree it made says the branch it is from, and is not moved', async (t) => {
+  const { side, t3, begin } = await world(t);
+  t3.makes = { '/wt/t3': { base: 'develop' } };
+  side.place = { folder: '/wt/t3', branch: 't3/first', base: 'develop' };
+  const th = begin({ cwd: '/wt/t3' });
+  await th.over(await th.say('go'));
+  await sleep(20);
+  assert.deepEqual([side.asked, th.place], [{ folder: '/wt/t3', made: { base: 'develop' }, where: 'same' }, undefined]);
+});
+
+test('where others work the person says where the new agent does; who gives up opens nothing', async (t) => {
+  const { side, begin } = await world(t);
+  side.others = [{ agent: 'm2' }, { agent: 'm2' }];
+  const no = begin();
+  const left = await no.say('go');
+  await until(() => left.form, 'the form');
+  assert.match(left.form.message, /^Two works in this folder already/);
+  no.answer(null);
+  await no.over(left);
+  assert.deepEqual([texts(left), side.talks.length], ['_Not sent._', 0]);
+  side.place = { folder: '/wt/own', branch: 'own', base: 'main' };
+  const th = begin();
+  const turn = await th.say('go');
+  await until(() => turn.form, 'the form');
+  th.answer({ choice: 'Its own worktree' });
+  await th.over(turn);
+  await until(() => th.place, 'its worktree');
+  assert.deepEqual([side.asked.where, th.place.branch], ['own', 'own']);
 });
 
 test('a stop is of the turn that runs; T3 that goes down closes its sessions too, and stops nobody', async (t) => {

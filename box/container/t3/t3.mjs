@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson, writeJson } from '../api/files.mjs';
+import { Server } from './server.mjs';
 
 const CALL_MS = 60000;
 const HOLD_MS = 10000;   // a server that lasted this long did start
@@ -14,11 +15,13 @@ export const PROVIDER = 'swarmbox';
 const OTHERS = ['codex', 'claudeAgent', 'cursor', 'grok', 'opencode', 'antigravity', 'githubCopilot', 'kiro', 'muse', 'pi', 'fx'];
 
 /** Settings of T3 with the box as an agent of it. What the person chose stays. */
-export function settingsWith(had, { socketPath, stdio, agents = '' }) {
+export function settingsWith(had, { socketPath, stdio, agents = '', worktrees = null }) {
   const instances = { ...((had || {}).providerInstances || {}) };
   if (!had) for (const id of OTHERS) instances[id] = { driver: id, enabled: false };
   instances[PROVIDER] = { displayName: 'SwarmBox', enabled: true, ...instances[PROVIDER], driver: 'acpRegistry', config: { source: 'local', commandPath: process.execPath, commandArgs: [stdio, socketPath, agents] } }; // another list of agents is another agent for T3, which then asks again
-  return { ...(had || { enableProviderUpdateChecks: false, continueThreadsAfterServerUpdate: true }), providerInstances: instances };
+  // T3 makes its worktrees where the box has its own, which takes them as its own
+  const place = worktrees && !(had || {}).worktreesDirectory ? { worktreesDirectory: worktrees } : {};
+  return { ...(had || { enableProviderUpdateChecks: false, continueThreadsAfterServerUpdate: true }), ...place, providerInstances: instances };
 }
 
 export class T3 {
@@ -28,6 +31,7 @@ export class T3 {
     this.home = path.join(dir, 'home');
     this.desks = path.join(dir, 'bots');
     this.env = { ...env, T3CODE_HOME: this.home, T3CODE_TELEMETRY_ENABLED: 'false', T3CODE_DISABLE_AUTO_UPDATE: '1' };
+    this.server = new Server({ port, login: async () => (await this.run(['auth', 'session', 'issue', '--ttl', '1h', '--label', 'SwarmBox', '--token-only'])).trim().split('\n').at(-1).trim() });
   }
 
   // ---- its commands
@@ -63,13 +67,37 @@ export class T3 {
   }
 
   /** The repository a folder belongs to, so that a worktree is with its repository. */
-  top(folder) {
-    return new Promise((ok) => {
-      execFile(this.git, ['-C', folder, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { timeout: 5000 }, (err, out) => {
-        const dir = err ? '' : out.trim();
-        ok(path.basename(dir) === '.git' ? path.dirname(dir) : folder);
-      });
-    });
+  async top(folder) {
+    const dir = await this.ask(folder, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+    return path.basename(dir) === '.git' ? path.dirname(dir) : folder;
+  }
+
+  /** What git says of a folder; '' when it says nothing. */
+  ask(folder, ...args) { return new Promise((ok) => { execFile(this.git, ['-C', folder, ...args], { timeout: 5000 }, (err, out) => ok(err ? '' : out.trim())); }); }
+
+  // ---- where a thread is
+
+  /** The thread is about this checkout from now on: { folder, branch, base }, or null for the one of its project. T3 refuses it during a turn. */
+  async place(thread, at) {
+    const top = at && (await this.ask(at.folder, 'rev-parse', '--show-toplevel') || at.folder);
+    const key = at && `branch.${at.branch}.t3-merge-base`; // what T3 compares a branch with
+    if (at && at.base && !await this.ask(at.folder, 'config', '--get', key)) await this.ask(at.folder, 'config', key, at.base);
+    await this.server.dispatch('thread.metadata.update', { threadId: thread, branch: at ? at.branch : null, worktreePath: top });
+  }
+
+  /** Gives the number of the change: what T3 tells with a lower one is from before. */
+  async rename(thread, title) { return (await this.server.dispatch('thread.metadata.update', { threadId: thread, title })).sequence; }
+  follow(told) { return this.server.follow(told); }
+
+  /** Of a worktree T3 made for a new thread, the branch it was made from: { base }. null for any other folder. */
+  async made(folder) {
+    const [own, common] = (await this.ask(folder, 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir')).split('\n');
+    if (!own || own === common) return null;
+    const branch = await this.ask(folder, 'branch', '--show-current');
+    const base = branch && await this.ask(folder, 'config', '--get', `branch.${branch}.t3-merge-base`);
+    if (!base) return null;
+    const local = base.replace(/^origin\//, ''); // a merge goes to a branch of this repository
+    return { base: await this.ask(folder, 'rev-parse', '--verify', '--quiet', `refs/heads/${local}`) ? local : base };
   }
 
   /** The folder a thread of T3 is about; null: that of a bot, which is about none. */
@@ -78,10 +106,10 @@ export class T3 {
   // ---- its server
 
   /** `agents`: which ones there are, in any words. T3 follows this file while it runs. */
-  configure(agents) {
+  configure(agents, worktrees = null) {
     const file = path.join(this.home, 'userdata', 'settings.json');
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    writeJson(file, settingsWith(fs.existsSync(file) ? readJson(file) || {} : null, { agents, socketPath: this.socketPath, stdio: path.join(path.dirname(fileURLToPath(import.meta.url)), 'stdio.mjs') }));
+    writeJson(file, settingsWith(fs.existsSync(file) ? readJson(file) || {} : null, { agents, worktrees, socketPath: this.socketPath, stdio: path.join(path.dirname(fileURLToPath(import.meta.url)), 'stdio.mjs') }));
   }
 
   /** One that a bridge that was killed left behind. */
@@ -115,6 +143,7 @@ export class T3 {
   /** Over when it left. */
   stop() {
     this.stopped = true;
+    this.server.close();
     clearTimeout(this.timer);
     const { child } = this;
     if (!child) return null;

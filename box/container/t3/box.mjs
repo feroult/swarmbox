@@ -16,6 +16,8 @@ export class Session {
   get folder() { return pathOf(this.row.folder, { home: this.side.home }); }
   get model() { return this.row.agent; }
   get gone() { return this.row.state === 'closed'; }
+  /** The worktree it works in: { folder, branch, base }. */
+  get place() { const w = this.row.worktree; return w && { folder: this.folder, branch: w.branch, base: w.base }; }
   get away() { return this.row.view === 'terminal'; }
   /** Nobody wrote in it, as far as can be seen from here: of a terminal nothing is. One that T3 opened has its thread. */
   get bare() {
@@ -75,6 +77,12 @@ export class Session {
 
   sent(id) { (this.asked ||= new Map()).set(id, Date.now()); setTimeout(() => this.side.emit('change', this), BEGINS_MS + 10).unref(); }
 
+  /** `by`: person, or program when T3 found it by itself. */
+  async rename(title, by) {
+    await this.side.api.ask(`/v1/sessions/${this.row.id}`, { title, title_by: by }, { method: 'PATCH' });
+    this.row = { ...this.row, title };
+  }
+
   async act(action) { await this.side.api.ask(`/v1/sessions/${this.row.id}/actions`, { action }); }
   async stop(x) { this.stopped = x && x.id; await this.act('stop'); }
   async clear() { await this.say('/clear', []); }
@@ -121,7 +129,7 @@ export class Session {
 export class BoxSide extends EventEmitter {
   constructor({ socketPath, name, home, log = () => {}, retryMs }) {
     super();
-    Object.assign(this, { name, home, log, talks: new Map(), followed: new Map(), agents: [] });
+    Object.assign(this, { name, home, log, talks: new Map(), followed: new Map(), agents: [], worktrees: null });
     this.api = new Client({ socketPath, name, retryMs });
   }
 
@@ -139,6 +147,7 @@ export class BoxSide extends EventEmitter {
   async look() {
     this.looked = Date.now();
     const hello = await this.api.get('/v1');
+    this.worktrees ||= (await this.api.get('/v1/worktrees/place').catch(() => ({}))).root || null;
     this.agents = hello.agents;
     this.emit('models');
     return hello;
@@ -194,11 +203,26 @@ export class BoxSide extends EventEmitter {
     if (this.followed.size > FOLLOWED) this.forget(this.followed.values().next().value);
   }
 
-  /** A new session, with its first message. */
-  async open({ model, folder, text, images }) {
+  async act(group, action, target, args) { return this.api.ask(`/v1/${group}/actions`, { action, target, args }); }
+
+  /** Whether a new agent in this folder gets a worktree: what the box is told to do where another one works. null: the person gave up. */
+  async apart(folder, crowd) {
+    const { repository, here, when } = await this.api.get(`/v1/repositories/check?path=${encodeURIComponent(folder)}`).catch(() => ({}));
+    const agents = repository ? here.filter((p) => p.agent) : [];
+    if (!agents.length || when === 'off') return 'same';
+    return when === 'auto' ? 'own' : crowd(agents);
+  }
+
+  /** A new session, with its first message. `made`: the folder is a worktree another program made, from the branch `base`. `crowd(agents)` asks the person
+   * whether it works apart from them: 'own', 'same', or null, and then nothing is opened. */
+  async open({ model, folder, text, images, made = null, crowd = () => 'same' }) {
+    let where = 'same';
+    if (made) await this.act('worktrees', 'adopt', folder, made).catch((err) => this.log(`${folder} is not of the box: ${err.message}`));
+    else if (folder) where = await this.apart(folder, crowd);
+    if (!where) return null;
     folder ||= this.home;
     const place = `${folder}/`.startsWith(`${this.home}/`) ? { root: 'home', path: folder.slice(this.home.length + 1) } : { root: 'box', path: folder.slice(1) };
-    const r = await this.api.ask('/v1/sessions', { agent: model, view: 'chat', folder: place, worktree: null, mode: null, model: null, title: null, resume: null, context: true, keep: true, message: { text, images } });
+    const r = await this.api.ask('/v1/sessions', { agent: model, view: 'chat', folder: place, worktree: where === 'own' ? { base: null } : null, mode: null, model: null, title: null, resume: null, context: true, keep: true, message: { text, images } });
     this.row(r.session);
     const t = this.talks.get(r.session.id);
     this.follow(t);

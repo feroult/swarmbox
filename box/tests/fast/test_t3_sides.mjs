@@ -46,6 +46,28 @@ test('only agents that are there and have a chat can begin a thread, and all the
   assert.deepEqual([w.side.models(), [...w.side.talks.keys()]], [[{ id: 'claude', name: 'CLAUDE' }], ['s1', 's2']]);
 });
 
+test('a new session is apart from the agents of its folder as the box is told, and a worktree T3 made is given to the box first', async () => {
+  const here = [{ agent: 'claude' }, { agent: null }];
+  const check = (o) => ({ '/v1/repositories/check?path=%2Fhome%2Fme%2Fwork': { repository: { root: '/home/me/work' }, here, when: 'ask', ...o } });
+  const opened = async (gives, more = {}) => {
+    const w = await box([], { ...gives, '/v1/sessions': { sessions: [], next: null, session: row('n'), message_id: 'm' } });
+    const seen = [];
+    const r = await w.side.open({ model: 'claude', folder: '/home/me/work', text: 'x', images: [], crowd: (a) => { seen.push(a); return 'own'; }, ...more });
+    const [, body] = w.asked.findLast((a) => a[0] === '/v1/sessions') || [];
+    return { r, seen, worktree: body && body.worktree, acts: w.asked.filter((a) => /actions$/.test(a[0])).map(([where, b]) => [where, b.action, b.target, b.args]) };
+  };
+  const own = { base: null };
+  const asked = await opened(check({}));
+  assert.deepEqual([asked.seen, asked.worktree], [[[here[0]]], own]);
+  for (const [o, worktree] of [[{ when: 'auto' }, own], [{ when: 'off' }, null], [{ here: [here[1]] }, null], [{ repository: null }, null]]) {
+    const x = await opened(check(o));
+    assert.deepEqual([x.seen, x.worktree], [[], worktree], JSON.stringify(o));
+  }
+  assert.equal((await opened(check({}), { crowd: () => null })).r, null);
+  const made = await opened({}, { made: { base: 'develop' } });
+  assert.deepEqual([made.acts, made.worktree, made.seen], [[['/v1/worktrees/actions', 'adopt', '/home/me/work', { base: 'develop' }]], null, []]);
+});
+
 test('a conversation follows each change the API tells', async () => {
   const w = await box();
   w.conversation('s1', { items: [user('u1'), text('t1', 'Hel')], asks: [{ id: 'a1' }], live: { turn: 'x' } });

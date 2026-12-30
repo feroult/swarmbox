@@ -1,0 +1,2 @@
+- Added: in T3 Code an agent that works in a worktree shows its own branch, folder and changes; "New worktree" there makes a worktree the box can merge and clean, and a new agent in a folder where another one works is asked about first (`worktrees.when`).
+- Fixed: a name given to an agent in T3 Code is its name in the Web Studio too, and the other way round.
