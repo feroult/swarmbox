@@ -9433,26 +9433,12 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .tide-seg button:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring); }
 @media (hover: hover) { .tide-seg button:hover { background: var(--surface-hover); color: var(--text); } }
 
-/* a quiet card on its way to a doze: whisper-subtle 1.5px hairline fuse overlaid at bottom edge */
-.agent-card-fuse {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 0;
-  height: 1.5px;
-  border-radius: 999px;
-  overflow: hidden;
-  pointer-events: none;
-}
-.agent-card-fuse > i {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text-dim) 22%, transparent);
-  transition: width 1s linear;
-}
+/* a quiet card on its way to a doze: a small ring beside its time, that empties */
+.tide-ring { display: inline-flex; flex: none; width: calc(10px * var(--ui, 1)); height: calc(10px * var(--ui, 1)); }
+.tide-ring[hidden] { display: none; }
+.tide-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.tide-ring circle { fill: none; stroke: color-mix(in srgb, var(--text-dim) 30%, transparent); stroke-width: 1.6; }
+.tide-ring .tide-ring-left { stroke: var(--text-dim); stroke-dasharray: var(--left, 100) 200; transition: stroke-dasharray 1s linear; }
 
 /* a doze of the tide: clean 1-line card */
 .repo-group-cards .agent-card.is-folded[data-tide="auto"]:not(.active) { background: transparent; }

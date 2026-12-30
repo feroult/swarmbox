@@ -20,3 +20,4 @@
 - Changed: the context sign is on an agent's card only while the agent waits for the context or when it began without one; the head of the project has it always.
 - Changed: the name of an agent on its card is larger, bolder and at full contrast, also at rest, and its branch has the git sign outside a worktree too.
 - Changed: in Chat, how long the agent has worked is under the message that began it, still and with a thin line, instead of at the end of the conversation.
+- Changed: how long a quiet agent has before it dozes is a small ring beside its time, which empties, instead of a line under its card.

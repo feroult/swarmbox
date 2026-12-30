@@ -394,7 +394,7 @@ class TheAgentList(AgentListCase):
             self.mouse(page, "mouseMoved", x, y, 0)
             at = page.eval("Date.now()")
             self.assertTrue(studio_support.wait_until(lambda: seen() >= at, 5), "read for a moment: g1 is seen now, on the server")
-            page.wait_for("parseFloat(%s.querySelector('.agent-card-fuse > *').style.width) === 100" % self.card("g1"), 5,
+            page.wait_for("%s.querySelector('.tide-ring').dataset.left === '100'" % self.card("g1"), 5,
                           "its fuse full again")
             self.away(page)
             page.eval("window.__shift = 23 * 60000")
@@ -567,7 +567,7 @@ class TheTideOnAPhone(AgentListCase):
         name = "getComputedStyle(%s).animationName"
         opened = "document.getElementById('app').dataset.mobileSessions === '1'"
         toggle = "document.getElementById('btn-mobile-switcher').click()"
-        fuse = "parseFloat((%s).querySelector('.agent-card-fuse > i').style.width)" % self.row("a1")
+        fuse = "Number((%s).querySelector('.tide-ring').dataset.left)" % self.row("a1")
         with self.step(page, "phone-awake"):
             page.eval(toggle)
             page.wait_for(opened, 5, "the drawer open")

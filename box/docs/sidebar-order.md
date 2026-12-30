@@ -94,7 +94,7 @@ again. ← folds a focused card and → opens it, and opening its tab opens it. 
 
 A quiet agent (idle, or done with its answer read) goes down a ladder in its place, by the clock (`sidebar-order.js` `tideOf`):
 
-1. **A card**, with a thin fuse at its foot that empties on the way to its doze.
+1. **A card**, with a small ring beside its time that empties on the way to its doze.
 2. **A doze**, after *Settings › Sessions › Quiet agents doze after* minutes: the one-line card.
 3. **The dock**, after three times that: it leaves the list and is a face (whole, in a small box) in a row at the foot of its
    repository, a line with a hairline border like a card's, which ends with a sleep sign, `zZz` and how many; the sign, not a faded
@@ -103,7 +103,7 @@ A quiet agent (idle, or done with its answer read) goes down a ladder in its pla
 
 The minutes count from the latest of: its last change of state, the last time the user was on its tab or read its card, the last time
 the user woke it. A card is read when the pointer or the keyboard's focus stays on it (a whole card, not a doze) for two seconds
-(`READ_MS`): from then it is seen like the open tab, its fuse full, until the user leaves it; a pointer that only passes over it counts
+(`READ_MS`): from then it is seen like the open tab, its ring full, until the user leaves it; a pointer that only passes over it counts
 for nothing. The server keeps those times (the layout's `seen` and `woke`), so a phone and a laptop put the same agents to sleep: a
 page tells it when the user leaves a tab or a card they read, when they wake agents, and once a minute while they stay on a tab or a
 card. (A page that kept them in localStorage, `swarmbox-herdr-seen` and `swarmbox-herdr-woke`, gives them to the server once and drops

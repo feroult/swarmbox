@@ -678,16 +678,31 @@ export function wakeAll() {
   wake(list, tr('tabs.layout_woke_all', { n: list.length }));
 }
 
+// The tide of a quiet card: a small ring beside its time that empties on the way to its doze. `left`: 1 .. 0
+function fuseEl(t, left) {
+  const e = document.createElement('span');
+  e.className = 'tide-ring';
+  e.dataset.fuseFor = t.address;
+  e.setAttribute('aria-hidden', 'true');
+  e.innerHTML = '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6"/><circle class="tide-ring-left" cx="6" cy="6" r="4.6" pathLength="100"/></svg>';
+  setFuse(e, left);
+  return e;
+}
+function setFuse(e, left) {
+  e.dataset.left = String(Math.round(left * 100));
+  e.style.setProperty('--left', (left * 100).toFixed(1));
+}
+
 // updateFuses(): the fuse of each quiet card (how much of its way to a doze is left), on the clock
 function updateFuses() {
   const now = tideNow();
   for (const root of [dom.sidebarAgentsEl, dom.sessionsSheetBodyEl]) {
     if (!root) continue;
-    for (const el of root.querySelectorAll('.agent-card-fuse')) {
+    for (const el of root.querySelectorAll('.tide-ring')) {
       const t = state.terminals.find((x) => x.address === el.dataset.fuseFor);
       const left = t ? fuseOf(tideInput(t, now)) : null;
       if (left === null) el.hidden = true;
-      else el.firstChild.style.width = `${(left * 100).toFixed(1)}%`;
+      else setFuse(el, left);
     }
   }
 }
@@ -1528,19 +1543,9 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
   else acts.append(moreBtn, closeBtn);
   row.append(ico, info, acts);
 
-  // thin tide fuse at the foot of a quiet awake card
   if (isAgent && tideAt) {
     const left = fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
-    if (left !== null) {
-      const fuse = document.createElement('div');
-      fuse.className = 'agent-card-fuse';
-      fuse.dataset.fuseFor = t.address;
-      fuse.setAttribute('aria-hidden', 'true');
-      const bar = document.createElement('i');
-      bar.style.width = `${(left * 100).toFixed(1)}%`;
-      fuse.appendChild(bar);
-      row.appendChild(fuse);
-    }
+    if (left !== null) sub.appendChild(fuseEl(t, left));
   }
 
   row.addEventListener('click', (e) => {
@@ -2231,6 +2236,8 @@ export function renderTabs(force = false) {
         cRight.appendChild(cStuck);
       }
       const axisEl = axisSignalEl(t, cs, { isUnseen, stackLoad, ctxSess });
+      const left = fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
+      if (left !== null && axisEl) axisEl.prepend(fuseEl(t, left));
       if (axisEl) cRight.appendChild(axisEl);
       cRight.appendChild(cTopActs);
       cTop.append(cName, cRight);
@@ -2319,19 +2326,6 @@ export function renderTabs(force = false) {
         if (isDragging()) return; // a long press that became a drag
         openCardMenu(t, { x: e.clientX, y: e.clientY }, card);
       });
-
-      const left = fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
-      if (left !== null) {
-        const fuse = document.createElement('div');
-        fuse.className = 'agent-card-fuse';
-        fuse.dataset.fuseFor = t.address;
-        fuse.setAttribute('aria-hidden', 'true');
-        const fi = document.createElement('i');
-        fi.style.width = `${(left * 100).toFixed(1)}%`;
-        fuse.appendChild(fi);
-        fuse.title = tr('tabs.tide_fuse', { n: Math.max(1, Math.ceil(left * foldAfterMin())) });
-        card.appendChild(fuse);
-      }
 
       let pFill = null;
       if (tState === 'working' && t.status && typeof t.status.progress === 'number') {
