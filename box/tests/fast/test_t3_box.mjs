@@ -50,6 +50,35 @@ test('a thread begun in T3 is a session of the box, in the folder of its project
   assert.equal(t3.sent.some(([id]) => id === t.id), false);
 });
 
+test('T3 is told who wrote a message: a person in a client of the box, or a program', async () => {
+  const s = await open('by hand');
+  const t = await t3.of('by hand');
+  await t.over();
+  const body = say('by the Sysop');
+  body.request.author = { ...body.request.author, client: 'sysop' };
+  await api.act(s.id, 'messages', body);
+  await until(() => t.turns.length === 2 && t.turn.over, 'the second');
+  assert.deepEqual(['by hand', 'by the Sysop'].map((w) => t3.persons.includes(w)), [true, false]);
+});
+
+test('archived in T3 a session is parked; resumed and written to in the box, its thread is back', async () => {
+  const s = await open('put me away');
+  const t = await t3.of('put me away');
+  await t.over();
+  const is = async () => (await api.session(s.id)).state;
+  t3.puts(t.id, 'archived');
+  await until(async () => await is() === 'parked', 'the park');
+  await api.act(s.id, 'actions', doing('resume'));
+  await api.act(s.id, 'messages', say('and here again'));
+  await until(() => t.turns.length === 2 && t.turn.over, 'the message');
+  assert.deepEqual([t.left, t.reply], [null, 'You said: and here again']);
+  await api.act(s.id, 'actions', doing('park'));
+  await until(() => t.left === 'archived', 'the archive', 8000);
+  t3.puts(t.id, null);
+  await t.over(await t.say('from T3'));
+  assert.deepEqual([t.reply, await is()], ['You said: from T3', 'idle']);
+});
+
 describe('t3 box sessions', { concurrency: process.env.SWARMBOX_RUNNER_PARALLEL ? 3 : 4 }, () => {
 test('the steps, the thoughts, the changes of files and the plan are drawn as those of any agent', async () => {
   const t = begin();

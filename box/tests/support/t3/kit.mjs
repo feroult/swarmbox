@@ -105,27 +105,30 @@ export const tools = (t) => [...t.rows.values()].filter((r) => r.toolCallId);
 
 /** T3's commands, as t3.mjs has them. */
 export class FakeT3 {
-  constructor(dir) { Object.assign(this, { dir, threads: new Map(), sent: [], down: false, n: 0 }); }
+  constructor(dir) { Object.assign(this, { dir, threads: new Map(), sent: [], persons: [], down: false, n: 0 }); }
 
   wrap(text) { return `<t3_code_instructions>Be nice.</t3_code_instructions>\n<user_request>\n${text}\n</user_request>`; }
   thread(more) { const t = new Thread(this, `th-${(this.n += 1)}`, more); this.threads.set(t.id, t); return t; }
   up() { if (this.down) throw new Error('T3 Code is not running'); }
 
-  async start({ folder, owner, model, title, words }) {
+  async start({ folder, owner, model, title, words, person }) {
     this.up();
     const t = this.thread({ model, cwd: folder || path.join(this.dir, 'bots', owner), title });
     this.sent.push([t.id, words]);
+    if (person) this.persons.push(words);
     t.say(words);
     await sleep(this.slow || 0); // T3 prompts before its command says the thread
     return t.id;
   }
 
-  async send(id, words) {
+  async send(id, words, { person = false } = {}) {
     this.up();
     if (this.held) await this.held; // a command takes a while
     const t = this.threads.get(id);
     if (!t) return false;
+    if (t.left) throw new Error(`Thread ${id} is archived and cannot receive messages.`);
     this.sent.push([id, words]);
+    if (person) this.persons.push(words);
     if (t.turn && t.turn.form && !t.turn.over) t.answer({ [Object.keys(t.turn.form.fields)[0]]: words }); else t.say(words);
     return true;
   }
@@ -153,6 +156,19 @@ export class FakeT3 {
   /** A person chooses for a thread on the page of T3. */
   picks(id, model, effort = null) { const t = this.threads.get(id); Object.assign(t, { model, effort }); this.seq = (this.seq || 0) + 1; this.told({ id, title: t.title, naming: false, chosen: { model, effort }, sequence: this.seq }); return this.seq; }
 
+  async archive(id) { this.up(); return this.puts(id, 'archived'); }
+  async unarchive(id) { this.up(); if (!this.threads.get(id).left) throw new Error(`Thread ${id} is not archived.`); return this.puts(id, null); }
+  /** A person archives a thread on the page of T3, deletes it, or takes it out of the archive (null). Its agent is told to stop first, as by the real one. */
+  puts(id, left) {
+    const t = this.threads.get(id);
+    if (left && t.turn && !t.turn.over) t.stop();
+    t.left = left;
+    if (left === 'deleted') this.threads.delete(id);
+    this.seq = (this.seq || 0) + 1;
+    this.told(left ? { id, left, sequence: this.seq } : { id, title: t.title, naming: false, sequence: this.seq });
+    return this.seq;
+  }
+
   async made(folder) { return (this.makes || {})[folder] || null; }
   async settle(id) { this.up(); this.threads.get(id).settled = true; }
   folderOf(cwd) { return cwd.startsWith(path.join(this.dir, 'bots')) ? null : cwd; }
@@ -174,7 +190,7 @@ export async function serve(t, dir, { core, bots, side, home, times, direct = Bo
     if (core) sides.push(new BoxSide({ socketPath: core, name: 't3', home, log, retryMs: 20 }));
     const b = bots ? new BotsSide({ socketPath: bots, name: 't3', log, retryMs: 20 }) : null;
     if (b) sides.push(b);
-    W.bridge = new Bridge({ sides, t3, file: path.join(dir, 'bridge.json'), log, times: { together: 5, steer: 400, retry: 30, rest: 300, opened: 60, gone: 20, ...times } });
+    W.bridge = new Bridge({ sides, t3, file: path.join(dir, 'bridge.json'), log, times: { together: 5, steer: 400, retry: 30, rest: 300, opened: 60, gone: 20, parked: 20, ...times } });
     t3.told = (x) => W.bridge.named(x);
     if (b) { b.mine = W.bridge.memory.mine; b.on('owns', () => W.bridge.save()); }
     for (const s of sides) if (s.learn) { s.efforts = W.bridge.memory.efforts; s.on('learned', () => W.bridge.save()); s.on('models', () => W.bridge.tellModels()); }

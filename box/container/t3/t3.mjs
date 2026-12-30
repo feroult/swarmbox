@@ -1,5 +1,6 @@
 // T3 Code itself: its commands, and its server as a child of the bridge. T3 is used as it comes; only its settings are ours, written the first time.
 import { execFile, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,8 @@ const CALL_MS = 60000;
 const HOLD_MS = 10000;   // a server that lasted this long did start
 const AGAIN_MS = 1000;
 const AGAIN_MAX_MS = 60000;
+const TOLD_MS = 50;       // T3 tells of a project right after it has it
+const TOLD_TRIES = 20;
 export const PROVIDER = 'swarmbox';
 // T3's own ways to run agents. Off in a new T3: an agent T3 runs by itself is in no list of the box
 const OTHERS = ['codex', 'claudeAgent', 'cursor', 'grok', 'opencode', 'antigravity', 'githubCopilot', 'kiro', 'muse', 'pi', 'fx'];
@@ -47,24 +50,46 @@ export class T3 {
     });
   }
 
-  /** False when T3 has no such thread any more. */
-  async send(thread, words) {
-    try { await this.run(['thread', 'send', thread, '-'], words); return true; } catch (err) {
-      if (/not found|no such|does not exist|was deleted|unknown thread/i.test(err.all || err.message)) return false;
+  /** False when T3 has no such thread any more. `person`: somebody wrote it. T3's command marks what it brings as said by an agent, so that goes by its API. */
+  async send(thread, words, { person = false } = {}) {
+    try {
+      if (person) await this.server.dispatch('message.dispatch', { threadId: thread, messageId: randomUUID(), text: words, attachments: [], dispatchMode: { type: 'queue_after_active' }, createdBy: 'user', creationSource: 'web' });
+      else await this.run(['thread', 'send', thread, '-'], words);
+      return true;
+    } catch (err) {
+      if (/not found|no such|does not exist|(was|is) deleted|unknown thread|no orchestration projection exists/i.test(err.all || err.message)) return false;
       throw err;
     }
   }
 
   async settle(thread) { await this.run(['thread', 'settle', thread]); }
 
-  /** A thread in the project of `folder`, or in that of `owner` when it is about no folder. Gives its id. */
-  async start({ folder, owner, model, title, words }) {
+  /** Out of the list of T3, or back in it. Gives the number of the change, as `rename`. */
+  async archive(thread) { return (await this.server.dispatch('thread.archive', { threadId: thread })).sequence; }
+  async unarchive(thread) { return (await this.server.dispatch('thread.unarchive', { threadId: thread })).sequence; }
+
+  /** A thread in the project of `folder`, or in that of `owner` when it is about no folder. Gives its id. `person`: as of `send`. */
+  async start({ folder, owner, model, title, words, person = false }) {
     const dir = folder ? await this.top(folder) : path.join(this.desks, owner.replace(/[/\\\0]/g, ' ').trim() || 'box');
     if (!folder) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (!this.projects.has(dir)) { await this.run(['project', 'add', dir]).catch((err) => { if (!/already/i.test(err.all || '')) throw err; }); this.projects.add(dir); }
-    const out = await this.run(['thread', 'start', dir, '-', '--provider', PROVIDER, '--model', model, '--local', ...(title ? ['--title', title.slice(0, 120)] : [])], words)
-      .catch((err) => { this.projects.delete(dir); throw err; }); // a project added while T3 was starting may be lost: the next try adds it again
-    return out.trim().split('\n').at(-1).trim();
+    const project = person && await this.projectOf(dir);
+    const begin = project ? this.launch(project, { model, title: (title || words).trim().split('\n')[0].slice(0, 120), words }) : this.run(['thread', 'start', dir, '-', '--provider', PROVIDER, '--model', model, '--local', ...(title ? ['--title', title.slice(0, 120)] : [])], words);
+    return (await begin.catch((err) => { this.projects.delete(dir); throw err; })).trim().split('\n').at(-1).trim(); // a project added while T3 was starting may be lost: the next try adds it again
+  }
+
+  /** T3's name for the project of a folder, once it told it; undefined when it does not. */
+  async projectOf(dir) {
+    for (let n = 0; n < TOLD_TRIES && !this.server.projects.has(dir); n += 1) await new Promise((ok) => { setTimeout(ok, TOLD_MS); });
+    return this.server.projects.get(dir);
+  }
+
+  async launch(projectId, { model, title, words }) {
+    const { threadId } = await this.server.ask('orchestration.launchThread', 'a new thread', {
+      commandId: randomUUID(), creationSource: 'web', projectId, title, modelSelection: { instanceId: PROVIDER, model }, runtimeMode: 'full-access', interactionMode: 'default',
+      workspaceStrategy: { type: 'root' }, initialMessage: { messageId: randomUUID(), text: words, attachments: [] },
+    });
+    return threadId;
   }
 
   /** The repository a folder belongs to, so that a worktree is with its repository. */
@@ -94,9 +119,10 @@ export class T3 {
     return (await this.server.dispatch('thread.model-selection.set', { threadId: thread, modelSelection })).sequence;
   }
 
-  /** `chosen`: { model, effort } of a thread, as its page has them; null when it is with no agent of the box. */
+  /** As the server tells them. `chosen`: { model, effort } of a thread, as its page has them; null when it is with no agent of the box. */
   follow(told) {
     return this.server.follow(({ model: m, ...x }) => {
+      if (x.left) { told(x); return; }
       const { value = UNSET } = ((m && m.options) || []).find((o) => o.id === EFFORT) || {};
       told({ ...x, chosen: m && m.instanceId === PROVIDER ? { model: m.model, effort: value === UNSET ? null : value } : null });
     });

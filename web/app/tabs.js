@@ -1926,7 +1926,7 @@ export function openMobileSessionSheet() {
     );
   }
   addItem(tr('chrome.menu_rename'), () => openRenamePopover(active.address));
-  if (typeof actions.parkTab === 'function' && active.kind !== 'chat') { // a chat has nothing to park
+  if (typeof actions.parkTab === 'function') {
     addItem(tr('palette.park', { title: label }), () => actions.parkTab(active.address));
   }
   addItem(tr('chrome.menu_close_tab'), () => requestCloseTab(active.address), { danger: true });

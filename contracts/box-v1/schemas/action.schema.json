@@ -8,7 +8,7 @@
   "properties": {
     "request": { "$ref": "common.schema.json#/$defs/request" },
     "action": {
-      "description": "stop ends the turn, not the session. park ends the program of a terminal and keeps the session, also over a restart of the box; resume brings it back where it was. unqueue takes back a message that was not given to the agent yet. stop_task ends one of the things it left running (live.tasks).",
+      "description": "stop ends the turn, not the session. park puts the session away with its conversation, also over a restart of the box, and resume brings it back where it was: a terminal's program ends, whatever it does; a chat that works or waits for an answer refuses (busy). unqueue takes back a message that was not given to the agent yet. stop_task ends one of the things it left running (live.tasks).",
       "enum": ["stop", "close", "park", "resume", "to_terminal", "to_chat", "unqueue", "stop_task"]
     },
     "message_id": { "description": "With unqueue only.", "$ref": "common.schema.json#/$defs/message_id" },

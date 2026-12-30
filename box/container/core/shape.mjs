@@ -25,6 +25,8 @@ const TAB_STATES = { working: 'working', blocked: 'waiting', error: 'failed' };
 const stateOfTab = (row) => TAB_STATES[(row.status || {}).state] || (row.agent ? ((row.status || {}).state ? 'idle' : 'starting') : row.runs ? 'working' : 'idle');
 const line = (v) => start(text(v).replace(/\s+/g, ' ').trim(), 200) || null;
 
+const PARKS = new Set(['idle', 'failed', 'login_needed']); // a chat that works or waits is at work, whatever its label says
+
 /** What a session shows, but for its name, its revision and who opened it. `was`: what it showed before; `row`: its terminal, when it is in one. */
 export function chatView(chat, was, { home, row, stuck }) {
   const labels = chat.labels || {};
@@ -32,6 +34,7 @@ export function chatView(chat, was, { home, row, stuck }) {
   let state;
   if (inTerminal) state = row ? stateOfTab(row) : was && was.view === 'terminal' ? was.state : 'starting';
   else state = { needs: 'waiting', working: 'working', login: 'login_needed', error: 'failed' }[chat.status] || (!chat.proc && !chat.run && !chat.native_id && !chat.fact ? 'starting' : 'idle');
+  if (labels['swarmbox.parked'] && !inTerminal && PARKS.has(state)) state = 'parked';
   const busy = inTerminal || state === 'working' || state === 'waiting';
   return {
     agent: chat.agent, view: inTerminal ? 'terminal' : 'chat', state,
@@ -55,7 +58,7 @@ export function tabView(row, { home }) {
   };
 }
 
-/** A terminal whose program ended while its session stays. */
+/** A terminal whose program ended while its session stays. A chat that is parked has a label that says it (chatView). */
 export const parkedView = ({ agent, view, title, folder, worktree, last_reply, kept }) => ({ agent, view, state: 'parked', problem: null, stuck_since: null, waits_for: null, title, folder, worktree, asks: 0, last_reply, kept });
 
 // ---- an agent

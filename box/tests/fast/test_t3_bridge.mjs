@@ -13,9 +13,9 @@ const allow = (id) => ({ id, kind: 'permission', title: `May I? ${id}`, options:
 class Talk {
   constructor(side, key, more) { Object.assign(this, { side, key, title: key, folder: '/work', model: 'm1', gone: false, away: false, note: null, all: [], open: [], did: [], refuses: [], watched: [], count: 0, ...more }); }
 
-  add(words, { reply = `re: ${words}`, over = true, mine = false } = {}) {
+  add(words, { reply = `re: ${words}`, over = true, mine = false, person = false } = {}) {
     const n = (this.count += 1); // never one of before, not even after a clear
-    const x = { id: `${this.key}-${n}`, at: n, words, mine, ready: true, over, stop: 'end_turn', reply, steps: [], updates: () => [...(x.reply ? [message(`${x.id}-r`, x.reply)] : []), ...x.steps] };
+    const x = { id: `${this.key}-${n}`, at: n, words, mine, person, ready: true, over, stop: 'end_turn', reply, steps: [], updates: () => [...(x.reply ? [message(`${x.id}-r`, x.reply)] : []), ...x.steps] };
     this.all.push(x);
     return this.now(x);
   }
@@ -33,6 +33,9 @@ class Talk {
   async clear() { this.did.push(['clear']); this.all = []; }
   async back() { this.did.push(['back']); this.away = false; }
   async answer(ask, given) { const err = this.refuses.shift(); if (err) throw err; this.did.push(['answer', ask.id, given]); this.open = this.open.filter((a) => a !== ask); this.now(); }
+  get rests() { return !this.asleep && !this.open.length && this.all.every((x) => x.over); }
+  async park() { const err = this.refuses.shift(); if (err) throw err; this.did.push(['park']); this.asleep = true; this.now(); }
+  async wake() { this.did.push(['wake']); this.asleep = false; this.now(); }
   get said() { return this.did.filter(([what]) => what === 'say').map(([, words]) => words); }
 }
 
@@ -498,6 +501,122 @@ test('an answer that was written again is given again whole', async (t) => {
   talk.says(first, 'Other words from the beginning', true);
   await th.over(next);
   assert.match(texts(next), /^Other words from the beginning$/m);
+});
+
+test('a thread archived in T3 parks its session; a message of the box brings the same thread back, once', async (t) => {
+  const { W, t3, begun } = await world(t);
+  const { talk, th } = await begun();
+  t3.puts(th.id, 'archived');
+  await until(() => talk.asleep, 'the park');
+  await sleep(40);
+  assert.deepEqual([talk.did, th.left], [[['park']], 'archived']);
+  await W.again(async () => { talk.asleep = false; talk.add('from the box'); await until(() => !th.proc, 'the end of its agent'); });
+  await until(() => th.turns.length === 2 && th.turn.over, 'the message');
+  assert.deepEqual([th.left, th.reply, t3.sent.map(([, words]) => words), talk.asleep], [null, 're: from the box', ['begin a', 'from the box'], false]);
+});
+
+test('an agent that works ends its turn before it is parked, and one that waits for an answer is asked first', async (t) => {
+  const { t3, begun } = await world(t);
+  const { talk, th } = await begun();
+  await th.say('long one');
+  const x = talk.all.at(-1);
+  await until(() => texts(th.turn), 'its first words');
+  talk.wants(allow('p1'));
+  t3.puts(th.id, 'archived');
+  await sleep(450); // T3 stopped its agent, and the bridge knows that it was no person
+  assert.deepEqual(talk.did, [['say', 'long one']]);
+  talk.wants();
+  await sleep(20);
+  assert.equal(talk.asleep, undefined);
+  talk.says(x, 're: long one, and the end', true);
+  await until(() => talk.asleep, 'the park');
+  // back in the list it has the rest of the answer, and its agent sleeps on until somebody writes
+  t3.puts(th.id, null);
+  await until(() => /and the end/.test(th.reply) && th.turn.over, 'the rest', 8000);
+  assert.deepEqual([talk.did.slice(1), talk.asleep], [[['park']], true]);
+  await th.over(await th.say('go on'));
+  assert.deepEqual([talk.did.slice(1), th.reply, th.left], [[['park'], ['wake'], ['say', 'go on']], 're: go on', null]);
+});
+
+test('a park that is refused is tried with the next change; a thread back in the list before it parks nobody', async (t) => {
+  const { t3, begun } = await world(t);
+  const [a, b] = [await begun('a'), await begun('b')];
+  a.talk.refuses.push(refusal('busy'));
+  t3.puts(a.th.id, 'archived');
+  await sleep(20);
+  assert.equal(a.talk.asleep, undefined);
+  a.talk.now();
+  await until(() => a.talk.asleep, 'the park');
+  await b.th.say('long one');
+  t3.puts(b.th.id, 'archived');
+  t3.puts(b.th.id, null);
+  b.talk.says(b.talk.all.at(-1), 'done', true);
+  await sleep(40);
+  assert.equal(b.talk.asleep, undefined);
+});
+
+test('a thread deleted in T3 parks its session and stays away; what is written in the box later begins another', async (t) => {
+  const { t3, begun } = await world(t);
+  const { talk, th } = await begun();
+  t3.puts(th.id, 'deleted');
+  await until(() => talk.asleep, 'the park');
+  await talk.wake();
+  await sleep(100);
+  assert.equal(t3.threads.size, 0);
+  talk.add('later');
+  const other = await t3.of('later');
+  await other.over();
+  assert.deepEqual([other.turns.length, other.reply], [1, 're: later']);
+});
+
+test('a session parked in the box is archived in T3 and back when it is resumed; one parked for a moment, or before T3 looked, is not', async (t) => {
+  const { side, W, t3, begun } = await world(t, undefined, { parked: 60 });
+  const { talk, th } = await begun();
+  const old = side.talk('old', { asleep: true });
+  old.now();
+  talk.asleep = true;
+  talk.now();
+  await sleep(10);
+  talk.asleep = false;
+  talk.now();
+  await sleep(100);
+  assert.equal(th.left, undefined);
+  talk.asleep = true;
+  talk.now();
+  await until(() => th.left === 'archived', 'the archive');
+  await W.again();
+  assert.deepEqual([talk.did, t3.threads.size], [[], 1]);
+  talk.asleep = false;
+  talk.now();
+  await until(() => th.left === null, 'the thread back');
+});
+
+test('a thread that was archived before the bridge knew of it parks nobody, and a message brings it back', async (t) => {
+  const { W, t3, begun } = await world(t);
+  const { talk, th } = await begun();
+  th.left = 'archived';
+  await W.again();
+  await sleep(40);
+  assert.equal(talk.asleep, undefined);
+  talk.add('hello');
+  await until(() => th.turns.length === 2 && th.turn.over, 'the message');
+  assert.deepEqual([th.left, W.lines.filter((l) => /does not take/.test(l))], [null, []]);
+});
+
+test('what a person wrote is of a person in T3; what a program wrote, and the words of the bridge itself, are not', async (t) => {
+  const { t3, side, begun } = await world(t, undefined, { rest: 40 });
+  const { talk, th } = await begun();
+  assert.deepEqual(t3.persons, []);
+  talk.add('typed', { person: true });
+  await until(() => th.turns.length === 2 && th.turn.over, 'the message');
+  side.talk('b').add('typed first', { person: true });
+  await (await t3.of('typed first')).over();
+  const x = talk.add('cut', { person: true, over: false });
+  await until(() => texts(th.turn) === 're: cut', 'its first words');
+  await th.leave();
+  talk.says(x, 're: cut, and the end', true);
+  await until(() => /the rest of that answer/.test(th.turn.text) && th.turn.over, 'the rest');
+  assert.deepEqual(t3.persons, ['typed', 'typed first', 'cut']);
 });
 
 test('T3 asks only what ACP has', async (t) => {

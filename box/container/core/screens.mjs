@@ -91,7 +91,7 @@ export class Screens {
   // ---- what they are
 
   chats() {
-    return [...this.sessions.byId.values()].filter((r) => isChat(r.address) && r.told && r.told.place !== 'terminal' && r.told.listed !== false)
+    return [...this.sessions.byId.values()].filter((r) => isChat(r.address) && r.told && r.told.place !== 'terminal' && r.told.listed !== false && r.session.state !== 'parked')
       .sort((a, b) => Number(a.address.slice(1)) - Number(b.address.slice(1)));
   }
 

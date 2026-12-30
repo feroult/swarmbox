@@ -13,7 +13,7 @@ the terminals of herdr-core are in memory, the list of the core (`$XDG_STATE_HOM
 
 ## 2. The states and who may change them
 
-A session has `kept` (true unless its opener said `keep: false`) and, among its states, `parked`: no terminal, no program, nothing to send to.
+A session has `kept` (true unless its opener said `keep: false`) and, among its states, `parked`: in no tab, no program, nothing to send to.
 
 | What happens | What becomes of the session |
 | :--- | :--- |
@@ -24,7 +24,8 @@ A session has `kept` (true unless its opener said `keep: false`) and, among its 
 | `resume` | at work again, in another terminal |
 | the folder is gone | stays parked, and `resume` says `folder_gone`; when the folder was a worktree the session is over at the next start |
 
-A chat is never parked: its engine keeps it by itself, so `park` and `keep: false` are refused for it (`unsupported`). A message, an answer or a change of view of a
+A chat is kept by its engine, so `keep: false` is refused for it (`unsupported`). Parked, it has the label `swarmbox.parked` and is out of the list of tabs; while it works or waits for an
+answer it is not parked (`busy`). A message, an answer or a change of view of a
 parked session is refused with `parked`.
 
 - **The core says "parked" first and ends the terminal after.** A fall between the two leaves a session at work, which can be parked again; never a lost one.

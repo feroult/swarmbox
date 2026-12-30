@@ -99,7 +99,8 @@ A chat is a tab with the address `cN`. Nothing that uses tabs learned what a cha
 
 What differs, on purpose:
 
-- **Never parked.** The engine keeps a chat until it is closed, through a restart and a reset of the box.
+- **Parked, it only leaves the list.** The engine keeps a chat until it is closed, through a restart and a reset of the box, and nothing of it runs while it is idle. Parking puts the
+  label `swarmbox.parked` on it: it is under Parked until somebody resumes it. One that works or waits for an answer is not parked.
 - **A chat in a terminal is its tab.** The chat leaves the list, its tab carries `swarmbox.chat=cN`, and the
   chat's address leads to the tab.
 - **An engine that does not answer hides the chats, never the terminals.**

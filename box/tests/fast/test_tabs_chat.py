@@ -136,6 +136,10 @@ class Chats(unittest.TestCase):
 
         self.assertEqual(self.tabs("rename", tab, "Backend")["old_title"], "The api")
         self.assertEqual(self.row(tab)["past_titles"], ["The api"])
+        chats = sys.modules["swarmbox_chats"].ChatBackend(self.env["SB_RUN_DIR"], 5, str)
+        chats.call("POST", "chats/%s/labels" % tab, {"labels": {"swarmbox.parked": "1"}})
+        self.assertIsNone(self.row(tab), "one that is parked is in no tab")
+        chats.call("POST", "chats/%s/labels" % tab, {"labels": {"swarmbox.parked": ""}})
         self.assertTrue(self.tabs("close", "Backend")["ok"])
         self.assertIsNone(self.row(tab))
 

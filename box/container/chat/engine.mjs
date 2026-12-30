@@ -526,6 +526,7 @@ export function createEngine(options = {}) {
       if (S.wants.size) throw new ChatError('busy', 'a message waits already');
     }
     if (S.info.error || S.info.login) S.patch({ error: null, login: false });
+    if ((S.meta.labels || {})['swarmbox.parked']) { delete S.meta.labels['swarmbox.parked']; saveMeta(S); tell(S); } // whoever writes in it has it at work again
     const own = images.length ? null : commandIn(S, clean);
     if (own) {
       await write(S, 'aside', { id: want.id, text: clean });
