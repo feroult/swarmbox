@@ -55,6 +55,8 @@ test('both agents say the same things in the common format', () => {
     need(S.items.find((i) => i.images).images[0].id && S.images.size === 1, agent);
     need(!S.info.turn && !S.asks.size && !S.items.some((i) => i.live || i.waiting), [agent, S.info]);
     need(S.info.nativeId && S.info.models.length && S.info.modes.length && S.info.commands.length && S.info.context.size > 0, [agent, S.info]);
+    // every adapter declares its permission modes statically so box-v1 clients show them in the composer before and after start
+    need(adapters[agent].modes.some((m) => m.role === 'ask') && adapters[agent].modes.some((m) => m.role === 'bypass'), [agent, adapters[agent].modes]);
   }
 });
 

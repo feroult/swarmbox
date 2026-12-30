@@ -2,8 +2,12 @@
 // what is parked, and the worktrees and repositories. Pure: tests/fast/test_studio_feed.mjs runs it under Node.
 
 export const absolute = (dir, home) => (dir === '~' ? home : dir.startsWith('~/') ? home + dir.slice(1) : dir);
-/** A place of box-v1 ({ root: home | box, path }) as a path, and back. */
-export const pathOf = ({ root, path }, home) => `${root === 'home' ? home : ''}${path ? `/${path}` : ''}` || '/';
+/** A place of box-v1 ({ root: session | home | box, path }) as a path, and back. */
+export const pathOf = ({ root, path }, home, cwd = '') => {
+  const base = root === 'session' ? cwd : root === 'home' ? home : '';
+  const clean = base === '/' ? '' : String(base || '').replace(/\/+$/, '');
+  return `${clean}${path ? `/${path}` : ''}` || '/';
+};
 export const placeOf = (dir, home) => (dir === home || dir.startsWith(`${home}/`) ? { root: 'home', path: dir.slice(home.length + 1) } : { root: 'box', path: dir.replace(/^\/+/, '') });
 const plain = (p) => String(p || '').replace(/\/+$/, '');
 const ms = (at) => (at ? Date.parse(at) : 0);

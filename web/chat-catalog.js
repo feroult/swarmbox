@@ -9,8 +9,10 @@ import { DEFAULT_THEME, THEMES } from './app/themes.js';
 
 const PIXEL = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="320" height="180"%3E%3Crect width="320" height="180" fill="%23394867"/%3E%3Ccircle cx="90" cy="80" r="34" fill="%23f1c27d"/%3E%3Cpath d="M0 180l110-70 70 40 60-50 80 80z" fill="%2314274e"/%3E%3C/svg%3E';
 const SHOT = { id: '0123456789abcdef', mime: 'image/png' };
+const sessionPlace = (path) => ({ root: 'session', path });
 const home = (path) => ({ root: 'home', path });
-const DIFF = [{ file: home('work/src/api.py'), hunks: [{ old_start: 12, new_start: 12, lines: [' def get(self, key):', '-    return self.rows[key]', '+    row = self.rows.get(key)', '+    if row is None:', '+        raise NotFound(key)', '+    return row', ' ', ' def put(self, key, row):'] }] }];
+const DIFF = [{ file: sessionPlace('src/api.py'), hunks: [{ old_start: 12, new_start: 12, lines: [' def get(self, key):', '-    return self.rows[key]', '+    row = self.rows.get(key)', '+    if row is None:', '+        raise NotFound(key)', '+    return row', ' ', ' def put(self, key, row):'] }] }];
+const CREATE = [{ file: sessionPlace('src/errors.py'), hunks: [{ old_start: 0, new_start: 1, lines: ['+class NotFound(KeyError):', '+    status = 404', '+    def __init__(self, key):', '+        super().__init__(f"missing key: {key}")'] }] }];
 const LONG = [{ file: home('work/src/table.py'), hunks: [{ old_start: 0, new_start: 1, lines: Array.from({ length: 48 }, (_, i) => `+row_${i + 1} = compute(${i + 1}, scale=${(i * 7) % 13})`) }] }];
 const MD = `The endpoint now answers **404** for a key that is not there, and the tests cover it.
 
@@ -54,7 +56,7 @@ export const ITEMS = {
   search: [step('search', 'running', { name: 'Grep', title: 'NotFound' }), step('search', 'done', { name: 'Grep', title: 'NotFound', output: 'src/api.py:15\nsrc/errors.py:3' }), step('search', 'failed', { name: 'Grep', title: '(', output: 'bad pattern' })],
   fetch: [step('fetch', 'running', { name: 'WebFetch', title: 'https://example.com/spec' }), step('fetch', 'done', { name: 'WebFetch', title: 'https://example.com/spec', output: 'The spec says 404.' }), step('fetch', 'failed', { name: 'WebFetch', title: 'https://example.com/spec', output: 'timed out' })],
   mcp: [step('mcp', 'running', { name: 'mcp__notes__add', input: { title: 'Release', tags: ['a', 'b'] } }), step('mcp', 'done', { name: 'mcp__notes__add', input: { title: 'Release' }, output: 'added', images: [SHOT] }), step('mcp', 'failed', { name: 'mcp__notes__add', input: { title: 'Release' }, output: 'the server is away' })],
-  real: [step('edit', 'done', { name: 'Write', created: true, diffs: DIFF }), run('failed', { exit_code: 2, output: 'no such file' }), run('done', { input: 'set -e\nmkdir -p site\npython3 -m http.server 8080', title: 'set -e', about: 'Serve the page' }), run('running', { background: true, about: 'Watch the build' }),
+  real: [step('edit', 'done', { name: 'Write', created: true, diffs: CREATE }), run('failed', { exit_code: 2, output: 'no such file' }), run('done', { input: 'set -e\nmkdir -p site\npython3 -m http.server 8080', title: 'set -e', about: 'Serve the page' }), run('running', { background: true, about: 'Watch the build' }),
     step('search', 'done', { name: 'WebSearch', title: 'http 404', links: [{ title: '404 Not Found', url: 'https://example.com/404' }] })],
   other: [step('other', 'done', { name: 'Sleep', input: { seconds: 5 }, output: 'ok' })],
   agent: [step('agent', 'running', { name: 'Task', title: 'Look at the tests', input: { prompt: 'Find the tests of the api' } }), step('agent', 'done', { name: 'Task', title: 'Look at the tests', input: { prompt: 'Find the tests of the api' }, output: 'They are in `tests/test_api.py`.' })],
@@ -96,7 +98,7 @@ const isRow = (it) => it.type === 'thought' || (it.type === 'tool' && !['questio
 function show(root) {
   for (const [name, items] of Object.entries(ITEMS)) {
     const group = el('section', { class: 'cat-group', 'data-group': name }, el('h2', { text: name }));
-    if (items.every(isRow)) group.append(el('div', { class: 'c-steps' }, el('div', { class: 'c-steps-list' }, items.map(drawn))));
+    if (items.every(isRow)) group.append(el('div', { class: 'c-steps' }, items.map(drawn)));
     else group.append(...items.map(drawn));
     root.append(group);
   }

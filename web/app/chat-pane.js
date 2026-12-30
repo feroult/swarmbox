@@ -194,8 +194,9 @@ export function createPane(session, { openTerminal }) {
   function drawWants() {
     for (const id of [...sending.keys()]) if (M.has(id)) sending.delete(id);
     const row = (w, kept) => {
-      const e = el('div', { class: 'c-user is-want' });
-      drawItem(e, { id: w.message_id || w.id, type: 'user', text: w.text, images: w.images }, ctx);
+      const e = el('div');
+      drawItem(e, { id: w.message_id || w.id, type: 'user', text: w.text, images: w.images || [] }, ctx);
+      e.classList.add('is-want');
       const tag = el('span', { class: 'c-tag', text: t(kept ? 'chat.queued' : 'chat.sending') });
       if (kept) {
         tag.append(el('button', {
@@ -270,8 +271,10 @@ export function createPane(session, { openTerminal }) {
   function drawEmpty() {
     const bare = M.ready && !M.items.length && !M.queue.size && !sending.size && !M.live.turn;
     empty.hidden = !bare;
-    if (bare && !empty.firstChild) {
-      empty.append(el('h2', { text: t('chat.empty_title', { name: agentLabel(about().agent) }) }), el('p', { text: t('chat.empty_text') }));
+    const name = agentLabel(about().agent);
+    if (bare && empty.dataset.agent !== name) {
+      empty.dataset.agent = name;
+      empty.replaceChildren(el('h2', { text: t('chat.empty_title', { name }) }), el('p', { text: t('chat.empty_text') }));
     }
   }
 
@@ -286,7 +289,7 @@ export function createPane(session, { openTerminal }) {
     if (d.all) { nodes.clear(); boxes.clear(); feed.replaceChildren(); }
     for (const id of d.items) { const e = nodes.get(id); const it = M.byId.get(id); if (e && it) drawItem(e, it, ctx); }
     // an item with no words yet has no place until its first ones; a step that ended may go behind "earlier steps"
-    if (d.all || d.list || [...d.items].some((id) => { const it = M.byId.get(id); return it && (!nodes.has(id) || it.type === 'tool'); })) layList();
+    if (d.all || d.list || [...d.items].some((id) => { const it = M.byId.get(id); return it && (!nodes.has(id) || it.type === 'tool' || it.type === 'thought'); })) layList();
     if (d.queue || d.list || d.all) drawWants();
     if (d.asks || d.all) drawAsks();
     drawEmpty();

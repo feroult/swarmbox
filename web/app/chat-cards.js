@@ -55,12 +55,12 @@ export const verbOf = (it) => {
 // "mcp__notes__add" is `notes · add`
 const nameOf = (it) => { const m = /^mcp__(.+?)__(.+)$/.exec(it.name || ''); return m ? `${m[1].replace(/^claude_ai_/, '')} · ${m[2]}` : it.name || ''; };
 
-const fileOf = (d, ctx) => pathOf(d.file, ctx.home);
+const fileOf = (d, ctx) => pathOf(d.file, ctx.home, ctx.cwd);
 
 export function targetOf(it, ctx) {
   const input = inputOf(it);
   if (it.kind === 'mcp') return nameOf(it);
-  if (it.diffs.length) return it.diffs.map((d) => shortPath(fileOf(d, ctx), ctx.cwd, ctx.home)).join(', ');
+  if ((it.diffs || []).length) return it.diffs.map((d) => shortPath(fileOf(d, ctx), ctx.cwd, ctx.home)).join(', ');
   if (it.kind === 'execute' && input.command) return input.command;
   const title = it.title && it.title !== it.name ? it.title : '';
   if (!title && it.status === 'writing') { const w = typedOf(it.input); return it.kind === 'agent' ? w.about : shortPath(w.path, ctx.cwd, ctx.home); }
@@ -314,7 +314,7 @@ function stepMeta(it) {
     case 'denied': return el('span', { class: 'c-meta is-off', text: t('chat.status_denied') });
     case 'stopped': return el('span', { class: 'c-meta is-off', text: t('chat.status_stopped') });
     default:
-      if (it.diffs.length) return countEl(it.diffs);
+      if ((it.diffs || []).length) return countEl(it.diffs);
       if (it.kind === 'execute' && it.status === 'done') return el('span', { class: 'c-meta is-ok', text: it.seconds ? `${t('chat.status_ok')} · ${seconds(it.seconds)}` : t('chat.status_ok') });
       return null;
   }
@@ -328,17 +328,23 @@ function stepBody(it, ctx) {
   }
   const out = [];
   const input = inputOf(it);
+  const diffs = it.diffs || [];
+  const links = it.links || [];
+  const images = it.images || [];
   if (it.about && it.about !== it.title && it.kind !== 'execute') out.push(el('p', { class: 'c-about', text: it.about }));
   const command = it.kind === 'execute' ? input.command || input.CommandLine || it.title || '' : '';
   if (it.kind === 'execute') {
     const hasOut = Boolean(it.output);
     const noOut = !hasOut && it.status === 'done' && !it.background;
     if (command || hasOut || noOut) out.push(termEl(command, hasOut ? it.output : '', { bad: it.status === 'failed', noOutput: noOut }));
-  } else if (it.diffs.length) out.push(...it.diffs.map((d) => diffEl(d, ctx, it.diffs.length === 1, it.created)));
+  } else if (diffs.length) out.push(...diffs.map((d) => diffEl(d, ctx, diffs.length === 1, it.created)));
   else if (it.kind === 'agent') { if (input.prompt) out.push(el('p', { class: 'c-about', text: input.prompt })); }
-  else if (!['read', 'search', 'fetch'].includes(it.kind)) { const box = inputEl(input); if (box) out.push(box); }
-  if (it.links.length) out.push(el('ul', { class: 'c-links' }, it.links.map((l) => el('li', {}, el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.title }), el('span', { text: hostOf(l.url) })))));
-  if (it.kind !== 'execute' && it.output && !(it.diffs.length && it.status === 'done')) {
+  else if (!['read', 'search', 'fetch'].includes(it.kind)) {
+    const box = inputEl(input) || (typeof it.input === 'string' && it.input ? el('p', { class: 'c-about', text: it.input }) : null);
+    if (box) out.push(box);
+  }
+  if (links.length) out.push(el('ul', { class: 'c-links' }, links.map((l) => el('li', {}, el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.title }), el('span', { text: hostOf(l.url) })))));
+  if (it.kind !== 'execute' && it.output && !(diffs.length && it.status === 'done')) {
     if (it.kind === 'agent') {
       const md = el('div', { class: 'sbv-md c-md' });
       drawText(md, it.output, { cwd: ctx.cwd });
@@ -348,15 +354,15 @@ function stepBody(it, ctx) {
       out.push((it.kind === 'read' && it.status === 'done' && readEl(it.output, readPath, ctx)) || outputEl(it.output, { cls: it.status === 'failed' ? 'is-bad' : '', label: t('chat.output') }));
     }
   }
-  if (it.images.length) out.push(picturesEl(it.images, ctx));
+  if (images.length) out.push(picturesEl(images, ctx));
   return out;
 }
 
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
 const hasBody = (it) => (it.type === 'thought' ? Boolean((it.text || '').trim())
-  : it.status === 'writing' ? Boolean(typedOf(it.input).text) : Boolean(it.output || it.links.length || it.diffs.length || it.images.length || it.kind === 'execute' || it.kind === 'agent' || (it.input && !['read', 'search', 'fetch'].includes(it.kind))));
+  : it.status === 'writing' ? Boolean(typedOf(it.input).text) : Boolean(it.output || (it.links || []).length || (it.diffs || []).length || (it.images || []).length || it.kind === 'execute' || it.kind === 'agent' || (it.input && !['read', 'search', 'fetch'].includes(it.kind))));
 // Open without being asked: what the person will want to see. Closed by hand, it stays closed.
-const opensItself = (it) => it.type === 'tool' && it.kind === 'edit' && it.diffs.length > 0 && ['running', 'done', 'failed'].includes(it.status);
+const opensItself = (it) => it.type === 'tool' && it.kind === 'edit' && (it.diffs || []).length > 0 && ['running', 'done', 'failed'].includes(it.status);
 
 function drawStep(e, it, ctx) {
   const kids = e.__kids; // a helper's own steps, kept through the redraws
@@ -370,7 +376,7 @@ function drawStep(e, it, ctx) {
   const peek = it.type === 'thought' && !it.live && !(open && can) ? (it.text || '').trim().split('\n')[0].replace(/[*_`#]/g, '') : '';
   // a command that comes with what it is for is told by that, with the command itself after it
   const about = it.kind === 'execute' ? it.about || '' : '';
-  if (about && (target.length > SHORT_COMMAND || String(it.input || '').includes('\n'))) target = ''; // a script says little in one line: it is under the row
+  if (about && (target.length > SHORT_COMMAND || target.includes('\n'))) target = ''; // a script says little in one line: it is under the row
   const verb = it.type === 'thought' ? t(it.live ? 'chat.thinking' : 'chat.thought') : about || verbOf(it);
   let head = e.__head;
   if (!head) {
@@ -391,7 +397,12 @@ function drawStep(e, it, ctx) {
     right.length ? el('span', { class: 'c-step-right' }, right) : null].filter(Boolean));
   if (can) { head.removeAttribute('aria-disabled'); head.setAttribute('aria-expanded', open ? 'true' : 'false'); } else { head.setAttribute('aria-disabled', 'true'); head.removeAttribute('aria-expanded'); }
   if (!(open && can)) { e.__body.replaceChildren(); e.__sig = ''; e.__typing = null; return; }
-  if (it.type === 'thought' && e.__body.firstChild) { drawText(e.__body.firstChild, it.text || '', { cwd: ctx.cwd, live: it.live }); return; }
+  if (it.type === 'thought') {
+    const md = e.__body.firstChild || e.__body.appendChild(el('div', { class: 'sbv-md c-md c-thought' }));
+    drawText(md, it.text || '', { cwd: ctx.cwd, live: it.live });
+    if (!it.live && ctx.settled) ctx.settled(md);
+    return;
+  }
   if (it.status === 'writing') {
     if (!e.__typing) { e.__typing = typingEl(); e.__body.replaceChildren(e.__typing.el); }
     e.__typing.draw(typedOf(it.input));
@@ -399,7 +410,7 @@ function drawStep(e, it, ctx) {
   }
   e.__typing = null;
   // the same body is not made twice: it may be scrolled, or have text selected
-  const sig = JSON.stringify([it.status, it.output, it.links, it.created, it.diffs, it.input, it.about, it.images.length, Boolean(kids)]);
+  const sig = JSON.stringify([it.status, it.output, it.links, it.created, it.diffs, it.input, it.about, (it.images || []).length, Boolean(kids)]);
   if (e.__sig === sig) return;
   e.__sig = sig;
   const body = stepBody(it, ctx);
@@ -465,8 +476,9 @@ const longText = (e, box, max = 330) => { // a long message of the person, or a 
 const DRAW = {
   user(e, it, ctx) {
     e.className = 'c-user';
+    const images = it.images || [];
     const box = it.text ? el('div', { class: 'c-bubble' }, bubbleNodes(it.text, ctx)) : null;
-    e.replaceChildren(...[it.images.length ? picturesEl(it.images, ctx) : null, box].filter(Boolean));
+    e.replaceChildren(...[images.length ? picturesEl(images, ctx) : null, box].filter(Boolean));
     if (box && it.at) { e.append(el('div', { class: 'c-foot' }, copyButton(it.text), timeEl(it.at))); requestAnimationFrame(() => longText(e, box)); }
   },
   text(e, it, ctx) {
@@ -484,8 +496,14 @@ const DRAW = {
     e.__text = text;
     e.dataset.live = it.live ? '1' : '0';
     drawText(e.__md, text, { cwd: ctx.cwd, live: it.live });
-    if (it.images.length && !e.__pics) { e.__pics = picturesEl(it.images, ctx); e.__md.after(e.__pics); }
-    if (!it.live) ctx.settled(e.__md);
+    const images = it.images || [];
+    if (images.length && e.__picN !== images.length) {
+      const pics = picturesEl(images, ctx);
+      if (e.__pics) e.__pics.replaceWith(pics); else e.__md.after(pics);
+      e.__pics = pics;
+      e.__picN = images.length;
+    }
+    if (!it.live && ctx.settled) ctx.settled(e.__md);
   },
   thought: drawStep,
   tool(e, it, ctx) {
@@ -520,18 +538,24 @@ const DRAW = {
     e.replaceChildren(el('span', { text }), ...(why ? [why] : []));
   },
 };
-const timeEl = (at) => { const d = new Date(at); return el('time', { datetime: d.toISOString(), title: d.toLocaleString(locale()), text: d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }); };
+const timeEl = (at) => {
+  const d = new Date(at || Date.now());
+  if (Number.isNaN(d.getTime())) return null;
+  return el('time', { datetime: d.toISOString(), title: d.toLocaleString(locale()), text: d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) });
+};
 
 function drawQuestion(e, it) {
   e.hidden = it.status === 'pending'; // the request itself is on the page, with its options
   e.className = 'c-card c-qa';
   const none = it.status === 'denied' || it.status === 'stopped' ? t('chat.not_answered') : '';
   e.replaceChildren(el('div', { class: 'c-card-head' }, icon('question'), el('span', { text: verbOf(it) }), none ? el('span', { class: 'c-meta', text: none }) : null),
-    ...it.answers.map(({ question: q, answer: a }) => el('div', { class: 'c-qa-row' }, el('div', { class: 'c-q', text: q }), a ? el('div', { class: 'c-a', text: a }) : null)));
+    ...(it.answers || []).map(({ question: q, answer: a }) => el('div', { class: 'c-qa-row' }, el('div', { class: 'c-q', text: q }), a ? el('div', { class: 'c-a', text: a }) : null)));
 }
 
 function drawPlan(e, it, ctx) {
-  const text = String(inputOf(it).plan || '');
+  const inp = inputOf(it);
+  const raw = typeof it.input === 'string' && !it.input.trimStart().startsWith('{') ? it.input : '';
+  const text = String(inp.plan ?? raw);
   e.className = 'c-card c-plan';
   e.hidden = it.status === 'pending'; // as a question
   const st = it.status === 'done' ? 'plan_approved' : it.status === 'denied' ? 'plan_refused' : '';
@@ -560,7 +584,13 @@ export { childrenOf };
 
 // ---- what waits for the person
 
-const optionWords = (o) => worded(`chat.opt_${o.code}`, { what: (o.what || '').split(', ').map((name) => nameOf({ name })).join(', ') }, o.label);
+function optionWords(o, options) {
+  if (o.code && options.filter((x) => x.code === o.code).length > 1) return o.label;
+  if (o.code === 'always' && !o.what) {
+    return o.label && !/^always\s+allow$/i.test(o.label.trim()) ? o.label : worded('chat.opt_always', { what: '' }, o.label).trim();
+  }
+  return worded(`chat.opt_${o.code}`, { what: (o.what || '').split(', ').map((name) => nameOf({ name })).join(', ') }, o.label);
+}
 const isNo = (o) => o.role === 'deny' || o.role === 'keep_planning';
 
 // askEl(ask, ctx, answer): a card with its buttons. answer(body) -> a promise of whether the box took it; the buttons wait for it.
@@ -581,8 +611,9 @@ export function askEl(ask, ctx, answer) {
   if (ask.kind === 'question') questionBody(e, ask, opts, head, give);
   else {
     const command = ask.command || '';
-    const kind = ask.kind === 'plan' ? 'plan' : command ? 'execute' : ask.diffs.length ? 'edit' : /^mcp__/.test(ask.name || '') ? 'mcp' : 'other';
-    e.append(head(kind, t(ask.kind === 'plan' ? 'chat.ask_plan' : command ? 'chat.ask_run' : ask.diffs.length ? 'chat.ask_edit' : 'chat.ask_use', { name: nameOf(ask) })));
+    const diffs = ask.diffs || [];
+    const kind = ask.kind === 'plan' ? 'plan' : command ? 'execute' : diffs.length ? 'edit' : /^mcp__/.test(ask.name || '') ? 'mcp' : 'other';
+    e.append(head(kind, t(ask.kind === 'plan' ? 'chat.ask_plan' : command ? 'chat.ask_run' : diffs.length ? 'chat.ask_edit' : 'chat.ask_use', { name: nameOf(ask) })));
     if (ask.text && ask.kind !== 'plan') e.append(el('p', { class: 'c-about', text: ask.text }));
     const body = el('div', { class: 'c-ask-body' });
     if (ask.kind === 'plan') {
@@ -590,12 +621,14 @@ export function askEl(ask, ctx, answer) {
       drawText(md, ask.text || '', { cwd: ctx.cwd });
       body.append(md);
     } else if (command) body.append(termEl(command, ''));
-    else if (ask.diffs.length) body.append(...ask.diffs.map((d) => diffEl(d, ctx)));
+    else if (diffs.length) body.append(...diffs.map((d) => diffEl(d, ctx)));
     else { // its name is in the question already
-      const said = inputEl(inputOf(ask)) || (ask.title && ask.title !== ask.name ? el('p', { class: 'c-about', text: ask.title }) : null);
+      const said = inputEl(inputOf(ask))
+        || (typeof ask.input === 'string' && ask.input ? el('p', { class: 'c-about', text: ask.input }) : null)
+        || (ask.title && ask.title !== ask.name ? el('p', { class: 'c-about', text: ask.title }) : null);
       if (said) body.append(said);
     }
-    e.append(body);
+    if (body.childNodes.length) e.append(body);
     let words = null;
     if (ctx.denyWords) {
       words = el('input', { type: 'text', class: 'c-ask-words', placeholder: t(ask.kind === 'plan' ? 'chat.what_to_change' : 'chat.what_instead'), 'aria-label': t(ask.kind === 'plan' ? 'chat.what_to_change' : 'chat.what_instead'), maxlength: '4000' });
@@ -607,7 +640,7 @@ export function askEl(ask, ctx, answer) {
       });
     }
     ask.options.forEach((o, i) => opts.append(el('button', {
-      type: 'button', class: `c-btn${isNo(o) ? '' : i === 0 ? ' is-yes' : ' is-also'}`, 'data-role': o.code || o.role, text: optionWords(o),
+      type: 'button', class: `c-btn${isNo(o) ? '' : i === 0 ? ' is-yes' : ' is-also'}`, 'data-role': o.code || o.role, text: optionWords(o, ask.options),
       onClick: () => give({ option: o.id, ...(isNo(o) && words && words.value.trim() ? { note: words.value.trim() } : {}) }),
     })));
     e.append(opts);

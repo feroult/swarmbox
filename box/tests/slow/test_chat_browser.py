@@ -638,6 +638,91 @@ class TheChatPage(unittest.TestCase):
             self.assertTrue(page.eval("document.documentElement.scrollWidth <= innerWidth"))
             small = page.eval("innerWidth < 861 ? [...document.querySelectorAll('.c-btn, .c-choice, .c-step-head')].filter((b) => b.offsetHeight < 40).map((b) => b.className) : []")
             self.assertEqual(small, [])
+            # every expandable step (including finished and live thought pills, reads, runs, mcp, helpers) opens downwards and closes cleanly
+            check = page.eval("""(() => {
+              const failed = [];
+              for (const head of document.querySelectorAll('#catalog .c-step-head')) {
+                if (head.getAttribute('aria-disabled') === 'true') continue;
+                const step = head.closest('.c-step');
+                const was = step.dataset.open;
+                head.click();
+                const body = step.querySelector('.c-step-body');
+                if (was === '0' && (!body || !body.children.length || body.getBoundingClientRect().height <= 0)) {
+                  failed.push(['open', step.dataset.kind, step.dataset.status]);
+                }
+                head.click();
+                if (was === '0' && body && body.children.length !== 0) {
+                  failed.push(['close', step.dataset.kind, step.dataset.status]);
+                }
+              }
+              const emptyPlans = [...document.querySelectorAll('#catalog .c-card.c-plan')].filter((p) => !p.hidden && !p.querySelector('.c-md')).length;
+              const rawTargets = [...document.querySelectorAll('#catalog .c-target')].map((e) => e.textContent).filter((t) => /^\\{"/.test(t));
+              const badDiffs = [...document.querySelectorAll('#catalog .c-step[data-kind=edit] .c-target, #catalog .c-ask .c-diff-name')].map((e) => e.textContent).filter((t) => t.startsWith('/'));
+              const badOpts = [...document.querySelectorAll('#catalog .c-ask .c-btn')].map((b) => b.textContent).filter((t) => /\\s$/.test(t));
+              return { failed, emptyPlans, rawTargets, badDiffs, badOpts };
+            })()""")
+            self.assertEqual(check, {"failed": [], "emptyPlans": 0, "rawTargets": [], "badDiffs": [], "badOpts": []})
+
+    def test_thoughts_folds_session_diffs_and_queued_bubbles_work_in_a_live_chat(self):
+        a = self.chat(title="Export fix")
+        page = self.open(DESK)
+        self.ready(page, a)
+        self.write(page, "work")
+        page.key("Enter")
+        self.says(page, "The 7 tests of the export pass.")
+        # 1. thought pill expands downwards into .c-thought and collapses back without errors
+        self.click(page, ".c-step[data-kind=thought] .c-step-head")
+        page.wait_for(one(".c-step[data-kind=thought][data-open='1'] .c-thought"))
+        self.assertIn("export times out", page.eval("%s.querySelector('.c-step[data-kind=thought] .c-thought').innerText" % PANE))
+        self.click(page, ".c-step[data-kind=thought] .c-step-head")
+        page.wait_for("!" + one(".c-step[data-kind=thought] .c-thought"))
+        # 2. folded quiet steps expand and a step inside them opens too
+        self.click(page, ".c-fold")
+        page.wait_for(one(".c-fold-kids .c-step"))
+        self.click(page, ".c-fold-kids .c-step[data-kind=read] .c-step-head")
+        page.wait_for(one(".c-fold-kids .c-step[data-kind=read] .c-out"))
+        # 3. session-rooted diffs show relative paths (no leading /)
+        targets = page.eval("[...%s.querySelectorAll('.c-step[data-kind=edit] .c-target')].map((e) => e.textContent)" % PANE)
+        self.assertIn("src/store/accounts.py", targets)
+        self.assertFalse(any(t.startswith("/") for t in targets), targets)
+        # 4. live streaming thought opened by hand updates in place and keeps its state when done
+        live_ok = page.eval("""(async () => {
+          const { drawItem } = await import('/app/chat-cards.js');
+          const e = document.createElement('div'); document.body.append(e);
+          const item = { id: 'th-live', type: 'thought', text: 'First line', live: true, at: '2026-01-05T14:32:00Z', parent: null };
+          const ctx = { cwd: '/w', home: '/h', settled() {}, redraw: () => drawItem(e, item, ctx) };
+          drawItem(e, item, ctx);
+          e.querySelector('.c-step-head').click();
+          const opened = e.dataset.open === '1' && !!e.querySelector('.c-thought .is-writing');
+          item.text = 'First line\\n\\nSecond **bold** line';
+          drawItem(e, item, ctx);
+          const updated = e.querySelector('.c-thought').innerText.includes('Second bold line');
+          item.live = false;
+          drawItem(e, item, ctx);
+          const settled = e.dataset.open === '1' && !e.querySelector('.c-thought .is-writing') && !e.querySelector('.c-spin');
+          e.querySelector('.c-step-head').click();
+          const closed = e.dataset.open === '0' && !e.querySelector('.c-thought');
+          e.remove();
+          return { opened, updated, settled, closed };
+        })()""")
+        self.assertEqual(live_ok, {"opened": True, "updated": True, "settled": True, "closed": True})
+        # 5. sending/queued bubble keeps .c-user.is-want class (dashed queued style)
+        self.write(page, "slower")
+        page.key("Enter")
+        page.wait_for(one(".c-stop:not([hidden])"))
+        page.eval("""(() => {
+          const orig = window.fetch;
+          window.__holdFetch = new Promise((r) => { window.__releaseFetch = r; });
+          window.fetch = (...a) => (String(a[0]).includes('/messages') ? window.__holdFetch.then(() => orig(...a)) : orig(...a));
+        })()""")
+        self.write(page, "queued while busy")
+        page.key("Enter")
+        page.wait_for(one(".c-wants .c-user.is-want"))
+        self.assertEqual(page.eval("getComputedStyle(%s.querySelector('.c-wants .c-user.is-want .c-bubble')).borderStyle" % PANE), "dashed")
+        page.eval("window.__releaseFetch()")
+        page.key("Escape")
+        page.wait_for("!" + one(".c-stop:not([hidden])"), 10)
+        self.overflow(page)
 
 
 if __name__ == "__main__":

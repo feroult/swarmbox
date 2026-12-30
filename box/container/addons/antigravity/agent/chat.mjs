@@ -11,6 +11,12 @@ export default ({ acp, usageText, env }) => {
   const home = env.HOME;
   // auto-approve is a flag of the process: changing it starts the process again
   const processMode = { id: 'bypass', name: 'Auto-approve', about: 'Never asks (the box is the sandbox)', role: 'bypass' };
+  const modes = [
+    { id: 'default', name: 'Ask', about: 'Asks before edits and commands', role: 'ask' },
+    { id: 'accept-edits', name: 'Accept edits', about: 'Edits files without asking', role: 'edits' },
+    { id: 'plan', name: 'Plan', about: 'Reads and plans, changes nothing', role: 'plan' },
+    processMode,
+  ];
   const isBypass = (S) => S.info.mode === processMode.id;
   // What the account has left: its own subcommand, so no conversation is made or changed. With an API key it says that there is no quota.
   const quota = (cmd, cwd) => new Promise((resolve) => {
@@ -53,6 +59,7 @@ export default ({ acp, usageText, env }) => {
   });
   return acp({
     commands: { usage: async (S, args, { cmd }) => usageText({ context: S.info.context, ...await quota(cmd, S.info.cwd) }) },
+    modes,
     processMode,
     can: { images: true, cost: false, plan: false, helpers: false },
     command: (S, launch) => ({ args: ['acp', ...(isBypass(S) ? launch.yolo : []), ...launch.mcp, ...launch.context] }),

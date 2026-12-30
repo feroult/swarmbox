@@ -83,7 +83,6 @@
 .c-tag { font-size: var(--fs-sm); color: var(--text-dim); display: inline-flex; gap: 8px; align-items: center; }
 .c-wants { display: flex; flex-direction: column; gap: 10px; }
 .c-wants:not(:empty) { margin-top: 14px; }
-.c-user.is-want > .c-user { max-width: 100%; margin: 0; }
 .c-user.is-want .c-bubble { background: color-mix(in srgb, var(--surface) 60%, transparent); border-style: dashed; border-color: var(--border-strong); color: var(--text-muted); box-shadow: none; }
 .c-user.is-want .c-foot { display: none; }
 .c-pics { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; justify-content: inherit; }
@@ -141,8 +140,8 @@
 .c-md.sbv-md th:not([align]) { text-align: left; } /* one with a side of its own stands over its numbers */
 .c-md.sbv-md :not(pre) > code { border: 1px solid var(--border); border-radius: 5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0.1em 0.38em; background: var(--surface-2); font-size: 0.86em; }
 .c-md.sbv-md blockquote { margin: 0.9em 0; padding: 8px 14px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--surface); color: var(--text-muted); font-size: calc(14px * var(--ui, 1)); }
-/* the mark at the end of an answer being written (chat-text.js says which line) */
-.c-answer .is-writing::after { content: ""; display: inline-block; width: 7px; height: 1em; margin-left: 3px; vertical-align: -0.15em; border-radius: 2px; background: var(--accent); animation: sb-pulse var(--dur-pulse) ease-in-out infinite; }
+/* the mark at the end of an answer or open thought being written (chat-text.js says which line) */
+:is(.c-answer, .c-thought) .is-writing::after { content: ""; display: inline-block; width: 7px; height: 1em; margin-left: 3px; vertical-align: -0.15em; border-radius: 2px; background: var(--accent); animation: sb-pulse var(--dur-pulse) ease-in-out infinite; }
 .c-foot { display: flex; align-items: center; gap: 6px; height: calc(22px * var(--ui, 1)); color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--dur) ease; }
 .c-answer .c-foot { margin: 4px 0 0 -5px; }
 .c-answer:not([data-end="1"]) .c-foot, .c-answer[data-live="1"] .c-foot { display: none; }
@@ -414,6 +413,7 @@
 .c-ask-head h3 { margin: 0; font-size: calc(14.5px * var(--ui, 1)); font-weight: 630; line-height: 1.4; overflow-wrap: anywhere; }
 .c-ask > .c-about { margin-top: 4px; padding-left: calc(33px * var(--ui, 1)); }
 .c-ask-body { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.c-ask-body:empty { display: none; }
 .c-ask-body h4 { margin: 6px 0 0; font-size: var(--fs-md); font-weight: 600; }
 .c-ask.is-plan .c-ask-body { max-height: 34vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--r-lg); padding: 10px 14px; background: var(--code-bg); }
 .c-ask-opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

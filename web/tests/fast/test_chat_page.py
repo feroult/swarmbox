@@ -19,7 +19,8 @@ from _node_runner import run_node_script  # noqa: E402
 PUBLIC = WEB
 PRELUDE = """
 import assert from 'node:assert/strict';
-import { createModel, blocksOf, childrenOf, askedMenu, matchCommands, shortPath, typedOf, promptHistory, stepHistory } from './app/chat-model.js';
+import { createModel, blocksOf, childrenOf, askedMenu, matchCommands, shortPath, typedOf, inputOf, promptHistory, stepHistory } from './app/chat-model.js';
+import { pathOf } from './app/box-rows.js';
 import { whole, piecesOf } from './app/chat-text.js';
 import { renderMarkdown } from './viewer/markdown.js';
 const user = (id) => ({ id, type: 'user', text: id });
@@ -116,6 +117,17 @@ class ChatPage(unittest.TestCase):
         for (let i = 0; i < raw.length; i++) assert.ok(!/file_path|^\{/.test(typedOf(raw.slice(0, i)).text));
         assert.equal(typedOf('{"file_path": "/w/a').path, '');                          // half a name is not one
         assert.deepEqual(typedOf('{"command": "ls -la').text, 'ls -la');
+        // partial JSON while writing must never leak as a command, and non-execute plain text is not a command
+        assert.deepEqual(inputOf({ kind: 'execute', status: 'writing', input: '{"command": "python3 -m py' }), {});
+        assert.deepEqual(inputOf({ kind: 'execute', status: 'done', input: 'pytest -q' }), { command: 'pytest -q' });
+        assert.deepEqual(inputOf({ kind: 'execute', status: 'done', input: '{ a; b; }' }), { command: '{ a; b; }' });
+        assert.deepEqual(inputOf({ kind: 'plan', status: 'done', input: '## Plan\n1. Do it' }), {});
+        assert.deepEqual(inputOf({ kind: 'plan', status: 'done', input: '{"plan": "## Plan"}' }), { plan: '## Plan' });
+        // box-v1 places resolve against session cwd, home, and box root
+        assert.equal(pathOf({ root: 'session', path: 'src/api.py' }, '/home/me', '/home/me/work'), '/home/me/work/src/api.py');
+        assert.equal(pathOf({ root: 'session', path: '' }, '/home/me', '/home/me/work'), '/home/me/work');
+        assert.equal(pathOf({ root: 'home', path: 'notes.md' }, '/home/me', '/home/me/work'), '/home/me/notes.md');
+        assert.equal(pathOf({ root: 'box', path: 'etc/hosts' }, '/home/me', '/home/me/work'), '/etc/hosts');
         """)
 
     def test_the_letters_before_the_cursor_open_a_menu(self):

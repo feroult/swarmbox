@@ -117,9 +117,10 @@ const isShown = (it) => (Boolean(it.looking) || !['thought', 'text'].includes(it
 
 /** What was given to a tool: { name: value }. The box says a command as itself, and the rest as JSON. */
 export function inputOf(it) {
+  if (!it || it.status === 'writing') return {};
   const s = String(it.input || '');
   if (s[0] === '{') { try { return JSON.parse(s); } catch (_) { /* a command may begin so */ } }
-  return s ? { command: s } : {};
+  return s && it.kind === 'execute' ? { command: s } : {};
 }
 
 // The blocks of the conversation, in order: { key, items, steps, end, rows }. Steps (tools and thoughts) that follow each other are one
