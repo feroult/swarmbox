@@ -24,16 +24,18 @@ import settings from './settings.mjs';
 import show from './show.mjs';
 import stacks from './stacks.mjs';
 import storage from './storage.mjs';
+import t3 from './t3.mjs';
 import traces from './traces.mjs';
 import usage from './usage.mjs';
 import worktrees from './worktrees.mjs';
 
-const ALL = { addons, agents, box, browser, clients, containers, files, folders, logins, mcp, models, overview, packages, power, previews, repositories, screens, settings, show, stacks, storage, traces, usage, worktrees };
+const ALL = { addons, agents, box, browser, clients, containers, files, folders, logins, mcp, models, overview, packages, power, previews, repositories, screens, settings, show, stacks, storage, t3, traces, usage, worktrees };
 export function groupsOf(tools) {
   const made = {};
   tools.read = (name) => made[name].read();
   for (const [name, make] of Object.entries(ALL)) made[name] = make(tools);
   tools.worktrees = made.worktrees;
+  tools.previews = made.previews;
   const stops = [];
   const own = (o, k) => (o && Object.hasOwn(o, k) ? o[k] : null);
   return {

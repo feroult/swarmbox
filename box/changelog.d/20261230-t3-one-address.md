@@ -1,0 +1,4 @@
+- Added: Settings has a page for T3 Code: install it there, and Open T3 opens it already signed in, at home or through your tunnel. The command palette opens it too.
+- Added: `swarmbox t3` says whether T3 Code is up and gives its address, `swarmbox t3 open` opens it and `swarmbox t3 restart` starts it again.
+- Changed: T3 Code has its address (`t3.<your domain>`) as soon as it starts, with no link to ask for first. `t3`, `t3 serve`, `t3 up` and `t3 pair` typed in the box give that address instead of one that only answers inside the box.
+- Fixed: a preview whose page refuses frames opens in a browser tab instead of a blank panel, and `swarmbox preview share --open` opens the preview.

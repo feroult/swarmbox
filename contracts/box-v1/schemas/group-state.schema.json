@@ -984,6 +984,10 @@
                         }
                       },
                       "additionalProperties": false
+                    },
+                    "framed": {
+                      "description": "false: its page refuses to be shown in a frame of another address, so it opens in a tab of its own.",
+                      "type": "boolean"
                     }
                   },
                   "additionalProperties": false
@@ -1933,6 +1937,92 @@
                 "minimum": 0
               },
               "value": {}
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "t3"
+          },
+          "view": {
+            "const": null
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": [
+              "state",
+              "installed",
+              "version",
+              "port",
+              "urls"
+            ],
+            "properties": {
+              "state": {
+                "description": "starting: installed, and it does not answer. It starts once an agent of the box is there to talk to.",
+                "enum": [
+                  "absent",
+                  "starting",
+                  "up"
+                ]
+              },
+              "installed": {
+                "type": "boolean"
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "urls": {
+                "anyOf": [
+                  {
+                    "description": "The best one first: by its name before by its number. None while it is not shared.",
+                    "type": "object",
+                    "required": [
+                      "public",
+                      "local"
+                    ],
+                    "properties": {
+                      "public": {
+                        "description": "Through the tunnel.",
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      },
+                      "local": {
+                        "description": "At home. A page reached at another port keeps its own.",
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null",
+                    "description": "It is not installed, or somebody stopped sharing it: `share` gives it an address again."
+                  }
+                ]
+              }
             },
             "additionalProperties": false
           }

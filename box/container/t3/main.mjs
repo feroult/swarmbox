@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { Client } from '../api/client.mjs';
 import { outside } from '../api/run.mjs';
 import { logger } from '../api/service.mjs';
 import { Peer } from './acp.mjs';
@@ -38,6 +39,7 @@ t3.clear();
 fs.writeFileSync(path.join(run, 't3', 'program'), bin); // prepare.sh of the addon looks whether it is the installed one
 fs.rmSync(socketPath, { force: true });
 const server = net.createServer((sock) => new Peer(sock, bridge, log));
+const core = new Client({ socketPath: path.join(run, 'core', 'box.sock'), name });
 let models = '';
 for (const s of [box, bots]) {
   s.on('models', () => {
@@ -46,21 +48,27 @@ for (const s of [box, bots]) {
     const first = !models;
     models = now;
     if (first || !bridge.tellModels()) t3.configure(createHash('sha256').update(now).digest('hex').slice(0, 12));
-    if (first) { t3.serve(); log(`T3 Code on 127.0.0.1:${t3.port}`); } // T3 asks for the agents when it starts: it starts once they are known
+    if (!first) return;
+    t3.serve(); // T3 asks for the agents when it starts: it starts once they are known
+    log(`T3 Code on 127.0.0.1:${t3.port}`);
+    core.ask('/v1/t3/actions', { action: 'share', target: null, args: {} }).catch((err) => log(`T3 Code has no address: ${err.message}`));
   });
 }
 server.listen(socketPath, () => { log(`listening on ${socketPath}`); box.start(); bots.start(); });
 
 let stopping = false;
-const leave = () => {
+const leave = async ({ removed = false } = {}) => {
   if (stopping) return;
   stopping = true;
   bridge.close();
   box.stop();
   bots.stop();
-  Promise.resolve(t3.stop()).then(() => { fs.rmSync(socketPath, { force: true }); process.exit(0); });
+  if (removed) await core.ask('/v1/previews/actions', { action: 'stop', target: String(t3.port), args: {} }).catch((err) => log(`its address is still shared: ${err.message}`));
+  await t3.stop();
+  fs.rmSync(socketPath, { force: true });
+  process.exit(0);
 };
-for (const s of ['SIGTERM', 'SIGINT']) process.on(s, leave);
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => leave());
 // the addon was removed: the supervisor runs this again, which then waits for the next install
-setInterval(() => { if (!fs.existsSync(bin)) { log('T3 Code is not installed any more'); leave(); } }, Number(env.SWARMBOX_TEST_T3_LOOK_MS) || 10000);
+setInterval(() => { if (!fs.existsSync(bin)) { log('T3 Code is not installed any more'); leave({ removed: true }); } }, Number(env.SWARMBOX_TEST_T3_LOOK_MS) || 10000);
 process.on('unhandledRejection', (err) => log(`unhandled: ${(err && err.stack) || err}`));

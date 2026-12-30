@@ -129,13 +129,13 @@ class Service(unittest.TestCase):
         with open("/proc/%d/cmdline" % pid) as f:
             return f.read().split("\0")[:-1]
 
-    def test_pair_shares_the_port_and_gives_the_link(self):
-        r = subprocess.run(["bash", self.cmd, "pair"], env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
-        self.assertEqual((r.returncode, r.stdout), (0, "https://t3.example.com/pair#token=T\n"), r.stderr)
-        self.assertIn("/v1/previews/actions share 3773 t3\n", self.read("t3.txt"))
+    def test_the_link_is_made_with_the_things_of_the_box(self):
+        link = lambda: subprocess.run(["bash", self.cmd, "link", "https://t3.example.com", "15m"], env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)  # noqa: E731
+        r = link()
+        self.assertEqual((r.returncode, r.stdout), (0, '{"pairUrl":"https://t3.example.com/pair#token=T"}\n'), r.stderr)
         self.assertRegex(self.read("t3.txt"), r"state/swarmbox/t3/home auth pairing create .*--base-url https://t3\.example\.com --json")
         os.unlink(self.t3)
-        r = subprocess.run(["bash", self.cmd, "pair"], env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
+        r = link()
         self.assertEqual((r.returncode, r.stderr), (1, "swarmbox-t3: T3 Code is not installed: swarmbox addon install t3\n"))
 
 

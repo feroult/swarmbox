@@ -17,6 +17,9 @@
 //   /__swarmbox/frame                 a page that tells the Studio framing it that this address answers in a frame
 //   /__swarmbox/return?studio=<host>  back to the Studio at <host>, one that may frame this preview: the window came here to sign in
 //
+// T3 Code (docs/t3.md) has a door of its own behind that login. Who asks for its first page and is not let in yet gets T3's link for one device: whoever reaches a
+// preview reaches the Studio too, which can do more.
+//
 // What is shared, and under which names and domains, is the core's to say (routes.mjs).
 //
 // Flat previews (opt-in): a Studio host S = <label>.<parent> in the `flat` list of the routes also answers <N>-<label>.<parent> and <name>-<label>.<parent>: one level below
@@ -207,6 +210,24 @@ function answerOwnPath(req, res, origins) {
   return false;
 }
 
+// Whether a person opens a page: a page of another place that only asks (fetch, an image, a frame) does not.
+const opensPage = ({ method, headers: h }) => method === 'GET' && (h['sec-fetch-mode'] ? h['sec-fetch-mode'] === 'navigate' && h['sec-fetch-dest'] === 'document' : /\btext\/html\b/.test(h.accept || ''));
+const T3_ASK_MS = 3000;
+
+/** Whether T3 Code on `port` says that who sends `cookie` has to be let in with a link. Anything else there says no. */
+function wantsLink(port, cookie) {
+  return new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/api/auth/session', timeout: T3_ASK_MS, headers: cookie ? { cookie } : {} }, (res) => {
+      let text = '';
+      res.setEncoding('utf8').on('data', (d) => { text += d; if (text.length > 1 << 16) req.destroy(); });
+      res.on('error', () => resolve(false)).on('end', () => {
+        try { const o = JSON.parse(text); resolve(o.authenticated === false && o.auth.bootstrapMethods.includes('one-time-token')); } catch (_) { resolve(false); }
+      });
+    });
+    req.on('timeout', () => req.destroy()).on('error', () => resolve(false)).on('close', () => resolve(false));
+  });
+}
+
 function code(s) {
   return `<code>${escapeHtml(s)}</code>`;
 }
@@ -216,11 +237,12 @@ function code(s) {
 export const CONNECT_TIMEOUT_MS = 10000;
 export const HEADER_TIMEOUT_MS = 60000;
 
-// createPreviewProxy({ routes, reservedPorts }): { find(req), handleRequest(req, res, m), handleUpgrade(req, socket, head, m) }.
+// `t3`: { port, link() } of T3 Code, link() giving the address that lets one device in.
+// createPreviewProxy({ routes, reservedPorts, t3 }): { find(req), handleRequest(req, res, m), handleUpgrade(req, socket, head, m) }.
 // find() answers null for a request of the Studio, { ok: true, port, host } for a preview it serves, { ok: false, ... } for a
 // preview name it refuses (the Studio never answers it). `routes`: routes.mjs.
 export function createPreviewProxy(options = {}) {
-  const { routes } = options;
+  const { routes, t3 = null } = options;
   const reserved = new Set((options.reservedPorts || []).map(Number));
   const connectTimeoutMs = options.connectTimeoutMs || CONNECT_TIMEOUT_MS;
   const headerTimeoutMs = options.headerTimeoutMs || HEADER_TIMEOUT_MS;
@@ -278,7 +300,25 @@ export function createPreviewProxy(options = {}) {
       `Nothing is shared on port ${m.port}. Inside the box: ${code(`swarmbox preview share ${m.port}`)} (the server must listen on ${code(`127.0.0.1:${m.port}`)}).`);
   }
 
+  /** T3 Code's first page for who is not let in yet: its link, at the address that was asked. With no link its own page comes, which asks for one. */
+  async function letIn(req, res, m) {
+    if (await wantsLink(m.port, stripAccessCookie(req.headers.cookie))) {
+      const hash = await t3.link().then((link) => new URL(link).hash, () => '');
+      if (hash) {
+        res.writeHead(302, { Location: `/pair${hash}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Length': 0 });
+        res.end();
+        return;
+      }
+    }
+    if (!res.destroyed) proxied(req, res, m);
+  }
+
   function handleRequest(req, res, m) {
+    if (m.ok && t3 && m.port === t3.port && req.url === '/' && opensPage(req)) return letIn(req, res, m);
+    return proxied(req, res, m);
+  }
+
+  function proxied(req, res, m) {
     if (!m.ok) return refuse(res, m);
     if (req.url.startsWith('/__swarmbox/') && answerOwnPath(req, res, studioFrameOrigins(req.headers.host, m, routes.now()))) return;
     const up = http.request({

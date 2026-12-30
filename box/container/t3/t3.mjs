@@ -27,7 +27,7 @@ export class T3 {
     Object.assign(this, { bin, dir, port, log, git, socketPath, child: null, stopped: false, delay: AGAIN_MS / 2, projects: new Set() });
     this.home = path.join(dir, 'home');
     this.desks = path.join(dir, 'bots');
-    this.env = { ...env, T3CODE_HOME: this.home, T3CODE_TELEMETRY_ENABLED: 'false', T3CODE_DISABLE_AUTO_UPDATE: '1' };
+    this.env = { ...env, T3CODE_HOME: this.home, T3CODE_TELEMETRY_ENABLED: 'false', T3CODE_DISABLE_AUTO_UPDATE: '1', SWARMBOX_T3_ITSELF: '1' };
   }
 
   // ---- its commands

@@ -37,7 +37,8 @@
             "http://till.localhost:7681/",
             "http://3030.localhost:7681/"
           ]
-        }
+        },
+        "framed": true
       },
       {
         "port": 5173,
@@ -58,7 +59,8 @@
         "urls": {
           "public": [],
           "local": []
-        }
+        },
+        "framed": true
       },
       {
         "port": 8080,
@@ -78,7 +80,8 @@
           "local": [
             "http://8080.localhost:7681/"
           ]
-        }
+        },
+        "framed": true
       }
     ]
   }

@@ -35,6 +35,7 @@ AREAS = {
         "test_settings_browser.py",
         "test_http_client.py",
         "test_settings_devices.py",
+        "test_settings_t3.py",
         "test_storage_notice.py",
         "test_settings_mcp.py",
         "test_cockpit_keys.mjs",
@@ -308,6 +309,7 @@ AREAS = {
         "test_gateway_studio.mjs",
         "test_previews.mjs",
         "test_settings_devices.py",
+        "test_settings_t3.py",
         "test_contracts.py",
     ),
     # T3 Code on the box (docs/t3.md): the bridge, over the core and the bots.
@@ -321,6 +323,7 @@ AREAS = {
         "test_t3_sides.mjs",
         "test_t3_service.py",
         "test_addon_t3.py",
+        "test_core_t3.mjs",
     ),
     "release": (
         "test_changelog_fragments.py",

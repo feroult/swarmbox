@@ -27,14 +27,20 @@ const splitAt = (host) => [host.slice(0, host.indexOf('.')), host.slice(host.ind
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
 const titleOf = (html) => (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] || '').replace(/\s+/g, ' ').trim().replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ENTITIES[e]).slice(0, 160);
 
-/** GET / as the gateway would ask it: { status, http_status, latency_ms, title }. */
+/** Whether a page lets the Studio show it in a frame, by its headers. */
+const framesIn = (h) => {
+  const said = [].concat(h['content-security-policy'] || []).join(',').split(/[;,]/).map((d) => d.trim().toLowerCase().split(/\s+/)).filter(([name]) => name === 'frame-ancestors');
+  return said.length ? said.every(([, ...who]) => who.includes('*')) : !h['x-frame-options']; // a browser that reads the first ignores the second
+};
+
+/** GET / as the gateway would ask it: { status, http_status, latency_ms, title, framed }. */
 export function health(port, ms = ASK_MS) {
   return new Promise((resolve) => {
     const from = Date.now();
     let took = false;
-    const end = (o) => { clearTimeout(timer); req.destroy(); resolve({ status: took ? 'listening' : 'down', http_status: null, title: '', latency_ms: Date.now() - from, ...o }); };
+    const end = (o) => { clearTimeout(timer); req.destroy(); resolve({ status: took ? 'listening' : 'down', http_status: null, title: '', framed: true, latency_ms: Date.now() - from, ...o }); };
     const req = http.get({ host: '127.0.0.1', port, agent: false, headers: { accept: 'text/html,*/*', 'user-agent': 'swarmbox-previews' } }, (res) => {
-      const up = (title = '') => end({ status: 'up', http_status: res.statusCode, title });
+      const up = (title = '') => end({ status: 'up', http_status: res.statusCode, title, framed: framesIn(res.headers) });
       if (!/html/i.test(res.headers['content-type'] || '')) { up(); return; }
       let page = '';
       res.setEncoding('utf8');
