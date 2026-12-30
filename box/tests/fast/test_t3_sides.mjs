@@ -48,7 +48,7 @@ test('only agents that are there and have a chat can begin a thread, and all the
 
 test('a new session is apart from the agents of its folder as the box is told, and a worktree T3 made is given to the box first', async () => {
   const here = [{ agent: 'claude' }, { agent: null }];
-  const check = (o) => ({ '/v1/repositories/check?path=%2Fhome%2Fme%2Fwork': { repository: { root: '/home/me/work' }, here, when: 'ask', ...o } });
+  const check = (o) => ({ '/v1/repositories/check?path=%2Fhome%2Fme%2Fwork': { group: 'repositories', view: 'check', state: { repository: { root: '/home/me/work' }, here, when: 'ask', ...o } } });
   const opened = async (gives, more = {}) => {
     const w = await box([], { ...gives, '/v1/sessions': { sessions: [], next: null, session: row('n'), message_id: 'm' } });
     const seen = [];
@@ -57,6 +57,7 @@ test('a new session is apart from the agents of its folder as the box is told, a
     return { r, seen, worktree: body && body.worktree, acts: w.asked.filter((a) => /actions$/.test(a[0])).map(([where, b]) => [where, b.action, b.target, b.args]) };
   };
   const own = { base: null };
+  assert.equal((await box([], { '/v1/worktrees/place': { group: 'worktrees', view: 'place', state: { root: '/data/worktrees' } } })).side.worktrees, '/data/worktrees');
   const asked = await opened(check({}));
   assert.deepEqual([asked.seen, asked.worktree], [[[here[0]]], own]);
   for (const [o, worktree] of [[{ when: 'auto' }, own], [{ when: 'off' }, null], [{ here: [here[1]] }, null], [{ repository: null }, null]]) {

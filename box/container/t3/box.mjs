@@ -147,7 +147,7 @@ export class BoxSide extends EventEmitter {
   async look() {
     this.looked = Date.now();
     const hello = await this.api.get('/v1');
-    this.worktrees ||= (await this.api.get('/v1/worktrees/place').catch(() => ({}))).root || null;
+    this.worktrees ||= (await this.view('worktrees/place')).root || null;
     this.agents = hello.agents;
     this.emit('models');
     return hello;
@@ -203,11 +203,14 @@ export class BoxSide extends EventEmitter {
     if (this.followed.size > FOLLOWED) this.forget(this.followed.values().next().value);
   }
 
+  /** What a group of the box says; nothing when it cannot. */
+  async view(where) { try { return (await this.api.get(`/v1/${where}`)).state; } catch (err) { this.log(`${where}: ${err.message}`); return {}; } }
+
   async act(group, action, target, args) { return this.api.ask(`/v1/${group}/actions`, { action, target, args }); }
 
   /** Whether a new agent in this folder gets a worktree: what the box is told to do where another one works. null: the person gave up. */
   async apart(folder, crowd) {
-    const { repository, here, when } = await this.api.get(`/v1/repositories/check?path=${encodeURIComponent(folder)}`).catch(() => ({}));
+    const { repository, here, when } = await this.view(`repositories/check?path=${encodeURIComponent(folder)}`);
     const agents = repository ? here.filter((p) => p.agent) : [];
     if (!agents.length || when === 'off') return 'same';
     return when === 'auto' ? 'own' : crowd(agents);
