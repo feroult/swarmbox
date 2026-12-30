@@ -313,6 +313,16 @@ function restoreFocus(key) {
   if (target) target.focus({ preventScroll: true });
 }
 
+// a redraw also takes the row from under a pointer that stands still, and the browser sees the new one there only some frames later: its
+// buttons would go and come back. The new row is drawn as hovered until the pointer moves.
+const rowsUnderPointer = () => [...document.querySelectorAll('[data-row-for]:hover')].map((r) => [r.dataset.rowFor, r.dataset.place]);
+const letHoverGo = () => { for (const r of document.querySelectorAll('[data-hover]')) delete r.dataset.hover; };
+function keepHover(under) {
+  if (!under.length) return;
+  for (const r of document.querySelectorAll('[data-row-for]')) if (under.some(([a, p]) => r.dataset.rowFor === a && r.dataset.place === p)) r.dataset.hover = '1';
+  document.addEventListener('pointermove', letHoverGo, { once: true });
+}
+
 function rerenderKeepingFocus() {
   renderTabs(true);
 }
@@ -830,6 +840,7 @@ function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = nul
     const spin = document.createElement('span');
     spin.className = 'agent-axis-spin';
     spin.innerHTML = ICO_T3_SPINNER_SVG;
+    phase(spin.firstElementChild, 1300); // a redraw goes on from its angle
     wrap.append(timeEl, spin);
     return wrap;
   }
@@ -1465,6 +1476,7 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
       const spin = document.createElement('span');
       spin.className = 'agent-axis-spin';
       spin.innerHTML = ICO_T3_SPINNER_SVG;
+      phase(spin.firstElementChild, 1300); // a redraw goes on from its angle
       sub.append(spin, st);
     } else sub.append(dot, st);
     sub.appendChild(meta);
@@ -2022,6 +2034,9 @@ export function renderTabs(force = false) {
     tabBarRenderDeferred = true;
     return;
   }
+  // a name being written keeps its field: what changes meanwhile is drawn when it is done (commitInlineRename and Esc draw)
+  if (state.editingTabId && state.terminals.some((t) => t.address === state.editingTabId)
+    && document.querySelector(`.inline-rename-input[data-tab="${state.editingTabId}"]`)) return;
   tabBarRenderDeferred = false;
   lastTabsRenderKey = renderKey;
   lastAgentReg = state.agentReg;
@@ -2030,6 +2045,7 @@ export function renderTabs(force = false) {
   statusPatchers = new Map();
   lastStatusKeys = new Map(state.terminals.map((t) => [t.address, statusKeyOf(t)]));
   const keepFocus = focusKey(document.activeElement);
+  const under = rowsUnderPointer();
   // what the tide changed slides into place (only then: a move or a new agent draws at once)
   const tideNowKey = tideKey();
   const tideMoved = Boolean(lastTideKey && tideNowKey !== lastTideKey);
@@ -2959,6 +2975,7 @@ export function renderTabs(force = false) {
   fitRepoCtxPills();
   syncRowStops();
   restoreFocus(keepFocus);
+  keepHover(under);
   announceSwitch();
 }
 

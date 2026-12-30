@@ -405,19 +405,18 @@ class TheChatPage(unittest.TestCase):
         self.assertEqual(len(set(seen)), 1, seen)
         self.assertTrue(page.eval(AT_END))
 
-    def test_the_spinner_of_a_command_that_prints_all_the_time_turns_all_the_way(self):
+    def test_the_light_over_a_command_that_prints_all_the_time_goes_all_the_way(self):
         a = self.chat("hello")
         page = self.open()
         self.ready(page, a)
         self.write(page, "noisy")
         self.click(page, ".c-send")
-        page.wait_for(one(".c-feed .c-spin"))
-        # each quarter of the turn is seen, though no one spinner lives for a quarter of it
-        page.eval("(() => { window.__quarters = new Set(); window.__spins = new Set(); const look = () => { const e = %s.querySelector('.c-feed .c-spin'); if (e) { __spins.add(e);"
-                  " const m = new DOMMatrix(getComputedStyle(e).transform); __quarters.add(Math.floor((Math.atan2(m.b, m.a) / Math.PI + 1) * 2) %% 4); }"
+        page.wait_for(one(".c-feed .c-verb.c-shine"))
+        # the light is seen in each quarter of its way, though no one piece of text lives for a quarter of it
+        page.eval("(() => { window.__quarters = new Set(); window.__words = new Set(); const look = () => { const e = %s.querySelector('.c-feed .c-verb.c-shine'); if (e) { __words.add(e);"
+                  " __quarters.add(Math.min(3, Math.floor(parseFloat(getComputedStyle(e).backgroundPositionX) / 25))); }"
                   " requestAnimationFrame(look); }; look(); })()" % PANE)
-        page.wait_for("window.__spins.size > 20")
-        self.assertEqual(page.eval("window.__quarters.size"), 4)
+        page.wait_for("window.__words.size > 20 && window.__quarters.size === 4")
 
     def test_what_an_agent_is_writing_keeps_its_lines_and_the_place_of_its_reader(self):
         page = self.open()
@@ -607,7 +606,7 @@ class TheChatPage(unittest.TestCase):
         self.ready(page, a)
         self.says(page, "You said: hello")
         self.stack.kill_engine()
-        page.wait_for("!!document.querySelector('.c-line:not([hidden]) .c-spin') || !document.querySelector('.chat-pane')", 10, "the line, or the tab gone from the list")
+        page.wait_for("!!document.querySelector('.c-line:not([hidden]) .c-shine') || !document.querySelector('.chat-pane')", 10, "the line, or the tab gone from the list")
         self.shot(page, "lost")
         self.stack.start_engine()
         self.ready(page, a)
@@ -703,7 +702,7 @@ class TheChatPage(unittest.TestCase):
           const updated = e.querySelector('.c-thought').innerText.includes('Second bold line');
           item.live = false;
           drawItem(e, item, ctx);
-          const settled = e.dataset.open === '1' && !e.querySelector('.c-thought .is-writing') && !e.querySelector('.c-spin');
+          const settled = e.dataset.open === '1' && !e.querySelector('.c-thought .is-writing') && !e.querySelector('.c-shine');
           e.querySelector('.c-step-head').click();
           const closed = e.dataset.open === '0' && !e.querySelector('.c-thought');
           e.remove();

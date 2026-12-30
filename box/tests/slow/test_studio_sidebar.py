@@ -503,6 +503,32 @@ class TheAgentList(AgentListCase):
             self.assertTrue(studio_support.wait_until(
                 lambda: self.stack.layout()["groups"][0].endswith("/" + last), 5), "kept by the server")
 
+    def test_5_a_name_being_written_stays_while_another_agent_changes(self):
+        page = self.open()
+        with self.step(page, "rename"):
+            card, field = self.card("b1"), "%s.querySelector('.inline-rename-input')" % self.card("b1")
+            x, y = self.center(page, "%s.querySelector('.agent-card-name')" % card)
+            self.mouse(page, "mouseMoved", x, y, 0)
+            old = page.eval("%s.querySelector('.agent-card-name-text').textContent" % card)
+            page.eval("%s.querySelector('.agent-card-name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), true" % card)
+            page.wait_for("!!(%s) && document.activeElement === %s" % (field, field), 5, "the field, with the focus")
+            page.send("Input.insertText", {"text": "half"})
+            page.eval("window.__field = %s, true" % field)
+            self.state(self.tabs["a1"], "working")
+            page.wait_for("import('/app/state.js').then((m) => m.state.terminals.find((t) => t.address === %s).status.state === 'working')" % js(self.tabs["a1"]), 10, "a1 works")
+            page.eval("new Promise((r) => setTimeout(r, 200))")
+            self.assertTrue(page.eval("document.activeElement === window.__field && window.__field.value === 'half'"), "the field, its words and the focus")
+            page.send("Input.insertText", {"text": " done"})
+            # from Enter on, no frame shows the old name, nor the card's buttons gone from under the pointer
+            page.eval("""(() => { window.__seen = []; const look = () => { const c = %s; window.__seen.push([c.querySelector('.agent-card-name-text')?.textContent || '',
+              getComputedStyle(c.querySelector('.agent-card-top-acts')).opacity]); if (window.__seen.length < 40) requestAnimationFrame(look); };
+              window.__field.addEventListener('keydown', () => requestAnimationFrame(look)); })()""" % card)
+            page.key("Enter")
+            page.wait_for("window.__seen.length === 40", 10)
+            self.assertEqual(page.eval("[...new Set(window.__seen.map(String))]"), ["half done,1"])
+            page.wait_for("%s.dataset.axis === 'working'" % self.card("a1"), 5, "what changed meanwhile is drawn")
+            self.assertNotEqual(old, "half done")
+
 
 @unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
 @unittest.skipIf(MISSING, MISSING or "")

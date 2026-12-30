@@ -10,3 +10,5 @@
 - Changed: the card of an agent has two lines: its title and state, then what it does or asks now and its branch. The agent's name, the last prompt and the last answer are no longer on it. The rows of the phone's drawer follow.
 - Changed: the sidebar and the Sysop panel open and close with the same panel icon, and the Inbox's line says who waits.
 - Fixed: with the sidebar closed and the Sysop panel open, the open tabs no longer push the Terminal / Chat button out of the top bar.
+- Changed: in Chat, what is happening now (a command, a thought, *Working*) has a light going over its words instead of a spinner.
+- Fixed: a card's name being written no longer loses its field, saved half written, when another agent changes; on Enter the new name shows at once and the card's icons no longer flicker. The field has no border of its own.

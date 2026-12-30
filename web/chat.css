@@ -165,15 +165,14 @@
 .c-verb { flex: none; color: var(--text-muted); font-weight: 500; }
 .c-step[data-kind="edit"] > .c-step-head .c-verb,
 .c-step:is([data-status="running"], [data-status="writing"], [data-status="pending"], [data-status="failed"]) > .c-step-head .c-verb { color: var(--text); }
-.c-step[data-kind="thought"][data-status="running"] > .c-step-head .c-verb {
-  background: linear-gradient(90deg, var(--text-dim) 0%, var(--text) 50%, var(--text-dim) 100%);
-  background-size: 200% 100%;
+.c-shine, .c-step-head .c-verb.c-shine {
+  background: linear-gradient(90deg, var(--text-dim) 35%, var(--text) 50%, var(--text-dim) 65%) 100% 0 / 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: c-shimmer 2.2s linear infinite;
+  animation: c-shine 1.4s ease-in-out infinite alternate;
 }
-@keyframes c-shimmer { to { background-position: -200% 0; } }
+@keyframes c-shine { to { background-position: 0 0; } }
 .c-fold .c-verb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 .c-target.is-more { color: var(--text-dim); flex: 0 100 auto; }
 .c-step-head > .c-verb { flex: 0 0 auto; max-width: 100%; }
@@ -229,8 +228,6 @@
 .c-kids > .c-step { padding: 0 8px 0 14px; }
 .c-kids > .c-answer { padding: 4px 8px 4px 14px; }
 .c-kids .c-md.sbv-md { font-size: calc(13.5px * var(--ui, 1)); }
-.c-spin { flex: none; display: inline-block; width: 11px; height: 11px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--border-strong); border-top-color: var(--text-muted); animation: c-turn var(--dur-spin) linear infinite; }
-@keyframes c-turn { to { transform: rotate(1turn); } }
 
 /* ---- Unified Command / Terminal Card (.c-term) & Recessed Output (.c-out) */
 .c-term {
@@ -373,7 +370,6 @@
 /* One that answers at once shows nothing of this */
 .c-looking { animation: c-late .2s .2s backwards; }
 @keyframes c-late { from { opacity: 0; } }
-.c-pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); animation: sb-breathe var(--dur-pulse) ease-in-out infinite; }
 .c-working-time { color: var(--text-dim); font-family: var(--mono); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 
 /* ---- under the conversation: what waits for the person, and the composer */
@@ -747,13 +743,7 @@
   .app[data-view="chat"] .chat-sysop { display: inline-flex !important; align-items: center; gap: 6px; width: auto; height: 38px; padding: 0 9px; font-size: var(--fs); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .c-step[data-kind="thought"][data-status="running"] > .c-step-head .c-verb {
-    background: none;
-    -webkit-background-clip: border-box;
-    background-clip: border-box;
-    color: var(--text-muted);
-    animation: none;
-  }
+  .c-shine, .c-step-head .c-verb.c-shine { background: none; color: var(--text-muted); animation: none; }
 }
 @media (forced-colors: active) {
   .chat-pane :is(button, [tabindex="0"], input, summary, a):focus-visible { outline: 2px solid Highlight; box-shadow: none; }

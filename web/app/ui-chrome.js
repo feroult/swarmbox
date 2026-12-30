@@ -315,17 +315,21 @@ export function startInlineRename(address) {
   });
 }
 
+const retitled = (address, title) => {
+  state.terminals = state.terminals.map((x) => (x.address === address ? { ...x, labels: { ...x.labels, 'swarmbox.title': title } } : x));
+};
+
 export async function commitInlineRename(address, nextTitle) {
   const clean = String(nextTitle || '').trim();
+  const had = ((state.terminals.find((x) => x.address === address) || {}).labels || {})['swarmbox.title'];
   state.editingTabId = null;
+  // the new name shows at once, and the old one again if the box refuses it
+  if (clean) retitled(address, clean);
   if (typeof actions.renderTabs === 'function') actions.renderTabs();
-  if (!clean) {
-    if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
-    return;
-  }
-  // the list still shows the old title (it follows the server), so a refused rename only needs to say why
-  await tried(() => renameTab(address, clean), 'chrome.rename_failed');
   if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
+  if (!clean || await tried(() => renameTab(address, clean), 'chrome.rename_failed')) return;
+  retitled(address, had);
+  if (typeof actions.renderTabs === 'function') actions.renderTabs();
 }
 
 /** A parked session is let go. */

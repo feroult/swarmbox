@@ -1353,6 +1353,7 @@ globalThis.document = {
   getElementById: () => null,
   querySelector: (sel) => root.querySelector(sel),
   querySelectorAll: (sel) => root.querySelectorAll(sel),
+  addEventListener() {},
 };
 globalThis.fetch = async () => ({ ok: false, json: async () => ({}) });
 const { state, dom, setAgentRegistry } = await import('./state.js');
