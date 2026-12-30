@@ -200,7 +200,7 @@ class Box(OneBox, unittest.TestCase):
         self.assertIn("swarmbox addon install t3", self.ok("t3"))
         self.assertEqual(self.ok("t3", "status", "--json")["state"], "absent")
         for word in ("open", "pair", "restart"):
-            self.no("unknown_page", "t3", word)
+            self.no("page_not_installed", "t3", word)
 
     def test_a_refusal_is_the_core_s(self):
         for argv, code in ((("share", "7681"), "port_of_the_box"), (("share", "x"), "bad_port"), (("share", "3030", "--name", "www"), "bad_name"), (("url", "3030"), "not_shared"), (("domain", "add"), "bad_domain")):

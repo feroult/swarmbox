@@ -32,7 +32,7 @@ class CoreWorld(unittest.TestCase):
         self.dir, self.env = chat_world(self, REAL_TABS="1", SWARMBOX_CHAT_TABS_CMD=os.path.join(bin_dir, "swarmbox-tabs"), **more)
         self.env["PATH"] = bin_dir + ":" + self.env["PATH"]
         self.env.update(SWARMBOX_TEST_LIB=os.path.join(ROOT, "container", "scripts"), SWARMBOX_TEST_BLOCKS_DIR=os.path.join(ROOT, "container"),
-                        SWARMBOX_TEST_RUN_DIR=self.env["SB_RUN_DIR"])
+                        SWARMBOX_TEST_RUN_DIR=self.env["SB_RUN_DIR"], SWARMBOX_IMAGE_ADDONS_DIR=os.path.join(ROOT, "container", "addons"))  # not those of the box the tests run in
         self.start()
 
     def start(self):
