@@ -14,7 +14,7 @@ export async function engine(dir) {
   const E = { ...await start(), tabs, env: { ...world.world(), SWARMBOX_AGENTS_CMD: bin }, heard: world.heard };
   E.again = async (o) => { E.crash(); Object.assign(E, await start(o)); };
   E.end = async () => {
-    const holders = [...E.engine.chats.keys()].map((id) => { try { return world.logOf(id)[0].v.holder; } catch (_) { return null; } }).filter(Boolean);
+    const holders = [...E.engine.chats.keys()].flatMap((id) => { try { return world.logOf(id).filter((l) => l.d === 'start').map((l) => l.v.holder); } catch (_) { return []; } }).filter(Boolean);
     for (const id of [...E.engine.chats.keys()]) await E.engine.call(id, 'close').catch(() => {});
     await until(async () => holders.every((pid) => { try { process.kill(pid, 0); return false; } catch (_) { return true; } }), 'the end of the agents');
     E.crash();

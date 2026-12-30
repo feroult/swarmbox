@@ -48,6 +48,8 @@ import tarfile
 import tempfile
 import time
 
+import clean_env  # noqa: F401  (first: what follows, and what a test starts, has the environment of a CI runner)
+
 # A long temporary folder (macOS: /private/var/folders/xx/yyyy/T/) pushes the Podman socket path of a test workspace past the 100
 # byte limit of a unix socket, and the script then exits 4. Use /tmp when the default is long. Children inherit TMPDIR.
 if len(os.path.realpath(tempfile.gettempdir())) > 40 and os.path.isdir("/tmp"):

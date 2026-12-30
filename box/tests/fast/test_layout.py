@@ -53,6 +53,21 @@ class Layout(unittest.TestCase):
             for m in re.finditer(r"(?m)^\s*(?:import|from) (\w+)", read("tests", "fast", f)):
                 self.assertNotIn(m.group(1), slow, "tests/fast/%s imports tests/slow/%s.py: move the shared part to tests/support" % (f, m.group(1)))
 
+    def test_every_fast_file_runs_in_the_environment_of_a_ci_runner(self):
+        # support/clean_env.py: by itself, by helpers.py or by another file that has it
+        def imports(name):
+            for layer in ("support", "fast"):
+                if os.path.exists(os.path.join(TESTS, layer, name + ".py")):
+                    return set(re.findall(r"(?m)^(?:import|from) (\w+)", read("tests", layer, name + ".py")))
+            return set()
+        for f in names("fast"):
+            seen, left = set(), [f[:-3]]
+            while left and "clean_env" not in seen:
+                one = left.pop()
+                seen.add(one)
+                left.extend(imports(one) - seen)
+            self.assertIn("clean_env", seen, "tests/fast/%s: `import clean_env` before the code of the box, or it reads the box it runs in" % f)
+
     def test_the_macos_list_names_existing_fast_files(self):
         listed = [ln.split("#")[0].strip() for ln in read("tests", "support", "macos.list").splitlines()]
         listed = [x for x in listed if x]

@@ -36,7 +36,9 @@ class BotsWorld(unittest.TestCase):
         self.env = dict(self.e.env, **self.tabs.cmd_env)
         self.env.update(PATH=bin_dir + ":" + self.env["PATH"], XDG_STATE_HOME=self.env["SB_STATE_DIR"], SB_STATE_DIR=os.path.join(self.env["SB_STATE_DIR"], "swarmbox"),
                         SWARMBOX_TEST_LIB=SCRIPTS, SWARMBOX_TEST_BLOCKS_DIR=os.path.join(ROOT, "container"), SWARMBOX_TEST_RUN_DIR=self.env["SB_RUN_DIR"],
-                        SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT=self.script_file, SWARMBOX_SYSOP_PRESEED="0", SWARMBOX_SYSOP_AUTONOMY="confirm-risky", SWARMBOX_SYSOP_COUNTDOWN="0")
+                        SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT=self.script_file, SWARMBOX_SYSOP_PRESEED="0", SWARMBOX_SYSOP_AUTONOMY="confirm-risky", SWARMBOX_SYSOP_COUNTDOWN="0",
+                        SWARMBOX_TEST_SETTLE="0.05,0.5,0.05")
+        os.makedirs(self.e.paths.run, exist_ok=True)      # a box where it ran before: the service watches the folder from its start, and does not look for it every 2 s
         self.tabs.model._env = self.env      # the script of the model is told by the environment of the box
         self.bots = self.start(["bash", launcher(self, "bots"), "run"], "bots.log")
         self.sock = os.path.join(self.env["SB_RUN_DIR"], "bots", "bots.sock")

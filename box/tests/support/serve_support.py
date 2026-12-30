@@ -16,7 +16,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import ROOT, restore_signals  # noqa: E402
-from waiting import wait_until as _wait_until  # noqa: E402
+from waiting import alive, wait_until as _wait_until  # noqa: E402
 
 
 def wait_for(fn, seconds=10.0, step=0.005):
@@ -45,18 +45,6 @@ def write_exec(path, text):
     with open(path, "w") as f:
         f.write(text)
     os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-
-
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return False
-    try:  # a zombie counts as gone
-        with open("/proc/%d/stat" % pid) as f:
-            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
-    except OSError:
-        return False
 
 
 def _children(pid):
@@ -179,6 +167,7 @@ class ServeCase(unittest.TestCase):
     def env(self, **extra):
         path = self.fake + os.pathsep + "/usr/bin" + os.pathsep + "/bin"
         env = {"PATH": path, "HOME": self.home, "FAKE_DIR": self.fake, "SWARMBOX_TEST_LIB": self.lib,
+               "SWARMBOX_BIN_DIR": self.fake,   # never the programs of the box that runs these tests
                "SWARMBOX_TEST_RUN_DIR": self.run_dir, "SWARMBOX_TEST_TUN": self.tun,
                "SWARMBOX_TEST_NIX_DIR": os.path.join(self.base, "nix"),
                # step 8 removes this folder: by default it is the real /tmp/storage-run-<uid>, i.e. the runtime state of the nested Podman of whatever

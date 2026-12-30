@@ -25,7 +25,7 @@ class CoreWorld(unittest.TestCase):
         self.ft.save()
         bin_dir = os.path.join(self.ft.dir, "bin")
         os.mkdir(bin_dir)
-        for name in ("swarmbox-tabs", "swarmbox-agents"):
+        for name in ("swarmbox-tabs", "swarmbox-agents", "swarmbox-state"):
             with open(os.path.join(bin_dir, name), "w") as f:
                 f.write('#!/bin/sh\nexec %s -S %s "$@"\n' % (sys.executable, os.path.join(ROOT, "container", "scripts", name + ".py")))
             os.chmod(os.path.join(bin_dir, name), 0o755)

@@ -1,5 +1,6 @@
 """Where the model of the Sysop is asked (model.Model): the fake core (sysop_model.FakeModel), or the real core and the real Chat engine with the fake Claude
 Code shut in for true. A test plays the same goals in both."""
+import glob
 import json
 import os
 import shutil
@@ -11,6 +12,8 @@ import time
 import sysop_support as ss
 from helpers import ROOT
 from sysop_model import InProcess
+from waiting import alive
+
 from swarmbox_sysop import events, ipc, mcphost, model
 
 NODE = shutil.which("node")
@@ -152,8 +155,16 @@ class RealWorld(World):
         with open(self.out) as f:
             return [json.loads(x) for x in f]
 
+    def holders(self):
+        """The processes that hold an agent (container/chat/holder.mjs), by what each wrote first in its log."""
+        out = []
+        for log in glob.glob(os.path.join(self.dir, "x", "swarmbox", "chat", "**", "log.jsonl"), recursive=True):
+            with open(log) as f:
+                out += [json.loads(x)["v"]["holder"] for x in f if '"d":"start"' in x and '"holder"' in x]
+        return out
+
     def close(self):
-        pids = []
+        pids = self.holders()      # before: a session that closes takes its log along
         try:
             for s in self.core.sessions():
                 self.core.act(s["id"], "close")
@@ -161,7 +172,7 @@ class RealWorld(World):
                 pids.append(json.load(f)["pid"])
         except (OSError, AttributeError, model.corelib.CoreError):
             pass
-        ss.wait_for(lambda: not any(os.path.exists("/proc/%d" % p) for p in pids), 5)
+        assert ss.wait_for(lambda: not any(alive(p) for p in pids), 10), "an agent of the test still runs"
         for p in self.blocks.values():
             p.send_signal(signal.SIGTERM)
         for p in self.blocks.values():

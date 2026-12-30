@@ -20,7 +20,7 @@ async function world(t, { options } = {}) {
   git(repo, 'commit', '-qm', 'first');
   const p = programs(dir, { 'swarmbox-worktree': `exec python3 ${PROGRAM} "$@"` });
   const tabs = fakeTabs();
-  const env = { ...WHO, ...p.env, SWARMBOX_AGENTS_CMD: agentsIn(dir), SB_DATA_DIR: path.join(dir, 'data'), XDG_CONFIG_HOME: path.join(home, '.config') };
+  const env = { ...WHO, ...p.env, SB_TABS_BIN: '/nowhere/hc', SWARMBOX_AGENTS_CMD: agentsIn(dir), SB_DATA_DIR: path.join(dir, 'data'), XDG_CONFIG_HOME: path.join(home, '.config') };
   const again = () => serve(t, dir, { env, tabs, ...options });
   const s = await again();
   const w = { ...s, dir, home, repo, tabs, p, again, env };
