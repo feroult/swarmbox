@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import net from 'node:net';
 import readline from 'node:readline';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { LEAVES_MS } from '../../container/t3/acp.mjs';
 import { effortOption } from '../../container/t3/shape.mjs';
@@ -62,7 +63,7 @@ async function main(bin) {
   let failed = 0;
   const step = async (name, f) => { const at = Date.now(); try { await f(); console.log('PASS', name, `${Date.now() - at} ms`); } catch (err) { failed += 1; console.log('FAIL', name, String(err.stack).slice(0, 900)); } };
   const threads = new Map();
-  const start = (words, title) => until(() => t3.start({ folder: repo, owner: '', model: 'one', title, words }).catch(() => null), 'a thread', 30000);
+  const start = (words, title, person) => until(() => t3.start({ folder: repo, owner: '', model: 'one', title, words, person }).catch(() => null), 'a thread', 30000);
   const show = async (id) => JSON.parse(await t3.run(['thread', 'show', id, '--json']));
   const said = (id, what) => until(async () => { const s = await show(id); return s.thread.activeRunId === null && what.test(s.messages.at(-1)?.text || '') && s; }, `${what}`, 20000);
   const placed = (id, at) => until(() => t3.place(id, at).then(() => true, () => false), 'the folder', 15000);
@@ -120,7 +121,7 @@ async function main(bin) {
       const n = await t3.archive(id);
       const x = await until(() => threads.get(id).left && threads.get(id), 'the archive');
       assert.deepEqual([x.left, x.sequence >= n], ['archived', true]);
-      await assert.rejects(t3.send(id, 'hello'), /is archived/);
+      for (const person of [false, true]) await assert.rejects(t3.send(id, 'hello', { person }), /is archived/);
       await assert.rejects(t3.archive(id), /already archived/);
       const back = await t3.unarchive(id);
       assert.ok((await until(() => !threads.get(id).left && threads.get(id), 'the thread back')).sequence >= back);
@@ -142,6 +143,20 @@ async function main(bin) {
         await sleep(1500);
         assert.equal(threads.get(it).left, left[type], 'nothing says it is back');
       }));
+    });
+    await step('what a person wrote in the box is of a person in T3, the first message too; the rest is of an agent', async () => {
+      const of = (x) => { const db = new DatabaseSync(path.join(t3.home, 'userdata', 'statev2.sqlite'), { readOnly: true }); try { return db.prepare("SELECT payload_json AS p FROM orchestration_v2_projection_messages WHERE thread_id = ? AND role = 'user' ORDER BY created_at").all(x).map(({ p }) => { const m = JSON.parse(p); return [m.text, m.createdBy]; }); } finally { db.close(); } };
+      const mine = await start('hello', 'Mine', true);
+      await said(mine, new RegExp(`I work in ${repo}$`));
+      assert.equal(await t3.send(mine, 'and more', { person: true }), true);
+      await said(mine, /I work in /);
+      await until(async () => (await show(mine)).messages.filter((m) => m.role === 'user').length === 2, 'both');
+      await t3.send(mine, 'a program', {});
+      await until(() => of(mine).length === 3, 'the three');
+      assert.deepEqual(of(mine), [['hello', 'user'], ['and more', 'user'], ['a program', 'agent']]);
+      await said(mine, /I work in /);
+      await t3.server.dispatch('thread.delete', { threadId: mine });
+      assert.deepEqual([await t3.send(mine, 'x', { person: true }), await t3.send('nobody', 'x', { person: true })], [false, false]);
     });
     await step('a worktree of T3 is in the folder of the box, and says the branch it is from', async () => {
       const other = (await t3.run(['thread', 'start', repo, 'hello', '--provider', 'swarmbox', '--model', 'one', '--worktree', 'develop', '--title', 'Third'])).trim().split('\n').at(-1).trim();

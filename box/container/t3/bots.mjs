@@ -53,7 +53,7 @@ export class Thread {
 
   exchanges() {
     return this.turns.map((t) => ({
-      id: t.id, at: Date.parse(t.created_at), words: wordsOf(t), mine: Boolean(t.request_id && this.side.mine.includes(t.request_id)),
+      id: t.id, at: Date.parse(t.created_at), words: wordsOf(t), person: !t.run, mine: Boolean(t.request_id && this.side.mine.includes(t.request_id)),
       ready: !t.run || t.state === 'waiting' || (OVER.has(t.state) && !t.quiet && !t.repeated), over: OVER.has(t.state), stop: t.state === 'stopped' ? 'cancelled' : 'end_turn',
       updates: () => this.updates(t),
     }));

@@ -10,7 +10,7 @@ const AGAIN_MS = 3000;
 
 export class Server {
   /** `login()`: a token of T3 for this API. */
-  constructor({ port, login, againMs = AGAIN_MS }) { Object.assign(this, { port, login, againMs, token: null, closed: false }); }
+  constructor({ port, login, againMs = AGAIN_MS }) { Object.assign(this, { port, login, againMs, token: null, closed: false, projects: new Map() }); }
 
   http(where, more) { return httpRequest(`http://127.0.0.1:${this.port}${where}`, { timeoutMs: ANSWER_MS, ...more }); }
 
@@ -43,6 +43,9 @@ export class Server {
       ws.send(JSON.stringify({ _tag: 'Ack', requestId: m.requestId }));
       for (const v of m.values) {
         if (v.kind === 'thread.removed') { told({ id: v.threadId, left: v.deleted ? 'deleted' : 'archived', sequence: v.sequence }); continue; }
+        const projects = v.kind === 'snapshot' ? v.snapshot.projects || [] : v.project ? [v.project] : [];
+        for (const x of projects) this.projects.set(x.workspaceRoot, x.id);
+        if (v.kind === 'project.removed') for (const [dir, id] of this.projects) if (id === v.projectId) this.projects.delete(dir);
         const [threads, sequence] = v.kind === 'snapshot' ? [v.snapshot.threads || [], v.snapshot.snapshotSequence] : [v.thread ? [v.thread] : [], v.sequence];
         for (const x of threads) told({ id: x.id, title: x.title, naming: Boolean(x.titleRegeneration), model: x.modelSelection, sequence });
       }
@@ -60,16 +63,19 @@ export class Server {
 
   close() { this.closed = true; if (this.ws) this.ws.close(); }
 
-  /** One command of T3's orchestration, on a connection of its own: they are few. */
-  async dispatch(type, fields) {
+  /** One command of T3's orchestration. */
+  dispatch(type, fields) { return this.ask('orchestration.dispatchCommand', type, { type, commandId: randomUUID(), ...fields }); }
+
+  /** One request, on a connection of its own: they are few. `what`: its name in what is said of it. */
+  async ask(tag, what, payload) {
     let ws;
     let timer;
     try {
       return await new Promise((ok, no) => {
-        timer = setTimeout(() => no(new Error(`T3 Code did not answer ${type}`)), ANSWER_MS);
-        this.open('orchestration.dispatchCommand', { type, commandId: randomUUID(), ...fields }, (m) => {
+        timer = setTimeout(() => no(new Error(`T3 Code did not answer ${what}`)), ANSWER_MS);
+        this.open(tag, payload, (m) => {
           if (m._tag !== 'Exit') return;
-          if (m.exit._tag === 'Success') ok(m.exit.value); else no(new Error(((((m.exit.cause || [])[0] || {}).error || {}).message || `T3 Code refused ${type}`).slice(0, 300)));
+          if (m.exit._tag === 'Success') ok(m.exit.value); else no(new Error(((((m.exit.cause || [])[0] || {}).error || {}).message || `T3 Code refused ${what}`).slice(0, 300)));
         }).then((x) => { ws = x; ws.on('close', () => no(new Error('T3 Code closed the connection'))); }, no);
       });
     } finally { clearTimeout(timer); if (ws) ws.close(); }

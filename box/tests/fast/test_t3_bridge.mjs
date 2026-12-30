@@ -13,9 +13,9 @@ const allow = (id) => ({ id, kind: 'permission', title: `May I? ${id}`, options:
 class Talk {
   constructor(side, key, more) { Object.assign(this, { side, key, title: key, folder: '/work', model: 'm1', gone: false, away: false, note: null, all: [], open: [], did: [], refuses: [], watched: [], count: 0, ...more }); }
 
-  add(words, { reply = `re: ${words}`, over = true, mine = false } = {}) {
+  add(words, { reply = `re: ${words}`, over = true, mine = false, person = false } = {}) {
     const n = (this.count += 1); // never one of before, not even after a clear
-    const x = { id: `${this.key}-${n}`, at: n, words, mine, ready: true, over, stop: 'end_turn', reply, steps: [], updates: () => [...(x.reply ? [message(`${x.id}-r`, x.reply)] : []), ...x.steps] };
+    const x = { id: `${this.key}-${n}`, at: n, words, mine, person, ready: true, over, stop: 'end_turn', reply, steps: [], updates: () => [...(x.reply ? [message(`${x.id}-r`, x.reply)] : []), ...x.steps] };
     this.all.push(x);
     return this.now(x);
   }
@@ -601,6 +601,22 @@ test('a thread that was archived before the bridge knew of it parks nobody, and 
   talk.add('hello');
   await until(() => th.turns.length === 2 && th.turn.over, 'the message');
   assert.deepEqual([th.left, W.lines.filter((l) => /does not take/.test(l))], [null, []]);
+});
+
+test('what a person wrote is of a person in T3; what a program wrote, and the words of the bridge itself, are not', async (t) => {
+  const { t3, side, begun } = await world(t, undefined, { rest: 40 });
+  const { talk, th } = await begun();
+  assert.deepEqual(t3.persons, []);
+  talk.add('typed', { person: true });
+  await until(() => th.turns.length === 2 && th.turn.over, 'the message');
+  side.talk('b').add('typed first', { person: true });
+  await (await t3.of('typed first')).over();
+  const x = talk.add('cut', { person: true, over: false });
+  await until(() => texts(th.turn) === 're: cut', 'its first words');
+  await th.leave();
+  talk.says(x, 're: cut, and the end', true);
+  await until(() => /the rest of that answer/.test(th.turn.text) && th.turn.over, 'the rest');
+  assert.deepEqual(t3.persons, ['typed', 'typed first', 'cut']);
 });
 
 test('T3 asks only what ACP has', async (t) => {

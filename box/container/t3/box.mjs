@@ -6,6 +6,7 @@ import { updatesOf } from './shape.mjs';
 
 const FOLLOWED = 80;       // conversations followed at once; the API gives 100 to one client
 const AGENTS_MS = 30000;   // the agents are asked again when somebody may miss one, at most this often
+const PROGRAMS = new Set(['sysop', 'bots']); // clients that write by themselves
 const EFFORT_MS = 5000;    // an effort asked for that the agent did not take by then was not taken
 const BEGINS_MS = 3000;    // a message the agent took and no turn came of: a command it answers by itself
 
@@ -34,14 +35,14 @@ export class Session {
     return this.away || Boolean(this.conv && !this.conv.live.turn && !this.conv.queue.length && !this.conv.items.some((i) => i.type === 'user'));
   }
 
-  /** What was said, in order: { id, at, words, mine, ready, over, stop, updates }. */
+  /** What was said, in order: { id, at, words, person, mine, ready, over, stop, updates }. */
   exchanges() {
     const c = this.conv;
     if (!c) return [];
     const out = [];
     for (const i of c.items) {
       if (i.parent) continue;
-      if (i.type === 'user') out.push({ id: i.message_id || i.id, at: Date.parse(i.at), words: i.text || '(a picture)', mine: Boolean(i.by && i.by.client === this.side.name), ready: true, items: [] });
+      if (i.type === 'user') out.push({ id: i.message_id || i.id, at: Date.parse(i.at), words: i.text || '(a picture)', person: !(i.by && (i.by.actor || PROGRAMS.has(i.by.client))), mine: Boolean(i.by && i.by.client === this.side.name), ready: true, items: [] });
       else if (out.length) out.at(-1).items.push(i);
     }
     const last = out.at(-1);

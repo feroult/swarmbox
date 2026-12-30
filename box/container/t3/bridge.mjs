@@ -1,7 +1,7 @@
 // T3 Code as one more window on the box. T3 believes it runs an agent of its own; the agent is this bridge, and behind it are the sessions of the
 // box and the threads of its bots, whichever client they came from.
 //
-//   box -> T3   what somebody wrote elsewhere goes to T3 with T3's own command (`t3 thread send`). T3 then prompts its agent, which knows the words,
+//   box -> T3   what somebody wrote elsewhere goes to T3 as a message of the thread (t3.mjs). T3 then prompts its agent, which knows the words,
 //               says them to nobody, and answers with the conversation as it grows.
 //   T3 -> box   any other prompt is a message of that conversation, or begins one.
 //
@@ -264,7 +264,7 @@ export class Bridge {
     r.due = false;
     if (r.mem.out) return null; // what is left of an answer brings nothing back
     const cut = all.findLast((e) => r.open.includes(e.id));
-    return cut && r.mem.thread ? { ...cut, words: REST, rest: true } : null;
+    return cut && r.mem.thread ? { ...cut, words: REST, rest: true, person: false } : null;
   }
 
   // ---- to T3
@@ -278,7 +278,7 @@ export class Bridge {
       const drop = () => { const i = this.waiting.indexOf(w); if (i >= 0) this.waiting.splice(i, 1); };
       try {
         if (r.mem.out) await this.unshelve(r);
-        if (r.mem.thread && !await this.t3.send(r.mem.thread, x.words)) r.mem.thread = null; // T3 has it no more: a new one
+        if (r.mem.thread && !await this.t3.send(r.mem.thread, x.words, { person: Boolean(x.person) })) r.mem.thread = null; // T3 has it no more: a new one
         if (!r.mem.thread) await this.begin(r, x, came);
         if (!x.rest && !x.opening) r.knows(x);
         this.log(`${r.talk.key}: given to T3`);
@@ -295,7 +295,7 @@ export class Bridge {
   // A thread is known only by its words until T3 says its name: one begins at a time
   begin(r, x, came) {
     const mine = this.starts.then(async () => {
-      r.mem.thread = await this.t3.start({ folder: r.talk.folder, owner: r.talk.name || '', model: r.talk.model, title: r.talk.title || (x.opening ? this.nameOf(r.talk.model) : ''), words: x.words });
+      r.mem.thread = await this.t3.start({ folder: r.talk.folder, owner: r.talk.name || '', model: r.talk.model, title: r.talk.title || (x.opening ? this.nameOf(r.talk.model) : ''), words: x.words, person: Boolean(x.person) });
       r.mem.session = null;
       this.save();
       let timer;

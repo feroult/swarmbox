@@ -50,6 +50,17 @@ test('a thread begun in T3 is a session of the box, in the folder of its project
   assert.equal(t3.sent.some(([id]) => id === t.id), false);
 });
 
+test('T3 is told who wrote a message: a person in a client of the box, or a program', async () => {
+  const s = await open('by hand');
+  const t = await t3.of('by hand');
+  await t.over();
+  const body = say('by the Sysop');
+  body.request.author = { ...body.request.author, client: 'sysop' };
+  await api.act(s.id, 'messages', body);
+  await until(() => t.turns.length === 2 && t.turn.over, 'the second');
+  assert.deepEqual(['by hand', 'by the Sysop'].map((w) => t3.persons.includes(w)), [true, false]);
+});
+
 test('archived in T3 a session is parked; resumed and written to in the box, its thread is back', async () => {
   const s = await open('put me away');
   const t = await t3.of('put me away');

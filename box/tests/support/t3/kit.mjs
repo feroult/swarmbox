@@ -105,28 +105,30 @@ export const tools = (t) => [...t.rows.values()].filter((r) => r.toolCallId);
 
 /** T3's commands, as t3.mjs has them. */
 export class FakeT3 {
-  constructor(dir) { Object.assign(this, { dir, threads: new Map(), sent: [], down: false, n: 0 }); }
+  constructor(dir) { Object.assign(this, { dir, threads: new Map(), sent: [], persons: [], down: false, n: 0 }); }
 
   wrap(text) { return `<t3_code_instructions>Be nice.</t3_code_instructions>\n<user_request>\n${text}\n</user_request>`; }
   thread(more) { const t = new Thread(this, `th-${(this.n += 1)}`, more); this.threads.set(t.id, t); return t; }
   up() { if (this.down) throw new Error('T3 Code is not running'); }
 
-  async start({ folder, owner, model, title, words }) {
+  async start({ folder, owner, model, title, words, person }) {
     this.up();
     const t = this.thread({ model, cwd: folder || path.join(this.dir, 'bots', owner), title });
     this.sent.push([t.id, words]);
+    if (person) this.persons.push(words);
     t.say(words);
     await sleep(this.slow || 0); // T3 prompts before its command says the thread
     return t.id;
   }
 
-  async send(id, words) {
+  async send(id, words, { person = false } = {}) {
     this.up();
     if (this.held) await this.held; // a command takes a while
     const t = this.threads.get(id);
     if (!t) return false;
     if (t.left) throw new Error(`Thread ${id} is archived and cannot receive messages.`);
     this.sent.push([id, words]);
+    if (person) this.persons.push(words);
     if (t.turn && t.turn.form && !t.turn.over) t.answer({ [Object.keys(t.turn.form.fields)[0]]: words }); else t.say(words);
     return true;
   }
