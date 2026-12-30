@@ -235,6 +235,14 @@ class TheAgentList(AgentListCase):
             self.assertTrue(page.eval("%s.classList.contains('is-collapsed')" % self.group("gamma")), "kept after a reload")
             self.click(page, "%s.querySelector('.repo-group-sum')" % self.group("gamma"))
             page.wait_for("!%s.classList.contains('is-collapsed')" % self.group("gamma"), 5, "gamma open again")
+            # a click on its head, on the name or beside it, folds it too; the chevron shows then, with the pointer away
+            for where in ("%s.querySelector('.repo-group-title')", "%s.querySelector('.repo-group-head')"):
+                self.click(page, where % self.group("gamma"))
+                page.wait_for("%s.classList.contains('is-collapsed')" % self.group("gamma"), 5, "a click on the head folds the group")
+                self.away(page)
+                page.wait_for("getComputedStyle(%s.querySelector('.repo-group-fold')).opacity === '1'" % self.group("gamma"), 5, "its chevron stays")
+                self.click(page, where % self.group("gamma"))
+                page.wait_for("!%s.classList.contains('is-collapsed')" % self.group("gamma"), 5, "and opens it")
         with self.step(page, "fold-card"):
             page.eval("%s.focus()" % self.card("b1"))
             self.press(page, "ArrowLeft")
@@ -279,8 +287,8 @@ class TheAgentList(AgentListCase):
             self.mouse(page, "mouseMoved", x, y, 0)
             page.wait_for("getComputedStyle(%s).opacity === '1'" % more, 5, "⋯ fades in on hover")
             self.assertEqual(page.eval(places), rest, "the head's height, the sign and + do not move on hover")
-            self.assertEqual(rest[0], 26)
-            self.assertLessEqual(page.eval("(%s).getBoundingClientRect().right" % head) - page.eval("(%s).getBoundingClientRect().right" % add), 5,
+            self.assertLessEqual(rest[0], 56, "two lines at most")
+            self.assertLessEqual(page.eval("(%s).getBoundingClientRect().right" % head) - page.eval("(%s).getBoundingClientRect().right" % add), 14,
                                  "+ is in the corner")
             self.hover_click(page, sign)
             self.assertTrue(page.eval("window.__signClicked === true"), "a click on a sign reaches it on hover")
@@ -355,11 +363,14 @@ class TheAgentList(AgentListCase):
             self.assertEqual(page.eval(gamma_dock), 0)
             self.away(page)
             page.wait_for("%s === 2" % gamma_dock, 5, "the pointer gone, they go to the dock")
-            # a1's turn ends: its answer is new (the Inbox counts it, at the top); read, it is quiet too
+            # a1's turn ends: its answer is new (the Inbox counts it, in the foot); read, it is quiet too
             self.state(self.tabs["a1"], "idle")
-            page.wait_for("!!document.querySelector('.attn-count[data-kind=ready]')", 10, "a1's answer in the Inbox")
+            page.wait_for("!!document.querySelector('.attn-badge[data-kind=ready]')", 10, "a1's answer in the Inbox")
+            self.click(page, "document.querySelector('#sidebar-inbox [data-attn-toggle]')")
             self.hover_click(page, "document.querySelector('.attn-read-all')")
-            page.wait_for("!!document.querySelector('.attn-strip[data-empty]')", 5, "read: nothing waits")
+            page.wait_for("!!document.querySelector('.attn-foot[data-empty]')", 5, "read: nothing waits")
+            self.press(page, "Escape")
+            page.wait_for("!document.querySelector('.attn-pop')", 5, "Esc closes the list")
         with self.step(page, "the-dock-wakes-its-repository"):
             wake = "%s.querySelector('.repo-dock-wake')" % self.group("gamma")
             self.settle(page)
@@ -413,25 +424,18 @@ class TheAgentList(AgentListCase):
         with self.step(page, "for-you"):
             self.click(page, "%s.querySelector('.agent-card-name')" % self.card("b1"))
             page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "b1 open")
-            strip_h = "document.querySelector('.attn-strip').getBoundingClientRect().height"
             first_card = "document.querySelector('#sidebar-agents .agent-card').getBoundingClientRect().top"
             self.away(page)
-            page.wait_for("%s === 0" % strip_h, 5, "nothing waits: the Inbox is not there")
-            calm = page.eval("[%s, %s]" % (strip_h, first_card))
-            x, y = self.center(page, self.card("b1"))
-            self.mouse(page, "mouseMoved", x, y, 0)
+            page.wait_for("!!document.querySelector('.attn-foot[data-empty]') && !document.querySelector('.attn-badge')", 5, "nothing waits: no count")
+            calm = page.eval(first_card)
             self.state(self.tabs["g1"], "blocked")
-            page.wait_for("!!document.querySelector('.attn-count[data-kind=needs]')", 10, "g1 asks: the Inbox counts it")
-            self.assertRegex(page.eval("document.querySelector('.attn-title').textContent"), r"\S needs you$")
-            self.assertEqual(page.eval("[%s, %s]" % (strip_h, first_card)), calm, "the pointer on the list: no card moves under it")
-            self.away(page)
-            page.wait_for("%s > 0" % strip_h, 5, "the pointer off the list, the Inbox has its line")
-            asking = page.eval("[%s, %s]" % (strip_h, first_card))
-            # its line opens the list over the cards; a row opens its tab and closes the list
-            self.click(page, "document.querySelector('.attn-toggle')")
+            page.wait_for("document.querySelector('.attn-badge[data-kind=needs]')?.textContent === '1'", 10, "g1 asks: the Inbox counts it")
+            self.assertEqual(page.eval(first_card), calm, "what waits moves no card")
+            # its button opens the list over the cards; a row opens its tab and closes the list
+            self.click(page, "document.querySelector('#sidebar-inbox [data-attn-toggle]')")
             page.wait_for("document.querySelector('.attn-row[data-kind=needs]')?.dataset.attnFor === %s" % js(self.tabs["g1"]), 5,
                           "g1 in the Inbox's list")
-            self.assertEqual(page.eval(first_card), asking[1], "the list is over the cards: it pushes none")
+            self.assertEqual(page.eval(first_card), calm, "the list is over the cards: it pushes none")
             self.click(page, "document.querySelector('.attn-row[data-kind=needs]')")
             page.wait_for("%s.classList.contains('active')" % self.card("g1"), 5, "a row opens its tab")
             self.assertTrue(page.eval("!document.querySelector('.attn-pop')"), "and the list closes")
@@ -441,10 +445,8 @@ class TheAgentList(AgentListCase):
             self.press(page, "j", "alt")
             page.wait_for("%s.classList.contains('active')" % self.card("g1"), 5, "Alt+J opens it")
             self.state(self.tabs["g1"], "working")
-            page.wait_for("!!document.querySelector('.attn-strip[data-empty]')", 10, "nothing waits")
-            self.away(page)
-            page.wait_for("%s === 0" % strip_h, 5, "the Inbox is gone")
-            self.assertEqual(page.eval("[%s, %s]" % (strip_h, first_card)), calm, "and the cards are where they were")
+            page.wait_for("!!document.querySelector('.attn-foot[data-empty]')", 10, "nothing waits")
+            self.assertEqual(page.eval(first_card), calm, "and the cards are where they were")
         with self.step(page, "last-answer"):
             proj = os.path.join(self.stack.env["HOME"], ".claude", "projects", "-beta")
             os.makedirs(proj, exist_ok=True)
@@ -467,17 +469,17 @@ class TheAgentList(AgentListCase):
             self.assertEqual(page.eval(card_h), working_h, "the card keeps its height")
             self.assertNotIn(answer.split("\n")[0], page.eval("%s.textContent" % self.card("b1")), "the answer is in its tab, not on its card")
             self.away(page)
-            page.wait_for("!!(document.querySelector('.attn-toggle')?.offsetParent)", 15, "the Inbox's line")
-            self.click(page, "document.querySelector('.attn-toggle')")
+            page.wait_for("!!document.querySelector('.attn-badge')", 15, "the Inbox's count")
+            self.click(page, "document.querySelector('#sidebar-inbox [data-attn-toggle]')")
             page.wait_for("!!document.querySelector('.attn-row')", 5, "the Inbox's list open")
             self.assertIn(self.tabs["b1"], [r.get("attnFor") for r in page.eval(
                 "[...document.querySelectorAll('.attn-row')].map((r) => ({ attnFor: r.dataset.attnFor }))")], "a new answer is listed")
             self.assertEqual(page.eval("document.querySelector('.attn-row[data-kind=ready] .attn-l2')?.textContent"), answer.split("\n")[0],
                              "the Inbox says the answer's first line")
             self.hover_click(page, "document.querySelector('.attn-read-all')")
-            page.wait_for("!document.querySelector('.attn-count[data-kind=ready]')", 5, "✓✓ marks it read")
+            page.wait_for("!document.querySelector('.attn-badge[data-kind=ready]')", 5, "✓✓ marks it read")
             self.press(page, "z", "ctrl")
-            page.wait_for("!!document.querySelector('.attn-count[data-kind=ready]')", 5, "Ctrl+Z gives it back")
+            page.wait_for("!!document.querySelector('.attn-badge[data-kind=ready]')", 5, "Ctrl+Z gives it back")
 
     def test_4_on_a_phone_a_rows_menu_moves_it_and_its_repository(self):
         page = self.stack.browser.new_page(390, 844, True)

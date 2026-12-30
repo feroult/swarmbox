@@ -90,7 +90,6 @@ import {
   wake,
   pushUndo,
   tideNow,
-  tideHeld,
   isDragging,
   undoLast,
 } from './sidebar-layout.js';
@@ -483,7 +482,7 @@ export function initTabs() {
     },
     read: () => { renderTabs(); updateFuses(); },
   });
-  if (dom.sidebarAgentsEl) dom.sidebarAgentsEl.addEventListener('keydown', onAgentListKeydown);
+  for (const el of [dom.sidebarAgentsEl, dom.sidebarInboxEl]) if (el) el.addEventListener('keydown', onAgentListKeydown);
   actions.cardMenuExtras = cardMenuExtras;
   // the tide runs on the clock: a quiet card dozes, then docks; its fuse empties on the way (only a change of level redraws)
   if (!tideTicker) {
@@ -723,12 +722,13 @@ function markAllRead() {
 }
 
 // keepFocusInList(): after a control of the list goes with the redraw, the focus stays in the list (Ctrl+Z still reaches it): on the
-// Inbox's first row (its list open) or its line, else the density's chosen button
+// Inbox's first row (its list open) or its button, else the density's chosen button
 function keepFocusInList() {
   if (!dom.sidebarAgentsEl) return;
   const now = document.activeElement;
   if (now && now !== document.body && now.isConnected) return;
-  const to = dom.sidebarAgentsEl.querySelector('.attn-row') || dom.sidebarAgentsEl.querySelector('.attn-toggle:not(:disabled)')
+  const inbox = dom.sidebarInboxEl;
+  const to = (inbox && (inbox.querySelector('.attn-row') || inbox.querySelector('[data-attn-toggle]')))
     || dom.sidebarAgentsEl.querySelector('.tide-seg button[aria-pressed="true"]');
   if (to) to.focus({ preventScroll: true });
 }
@@ -790,12 +790,12 @@ export function goToNextAttention() {
   else showTermToast(tr('tabs.attn_none'));
 }
 
-// The Inbox at the top of the agent list (box/docs/sidebar-order.md): what waits on the user, as one line of a fixed height that is always
-// there, so a new answer or one read never moves the cards under it. The line: a tray, "Inbox", the faces of who waits, how many ask
-// (an amber dot and a number) and how many answers are new (green), then ✓✓ (mark the answers as read) and Alt+J; nothing waits: "Nothing waits on you".
-// A press on it opens the list over the cards (it pushes nothing): a row per agent, two lines like a card (its face, its name and
-// repository, a tag (asks / new) and how long ago, on hover what a click does; then the question or the first line of the answer).
-// A row opens its tab: the list closes and the card shows. Esc, a press outside it or the line again closes it.
+// The Inbox (box/docs/sidebar-order.md): what waits on the user. In the sidebar it is a button of its foot with a count, always there, so
+// nothing that waits ever moves a card (inboxEl); the phone's drawer has it as a line at its top (attentionStripEl). A press opens the list
+// over the cards: a row per agent, two lines like a card (its face, its name and repository, a tag (asks / new) and how long ago, on hover
+// what a click does; then the question or the first line of the answer). A row opens its tab: the list closes and the card shows. Esc, a
+// press outside it or the button again closes it.
+const INBOX_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M3 13 5.6 5h12.8L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 const READ_ALL_SVG = '<svg viewBox="0 0 14 12" width="13" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 6.5 4 9l5-6M6.5 8.6 7 9l5.5-6"/></svg>';
 
 // ago(ms) -> how long ago, short ("now", "4m", "2h", "3d")
@@ -905,7 +905,6 @@ function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = nul
 
 // Whether the Inbox's list is open, and what it lists (the last full render's): a redraw draws it again as it was
 let attnOpen = false;
-let attnLine = false; // the sidebar's Inbox has its line: only while something waits, and it neither comes nor goes under the pointer
 let attnItems = [];
 let attnMeta = new Map();
 
@@ -979,6 +978,17 @@ function attnPopEl(idPrefix = '') {
   pop.id = `${idPrefix}attn-pop`;
   pop.setAttribute('role', 'group');
   pop.setAttribute('aria-labelledby', `${idPrefix}attn-title`);
+  if (!idPrefix) {
+    const head = document.createElement('div');
+    head.className = 'attn-head';
+    const title = document.createElement('span');
+    title.id = 'attn-title';
+    title.textContent = tr(attnItems.length ? 'tabs.attn_title' : 'tabs.attn_none');
+    head.appendChild(title);
+    const news = attnItems.filter((it) => it.kind === 'ready').length;
+    if (news) head.appendChild(readAllEl(news));
+    pop.appendChild(head);
+  }
   const next = nextAttention(attnItems, state.activeId);
   for (const it of attnItems) pop.appendChild(attnRowEl(it, attnMeta, next));
   pop.addEventListener('keydown', (e) => {
@@ -994,14 +1004,14 @@ function attnPopEl(idPrefix = '') {
 // setAttnOpen(open, { focus, host }): the list opens over the cards or closes, in the line drawn now (no redraw); focus: 'row' puts the focus
 // on its first row, 'toggle' back on the line
 function setAttnOpen(open, { focus = '', host = null } = {}) {
-  const want = Boolean(open) && attnItems.length > 0;
+  const want = Boolean(open) && (attnItems.length > 0 || host === dom.sidebarInboxEl);
   attnOpen = want;
-  const roots = host ? [host] : [dom.sidebarAgentsEl, dom.sessionsSheetBodyEl];
+  const roots = host ? [host] : [dom.sidebarInboxEl, dom.sessionsSheetBodyEl];
   for (const root of roots) {
     const wrap = root && root.querySelector('.attn-strip');
     if (!wrap) continue;
     const prefix = wrap.dataset.idPrefix || '';
-    const toggle = wrap.querySelector('.attn-toggle');
+    const toggle = wrap.querySelector('[data-attn-toggle]');
     const had = wrap.querySelector('.attn-pop');
     if (had && !want) had.remove();
     if (!had && want) { const pop = attnPopEl(prefix); pop.classList.add('is-entering'); wrap.appendChild(pop); }
@@ -1012,23 +1022,65 @@ function setAttnOpen(open, { focus = '', host = null } = {}) {
   }
 }
 
-// The Inbox's line of the sidebar comes and goes with what waits, once the pointer is off the list (sidebar-layout.js renders then, and
-// nothing else may have changed: renderTabs)
-function syncAttnLine(wrap = dom.sidebarAgentsEl && dom.sidebarAgentsEl.querySelector('.attn-strip')) {
-  if (!tideHeld()) attnLine = attnItems.length > 0;
-  if (wrap) wrap.hidden = !attnLine;
+// readAllEl(news): ✓✓, the new answers marked as read
+function readAllEl(news) {
+  const ra = document.createElement('button');
+  ra.type = 'button';
+  ra.className = 'icon-btn icon-btn-sm attn-read-all';
+  ra.innerHTML = READ_ALL_SVG;
+  ra.title = tr('tabs.attn_read_all', { n: news });
+  ra.setAttribute('aria-label', ra.title);
+  ra.addEventListener('click', (e) => { e.stopPropagation(); markAllRead(); });
+  return ra;
 }
 
-function attentionStripEl(items, info, { idPrefix = '', compact = false, host = null } = {}) {
+// The Inbox of the sidebar's foot: its button, with how many wait (amber when one asks, else green), and its list over the cards
+function inboxEl(items, info) {
   attnItems = items;
   attnMeta = info;
-  if (!items.length) attnOpen = false;
+  const asks = items.filter((it) => it.kind === 'needs').length;
+  const said = [];
+  if (asks) said.push(tr('tabs.attn_count_needs', { n: asks }));
+  if (items.length > asks) said.push(tr('tabs.attn_count_ready', { n: items.length - asks }));
   const wrap = document.createElement('div');
-  wrap.className = `attn-strip${attnOpen ? ' is-open' : ''}${compact ? ' is-compact' : ''}`;
-  if (idPrefix) wrap.dataset.idPrefix = idPrefix;
+  wrap.className = `attn-strip attn-foot${attnOpen ? ' is-open' : ''}`;
   if (!items.length) wrap.dataset.empty = '1';
-  if (compact) wrap.hidden = !items.length;
-  else syncAttnLine(wrap);
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'dock-btn attn-toggle-foot';
+  toggle.dataset.place = 'attn';
+  toggle.dataset.attnToggle = '1';
+  toggle.setAttribute('aria-expanded', attnOpen ? 'true' : 'false');
+  toggle.setAttribute('aria-controls', 'attn-pop');
+  toggle.innerHTML = INBOX_SVG;
+  toggle.title = `${tr('tabs.attn_title')}: ${said.join(' · ') || tr('tabs.attn_strip_none')} (${formatShortcut('attention')})`;
+  toggle.setAttribute('aria-label', `${tr('tabs.attn_title')}: ${said.join(', ') || tr('tabs.attn_strip_none')}`);
+  if (items.length) {
+    const n = document.createElement('span');
+    n.className = 'dock-badge attn-badge';
+    n.dataset.kind = asks ? 'needs' : 'ready';
+    n.setAttribute('aria-hidden', 'true');
+    n.textContent = String(items.length);
+    toggle.appendChild(n);
+  }
+  toggle.addEventListener('click', () => setAttnOpen(!attnOpen, { focus: attnOpen || !attnItems.length ? 'toggle' : 'row', host: dom.sidebarInboxEl }));
+  wrap.appendChild(toggle);
+  if (attnOpen) wrap.appendChild(attnPopEl());
+  wrap.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && attnOpen) { e.preventDefault(); e.stopPropagation(); setAttnOpen(false, { focus: 'toggle', host: dom.sidebarInboxEl }); }
+  });
+  return wrap;
+}
+
+// The Inbox's line in the phone's drawer, there while something waits: who is first and what for, how many ask and how many answers are new
+function attentionStripEl(items, info, { idPrefix, host }) {
+  attnItems = items;
+  attnMeta = info;
+  const wrap = document.createElement('div');
+  wrap.className = `attn-strip${attnOpen ? ' is-open' : ''}`;
+  wrap.dataset.idPrefix = idPrefix;
+  wrap.hidden = !items.length;
+  if (!items.length) return wrap;
   const bar = document.createElement('div');
   bar.className = 'attn-bar';
   const toggle = document.createElement('button');
@@ -1043,56 +1095,36 @@ function attentionStripEl(items, info, { idPrefix = '', compact = false, host = 
   title.id = `${idPrefix}attn-title`;
   // who is first in line and what for; the counts say the rest
   const first = items[0];
-  title.textContent = first
-    ? tr(first.kind === 'needs' ? 'tabs.attn_first_needs' : 'tabs.attn_first_ready', { name: (info.get(first.address) || {}).name || first.address })
-    : tr('tabs.attn_title');
+  title.textContent = tr(first.kind === 'needs' ? 'tabs.attn_first_needs' : 'tabs.attn_first_ready', { name: (info.get(first.address) || {}).name || first.address });
   toggle.append(title);
   const asks = items.filter((it) => it.kind === 'needs').length;
   const news = items.length - asks;
-  if (!items.length) {
-    toggle.disabled = true;
-    const none = document.createElement('span');
-    none.className = 'attn-none';
-    none.textContent = tr('tabs.attn_strip_none');
-    toggle.title = tr('tabs.attn_none');
-    toggle.appendChild(none);
-  } else {
-    const counts = document.createElement('span');
-    counts.className = 'attn-counts';
-    const said = [];
-    if (asks) {
-      const c = document.createElement('span');
-      c.className = 'attn-count';
-      c.dataset.kind = 'needs';
-      c.textContent = String(asks);
-      counts.appendChild(c);
-      said.push(tr('tabs.attn_count_needs', { n: asks }));
-    }
-    if (news) {
-      const c = document.createElement('span');
-      c.className = 'attn-count';
-      c.dataset.kind = 'ready';
-      c.textContent = String(news);
-      counts.appendChild(c);
-      said.push(tr('tabs.attn_count_ready', { n: news }));
-    }
-    toggle.append(counts);
-    toggle.title = `${said.join(' · ')} (${formatShortcut('attention')})`;
-    toggle.setAttribute('aria-label', `${tr('tabs.attn_title')}: ${said.join(', ')}`);
-    toggle.addEventListener('click', () => setAttnOpen(!attnOpen, { focus: attnOpen ? 'toggle' : 'row', host }));
+  const counts = document.createElement('span');
+  counts.className = 'attn-counts';
+  const said = [];
+  if (asks) {
+    const c = document.createElement('span');
+    c.className = 'attn-count';
+    c.dataset.kind = 'needs';
+    c.textContent = String(asks);
+    counts.appendChild(c);
+    said.push(tr('tabs.attn_count_needs', { n: asks }));
   }
+  if (news) {
+    const c = document.createElement('span');
+    c.className = 'attn-count';
+    c.dataset.kind = 'ready';
+    c.textContent = String(news);
+    counts.appendChild(c);
+    said.push(tr('tabs.attn_count_ready', { n: news }));
+  }
+  toggle.append(counts);
+  toggle.title = `${said.join(' · ')} (${formatShortcut('attention')})`;
+  toggle.setAttribute('aria-label', `${tr('tabs.attn_title')}: ${said.join(', ')}`);
+  toggle.addEventListener('click', () => setAttnOpen(!attnOpen, { focus: attnOpen ? 'toggle' : 'row', host }));
   const acts = document.createElement('span');
   acts.className = 'attn-acts';
-  if (news) {
-    const ra = document.createElement('button');
-    ra.type = 'button';
-    ra.className = 'icon-btn icon-btn-sm attn-read-all';
-    ra.innerHTML = READ_ALL_SVG;
-    ra.title = tr('tabs.attn_read_all', { n: news });
-    ra.setAttribute('aria-label', ra.title);
-    ra.addEventListener('click', (e) => { e.stopPropagation(); markAllRead(); });
-    acts.appendChild(ra);
-  }
+  if (news) acts.appendChild(readAllEl(news));
   bar.append(toggle, acts);
   wrap.appendChild(bar);
   if (attnOpen) wrap.appendChild(attnPopEl(idPrefix));
@@ -1566,7 +1598,7 @@ export function renderMobileSessions(repoGroups, shellTerms, parked, { attnItems
   let renderedCount = 0;
 
   if (repoGroups.length > 0) {
-    dom.sessionsSheetBodyEl.appendChild(attentionStripEl(mAttn, mInfo, { idPrefix: 'm-', compact: true, host: dom.sessionsSheetBodyEl }));
+    dom.sessionsSheetBodyEl.appendChild(attentionStripEl(mAttn, mInfo, { idPrefix: 'm-', host: dom.sessionsSheetBodyEl }));
     dom.sessionsSheetBodyEl.appendChild(densityBarEl({ id: 'm-tide-bar-label' }));
 
     for (const grp of repoGroups) {
@@ -2032,7 +2064,6 @@ export function renderTabs(force = false) {
   const renderKey = tabsRenderKey();
   if (tabsDrawn && renderKey === lastTabsRenderKey && state.agentReg === lastAgentReg) {
     patchTabs(force);
-    syncAttnLine();
     return;
   }
   if (tabBarPointerHeld && !force) {
@@ -2609,9 +2640,9 @@ export function renderTabs(force = false) {
   }
 
   lastAttention = attentionOf(attnEntries);
+  if (dom.sidebarInboxEl) dom.sidebarInboxEl.replaceChildren(inboxEl(lastAttention, attnInfo));
   if (dom.sidebarAgentsEl && repoGroups.length > 0) {
     dom.sidebarAgentsEl.appendChild(densityBarEl());
-    dom.sidebarAgentsEl.appendChild(attentionStripEl(lastAttention, attnInfo));
   }
   if (dom.sidebarAgentsEl && repoGroups.length > 0) {
     const pWts = Array.isArray(state.pendingWorktrees) ? state.pendingWorktrees : [];
@@ -2639,7 +2670,7 @@ export function renderTabs(force = false) {
         openGroupMenu(groupEl, { x: e.clientX, y: e.clientY });
       });
 
-      // the group's fold: its chevron (a button: Enter, ←/→, Alt+↑/↓ move the group) and its name collapse or expand it
+      // the group's fold: its chevron (a button: Enter, ←/→, Alt+↑/↓ move the group) and a click on its head collapse or expand it
       const foldBtn = document.createElement('button');
       foldBtn.type = 'button';
       foldBtn.className = 'repo-group-fold';
@@ -2658,16 +2689,17 @@ export function renderTabs(force = false) {
       const titleEl = document.createElement('div');
       titleEl.className = 'repo-group-title';
       titleEl.title = shortDisplayPath(grp.cwd) || grp.name;
-      titleEl.addEventListener('click', (e) => {
+      headEl.addEventListener('click', (e) => {
         if (e.target && e.target.closest('button')) return;
         closeCardMenu();
         setCollapsed(grp.key, !collapsed);
       });
-      titleEl.innerHTML = `${grp.isGit ? ICO_BRANCH_SVG : ''}<span></span>`;
+      titleEl.innerHTML = '<span></span>';
       titleEl.querySelector('span').textContent = grp.name;
-      // one line of a fixed height: the chevron, the name (it takes the width), what the repository's git says as short signs (sigEl),
-      // each a button that opens what it says, then the actions in a box of their own (actsEl: ⋯, then + in the corner). ⋯ only fades
-      // in on hover or focus: nothing in the line moves or changes height under the pointer
+      // two lines: the name at the edge, its chevron after it and the actions in a box of their own (actsEl: ⋯, then + in the corner), then
+      // what the repository says in a few words (sigEl), each a button that opens what it says. The name begins left of the agents' names and
+      // the head has no drawing before it, so it does not read as one more agent. The chevron (while open) and ⋯ only fade in on hover or
+      // focus: nothing in the head moves or changes height under the pointer
       const sigEl = document.createElement('div');
       sigEl.className = 'repo-group-sig';
       const ctxRepo = typeof actions.ctxRepoForGroup === 'function' ? actions.ctxRepoForGroup(grp) : null;
@@ -2677,45 +2709,30 @@ export function renderTabs(force = false) {
 
       const rs = (grp.isGit && grp.root && state.repoStatuses[grp.root]) ? state.repoStatuses[grp.root] : null;
       if (rs) {
-        let mainPillText = '';
-        let mainPillCls = '';
-        let mainPillTitle = '';
+        const signs = []; // [words, class, title]: what runs or failed, else what is not pushed and not committed
         const brName = rs.branch || 'main';
         const pj = shownPushJob(rs);
         const check = shownCheckJob(rs);
         if (pj && pj.state === 'pushing') {
-          mainPillText = '↑…';
-          mainPillCls = 'is-running';
-          mainPillTitle = tr('tabs.pushing_title', { branch: brName, upstream: pj.upstream || rs.upstream || 'origin' });
+          signs.push([tr('tabs.head_pushing'), 'is-running', tr('tabs.pushing_title', { branch: brName, upstream: pj.upstream || rs.upstream || 'origin' })]);
         } else if (pj && pj.state === 'push_failed') {
-          mainPillText = '✕';
-          mainPillCls = 'is-failed';
-          mainPillTitle = tr('tabs.push_refused_title', { branch: brName });
+          signs.push([tr('tabs.head_push_refused'), 'is-failed', tr('tabs.push_refused_title', { branch: brName })]);
         } else if (check && check.state === 'running') {
-          mainPillText = '◌';
-          mainPillCls = 'is-running';
-          mainPillTitle = tr('tabs.check_running_title', { cmd: check.cmd || tr('tabs.checks'), branch: brName });
+          signs.push([tr('tabs.head_checking'), 'is-running', tr('tabs.check_running_title', { cmd: check.cmd || tr('tabs.checks'), branch: brName })]);
         } else if (check && check.state === 'failed') {
-          mainPillText = '✕';
-          mainPillCls = 'is-failed';
-          mainPillTitle = tr('tabs.check_failed_title', { branch: brName });
-        } else if (rs.ahead_origin > 0) {
-          mainPillText = `↑${rs.ahead_origin}`;
-          mainPillCls = 'is-ahead';
-          mainPillTitle = tr('tabs.ahead_title', { branch: brName, n: rs.ahead_origin, upstream: rs.upstream || 'origin' });
-        } else if (rs.dirty) {
-          mainPillText = `●${rs.uncommitted_count || 1}`;
-          mainPillCls = 'is-dirty';
-          mainPillTitle = tr('tabs.dirty_title', { branch: brName });
+          signs.push([tr('tabs.head_check_failed'), 'is-failed', tr('tabs.check_failed_title', { branch: brName })]);
+        } else {
+          if (rs.ahead_origin > 0) signs.push([tr('tabs.head_ahead', { n: rs.ahead_origin }), 'is-ahead', tr('tabs.ahead_title', { branch: brName, n: rs.ahead_origin, upstream: rs.upstream || 'origin' })]);
+          if (rs.dirty) signs.push([tr('tabs.head_dirty', { n: rs.uncommitted_count || 1 }), 'is-dirty', tr('tabs.dirty_title', { branch: brName })]);
         }
-        if (mainPillText) {
+        for (const [words, cls, title] of signs) {
           const mainPill = document.createElement('button');
           mainPill.type = 'button';
-          mainPill.className = `repo-main-pill ${mainPillCls}`;
-          if (mainPillCls === 'is-running') phase(mainPill, 1300);
-          mainPill.textContent = mainPillText;
-          mainPill.title = mainPillTitle;
-          mainPill.setAttribute('aria-label', mainPillTitle);
+          mainPill.className = `repo-main-pill ${cls}`;
+          if (cls === 'is-running') phase(mainPill, 1300);
+          mainPill.textContent = words;
+          mainPill.title = title;
+          mainPill.setAttribute('aria-label', title);
           mainPill.addEventListener('click', (e) => {
             e.stopPropagation();
             closeCardMenu();
@@ -2734,7 +2751,7 @@ export function renderTabs(force = false) {
         wtPill.className = 'repo-wt-pill';
         wtPill.title = tr('tabs.worktrees_in_compare', { n: wtTotal, repo: grp.name });
         wtPill.setAttribute('aria-label', wtPill.title);
-        wtPill.innerHTML = `${hasWarn ? '<span class="repo-wt-dot" data-tone="warn"></span>' : ''}${ICO_BRANCH_SVG}<span>${wtTotal}</span>`;
+        wtPill.innerHTML = `${hasWarn ? '<span class="repo-wt-dot" data-tone="warn"></span>' : ''}${sigEl.childElementCount > 1 ? `${ICO_BRANCH_SVG}<span>${wtTotal}</span>` : `<span>${tr('tabs.head_worktrees', { n: wtTotal })}</span>`}`;
         wtPill.addEventListener('click', (e) => {
           e.stopPropagation();
           closeCardMenu();
@@ -2743,7 +2760,13 @@ export function renderTabs(force = false) {
         sigEl.appendChild(wtPill);
       }
 
-      if (ctxPill) sigEl.appendChild(ctxPill);
+      if (ctxPill) {
+        // with room for it, the sign says what the age is of
+        if (sigEl.childElementCount < 3 && ctxRepo.state === 'ready') ctxPill.querySelector('span').textContent = tr('tabs.head_context', { age: ctxPill.textContent });
+        sigEl.appendChild(ctxPill);
+      }
+      // a repository with nothing to say has its branch, so the line is always there and no card moves when a sign comes
+      if (!sigEl.childElementCount && grp.isGit) sigEl.textContent = (rs && rs.branch) || '';
       const actsEl = document.createElement('div');
       actsEl.className = 'repo-group-acts';
       const gMore = document.createElement('button');
@@ -2787,7 +2810,8 @@ export function renderTabs(force = false) {
         phase(cnt, 1400);
         sigEl.prepend(cnt);
       }
-      headEl.append(foldBtn, titleEl, sigEl, actsEl);
+      headEl.append(titleEl, foldBtn, actsEl);
+      if (grp.isGit || sigEl.childElementCount) headEl.append(sigEl);
       const cardsWrap = document.createElement('div');
       cardsWrap.className = 'repo-group-cards';
       cardsWrap.dataset.group = grp.key;

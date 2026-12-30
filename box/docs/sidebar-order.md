@@ -3,7 +3,7 @@
 The Web Studio's sidebar lists the agents by repository: a group for each git repository (or folder), its agent cards under it. The
 order is the user's. Opening, closing or a change of state never moves a group or a card. The user moves them; a quiet agent goes
 down the tide in its place (a card, a one-line doze, a face in its repository's dock); and the agents that wait on the user are counted
-in the Inbox, one line at the top while something waits, instead of jumping up.
+in the Inbox, a button with a count in the sidebar's foot, instead of jumping up.
 
 ## The order
 
@@ -49,19 +49,25 @@ so a page a step behind never loses a card: when another page changed the layout
 
 ## A group's head
 
-One line of a fixed height (24 px), a grid: the chevron, the repository's name, which takes the width, what its git says as short signs
-with no border, then the actions in a box of their own:
+A line that starts in the repository's colour and fades out says where the next project begins (the first has none). The head has two lines:
+the repository's name, large and at the edge, its chevron after it and the actions in a box of their own; then what the repository says, in
+a few words with no border. No icon stands before the name, and it begins left of the agents' names, so it does not read as one more
+agent. The chevron shows on hover, on focus and while the group is collapsed (always, on a touch screen):
 
-- `●3` files not committed, `↑2` commits not pushed, `↑…` a push running, `◌` a check running, `✕` a check failed or a push refused;
-- the worktrees, a branch sign and how many (with an amber dot when one needs a look);
+- `↑2 push` commits not pushed and `3 uncommitted` files, or what runs or failed in their place: *pushing…*, *checking…*, *checks
+  failed*, *push refused*;
+- the worktrees, how many (with an amber dot when one needs a look); a branch sign stands for the word when the line is full;
 - the Sysop's context of the repository, its book sign and its age or state. The book takes the colour of the state and the word a
   step quieter, with no fill until the pointer is on it: green while it is fresh (under an hour), a cooler green under a day, then
   neutral; the accent with a line under the word while it is written; amber with a dot on the book when it failed or got no answer;
 - on a collapsed group, `!n` when agents need the user.
 
+A repository with nothing to say has its branch there, so the second line is always present and no card moves when a sign comes. A folder
+without git and without a context has only the first line.
+
 Each sign says its words on hover (and to a screen reader), and a click on it opens what it says: the repository's git, its worktrees,
-its context. The actions are ⋯ and +, after the signs: + is always there, ⋯ shows while the pointer or the focus is on the head, in a
-place kept for it, so nothing in the line moves or changes height under the pointer. The ⋯ menu (or a right
+its context. The actions are ⋯ and +, at the end of the first line: + is always there, ⋯ shows while the pointer or the focus is on the head, in a
+place kept for it, so nothing in the head moves or changes height under the pointer. The ⋯ menu (or a right
 click on the head):
 
 - *Wake the quiet ones* and *Unfold every agent*;
@@ -70,7 +76,7 @@ click on the head):
 
 ## Folding
 
-**A group** collapses under its chevron, or with a click on its name; ←/→ on the chevron; Alt+[ and Alt+] act on every group. A
+**A group** collapses under its chevron, or with a click on its head; ←/→ on the chevron; Alt+[ and Alt+] act on every group. A
 collapsed group stays one line with how many agents it has, the agents small in a row, and how many need the user or work.
 
 **The mini buttons** of a card (⌄ ⋯ ✕) are one button: 20 px square with a 12 px drawing, 1 px apart, on the line of the title. On hover
@@ -146,12 +152,14 @@ Waking is no mode: the agents are cards again, their clock from then, and doze a
 
 ## The Inbox
 
-What waits on the user, at the top of the agents: **one line of a fixed height, there only while something waits**. It neither comes nor
-goes while the pointer is on the list (`tideHeld`), so no card moves under it. The line: who is first and what for (*api needs you*), how many ask for the
-user (amber) and how many answers are new (green), then ✓✓ (on hover: mark the new answers read, with Undo). What is read under the pointer leaves the line saying *nothing waits* until the pointer goes.
+What waits on the user, as **a button at the end of the sidebar's foot**, always there, with how many wait: amber when one asks for the
+user, green when there are only new answers, no count when nothing waits. It is outside the list, so what waits never moves a card.
 
-A press on the line opens the list **over the cards** (it pushes none); Esc, a press outside it or the line again closes it. ↑/↓,
-Home and End move between its rows. One row per agent, two lines like a card:
+A press on it opens the list upwards, **over the cards**; Esc, a press outside it or the button again closes it. At its top, ✓✓ marks the
+new answers read (with Undo). ↑/↓, Home and End move between its rows. The phone's drawer has one line at its top instead, there while
+something waits: who is first and what for (*api needs you*), how many ask and how many answers are new.
+
+One row per agent, two lines like a card:
 
 - its face, its name, its repository (the repository's colour in its dot), then a tag, *asks* (amber) or *new* (green), and how long
   ago; on hover, the same place says what a click does (*answer ↵*, *read ↵*), so nothing moves;

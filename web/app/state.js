@@ -13,6 +13,7 @@ export const dom = {
   sidebarTabsEl: byId('sidebar-tabs'),
   sidebarAgentsSectionEl: byId('sidebar-agents-section'),
   sidebarAgentsEl: byId('sidebar-agents'),
+  sidebarInboxEl: byId('sidebar-inbox'),
   sidebarParkedSectionEl: byId('sidebar-parked-section'),
   sidebarParkedEl: byId('sidebar-parked'),
   parkedCountEl: byId('parked-count'),
