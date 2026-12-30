@@ -321,14 +321,14 @@ class TheAgentList(AgentListCase):
             rest = page.eval(measure)
             page.eval("(() => { const m = %s.querySelector('.agent-card-msg'); m.hidden = false; m.textContent = 'reading '.repeat(40); })()" % line)
             self.assertEqual(page.eval(measure), rest)
-        with self.step(page, "the-context-cools-with-age"):
+        with self.step(page, "the-context-is-grey-until-it-asks"):
             colour = ("(async (ago, st) => { const m = await import('/app/sysop-context.js'); const b = m.makeRepoCtxPill({ key: 'k', repo: 'gamma',"
                       " state: st, at: Date.now() - ago }); %s.querySelector('.repo-group-sig').appendChild(b);"
-                      " const out = [b.dataset.age || '', getComputedStyle(b.querySelector('svg')).color]; b.remove(); return out; })" % head)
-            fresh, aging, stale, failed = (page.eval("%s(%d, %s)" % (colour, ago, js(st))) for ago, st in (
-                (10 * 60000, "ready"), (5 * 3600000, "ready"), (3 * 86400000, "ready"), (0, "failed")))
-            self.assertEqual([fresh[0], aging[0], stale[0], failed[0]], ["fresh", "aging", "stale", ""])
-            self.assertEqual(len({fresh[1], aging[1], stale[1], failed[1]}), 4, "each state its own colour")
+                      " const out = getComputedStyle(b.querySelector('svg')).color; b.remove(); return out; })" % head)
+            fresh, stale, writing, failed = (page.eval("%s(%d, %s)" % (colour, ago, js(st))) for ago, st in (
+                (10 * 60000, "ready"), (3 * 86400000, "ready"), (0, "writing"), (0, "failed")))
+            self.assertEqual(fresh, stale, "a ready context has one grey at any age")
+            self.assertEqual(len({fresh, writing, failed}), 3, "written and failed have their own colour")
         gamma_dock = "%s.querySelectorAll('.repo-dock-face').length" % self.group("gamma")
         gamma_doze = "%s.querySelectorAll('.agent-card.is-folded[data-tide=auto]').length" % self.group("gamma")
         asleep = "document.querySelectorAll('#sidebar-agents .repo-dock-face, #sidebar-agents .agent-card.is-folded[data-tide=auto]').length"

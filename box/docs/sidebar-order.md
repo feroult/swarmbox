@@ -49,25 +49,24 @@ so a page a step behind never loses a card: when another page changed the layout
 
 ## A group's head
 
-A line that starts in the repository's colour and fades out says where the next project begins (the first has none). The head has two lines:
-the repository's name, large and at the edge, its chevron after it and the actions in a box of their own; then what the repository says, in
-a few words with no border. No icon stands before the name, and it begins left of the agents' names, so it does not read as one more
-agent. The chevron shows on hover, on focus and while the group is collapsed (always, on a touch screen):
+A hairline says where the next project begins (the first has none). The head has two lines, both quiet, so the agents stand out: the
+repository's name at the edge, in the muted colour, its chevron after it and the actions in a box of their own; then what the repository
+says, in a few grey words apart by dots. No icon stands before the name, and it begins left of the agents' names, so it does not read as
+one more agent. The chevron shows on hover, on focus and while the group is collapsed (always, on a touch screen). The words:
 
 - `↑2 push` commits not pushed and `3 uncommitted` files, or what runs or failed in their place: *pushing…*, *checking…*, *checks
   failed*, *push refused*;
 - the worktrees, how many (with an amber dot when one needs a look); a branch sign stands for the word when the line is full;
-- the Sysop's context of the repository, its book sign and its age or state. The book takes the colour of the state and the word a
-  step quieter, with no fill until the pointer is on it: green while it is fresh (under an hour), a cooler green under a day, then
-  neutral; the accent with a line under the word while it is written; amber with a dot on the book when it failed or got no answer;
+- the Sysop's context of the repository and its age, *context 5m*, grey at any age (its own words on hover say more); its book sign
+  stands for the word when the line is full, and it has a colour only while it is written (the accent) or when it failed or got no answer (amber);
 - on a collapsed group, `!n` when agents need the user.
 
 A repository with nothing to say has its branch there, so the second line is always present and no card moves when a sign comes. A folder
 without git and without a context has only the first line.
 
 Each sign says its words on hover (and to a screen reader), and a click on it opens what it says: the repository's git, its worktrees,
-its context. The actions are ⋯ and +, at the end of the first line: + is always there, ⋯ shows while the pointer or the focus is on the head, in a
-place kept for it, so nothing in the head moves or changes height under the pointer. The ⋯ menu (or a right
+its context. The actions are ⋯ and +, at the end of the first line: both show while the pointer or the focus is on the head, in a
+place kept for them, so nothing in the head moves or changes height under the pointer. The ⋯ menu (or a right
 click on the head):
 
 - *Wake the quiet ones* and *Unfold every agent*;
@@ -86,8 +85,8 @@ moves when they appear. A touch screen gets a taller target.
 **A card** has no border: the open tab's has a quiet fill and the one under the pointer a quieter one. The agent's avatar is at the left,
 in the middle of the card's height, and does not move; two lines are beside it. The first is the title with the state at its end (how long
 it has worked and a dashed ring, an amber *needs you*, a red *error*, a green dot on an answer not read yet, else only how long ago). The
-second says what the agent does or asks now, else the next step for the user (*Review and merge*, *Commit or discard*), then its branch
-and its work (`✓ main`, `↑2`, `●3`); a folder with no git is there only when nothing else is said. The branch is small words at the end of the line, with the
+second says what the agent does or asks now, else the next step for the user (*Review and merge*, *Commit or discard*), after its branch
+and its work when it asks for something (`↑2`, `●3`; work that is in its base is only in the branch's words on hover); a folder with no git is there only when nothing else is said. The branch is small words at the beginning of the line, under the name, with the
 sign of git in a worktree or not, and not a button: a press there selects the agent as anywhere on the card, and its worktree opens from the ⋯ menu or the top bar. It never says the agent's name (the
 avatar does, and the ⋯ menu and the tooltip write it), the prompt or the answer. The line is always there, so a card keeps its height. The Alt+N of
 a card is not written on it; the keys work all the same.

@@ -117,19 +117,19 @@ class TheAgentCard(unittest.TestCase):
         return "document.querySelector('.agent-card[data-row-for=%s]')" % js(self.tab["tab"])
 
     def expect_card(self, page, work, glyph, count, step, words):
-        """After a reload: the work segment of the card's state pill (data-work, glyph, count or base) and its next step (key and English words; none when it is safe to close: the chip says it)."""
+        """After a reload: the work segment of the card's state pill (data-work, glyph, count or base) and its next step (key and English words). Work that is in its base has neither: only the title of the branch says it."""
         self.load(page)
-        page.wait_for("%s?.querySelector('.work-chip')?.dataset.work === %s" % (self.card, js(work)), 15, "the chip %s" % work)
+        page.wait_for("%s?.querySelector('.agent-card-place')?.dataset.work === %s" % (self.card, js(work)), 15, "the work %s" % work)
         got = page.eval("(() => { const c = %s; const ch = c.querySelector('.work-chip'); const s = c.querySelector('.next-step');"
-                        " return [ch.querySelector('.work-chip-glyph').textContent, ch.querySelector('.work-chip-text')?.textContent || '',"
+                        " return [ch && ch.querySelector('.work-chip-glyph').textContent, ch && (ch.querySelector('.work-chip-text')?.textContent || ''),"
                         " s && s.dataset.step, s && s.textContent]; })()" % self.card)
         self.assertEqual(got, [glyph, count, step, words])
 
     def test_a_worktree_steps_through_the_work_axis(self):
         page = self.open()
         with self.step(page, "clean"):
-            # a new worktree: clean, nothing ahead, one honest value "✓ main"
-            self.expect_card(page, "merged", "✓", "main", None, None)
+            # a new worktree: clean, nothing ahead, nothing to say
+            self.expect_card(page, "merged", None, None, None, None)
         with self.step(page, "dirty"):
             self.write(self.wt, "feature.txt", "work\n")
             self.expect_card(page, "dirty", "●", "1", "commit", "Commit or discard")
@@ -147,7 +147,7 @@ class TheAgentCard(unittest.TestCase):
                                env=self.stack.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
             self.assertEqual(r.returncode, 0, r.stdout.decode() + r.stderr.decode())
             self.assertEqual(self.git(self.repo, "show", "main:feature.txt"), "work")
-            self.expect_card(page, "merged", "✓", "main", None, None)
+            self.expect_card(page, "merged", None, None, None, None)
         with self.step(page, "errors"):
             self.assertEqual([e for e in page.errors if not any(x in e for x in EXPECTED)], [])
 

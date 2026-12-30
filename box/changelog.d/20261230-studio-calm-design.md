@@ -16,11 +16,12 @@
 - Changed: a conversation goes from Chat to the terminal and back in the menu of its card (`⋯` or the right button), no longer in the top bar.
 - Changed: the button that attaches pictures in Chat is a paperclip.
 - Fixed: in Chat, a click in the message box closes the open list of models, of permissions or of the context.
-- Changed: the branch on an agent's card is small, at the end of its line, and no longer a button, so a click on it selects the agent. The worktree and its merge open from the card's `⋯` menu and from the top bar.
+- Changed: the branch on an agent's card is small, under its name, and no longer a button, so a click on it selects the agent. The worktree and its merge open from the card's `⋯` menu and from the top bar.
 - Changed: the context sign is on an agent's card only while the agent waits for the context or when it began without one; the head of the project has it always.
 - Changed: the name of an agent on its card is larger, bolder and at full contrast, also at rest, and its branch has the git sign outside a worktree too.
 - Changed: in Chat, how long the agent has worked is under the message that began it, still and with a thin line, instead of at the end of the conversation.
 - Changed: how long a quiet agent has before it dozes is a small ring beside its time, which empties, instead of a line under its card.
 - Fixed: in Chat, the conversation no longer gets a focus border after a click in it and a key.
-- Changed: in the sidebar, each project begins with a thin line in its color that fades out, its name is large and at the edge, and what its git and its context say is in words on a second line. The arrow that collapses it is after the name, on hover. The cards of the agents are taller.
+- Changed: in the sidebar, each project begins with a hairline, its name is quieter than those of its agents, and what its git and its context say is in grey words on a second line. The arrow that collapses it and the `+` show on hover. The cards of the agents are taller.
 - Changed: the Inbox is a button with a count at the end of the sidebar's foot, which opens its list upwards, so what waits on you no longer moves the cards. On a phone it is still a line at the top of the drawer.
+- Changed: the card of an agent whose work is already in its base no longer writes `✓` and the base; the words of its branch on hover say it.

@@ -2326,7 +2326,12 @@ export function renderTabs(force = false) {
       if (wtBranch || repoBranch) cPlace.innerHTML = ICO_BRANCH_SVG; // the sign of git: a folder without it is only its path
       else cPlace.dataset.folder = '1';
       cPlace.append(brTxt);
-      if (!fold.folded && cs.work) cPlace.appendChild(workChip(cs, true, true));
+      if (cs.work) {
+        // work that is in its base asks for nothing: only its words on hover say it
+        cPlace.dataset.work = cs.work.key;
+        if (cs.work.key === 'merged') brTxt.title = [brTxt.title, cs.workTitle].filter(Boolean).join('\n');
+        else if (!fold.folded) cPlace.appendChild(workChip(cs, true, true));
+      }
       const cActs = document.createElement('span');
       cActs.className = 'agent-card-acts';
       // the head of the project tells of its context: a card only when its agent waits for it, or began without it
@@ -2761,8 +2766,11 @@ export function renderTabs(force = false) {
       }
 
       if (ctxPill) {
-        // with room for it, the sign says what the age is of
-        if (sigEl.childElementCount < 3 && ctxRepo.state === 'ready') ctxPill.querySelector('span').textContent = tr('tabs.head_context', { age: ctxPill.textContent });
+        // with room for it, a word says what the age is of; else its book does
+        if (sigEl.childElementCount < 3 && ctxRepo.state === 'ready') {
+          ctxPill.querySelector('span').textContent = tr('tabs.head_context', { age: ctxPill.textContent });
+          ctxPill.dataset.worded = '1';
+        }
         sigEl.appendChild(ctxPill);
       }
       // a repository with nothing to say has its branch, so the line is always there and no card moves when a sign comes
@@ -2809,6 +2817,14 @@ export function renderTabs(force = false) {
         cnt.setAttribute('aria-hidden', 'true');
         phase(cnt, 1400);
         sigEl.prepend(cnt);
+      }
+      // the signs apart from each other
+      for (const el of [...sigEl.children].slice(1)) {
+        const dot = document.createElement('span');
+        dot.className = 'repo-sig-sep';
+        dot.setAttribute('aria-hidden', 'true');
+        dot.textContent = '·';
+        el.before(dot);
       }
       headEl.append(titleEl, foldBtn, actsEl);
       if (grp.isGit || sigEl.childElementCount) headEl.append(sigEl);

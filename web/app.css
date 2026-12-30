@@ -533,7 +533,7 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   flex-direction: column;
   gap: 3px;
 }
-/* where a project begins: a line that starts in its colour at the edge of the sidebar (the list's own padding is 10px) and fades out */
+/* where a project begins: a hairline */
 .repo-group + .repo-group {
   position: relative;
   margin-top: 8px;
@@ -543,10 +543,10 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   content: '';
   position: absolute;
   top: 0;
-  left: -10px;
-  right: -10px;
+  left: 6px;
+  right: 6px;
   height: 1px;
-  background: linear-gradient(90deg, var(--rg-accent, var(--border-strong)), transparent 75%);
+  background: var(--border);
   pointer-events: none;
 }
 .repo-group-head {
@@ -1533,7 +1533,7 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-left: auto;
+  order: -1; /* first in the line, under the name: it stays there when the agent begins to say what it does */
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
@@ -1547,7 +1547,6 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
 .agent-card-line > :is(.agent-card-msg, .agent-card-step):not([hidden]) ~ .agent-card-place[data-folder] { display: none; }
 .agent-card-br { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-card-acts { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; }
-.agent-card-place ~ .agent-card-acts { margin-left: 0; }
 /* Floating Card Context Menu (⋯ button or right-click) */
 .card-ctx-menu {
   position: fixed;
@@ -9396,8 +9395,8 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 }
 @media (hover: hover) {
   .repo-group-head:hover { background: transparent; }
-  .repo-group:not(.is-collapsed) .repo-group-fold { opacity: 0; }
-  .repo-group-head:is(:hover, :focus-within, [data-menu-open="1"]) .repo-group-fold { opacity: 1; }
+  .repo-group:not(.is-collapsed) .repo-group-fold, .repo-group-acts .repo-add-btn { opacity: 0; }
+  .repo-group-head:is(:hover, :focus-within, [data-menu-open="1"]) :is(.repo-group-fold, .repo-add-btn) { opacity: 1; }
 }
 .repo-group-head .repo-group-title { min-width: 0; }
 .repo-group-acts {
@@ -9415,10 +9414,9 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   text-transform: none;
   letter-spacing: 0;
   font-family: var(--sans);
-  font-size: calc(16px * var(--ui, 1));
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--text);
+  font-size: calc(13px * var(--ui, 1));
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 /* the density of the list, at its top */
@@ -9720,7 +9718,7 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   :is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close, .agent-card-fold)::after { content: ""; position: absolute; inset: -5px -1px; }
 }
 
-/* the repository's context: borderless ghost icon + age in 4 distinct colors (ready fresh/aging/stale + failed) */
+/* the repository's context: grey while ready, a colour while it is written or when it failed */
 .repo-group-sig .repo-ctx-pill[data-state] {
   --cx-c: var(--ok);
   position: relative;
@@ -9733,8 +9731,6 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 .repo-group-sig .repo-ctx-pill[data-state] svg { color: var(--cx-c, var(--ok)); }
-.repo-group-sig .repo-ctx-pill[data-age="aging"] { --cx-c: color-mix(in srgb, var(--ok) 50%, var(--text-dim)); }
-.repo-group-sig .repo-ctx-pill[data-age="stale"] { --cx-c: var(--text-dim); }
 .repo-group-sig .repo-ctx-pill[data-state="writing"] { --cx-c: var(--accent); }
 .repo-group-sig .repo-ctx-pill:is([data-state="failed"], [data-state="stuck"]) { --cx-c: var(--warn); }
 @media (hover: hover) {
@@ -9768,9 +9764,14 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   .repo-group-sig .repo-ctx-pill[data-state="writing"]::after { animation: none; background-position: 50% 0; }
 }
 /* the head's second line: its words begin where the name does */
-.repo-group-sig { grid-column: 1 / -1; gap: 3px; min-width: 0; height: 18px; overflow: hidden; font-family: var(--sans); font-size: calc(11px * var(--ui, 1)); color: var(--text-dim); white-space: nowrap; }
+.repo-group-sig { grid-column: 1 / -1; gap: 0; min-width: 0; height: 18px; overflow: hidden; font-family: var(--sans); font-size: calc(11px * var(--ui, 1)); color: var(--text-dim); white-space: nowrap; }
 .repo-group-sig > :is(.repo-main-pill, .repo-wt-pill, .repo-ctx-pill[data-state], .repo-group-count) { flex: none; height: 18px; padding: 0 4px; border-radius: 5px; font-size: inherit; }
 .repo-group-sig > :first-child { margin-left: -4px; }
+.repo-sig-sep { opacity: 0.6; }
+/* quiet: one grey, a colour only for what runs, failed or waits */
+.repo-group-sig > .repo-main-pill:is(.is-ahead, .is-dirty) { color: inherit; }
+.repo-group-sig > .repo-ctx-pill[data-state="ready"] { --cx-c: var(--text-dim); color: inherit; }
+.repo-group-sig > .repo-ctx-pill[data-worded] svg { display: none; }
 
 /* next step semantic colors */
 .agent-card-step .next-step[data-step="close"] { color: var(--text-dim); }
