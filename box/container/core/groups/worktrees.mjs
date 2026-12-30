@@ -22,6 +22,7 @@ export default (box) => {
   const file = path.join(box.stateDir, 'merges.json');
   const waiting = new Map(((readJson(file) || {}).waiting || []).map((w) => [w.path, w]));
   const looking = new Set();
+  const again = new Set();
   const save = () => writeJson(file, { waiting: [...waiting.values()] });
   const words = () => prompts(box.settings);
   const flags = (given) => Object.fromEntries(OPTIONS.map((k) => [k, given[k] === true]));
@@ -64,7 +65,7 @@ export default (box) => {
 
   /** The turn of an agent whose merge waits ended: merge, wait on, or say why not. */
   async function look(w) {
-    if (looking.has(w.path)) return;
+    if (looking.has(w.path)) { again.add(w.path); return; } // a turn ended while the one before was looked at: once more after it
     looking.add(w.path);
     const over = (reason, message, st = {}) => {
       if (waiting.get(w.path) !== w) return;
@@ -104,7 +105,11 @@ export default (box) => {
       box.crash('merged');
       waiting.delete(w.path);
       save();
-    } catch (err) { over('error', err.message); } finally { looking.delete(w.path); box.changed('worktrees'); }
+    } catch (err) { over('error', err.message); } finally {
+      looking.delete(w.path);
+      box.changed('worktrees');
+      if (again.delete(w.path) && waiting.get(w.path) === w) look(w);
+    }
   }
 
   /** `then`: also merge what will be committed. */

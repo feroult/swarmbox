@@ -30,7 +30,7 @@ async function world(t, { options } = {}) {
   const home = path.join(dir, 'home');
   const repo = path.join(home, 'shop');
   fs.cpSync(path.join(base, 'shop'), repo, { recursive: true });
-  const p = programs(dir, { 'swarmbox-worktree': `${base}/swarmbox-worktree "$@"; s=$?; echo "$1" >> ${dir}/done; exit $s` });
+  const p = programs(dir, { 'swarmbox-worktree': `${base}/swarmbox-worktree "$@"; s=$?; while [ "$1" = status ] && [ -e ${dir}/slow ]; do sleep 0.01; done; echo "$1" >> ${dir}/done; exit $s` });
   const tabs = fakeTabs();
   const env = { ...WHO, ...p.env, SB_TABS_BIN: '/nowhere/hc', SWARMBOX_AGENTS_CMD: agentsIn(dir), SB_DATA_DIR: path.join(dir, 'data'), XDG_CONFIG_HOME: path.join(home, '.config') };
   const again = () => serve(t, dir, { env, tabs, ...options });
@@ -130,6 +130,24 @@ describe('worktrees', { concurrency: 8 }, () => {
     await until(() => !fs.existsSync(a.path));
     await until(() => w.tabs.rows.length === 0);
     assert.deepEqual(await w.told('worktree.merge_failed'), []);
+  });
+
+  test('a turn that ends while the one before is looked at is looked at too', async (t) => {
+    const w = await world(t);
+    const a = await w.agent('calc');
+    w.write(a.path, 'two\n');
+    await w.act('worktrees', 'commit', a.path, { then: {} });
+    const asked = () => w.p.calls('swarmbox-worktree').filter((l) => l.startsWith('status')).length;
+    const before = asked();
+    fs.writeFileSync(path.join(w.dir, 'slow'), '');
+    w.turn(a); // nothing committed
+    await until(() => asked() > before, 'the look');
+    await until(async () => (await w.told('session.turn_ended')).length === 1);
+    git(a.path, 'commit', '-qam', 'two');
+    w.turn(a);
+    await until(async () => (await w.told('session.turn_ended')).length === 2);
+    fs.unlinkSync(path.join(w.dir, 'slow'));
+    await until(async () => (await w.told('worktree.merged')).length === 1, 'the merge');
   });
 
   test('a conflict is given to the agent once, and is then told as a merge that will not be made', async (t) => {
