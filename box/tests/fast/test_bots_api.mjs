@@ -195,7 +195,7 @@ test('what happened while the service was away is told once, in order; what is o
 });
 
 test('a bot that is off says why, keeps what it said, and takes nothing', async (t) => {
-  const { E, api, bots } = await world(t, (e) => e.goal({ id: 'g1', state: 'done', started: S(), ended: S() }), tempDir(t));
+  const { E, api, bots } = await world(t, (e) => e.goal({ id: 'g1', state: 'done', started: S() - 60, ended: S() - 50 }), tempDir(t)); // well before: no news
   const look = async () => { bots.bots.get('sysop').engine.look(); const { bot, turns } = await api.view(); return [bot.state, bot.installed, bot.problem && bot.problem.code, turns.length]; };
   assert.deepEqual(await look(), ['idle', true, null, 1]);
   E.status({ pid: 0 });

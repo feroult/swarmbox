@@ -103,6 +103,7 @@ test('the bridge dies in the middle of an answer: what is left of it reaches T3,
     const t = await t3.of('slow to the fall');
     const { turn } = t;
     await until(() => texts(turn), 'its first words');
+    await until(() => W.bridge.memory.rooms[`session:${s.id}`].known.length, 'the thread written down'); // T3 prompts before its command says the thread
     await W.again();
     await until(() => turn.over, 'its end');
     assert.equal(turn.over, 'lost');

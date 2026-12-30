@@ -20,6 +20,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import threading
 import unittest
 import urllib.parse
@@ -402,6 +403,7 @@ class UsageCli(unittest.TestCase):
         con.execute("UPDATE session_message SET data = ? WHERE id = 'm1'", (msg(90),))
         con.commit()
         con.close()
+        os.utime(path, (time.time() + 1,) * 2)      # the first reading and this write may come within one tick of the clock of the files
         row = self.run_cli("--json")["rows"][0]
         self.assertEqual((row["agent"], row["worktree"], row["messages"]), ("opencode", "shop/sb-wt-aaaa", 1))
         self.assertEqual(row["tokens"], {"input": 1000, "output": 100, "cache_read": 50, "cache_write": 0})
