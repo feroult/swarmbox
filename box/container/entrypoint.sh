@@ -276,8 +276,9 @@ supervise_one() {
         tp=$!
         # a signal that arrived before tp was known must still act on this child
         if [ "$restart" = 1 ] || [ "$stop" = 1 ]; then kill "$tp" 2>/dev/null; fi
-        rc=0
-        while kill -0 "$tp" 2>/dev/null; do wait "$tp" 2>/dev/null; rc=$?; done   # wait returns early when a trap fires
+        # wait first: of a child that already ended only wait knows the status. It returns early when a trap fires: again, while the child runs
+        wait "$tp" 2>/dev/null; rc=$?
+        while kill -0 "$tp" 2>/dev/null; do wait "$tp" 2>/dev/null; rc=$?; done
         tp=0
         [ "$stop" = 1 ] && break
         [ "$restart" = 1 ] && continue
