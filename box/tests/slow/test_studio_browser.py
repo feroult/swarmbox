@@ -185,8 +185,9 @@ class StudioInTheBrowser(unittest.TestCase):
                 walk.append(page.eval(FOCUSED))
             self.assertEqual(walk[0]["id"], "skip-to-terminal", walk[:3])
             rows = [i for i, f in enumerate(walk) if f["row"]]
-            # skip link, About, New agent, Collapse sidebar, Search, New terminal tab: the list is the 7th stop, and one stop for all its rows
-            self.assertTrue(rows and rows[0] < 7, walk[:8])
+            # skip link, About, Collapse sidebar, Search, the list's menu, New agent, New terminal tab: the list is the 8th stop, and one stop for
+            # all its rows
+            self.assertTrue(rows and rows[0] < 8, walk[:9])
             self.assertEqual(len(rows), 1, [walk[i] for i in rows])
             hidden = [f for f in walk if f["hidden"]]
             self.assertEqual(hidden, [], "Tab landed on a hidden element")
@@ -962,7 +963,7 @@ class TheMergeFlow(unittest.TestCase):
                              " localStorage.setItem('swarmbox.mergePrefs.v1', JSON.stringify({afterMerge: 'none'})); } catch (_) {}")
         page.navigate(self.stack.url + "/")
         card = "document.querySelector('.agent-card[data-row-for=%s]')" % js(tab["tab"])
-        page.wait_for("!!%s?.querySelector('.next-step[data-step=merge]')" % card, 20, "the card's next step: Review and merge")
+        page.wait_for("!!%s?.getAttribute('aria-label')?.includes('Review and merge')" % card, 20, "the card's next step: Review and merge")
         # its name in reading order: the tab's name first (not the avatar), the next step before the agent
         name, label = page.eval("[%s.getAttribute('aria-label'), %s.querySelector('.agent-card-name-text').textContent]" % (card, card))
         self.assertTrue(name.startswith("%s, idle, 1 commit not merged into main yet, Next: Review and merge, " % label), name)

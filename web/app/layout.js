@@ -6,7 +6,7 @@
 // What is new goes at the end: sync() appends a group or a card the layout does not know, and drops the cards whose session is over, so closing or
 // opening an agent never moves another one. A group that empties keeps its place (it comes back there) up to MAX_GROUPS groups. patch() takes the user's
 // moves: a list that names keys the layout does not have, or forgets some, is mended (unknown keys dropped, forgotten ones kept after the named ones).
-import { cardKey, repoGroupInfo, pickAccent, ACCENT_COUNT, TIDE_CHOICES, TIDE_DEFAULT, DENSITIES, DENSITY_DEFAULT } from './sidebar-order.js';
+import { cardKey, repoGroupInfo, pickAccent, ACCENT_COUNT, TIDE_CHOICES, TIDE_DEFAULT, DENSITIES, DENSITY_DEFAULT, GROUPINGS, GROUPING_DEFAULT, PROJECT_ICON_NAMES } from './sidebar-order.js';
 
 export const MAX_GROUPS = 200;
 const MAX_KEY = 4096;
@@ -30,7 +30,8 @@ function reorder(current, wanted) {
 const sameList = (a, b) => a.length === b.length && a.every((k, i) => k === b[i]);
 
 function emptyLayout() {
-  return { groups: [], cards: {}, collapsed: [], folded: {}, accents: {}, prefs: { fold_after_min: TIDE_DEFAULT, density: DENSITY_DEFAULT },
+  return { groups: [], cards: {}, collapsed: [], folded: {}, accents: {}, icons: {},
+    prefs: { fold_after_min: TIDE_DEFAULT, density: DENSITY_DEFAULT, group_by: GROUPING_DEFAULT },
     seen: {}, woke: {} };
 }
 
@@ -54,6 +55,9 @@ function readLayout(raw) {
   if (raw.accents && typeof raw.accents === 'object' && !Array.isArray(raw.accents)) {
     for (const [g, i] of Object.entries(raw.accents)) if (groups.has(g) && Number.isInteger(i) && i >= 0 && i < ACCENT_COUNT) out.accents[g] = i;
   }
+  if (raw.icons && typeof raw.icons === 'object' && !Array.isArray(raw.icons)) {
+    for (const [g, name] of Object.entries(raw.icons)) if (groups.has(g) && PROJECT_ICON_NAMES.includes(name)) out.icons[g] = name;
+  }
   for (const clock of ['seen', 'woke']) {
     const m = raw[clock];
     if (m && typeof m === 'object' && !Array.isArray(m)) for (const [k, v] of Object.entries(m)) if (isKey(k) && isClock(v)) out[clock][k] = v;
@@ -61,6 +65,7 @@ function readLayout(raw) {
   const prefs = raw.prefs && typeof raw.prefs === 'object' ? raw.prefs : {};
   if (TIDE_CHOICES.includes(prefs.fold_after_min)) out.prefs.fold_after_min = prefs.fold_after_min;
   if (DENSITIES.includes(prefs.density)) out.prefs.density = prefs.density;
+  if (GROUPINGS.includes(prefs.group_by)) out.prefs.group_by = prefs.group_by;
   return out;
 }
 
@@ -134,7 +139,7 @@ export function createLayout(value = null) {
       });
       const groups = new Set(data.groups);
       data.collapsed = data.collapsed.filter((g) => groups.has(g));
-      for (const g of Object.keys(data.accents)) if (!groups.has(g)) delete data.accents[g];
+      for (const look of [data.accents, data.icons]) for (const g of Object.keys(look)) if (!groups.has(g)) delete look[g];
       changed = true;
     }
     return changed;
@@ -142,7 +147,8 @@ export function createLayout(value = null) {
 
   // patch(p) -> true when the layout changed. p: { groups: [keys] } (the groups in a new order), { cards: { group: [keys] } }, { collapsed:
   // { group: bool } }, { folded: { card: true | false | null } } (true: folded; false: kept awake; null: back to the tide), { prefs: {
-  // fold_after_min, density } }, { seen: { card: ms } } (the user was on it then: only a later time counts, so a page a step behind
+  // fold_after_min, density, group_by } }, { accents: { group: index } } (a project on screen that has the color takes this one's), { icons: {
+  // group: name | null } } (null: its letter), { seen: { card: ms } } (the user was on it then: only a later time counts, so a page a step behind
   // never takes it back), { woke: { card: ms | null } } (the user woke it then; null: never, an undo)
   function patch(p) {
     if (!p || typeof p !== 'object') return false;
@@ -188,10 +194,27 @@ export function createLayout(value = null) {
         } else if (isClock(v, now) && data.woke[k] !== v) { data.woke[k] = v; changed = true; }
       }
     }
+    if (p.accents && typeof p.accents === 'object') {
+      for (const [g, i] of Object.entries(p.accents)) {
+        if (!data.groups.includes(g) || !Number.isInteger(i) || i < 0 || i >= ACCENT_COUNT || data.accents[g] === i) continue;
+        // two projects on screen keep two colors: the one that had it takes the other's
+        for (const other of shownBefore || []) if (other !== g && data.accents[other] === i && Number.isInteger(data.accents[g])) data.accents[other] = data.accents[g];
+        data.accents[g] = i;
+        changed = true;
+      }
+    }
+    if (p.icons && typeof p.icons === 'object') {
+      for (const [g, name] of Object.entries(p.icons)) {
+        if (!data.groups.includes(g)) continue;
+        if (name === null) { if (g in data.icons) { delete data.icons[g]; changed = true; } }
+        else if (PROJECT_ICON_NAMES.includes(name) && data.icons[g] !== name) { data.icons[g] = name; changed = true; }
+      }
+    }
     if (p.prefs && typeof p.prefs === 'object') {
-      const { fold_after_min: after, density } = p.prefs;
+      const { fold_after_min: after, density, group_by: by } = p.prefs;
       if (TIDE_CHOICES.includes(after) && after !== data.prefs.fold_after_min) { data.prefs.fold_after_min = after; changed = true; }
       if (DENSITIES.includes(density) && density !== data.prefs.density) { data.prefs.density = density; changed = true; }
+      if (GROUPINGS.includes(by) && by !== data.prefs.group_by) { data.prefs.group_by = by; changed = true; }
     }
     return changed;
   }
@@ -212,6 +235,7 @@ const TRIES = 6;
 export function createKeeper({ read, write, changed = () => {}, layout = createLayout(), saveMs = SAVE_MS }) {
   let revision = null;       // null: not read yet
   let kept = null;           // as the box has it, for a move it did not take
+  let missed = false;        // another page wrote while this one saved
   let undone = [];           // the moves of this page the box does not have yet
   let dirty = false;
   let saving = null;
@@ -253,8 +277,19 @@ export function createKeeper({ read, write, changed = () => {}, layout = createL
   const save = () => {
     clearTimeout(timer);
     timer = null;
-    return (saving ||= writeAll().finally(() => { saving = null; }));
+    return (saving ||= writeAll().finally(() => {
+      saving = null;
+      if (missed) { missed = false; heard().catch(() => {}); }
+    }));
   };
+  /** Somebody wrote it: this page too, maybe, which then finds nothing new. One heard while this page saves is read after it. */
+  async function heard() {
+    if (saving) { missed = true; return; }
+    if (undone.length || dirty) return; // the write to come takes it
+    const was = JSON.stringify(layout.get());
+    try { await load(); } catch (_) { return; }
+    if (JSON.stringify(layout.get()) !== was) changed();
+  }
 
   return {
     layout,
@@ -272,12 +307,6 @@ export function createKeeper({ read, write, changed = () => {}, layout = createL
       if (layout.sync(rows, stays)) dirty = true;
       if (dirty && !saving) timer ||= setTimeout(() => save().catch(() => {}), saveMs);
     },
-    /** Somebody wrote it: this page too, maybe, which then finds nothing new. */
-    async heard() {
-      if (saving || undone.length || dirty) return;
-      const was = JSON.stringify(layout.get());
-      try { await load(); } catch (_) { return; }
-      if (JSON.stringify(layout.get()) !== was) changed();
-    },
+    heard,
   };
 }

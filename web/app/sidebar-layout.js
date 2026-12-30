@@ -10,7 +10,7 @@ import { theFeed } from './feed.js';
 import { state, dom } from './state.js';
 import { t as tr } from './i18n.js';
 import { showActionToast, showTermToast } from './ui-chrome.js';
-import { moveKey, placeLive, cardKey, readOf, READ_MS, TIDE_DEFAULT, DENSITY_DEFAULT } from './sidebar-order.js';
+import { moveKey, placeLive, cardKey, readOf, READ_MS, TIDE_DEFAULT, DENSITY_DEFAULT, GROUPING_DEFAULT } from './sidebar-order.js';
 
 let render = () => {};
 let hold = () => {};
@@ -41,6 +41,13 @@ export function density() {
   const v = state.layout && state.layout.prefs && state.layout.prefs.density;
   return typeof v === 'string' ? v : DENSITY_DEFAULT;
 }
+// groupBy(): what the sidebar's list is grouped by, 'project' or 'state'
+export function groupBy() {
+  const v = state.layout && state.layout.prefs && state.layout.prefs.group_by;
+  return typeof v === 'string' ? v : GROUPING_DEFAULT;
+}
+// projectIcon(key): the drawing the user gave a project's tile, '' for its letter
+export const projectIcon = (key) => (state.layout && state.layout.icons && state.layout.icons[key]) || '';
 
 // patchLayout(p, { undo, toast, draw, quiet }): change the layout here and in the box. undo: the patch that puts it back (kept for
 // Ctrl+Z and the toast's Undo); toast: what the toast says; draw: false when the caller draws the list itself (a clock, told from a
@@ -124,28 +131,9 @@ export function setCollapsedMany(map) {
   if (Object.keys(changed).length) patchLayout({ collapsed: changed });
 }
 
-// setFolded(t, folded, name, { quiet }): the user folds a card to one line (true) or opens it (false: back to the tide). quiet: no toast
-// and nothing to undo (opening a folded card's tab opens the card)
-export function setFolded(t, folded, name, { quiet = false } = {}) {
-  const k = cardKey(t);
-  const was = foldOverride(t);
-  if (Boolean(folded) === (was === true)) return;
-  const to = folded ? true : null;
-  if (quiet) { patchLayout({ folded: { [k]: to } }); return; }
-  patchLayout({ folded: { [k]: to } }, {
-    undo: { folded: { [k]: was } },
-    toast: tr(folded ? 'tabs.layout_folded' : 'tabs.layout_unfolded', { name }),
-  });
-}
-
-// unfoldMany(terms, toast): the cards the user folded open again ("Unfold every agent"), one step to undo
-export function unfoldMany(terms, toast) {
-  const ks = (terms || []).filter((t) => isFolded(t)).map((t) => cardKey(t));
-  if (!ks.length) return;
-  patchLayout({ folded: Object.fromEntries(ks.map((k) => [k, null])) }, {
-    undo: { folded: Object.fromEntries(ks.map((k) => [k, true])) },
-    toast,
-  });
+// unfold(t): a card kept folded to a doze (a page that still folds them) goes back to the tide
+export function unfold(t) {
+  if (isFolded(t)) patchLayout({ folded: { [cardKey(t)]: null } });
 }
 
 // setAwake(t, on, name): the user keeps a quiet card awake (out of the tide until it works again), or gives it back to the tide
@@ -159,7 +147,12 @@ export function setAwake(t, on, name) {
   });
 }
 
-// setPrefs({ fold_after_min, density }): the tide's preferences, for every page
+// setProjectLook(key, { accent, icon }): the color (an index) or the drawing (null: the letter) of a project's tile, for every page
+export function setProjectLook(key, { accent, icon } = {}) {
+  patchLayout({ ...(accent === undefined ? {} : { accents: { [key]: accent } }), ...(icon === undefined ? {} : { icons: { [key]: icon } }) });
+}
+
+// setPrefs({ fold_after_min, density, group_by }): the list's preferences, for every page
 export function setPrefs(prefs) {
   patchLayout({ prefs });
 }
@@ -312,7 +305,7 @@ function bindTideHold(list) {
 
 // --- drag ----------------------------------------------------------------------------------------------------------------------
 // A card moves in its group, a group among the groups: pressed and moved 5 px with a mouse, or held still for a moment on a touch
-// screen (a swipe scrolls the list). The others make room as it passes; the drop is the new order. Buttons never start a drag.
+// screen (a swipe scrolls the list). The others make room as it passes; the drop is the new order. No button but a project's tile starts a drag.
 
 const DRAG_PX = 5;
 const HOLD_MS = 320;
@@ -377,9 +370,12 @@ function endDrag(d, cancelled) {
 function onPointerDown(e) {
   if (drag || e.button > 0 || !state.layout) return;
   const target = e.target;
-  if (!target || !target.closest || target.closest('button, input, a')) return;
-  const card = target.closest('.repo-group-cards > .agent-card');
-  const head = !card && target.closest('.repo-group-head');
+  if (!target || !target.closest) return;
+  // a project is taken by its tile (a button: a press that does not move opens its menu), or by its line while it is collapsed
+  const tile = target.closest('.proj-tile');
+  if (!tile && target.closest('button, input, a')) return;
+  const card = !tile && target.closest('.repo-group-cards > .agent-card');
+  const head = !card && (tile || target.closest('.repo-group-head'));
   const item = card || (head && head.closest('.repo-group'));
   if (!item || !item.parentElement) return;
   const container = item.parentElement;

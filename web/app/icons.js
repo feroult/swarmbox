@@ -84,7 +84,22 @@ export const ICO_T3_SPINNER_SVG = '<svg class="t3-spinner" viewBox="0 0 20 20" w
 export const ICO_PLUS_SM_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>';
 export const ICO_REFRESH_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.3-3.4"/><path d="M13.2 2.8v2.7h-2.7"/></svg>';
 
-export const REPO_GROUP_ACCENTS = ['#c4b5fd', '#6ee7b7', '#8ad7e6', '#f4a27f', '#fbbf24', '#f472b6'];
+export const REPO_GROUP_ACCENTS = ['#8b7cf6', '#2f9e63', '#2b93c9', '#dd6b35', '#d1508f', '#9a8a2c'];
+// The drawings of a project's tile, by the names of sidebar-order.js PROJECT_ICON_NAMES
+const PJ = (d) => `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const PROJECT_ICONS = {
+  box: PJ('<path d="M8 2.3 13 5v6l-5 2.7L3 11V5z"/><path d="M3.2 5.2 8 7.8l4.8-2.6M8 7.8v5.7"/>'),
+  code: PJ('<path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/>'),
+  play: PJ('<path d="M5.5 3.8v8.4L12.3 8z" fill="currentColor"/>'),
+  cloud: PJ('<path d="M4.8 12h6.4a2.6 2.6 0 0 0 .4-5.2 3.7 3.7 0 0 0-7.1-.4A2.9 2.9 0 0 0 4.8 12z"/>'),
+  globe: PJ('<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c3.3 3.2 3.3 7.8 0 11M8 2.5c-3.3 3.2-3.3 7.8 0 11"/>'),
+  phone: PJ('<rect x="4.5" y="2" width="7" height="12" rx="1.6"/><path d="M7.3 11.7h1.4"/>'),
+  book: PJ('<path d="M8 4.2C6.6 3.2 4.6 3 2.4 3v9.4c2.2 0 4.2.2 5.6 1.2 1.4-1 3.4-1.2 5.6-1.2V3C11.4 3 9.4 3.2 8 4.2zM8 4.2v9.4"/>'),
+  bolt: PJ('<path d="M9 2 3.8 9.2H8L7 14l5.2-7.2H8z"/>'),
+  heart: PJ('<path d="M8 13.2 3.2 8.5a2.9 2.9 0 0 1 4.1-4.1l.7.7.7-.7a2.9 2.9 0 0 1 4.1 4.1z"/>'),
+  star: PJ('<path d="m8 2.3 1.8 3.6 4 .6-2.9 2.8.7 4L8 11.4l-3.6 1.9.7-4L2.2 6.5l4-.6z"/>'),
+  wrench: PJ('<path d="M13.3 4.6 11 6.9 9.1 5l2.3-2.3a3.5 3.5 0 0 0-4.6 4.5L2.5 11.5l2 2 4.3-4.3a3.5 3.5 0 0 0 4.5-4.6z"/>'),
+};
 
 export function shortDisplayPath(p) {
   const s = String(p || '');

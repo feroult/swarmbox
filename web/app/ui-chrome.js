@@ -352,11 +352,23 @@ export function closeCardMenu() {
   }
 }
 
+// A redraw of the list replaced the tile an open menu hangs from: the new one takes its place (its next press closes the menu)
+export function keepMenuAnchor() {
+  const old = openCardMenuCard;
+  if (!old || old.isConnected || !old.dataset.tileFor) return;
+  const now = [...document.querySelectorAll('[data-tile-for]')].find((x) => x.dataset.tileFor === old.dataset.tileFor);
+  if (!now) { closeCardMenu(); return; }
+  now.dataset.menuOpen = '1';
+  openCardMenuCard = now;
+}
+
 export function initUiChrome() {
   if (cardMenuListenersBound || typeof document === 'undefined') return;
   cardMenuListenersBound = true;
   document.addEventListener('pointerdown', (e) => {
-    if (openCardMenuEl && !openCardMenuEl.contains(e.target)) closeCardMenu();
+    // a press on the button the menu hangs from is that button's: it closes it
+    const own = openCardMenuCard && openCardMenuCard.dataset.menuAnchor && openCardMenuCard.contains(e.target);
+    if (openCardMenuEl && !own && !openCardMenuEl.contains(e.target)) closeCardMenu();
   }, true);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && openCardMenuEl) {
@@ -493,8 +505,14 @@ export function openCardMenu(term, anchor, cardEl = null) {
   showMenu(menu, anchor, cardEl);
 }
 
-// One item of a menu: { label, kbd, onClick } (closes the menu first), or { sep: true }
+// One item of a menu: { label, kbd, onClick } (closes the menu first), checked (one of a choice), { sep: true } or { head: words }
 function menuItem(it) {
+  if (it.head) {
+    const h = document.createElement('div');
+    h.className = 'card-ctx-title';
+    h.textContent = it.head;
+    return h;
+  }
   if (it.sep) {
     const sep = document.createElement('div');
     sep.className = 'card-ctx-sep';
@@ -503,12 +521,16 @@ function menuItem(it) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'card-ctx-item';
-  b.setAttribute('role', 'menuitem');
+  b.setAttribute('role', it.checked === undefined ? 'menuitem' : 'menuitemradio');
+  if (it.checked !== undefined) b.setAttribute('aria-checked', it.checked ? 'true' : 'false');
+  if (it.title) b.title = it.title;
+  if (it.data) Object.assign(b.dataset, it.data);
   if (it.disabled) b.disabled = true;
   if (it.view) b.dataset.view = it.view;
   b.innerHTML = '<span class="card-ctx-item-l"><span></span></span>';
   setLabel(b, '.card-ctx-item-l > span', it.label);
-  if (it.ico) b.firstChild.prepend(it.ico);
+  if (typeof it.ico === 'string') b.firstChild.insertAdjacentHTML('afterbegin', it.ico);
+  else if (it.ico) b.firstChild.prepend(it.ico);
   if (it.kbd) {
     const k = document.createElement('span');
     k.className = 'card-ctx-kbd';
@@ -525,7 +547,7 @@ function menuItem(it) {
 
 // openItemsMenu(items, anchor, ownerEl, { label }): a menu of plain items (a sidebar group's), placed as the card menu is; ownerEl
 // is marked while it is open. Its first item takes the focus when it opens from the keyboard.
-export function openItemsMenu(items, anchor, ownerEl = null, { label = '' } = {}) {
+export function openItemsMenu(items, anchor, ownerEl = null, { label = '', under = false } = {}) {
   closeCardMenu();
   const menu = document.createElement('div');
   menu.className = 'card-ctx-menu';
@@ -537,10 +559,11 @@ export function openItemsMenu(items, anchor, ownerEl = null, { label = '' } = {}
     menu.appendChild(head);
   }
   for (const it of items || []) menu.appendChild(menuItem(it));
-  showMenu(menu, anchor, ownerEl);
+  showMenu(menu, anchor, ownerEl, under);
 }
 
-function showMenu(menu, anchor, cardEl) {
+// under: below its anchor, from its left edge (else beside the sidebar, in line with the card)
+function showMenu(menu, anchor, cardEl, under = false) {
   document.body.appendChild(menu);
   openCardMenuEl = menu;
   openCardMenuCard = cardEl;
@@ -550,7 +573,12 @@ function showMenu(menu, anchor, cardEl) {
   const mh = menu.offsetHeight || 140;
   let x = 12;
   let y = 12;
-  if (cardEl && window.innerWidth > 860 && anchor && typeof anchor.getBoundingClientRect === 'function') {
+  if (under && anchor && typeof anchor.getBoundingClientRect === 'function') {
+    const rect = anchor.getBoundingClientRect();
+    x = rect.left - 4;
+    y = rect.bottom + 6;
+    if (y + mh > window.innerHeight - 8 && rect.top > mh + 14) y = rect.top - mh - 6;
+  } else if (cardEl && window.innerWidth > 860 && anchor && typeof anchor.getBoundingClientRect === 'function') {
     const sbEl = document.getElementById('sidebar');
     const cardRect = cardEl.getBoundingClientRect();
     const sbRect = sbEl ? sbEl.getBoundingClientRect() : cardRect;

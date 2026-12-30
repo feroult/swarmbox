@@ -1402,7 +1402,7 @@ const out = {
   active: Object.entries(afterSwitch).filter(([, r]) => r.getAttribute('aria-selected') === 'true').map(([k]) => k).sort(),
   activeClass: Object.entries(afterSwitch).filter(([, r]) => r.classList.contains('active')).map(([k]) => k).sort(),
   tickSame: same(before, afterTick),
-  cardMsg: card.querySelector('.agent-card-msg').textContent,
+  cardMsg: card.title,
   cardBadge: card.querySelector('.agent-axis-a').textContent,
   cardBar: card.querySelector('.agent-card-bar').children[0].style.width,
   cardLabel: card.getAttribute('aria-label'),
@@ -1483,6 +1483,7 @@ const card = r['card:t1'], sheet = r['sheet:t1'];
 console.log(JSON.stringify({
   axis: card.dataset.axis,
   pill: card.querySelector('.stuck-badge').textContent,
+  pillName: card.querySelector('.stuck-badge').getAttribute('aria-label'),
   avatarMarks: card.querySelector('.pixel-stage').querySelectorAll('span').length,
   top: r['top:t1'].querySelector('.stuck-badge').textContent,
   sheetPill: sheet.querySelector('.stuck-badge').textContent,
@@ -1495,7 +1496,8 @@ console.log(JSON.stringify({
         for k in ("pill", "top", "sheetPill"):
             self.assertNotIn("?", got[k], k)
         self.assertEqual(got["avatarMarks"], 0, "the pill is the card's one warn signal: nothing drawn on the avatar")
-        self.assertIn("stuck", got["pill"].lower())
+        self.assertIn("5m", got["pill"], "short: the name keeps the room")
+        self.assertIn("stuck", got["pillName"].lower())
         self.assertEqual(got["cardAsk"], [["BUTTON", "Ask"]])
         self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask Bot"]])
         self.assertEqual(got["otherAsk"], 0, "only a stuck card has the action")
@@ -1532,20 +1534,36 @@ console.log(JSON.stringify({ mixed, working, none: badge() }));
         self.assertEqual(pt["working"]["bar"], "2 trabalhando")
         self.assertEqual(en["none"], {"sheet": ["", "", "", "", True], "bar": ""})
 
-    def test_the_second_line_of_a_card_says_what_happens_now_else_where_it_works_and_never_the_agent_the_prompt_or_the_answer(self):
+    def test_a_card_is_one_line_and_what_the_agent_does_is_in_its_words_on_hover_never_the_answer(self):
         got = run_studio(self, r"""
-const line = (a) => { const l = rows()[`card:${a}`].querySelector('.agent-card-line');
-  return l.children.filter((c) => !c.hidden).map((c) => c.textContent.trim()).filter(Boolean); };
-const as = (over) => { state.terminals = [{ ...agent('t1', 'api', ''), repo: { branch: 'main' }, ...over }]; tabs.renderTabs(true); return line('t1'); };
+const as = (over) => { state.terminals = [{ ...agent('t1', 'api', ''), repo: { root: '/w/shop', name: 'shop', branch: 'main' }, ...over }]; tabs.renderTabs(true);
+  const c = rows()['card:t1']; return [c.children.map((x) => x.className.split(' ')[0]), c.title.split('\n')]; };
 state.replies = { t1: { text: 'All done.' } };
-state.summaries = { t1: { text: 'Fixing the api' } };
-state.prompts = { t1: { text: 'fix the api, please', at: 1 } };
 const st = (s, msg) => ({ status: { app: 'claude-code', state: s, msg } });
-console.log(JSON.stringify({ works: as(st('working', 'reading')), told: as(st('working', 'fix the api')), asks: as(st('blocked', 'Run it?')),
-  silent: as(st('blocked')), quiet: as(st('idle', 'x')), done: as(st('done')) }));
+const [line, works] = as(st('working', 'reading'));
+const asks = as(st('blocked', 'Run it?'))[1];
+const quiet = as(st('idle', 'x'))[1];
+console.log(JSON.stringify({ line, works: works.includes('reading'), branch: works.includes('main'), asks: asks.includes('Run it?'), quiet: quiet.join().includes('All done') }));
 """)
-        self.assertEqual(got, {"works": ["reading", "main"], "told": ["main"], "asks": ["Run it?", "main"], "silent": ["Answer it now", "main"],
-                               "quiet": ["main"], "done": ["main"]})
+        self.assertEqual(got, {"line": ["proj-tile", "agent-card-name", "agent-card-place", "agent-card-right", "pixel-stage", "agent-card-top-acts"],
+                               "works": True, "branch": True, "asks": True, "quiet": False})
+
+    def test_by_state_the_agents_go_in_three_sections_and_the_keys_follow_them(self):
+        got = run_studio(self, r"""
+const at = (a, s) => ({ ...agent(a, a, ''), status: { app: 'claude-code', state: s, msg: '' }, status_ms: Date.now(), created_ms: Date.now() });
+state.activeId = 't1';
+state.terminals = [at('t1', 'idle'), at('t2', 'working'), at('t3', 'blocked'), at('t4', 'idle')];
+state.layout = { groups: [], cards: {}, collapsed: [], folded: {}, accents: {}, icons: {}, prefs: { density: 'all', fold_after_min: 15, group_by: 'state' }, seen: {}, woke: {} };
+tabs.renderTabs(true);
+const secs = () => dom.sidebarAgentsEl.querySelectorAll('.state-group').map((g) => [g.dataset.section, g.querySelectorAll('.agent-card').map((c) => c.dataset.rowFor)]);
+const all = secs(), order = [...state.visualOrder];
+dom.sidebarAgentsEl.querySelectorAll('.state-group-head')[2].click();
+console.log(JSON.stringify({ all, order, closed: secs(), top: dom.topbarTabsEl.querySelectorAll('.top-tab').map((x) => x.dataset.rowFor).filter(Boolean) }));
+""")
+        self.assertEqual(got["all"], [["needs", ["t3"]], ["working", ["t2"]], ["quiet", ["t1", "t4"]]])
+        self.assertEqual(got["order"], ["t3", "t2", "t1", "t4"])
+        self.assertEqual(got["top"], got["order"])
+        self.assertEqual(got["closed"][2], ["quiet", []], "a press on its title closes a section")
 
     def test_in_pt_the_sidebar_card_wears_the_short_ask_word_so_the_agent_name_is_not_cut(self):
         got = run_studio(self, r"""

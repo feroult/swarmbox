@@ -21,6 +21,7 @@ export const dom = {
   pendingWtCountEl: byId('pending-wt-count'),
   sidebarShellsSectionEl: byId('sidebar-shells-section'),
   btnNewAgent: byId('btn-new-agent'),
+  btnListView: byId('btn-list-view'),
   topbarWtBtnEl: byId('topbar-wt-btn'),
   topbarCtxBtnEl: byId('topbar-ctx-btn'),
   mobileCtxBtnEl: byId('mobile-ctx-btn'),

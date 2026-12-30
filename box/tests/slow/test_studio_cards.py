@@ -116,30 +116,30 @@ class TheAgentCard(unittest.TestCase):
     def card(self):
         return "document.querySelector('.agent-card[data-row-for=%s]')" % js(self.tab["tab"])
 
-    def expect_card(self, page, work, glyph, count, step, words):
-        """After a reload: the work segment of the card's state pill (data-work, glyph, count or base) and its next step (key and English words). Work that is in its base has neither: only the title of the branch says it."""
+    def expect_card(self, page, work, glyph, count, words):
+        """After a reload: the work beside its branch (data-work, glyph, count) and its next step in the words of the card. Work that is in its base has neither: only the title of the branch says it."""
         self.load(page)
         page.wait_for("%s?.querySelector('.agent-card-place')?.dataset.work === %s" % (self.card, js(work)), 15, "the work %s" % work)
-        got = page.eval("(() => { const c = %s; const ch = c.querySelector('.work-chip'); const s = c.querySelector('.next-step');"
+        got = page.eval("(() => { const c = %s; const ch = c.querySelector('.work-chip'); const s = %s;"
                         " return [ch && ch.querySelector('.work-chip-glyph').textContent, ch && (ch.querySelector('.work-chip-text')?.textContent || ''),"
-                        " s && s.dataset.step, s && s.textContent]; })()" % self.card)
-        self.assertEqual(got, [glyph, count, step, words])
+                        " s && c.getAttribute('aria-label').includes(s) ? s : null]; })()" % (self.card, js(words)))
+        self.assertEqual(got, [glyph, count, words])
 
     def test_a_worktree_steps_through_the_work_axis(self):
         page = self.open()
         with self.step(page, "clean"):
             # a new worktree: clean, nothing ahead, nothing to say
-            self.expect_card(page, "merged", None, None, None, None)
+            self.expect_card(page, "merged", None, None, None)
         with self.step(page, "dirty"):
             self.write(self.wt, "feature.txt", "work\n")
-            self.expect_card(page, "dirty", "●", "1", "commit", "Commit or discard")
+            self.expect_card(page, "dirty", "●", "1", "Commit or discard")
         with self.step(page, "unmerged"):
             self.git(self.wt, "add", "feature.txt")
             self.git(self.wt, "commit", "-q", "-m", "feature")
-            self.expect_card(page, "unmerged", "↑", "1", "merge", "Review and merge")
+            self.expect_card(page, "unmerged", "↑", "1", "Review and merge")
         with self.step(page, "conflict"):
             self.commit(self.repo, "feature.txt", "main's own\n")
-            self.expect_card(page, "conflict", "⚠", "1", "resolve", "Resolve the conflicts")
+            self.expect_card(page, "conflict", "⚠", "1", "Resolve the conflicts")
         with self.step(page, "merged"):
             # the worktree takes main in (its own side wins), then the CLI merges it
             self.git(self.wt, "merge", "-q", "-X", "ours", "-m", "take main", "main")
@@ -147,7 +147,7 @@ class TheAgentCard(unittest.TestCase):
                                env=self.stack.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
             self.assertEqual(r.returncode, 0, r.stdout.decode() + r.stderr.decode())
             self.assertEqual(self.git(self.repo, "show", "main:feature.txt"), "work")
-            self.expect_card(page, "merged", None, None, None, None)
+            self.expect_card(page, "merged", None, None, None)
         with self.step(page, "errors"):
             self.assertEqual([e for e in page.errors if not any(x in e for x in EXPECTED)], [])
 
@@ -201,18 +201,6 @@ class TheAgentCard(unittest.TestCase):
                           "Esc closing the popover, the focus back on the worktree button")
         with self.step(page, "errors"):
             self.assertEqual([e for e in page.errors if not any(x in e for x in EXPECTED)], [])
-
-    @unittest.expectedFailure  # the next-step badge is a plain <span>: no Tab stop and no Enter (the card's menu and the top bar open it)
-    def test_enter_on_the_next_step_badge_opens_the_popover(self):
-        page = self.open()
-        badge = "%s.querySelector('.next-step')" % self.card
-        page.wait_for("!!%s?.querySelector('.next-step')" % self.card, 15, "the card's next step")
-        page.eval("(window.__opener = %s).focus(), true" % badge)
-        self.assertTrue(page.eval("document.activeElement === window.__opener"), "the next-step badge takes the focus")
-        page.key("Enter")
-        page.wait_for(POPOVER_OPEN, 5, "Enter on the next-step badge opening the worktree popover")
-        page.key("Escape")
-        page.wait_for("!(%s) && document.activeElement === window.__opener" % POPOVER_OPEN, 5, "Esc giving the focus back to the badge")
 
 
 if __name__ == "__main__":

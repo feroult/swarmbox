@@ -42,6 +42,15 @@ test('folds, colours of a wrong shape and choices nobody offers are left out', (
   assert.deepEqual([odd.groups, odd.cards, odd.collapsed, odd.folded, odd.accents, odd.seen], [['g'], { h: ['k'] }, ['g'], { j: true }, { g: 2 }, { k: 5 }]);
 });
 
+test('a project takes the color and the drawing the user gives it, and one on screen that had the color takes its old one', () => {
+  const l = three();
+  const { 'repo:/w/a': a, 'repo:/w/b': b } = l.get().accents;
+  assert.equal(l.patch({ accents: { 'repo:/w/a': b, 'repo:/w/none': 1 }, icons: { 'repo:/w/a': 'cloud', 'repo:/w/b': 'nothing' } }), true);
+  assert.deepEqual([l.get().accents, l.get().icons], [{ 'repo:/w/a': b, 'repo:/w/b': a }, { 'repo:/w/a': 'cloud' }]);
+  l.patch({ icons: { 'repo:/w/a': null }, prefs: { group_by: 'state' } });
+  assert.deepEqual([l.get().icons, createLayout(l.get()).get().prefs.group_by], [{}, 'state']);
+});
+
 test('a clock only goes forward, one of the future is refused, and it leaves with its card', () => {
   const [l, T] = [three(), Date.now()];
   l.patch({ seen: { s1: T - 5000, zz: T, s2: 'x', s3: T + 2 * 3600000 }, woke: { s1: T - 9000 } });
@@ -132,4 +141,21 @@ test('what the page notes by itself is not told as asked for, and goes later whe
   await k.patch({ seen: { s1: Date.now() - 60000 } });
   await k.patch({ prefs: { fold_after_min: 5, density: 'focus' } });
   assert.deepEqual(wrote, [false, false, false, true]);
+});
+
+test('a change of another page heard while this one saves is read once it has saved', async () => {
+  const b = box();
+  let go = () => {};
+  const held = new Promise((r) => { go = r; });
+  const p = b.page({ write: async (r, value) => { b.value = value; b.revision = r + 1; await held; return r + 1; } });
+  await p.load();
+  const saved = p.patch({ prefs: { density: 'focus' } });
+  await new Promise((r) => setImmediate(r));
+  b.value = { ...b.value, prefs: { ...b.value.prefs, fold_after_min: 60 } }; // the other page, on top of it
+  b.revision += 1;
+  await p.heard();
+  go();
+  await saved;
+  await settled();
+  assert.deepEqual([p.layout.get().prefs.density, p.layout.get().prefs.fold_after_min], ['focus', 60]);
 });

@@ -76,6 +76,30 @@ export function accentOf(key, palette, layout = null) {
   return palette[hashOf(key) % palette.length];
 }
 
+// What the list is grouped by: 'project' (the user's order) or 'state' (what waits on the user, what works, what is quiet)
+export const GROUPINGS = ['project', 'state'];
+export const GROUPING_DEFAULT = 'project';
+export const SECTIONS = ['needs', 'working', 'quiet'];
+
+// sectionOf(axis, unseen) -> the section of an agent when the list is grouped by state
+export function sectionOf(axis, unseen = false) {
+  if (unseen || axis === 'blocked' || axis === 'stuck' || axis === 'error') return 'needs';
+  return QUIET.has(axis) ? 'quiet' : 'working';
+}
+
+// The drawings a project's tile can have instead of its letter (icons.js PROJECT_ICONS has the same names)
+export const PROJECT_ICON_NAMES = ['box', 'code', 'play', 'cloud', 'globe', 'phone', 'book', 'bolt', 'heart', 'star', 'wrench'];
+
+// projectLetter(name, names) -> the letter of a project's tile: its first one; when another project of `names` begins with the same word
+// ("shop", "shop-media"), that of its last word, so the two are told apart
+export function projectLetter(name, names = []) {
+  const words = (n) => String(n || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const mine = words(name);
+  if (!mine.length) return '~';
+  const same = mine.length > 1 && names.some((n) => n !== name && (words(n)[0] || '').toLowerCase() === mine[0].toLowerCase());
+  return [...(same ? mine[mine.length - 1] : mine[0])][0].toUpperCase();
+}
+
 const rankMap = (list) => new Map((Array.isArray(list) ? list : []).map((k, i) => [k, i]));
 
 // orderTabs(terms, layout, isAgent) -> the tabs in the order the user sees them: the agents group by group and card by card as the

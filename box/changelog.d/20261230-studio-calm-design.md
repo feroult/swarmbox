@@ -1,13 +1,12 @@
-- Changed: the Web Studio is calmer. Borders are neutral instead of tinted, and the cards of the agents have no border, glow or moving avatar: the avatar is in the middle of the card, the state is at the end of the title, and the buttons take its place on hover.
+- Changed: the Web Studio is calmer. Borders are neutral instead of tinted.
 - Changed: in Chat, the messages, the thinking, the steps, the questions and the message box are flat, with thin neutral lines.
 - Changed: while the sidebar is open there is no status bar under the conversation; the list of all shortcuts is in Settings › System, and the cards no longer show their Alt+number (the keys still work).
 - Added: two neutral themes, Obsidian (dark) and Zinc Light, in the Web Studio and the cockpit.
 - Fixed: after a model, a permission or an effort is chosen with the mouse, the focus goes back to the message box, so its button no longer keeps an outline after Alt+Tab.
 - Changed: in Chat, the model and its effort are one button with a search over the models; the worktree and the permissions are in a quiet line under the message box.
 - Added: in Chat on a computer, a mark at the left for each of your messages: its words on hover, and a click leads to it.
-- Changed: the top bar shows the project, the session and the worktree, and no longer repeats that an agent is done. The top of the sidebar has a search and a `+` for a new agent, its foot only icons, and the Inbox shows only while something waits.
+- Changed: the top bar shows the project, the session and the worktree, and no longer repeats that an agent is done. The top of the sidebar has a search, the list's menu and a button for a new agent, and its foot only icons.
 - Changed: the top bar is one row over a terminal and over a chat, on a computer and on a phone. The row with the last prompt is gone; the clock (Alt+H) lists the earlier prompts, leads to one and copies it.
-- Changed: the card of an agent has two lines: its title and state, then what it does or asks now and its branch. The agent's name, the last prompt and the last answer are no longer on it. The rows of the phone's drawer follow.
 - Changed: the sidebar and the Sysop panel open and close with the same panel icon, and the Inbox's line says who waits.
 - Fixed: with the sidebar closed and the Sysop panel open, the open tabs no longer push the last buttons out of the top bar.
 - Changed: in Chat, what is happening now (a command, a thought) has a light going over its words, the command included, instead of a spinner.
@@ -16,12 +15,11 @@
 - Changed: a conversation goes from Chat to the terminal and back in the menu of its card (`⋯` or the right button), no longer in the top bar.
 - Changed: the button that attaches pictures in Chat is a paperclip.
 - Fixed: in Chat, a click in the message box closes the open list of models, of permissions or of the context.
-- Changed: the branch on an agent's card is small, under its name, and no longer a button, so a click on it selects the agent. The worktree and its merge open from the card's `⋯` menu and from the top bar.
-- Changed: the context sign is on an agent's card only while the agent waits for the context or when it began without one; the head of the project has it always.
-- Changed: the name of an agent on its card is larger, bolder and at full contrast, also at rest, and its branch has the git sign outside a worktree too.
 - Changed: in Chat, how long the agent has worked is under the message that began it, still and with a thin line, instead of at the end of the conversation.
-- Changed: how long a quiet agent has before it dozes is a small ring beside its time, which empties, instead of a line under its card.
 - Fixed: in Chat, the conversation no longer gets a focus border after a click in it and a key.
-- Changed: in the sidebar, each project begins with a hairline, its name is quieter than those of its agents, and what its git and its context say is in grey words on a second line. The arrow that collapses it and the `+` show on hover. The cards of the agents are taller.
 - Changed: the Inbox is a button with a count at the end of the sidebar's foot, which opens its list upwards, so what waits on you no longer moves the cards. On a phone it is still a line at the top of the drawer.
-- Changed: the card of an agent whose work is already in its base no longer writes `✓` and the base; the words of its branch on hover say it.
+- Changed: in the sidebar, an agent is one line: the tile of its project, its name, its state and its avatar. What it does, its next step and its branch are in its words on hover. The rows of the phone's drawer have two lines: the title, then the state and the branch.
+- Changed: a click on the tile of a project opens its menu: a new agent in it, its git and worktrees, its context, collapse it, and its color and icon. A drag of the tile moves the project.
+- Added: a menu beside the search groups the agents by project or by state (waiting for you, working, quiet) and says which ones show (All, Tide, Focus).
+- Changed: a quiet agent that sleeps is dimmed in its place in the sidebar; only Focus puts the quiet ones in a row of small faces. A small ring beside its time empties before it sleeps.
+- Changed: the scrollbar of the sidebar shows only while it scrolls.
