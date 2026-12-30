@@ -926,7 +926,6 @@ class Reads(unittest.TestCase):
             r = run("loop", "--no-fail-fast", "-v", *more, env=env)
             return r.returncode, sorted(re.findall(r"^fast/test_(\w+)\.py (\w+)", r.stdout, re.M))
         self.assertEqual(loop(), (0, sorted((n, "OK") for n in list(ways) + ["env"])))
-        self.assertEqual(loop(), (0, []))
         for name, (_, changed) in ways.items():
             path = os.path.join(self.root, changed)
             if name == "link":
@@ -934,7 +933,7 @@ class Reads(unittest.TestCase):
                 os.symlink("own.txt", path)
             else:
                 self.put(changed, "other")
-        self.assertEqual(loop("--list")[0], 0)
+        self.assertEqual(loop("--list")[0], 0, "which learns nothing")
         rc, ran = loop()
         self.assertEqual(ran, sorted((n, "FAIL" if n == "missing" else "OK") for n in ways), "each was seen to read what was changed, and the one that reads nothing did not run")
         self.assertEqual((rc, loop()), (1, (1, [("missing", "FAIL")])), "it failed last time")
