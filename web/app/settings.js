@@ -2294,8 +2294,6 @@ function applyShortcutLabels(root) {
 export function initSettings() {
   applyShortcutLabels(document);
   renderShortcutHint(document.getElementById('statusbar-shortcuts'));
-  const btnSidebarShortcuts = document.getElementById('btn-sidebar-shortcuts');
-  if (btnSidebarShortcuts) btnSidebarShortcuts.addEventListener('click', () => { openSettings('system'); });
   const btnAbout = document.getElementById('btn-about');
   if (btnAbout) btnAbout.addEventListener('click', () => { openAboutPopover(); });
   if (dom.settingsVersionEl) dom.settingsVersionEl.addEventListener('click', () => { openAboutPopover(); });

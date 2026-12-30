@@ -1989,12 +1989,8 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
 .studio-dock-side { align-items: center; gap: 2px; }
 .studio-dock-side .dock-btn { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 8px; }
 .studio-dock-side .dock-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
-.studio-dock-side .dock-btn-kbd { margin-left: auto; }
 .studio-dock-side .dock-badge { top: 0; left: calc(50% + 3px); }
 .dock-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dock-btn-kbd {
-  color: var(--text-dim);
-}
 .dock-badge {
   position: absolute;
   top: 3px;
