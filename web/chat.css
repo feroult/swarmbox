@@ -7,6 +7,16 @@
    Semantic colours always come from theme-aware --ok / --warn / --error (never hardcoded --green / --red). */
 .stage-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .term-wrap[hidden], .chat-view[hidden], .chat-pane[hidden], .chat-pane [hidden] { display: none !important; }
+/* A shell under the tab shown, in its folder (app/under.js) */
+.under { flex: none; position: relative; display: flex; flex-direction: column; height: clamp(120px, var(--under-h, 36%), 75%); border-top: 1px solid var(--border); background: var(--bg); }
+.under[hidden] { display: none; }
+.under-edge { position: absolute; z-index: 3; top: -4px; left: 0; right: 0; height: 8px; cursor: ns-resize; touch-action: none; }
+.under-edge:is(:hover, :focus-visible), .under[data-dragging="1"] .under-edge { background: linear-gradient(transparent 3px, var(--border-strong) 3px 5px, transparent 5px); outline: none; }
+.under-head { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 10px 0 16px; }
+.under-place { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font: var(--fs-sm) var(--mono); }
+.under-host { flex: 1; min-height: 0; position: relative; margin: 4px 14px 10px 16px; cursor: text; }
+#btn-under[aria-pressed="true"] { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
+
 .chat-view { flex: 1; min-height: 0; position: relative; background: var(--bg); container-type: inline-size; }
 .chat-view::before {
   content: ""; position: absolute; z-index: 2; top: 0; left: 0; right: 12px; height: calc(14px * var(--ui, 1));
@@ -670,10 +680,7 @@
 }
 
 /* ---- the top bar's way to the other view, and the Sysop of a phone (its capsule is under the terminal only) */
-.chat-place { display: inline-flex; align-items: center; gap: 6px; }
-.chat-place[hidden], .chat-sysop { display: none !important; }
-.chat-place svg { flex: none; }
-.chat-place[data-to="terminal"] .is-chat, .chat-place[data-to="chat"] .is-terminal { display: none; }
+.chat-sysop { display: none !important; }
 
 /* ---- New agent: the Chat or the terminal (new-agent.js) */
 .nag-opt[hidden], .nag-opts:not(:has(> :not([hidden]))) { display: none; }
@@ -737,8 +744,6 @@
   .app[data-view="chat"] .mobile-dock { padding: 0; border: 0; min-height: 0; background: none; }
   .app[data-view="chat"] .mobile-dock > :not(.mobile-approval) { display: none !important; }
   .app[data-view="chat"] .mobile-approval { bottom: 8px; }
-  .chat-place { height: 38px; padding: 0 10px; }
-  .chat-place > span { display: none; }
   .app[data-view="chat"] .auth-connect-pill { display: none; } /* the chat says itself that its agent is not signed in */
   .app[data-view="chat"] .chat-sysop { display: inline-flex !important; align-items: center; gap: 6px; width: auto; height: 38px; padding: 0 9px; font-size: var(--fs); }
 }

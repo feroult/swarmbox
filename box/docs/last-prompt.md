@@ -1,7 +1,7 @@
 # The earlier prompts
 
-The Web Studio keeps the prompts the user sent to each agent, and lists them under the clock of the top bar (Alt+H), beside the button
-that goes between terminal and Chat: the newest first, each with its time and a button that copies it. ↑ ↓ and Enter, or a press, lead
+The Web Studio keeps the prompts the user sent to each agent, and lists them under the clock of the top bar (Alt+H):
+the newest first, each with its time and a button that copies it. ↑ ↓ and Enter, or a press, lead
 back to one in the conversation. There is no way back for an agent that draws a full screen: in that agent's list Enter copies the
 prompt, and the list's foot says why. It is the same over a terminal and over a chat, on a desk and on a phone.
 

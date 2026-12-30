@@ -598,6 +598,66 @@ class TheChatPage(unittest.TestCase):
         page.navigate(self.stack.url + "/")      # the box remembers the tab that was open
         self.ready(page, a)
 
+    def test_a_click_in_the_message_box_closes_what_a_button_opened(self):
+        a = self.chat("hello")
+        page = self.open()
+        self.ready(page, a)
+        for chip in ("model", "mode"):
+            self.click(page, "[data-chip=%s]" % chip)
+            page.wait_for(one(".c-menu:not([hidden])"))
+            self.click(page, "textarea")
+            page.wait_for("!" + one(".c-menu:not([hidden])"), 5, "no menu after a click in the message box")
+        self.assertTrue(page.eval("document.activeElement === " + INPUT))
+
+    def test_a_shell_in_the_folder_of_the_agent_opens_under_its_conversation(self):
+        a = self.chat("hello")
+        page = self.open()
+        self.ready(page, a)
+        self.says(page, "You said: hello")
+        shown = "!!document.querySelector('#under-host .term-pane.active:not(.hydrating)')"
+        self.click(page, "#btn-under")
+        page.wait_for(shown, 15, "the shell under the conversation")
+        self.assertTrue(page.eval("document.activeElement.closest('#under-host') !== null"))    # the keys are its
+        shell = page.eval("document.querySelector('#under-host .term-pane').dataset.addr")
+        page.send("Input.insertText", {"text": "echo in-$((40+2))-$PWD"})
+        page.key("Enter")
+        folder = page.eval("import('/app/state.js').then((m) => m.state.terminals.find((x) => x.address === %s).cwd)" % js(a))
+        page.wait_for("import('/app/state.js').then((m) => { const b = m.state.tabSessions.get(%s).term.buffer.active; let s = ''; for (let i = 0; i < b.length; i += 1) s += b.getLine(i).translateToString(true);"
+                      " return s.includes(%s); })" % (js(shell), js("in-42-" + folder)), 10, "the shell in the folder of the agent")
+        self.assertTrue(page.eval("!!%s && import('/app/state.js').then((m) => m.state.activeId === %s)" % (PANE, js(a))))  # the page stays at the agent
+        self.shot(page, "under")
+        # hidden it goes on, and it is the same one the next time, after a reload too
+        self.click(page, "#btn-under-close")
+        page.wait_for("document.getElementById('under').hidden")
+        page.key("i", "alt")
+        page.wait_for(shown)
+        page.navigate(self.stack.url + "/")
+        self.ready(page, a)
+        page.wait_for(shown, 15, "the shell after a reload")
+        self.assertEqual(page.eval("document.querySelector('#under-host .term-pane').dataset.addr"), shell)
+        # as a tab it leaves the panel, and the panel takes it back
+        self.click(page, "#btn-under-tab")
+        page.wait_for("!!document.querySelector('#terminal .term-pane.active:not(.hydrating)') && document.getElementById('under').hidden", 15, "the shell as a tab")
+        self.assertTrue(page.eval("document.getElementById('btn-under').hidden"))
+
+    def test_the_folder_and_the_other_view_are_in_the_menu_of_the_card(self):
+        a = self.chat("hello")
+        page = self.open()
+        self.ready(page, a)
+        self.says(page, "You said: hello")
+        self.click(page, "#btn-files")
+        page.wait_for("!!document.querySelector('#file-drawer .sbv-dir-view')", 10, "the files of the folder")
+        page.key("Escape")
+        page.wait_for("document.getElementById('file-drawer-backdrop').classList.contains('hidden')")
+        page.wait_for("import('/app/state.js').then((m) => { const card = [...document.querySelectorAll('.agent-card')].find((x) => x.dataset.rowFor === m.state.activeId);"
+                      " return Boolean(card) && !card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 200 })); })", 10, "the card")
+        page.wait_for("!!document.querySelector('.card-ctx-menu [data-view=terminal]')")
+        self.shot(page, "menu")
+        page.eval("document.querySelector('.card-ctx-menu [data-view=terminal]').click()")
+        page.wait_for("document.getElementById('app').dataset.view === 'terminal'", 20, "the conversation as a terminal")
+        # the fake agent runs no program in its terminal, so its row there is a shell's: what the card of a real one has in its menu
+        self.assertEqual(page.eval("Promise.all([import('/app/state.js'), import('/app/tab-views.js')]).then(([s, v]) => v.viewMoves({ address: s.state.activeId, agent: 'demo' }).map((x) => x.view))"), ["chat"])
+
     # ---- the engine goes away
 
     def test_an_engine_that_dies_is_told_and_the_conversation_goes_on(self):

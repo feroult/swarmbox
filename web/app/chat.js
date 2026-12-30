@@ -36,17 +36,15 @@ function showChat(address) {
   dom.appEl.dataset.view = 'chat';
   state.ptyConnected = true; // no terminal is waited for: a chat says itself when its connection is lost
   pane.show();
-  syncChatButton();
 }
 
 function hideChat() {
   if (shown) shown.hide();
   shown = null;
-  if (dom.chatViewEl.hidden) { syncChatButton(); return; }
+  if (dom.chatViewEl.hidden) return;
   dom.chatViewEl.hidden = true;
   dom.termWrapEl.hidden = false;
   dom.appEl.dataset.view = 'terminal';
-  syncChatButton();
 }
 
 // The rows of the box changed: what is gone goes, drafts too
@@ -56,7 +54,6 @@ function rowsChanged() {
   for (const [id, p] of panes) if (!sessions.has(id)) { if (p === shown) shown = null; p.dispose(); panes.delete(id); }
   sweepDrafts(new Set(sessions.keys()));
   if (shown) shown.renew();
-  syncChatButton();
 }
 
 /** Where a session goes on when its tab left the list: from the Chat to a terminal, or back. */
@@ -65,32 +62,27 @@ function otherView(address) {
   return (session && (state.terminals.find((x) => x.session === session && x.address !== address) || {}).address) || '';
 }
 
-/** The same conversation in the other view; the Studio follows it when the list has it (app.js, otherView). */
+const moving = new Set();       // addresses on their way
+
+/** The same conversation in the other view, on the screen: the Studio follows the one it shows when the list has it (app.js). */
 async function move(address, to) {
-  dom.btnChatPlace.disabled = true;
+  if (moving.has(address)) return;
+  moving.add(address);
   const there = await tried(() => to(address), 'chat.failed');
-  dom.btnChatPlace.disabled = false;
+  moving.delete(address);
   if (typeof there === 'string' && there && state.activeId !== there) actions.connectPty(there);
 }
 
-// The button of the top bar: "Terminal" over a chat, "Chat" over the terminal of one
-function syncChatButton() {
-  const b = dom.btnChatPlace;
-  if (!b) return;
-  const row = state.terminals.find((x) => x.address === state.activeId);
-  const here = isChatAddress(state.activeId);
+// The item of a card's menu that takes its conversation to the other view; none for a tab that has only one
+function moves(row) {
+  const here = isChatAddress(row.address);
   // any terminal of an agent that has a Chat can go there
-  b.hidden = !here && !(row && row.agent && chatAgents().some((a) => a.id === row.agent));
-  if (b.hidden) return;
-  const words = t(here ? 'chat.open_terminal' : 'chat.back_to_chat');
-  b.dataset.to = here ? 'terminal' : 'chat';
-  b.title = t(here ? 'chat.open_terminal_title' : 'chat.back_to_chat_title');
-  b.setAttribute('aria-label', words);
-  b.lastElementChild.textContent = t(here ? 'chat.view_terminal' : 'chat.view_chat');
+  if (!here && !(row.agent && chatAgents().some((a) => a.id === row.agent))) return [];
+  return [{ label: t(here ? 'chat.as_terminal' : 'chat.as_chat'), view: here ? 'terminal' : 'chat', onClick: () => move(row.address, here ? toTerminal : toChat) }];
 }
 
 export function initChat() {
-  if (!dom.btnChatPlace) return;
+  if (!dom.chatViewEl) return;
   addTabView({
     owns: isChatAddress,
     show: showChat,
@@ -99,11 +91,9 @@ export function initChat() {
     focus: () => { if (shown) shown.composer.focus(); },
     paste: (data) => { if (shown) shown.composer.addPictures(data && data.files); },
     reveal: (prompt) => (shown ? shown.reveal(prompt.id) : false),
+    moves,
     rowsChanged,
     follows: otherView,
-  });
-  dom.btnChatPlace.addEventListener('click', () => {
-    if (state.activeId) move(state.activeId, isChatAddress(state.activeId) ? toTerminal : toChat);
   });
   let hiddenAt = 0;
   const back = () => { if (shown && hiddenAt && Date.now() - hiddenAt > 4000) shown.revive(); hiddenAt = 0; };

@@ -40,12 +40,20 @@ what it opens is open, and Previews shows how many shared previews answer. The k
 
 **Themes.** Ten, six dark and four light, shared with the cockpit: [theme.md](theme.md).
 
+## A shell under the agent
+
+On a desk the panel button of the top bar (Alt+I) opens a shell in the folder of the agent, under its conversation or its terminal
+(`web/app/under.js`). It is a session of the box as any other, with its row in the sidebar: hiding the panel leaves it running, and the
+button brings the same one back. Each browser keeps which shell is whose, whether it is shown, and the panel's height. The panel only takes
+the size of its shell (`resize` with `claim`): the active tab of the box stays the agent. The folder button beside it (Alt+E) opens the
+files of the same folder. Both are in the card's menu too, which on a phone is the only place; there the shell opens as a tab.
+
 ## Keys
 
 Left Alt; on a Mac, Option, shown as ⌥. `Alt+1..9` a tab (in the order on screen), `Alt+J` the next agent that needs you or has a new
 answer, `Alt+W` wake every quiet agent of the list, `Alt+A` a new agent, `Alt+N` a new shell, `Alt+R` rename the tab, `Alt+K` the
 command palette; `Alt+B` the sidebar, `Alt+U` the usage, `Alt+P` the previews, `Alt+,` the settings, `Alt+H` the earlier prompts to the
-agent of the tab; `Alt+S` the sysop panel, `Alt+Shift+S` the sysop in center focus, `Alt+M` the sysop's Now view, `Alt+G` type a goal;
+agent of the tab, `Alt+E` the files of its folder, `Alt+I` a terminal in that folder under it; `Alt+S` the sysop panel, `Alt+Shift+S` the sysop in center focus, `Alt+M` the sysop's Now view, `Alt+G` type a goal;
 `Alt+T` the next theme, `Alt+=` / `Alt+-` / `Alt+0` the font size. The same keys work with any keyboard layout (the page matches the
 physical key). They come from one table (`web/app/shortcuts.js`): the cheat sheet in Settings › System lists them all, and the status
 bar shows the ones that fit with an *All shortcuts* link to it.
@@ -240,8 +248,8 @@ and was used last, 2.5 seconds later on a close. When a window shows the wrong n
 resize and detach, and each change of the active tab (`active`, with who moved it and why). It keeps 2 MiB and one older file, `terminal.log.1`.
 
 A resize makes the agent redraw its screen (Claude Code prints its conversation again), so a window sends one only when the room the
-terminal has really changes: the window, the sidebar or the Sysop panel opened or closed, the font. Switching tabs never does: the
-top bar is one row for every tab. The Sysop in focus, which takes the whole stage, leaves the terminal's
+terminal has really changes: the window, the sidebar, the Sysop panel or the shell under the agent opened or closed, the font. Switching tabs never does: the
+top bar is one row for every tab, and each agent keeps its own shell under it. The Sysop in focus, which takes the whole stage, leaves the terminal's
 size as it was instead of sizing it to nothing, and dragging the Sysop panel's edge sends one size, at the end of the drag.
 
 ## Scrollback

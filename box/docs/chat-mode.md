@@ -110,7 +110,7 @@ What differs, on purpose:
 ## The page
 
 Plain JavaScript, like the rest of the Studio. New agent asks **Open as: Terminal or Chat** for an agent that has both (Terminal until somebody
-chooses, then the last choice), and always starts a new conversation. The top bar moves an open conversation from one to the other.
+chooses, then the last choice), and always starts a new conversation. The menu of its card (`⋯`, or the right button) moves an open conversation from one to the other.
 
 | File (`web/`) | What it does |
 |---|---|
@@ -141,7 +141,7 @@ The rules that keep it calm:
 - A step is one line without a frame; only what it shows (a change, an output) has one. Three or more in a row that worked and changed
   nothing become one line that counts them ("5 files read · 1 search") once the work went on; while the agent is at it the newest four stay
   in view, the one that runs included, and a step that went behind the line does not come back by itself. Edits show their change, in the colors of the language; a command that failed keeps its line and says so.
-- The top bar's **Chat** over a terminal of an agent that has one closes the terminal and goes on with its conversation here
+- **Show the conversation as a chat**, in the card's menu of a terminal of an agent that has one, closes the terminal and goes on with its conversation here
   (`POST /v1/chats/adopt`). It waits for a terminal that works or asks, and a terminal that asks before it acts gives a chat that asks.
   A conversation that cannot be found from the terminal's folder is refused, with its terminal left open. Only Claude Code and Antigravity name
   their conversation in the tab; for the others it is the one on the command line, or the only one written in that folder since the terminal

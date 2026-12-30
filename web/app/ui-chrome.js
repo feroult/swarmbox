@@ -461,6 +461,9 @@ export function openCardMenu(term, anchor, cardEl = null) {
     menu.appendChild(pItem);
   }
 
+  // its folder, and its conversation in the other view (under.js, chat.js)
+  for (const it of typeof actions.cardMenuPlaces === 'function' ? actions.cardMenuPlaces(term) : []) menu.appendChild(menuItem(it));
+
   // a sidebar card's own items (tabs.js cardMenuExtras): move it, keep it awake
   const extras = typeof actions.cardMenuExtras === 'function' ? actions.cardMenuExtras(term, cardEl) || [] : [];
   if (extras.length) {
@@ -502,8 +505,10 @@ function menuItem(it) {
   b.className = 'card-ctx-item';
   b.setAttribute('role', 'menuitem');
   if (it.disabled) b.disabled = true;
+  if (it.view) b.dataset.view = it.view;
   b.innerHTML = '<span class="card-ctx-item-l"><span></span></span>';
   setLabel(b, '.card-ctx-item-l > span', it.label);
+  if (it.ico) b.firstChild.prepend(it.ico);
   if (it.kbd) {
     const k = document.createElement('span');
     k.className = 'card-ctx-kbd';

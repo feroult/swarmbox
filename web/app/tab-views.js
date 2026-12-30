@@ -3,6 +3,7 @@
 //
 // A view: owns(address), show(address), hide() (at every terminal shown, hidden already or not), up() (one of its tabs is on the screen), focus() (the keys are its), paste(clipboardData),
 // reveal(prompt) (leads to a prompt of the last-prompt bar; whether it did, maybe as a promise),
+// moves(row) (the items of a card's menu that show its conversation another way: { label, view, onClick }),
 // rowsChanged() (the list of tabs is new), and
 // follows(address) (where a tab that left the list goes on, or '').
 const views = [];
@@ -25,3 +26,4 @@ export function showViewOf(address) {
 
 export const viewsRowsChanged = () => { for (const v of views) v.rowsChanged(); };
 export const viewFollowing = (address) => views.map((v) => v.follows(address)).find(Boolean) || '';
+export const viewMoves = (row) => views.flatMap((v) => v.moves(row));

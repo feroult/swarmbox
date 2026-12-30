@@ -22,7 +22,7 @@ const CTX_COLORS = [
 ];
 const svg = (d, size = 16) => `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICO = {
-  attach: svg('<path d="M8 3.2v9.6M3.2 8h9.6"/>'), send: svg('<path d="M8 13V3.3M3.8 7.3L8 3l4.2 4.3"/>'),
+  attach: svg('<path d="M13.4 7.4l-5.6 5.6a3.4 3.4 0 0 1-4.8-4.8l5.9-5.9a2.2 2.2 0 0 1 3.2 3.2L6.3 11.3a1.1 1.1 0 0 1-1.6-1.6l5-5"/>'), send: svg('<path d="M8 13V3.3M3.8 7.3L8 3l4.2 4.3"/>'),
   stop: '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="2"/></svg>',
   chev: svg('<path d="M4.5 6.3L8 9.7l3.5-3.4"/>', 11), close: svg('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>', 12),
   file: svg('<path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 2v3.2h3.4"/>', 13),
@@ -508,6 +508,8 @@ export function createComposer({ id, info, place = () => null, set, stop, send, 
   stopBtn.addEventListener('click', () => stop());
   // a tap on the box is a tap on its text
   box.addEventListener('click', (e) => { if (e.target === box || e.target === taWrap || e.target.classList.contains('c-bar') || e.target.classList.contains('c-gap')) input.focus(); });
+  // a click anywhere but the menu and the button that opened it closes it, the message box too
+  root.addEventListener('pointerdown', (e) => { if (menu && menu.from && !pop.contains(e.target) && !menu.from.contains(e.target)) closeMenu(); });
   root.addEventListener('focusout', () => setTimeout(() => { if (menu && menu.from && !root.contains(document.activeElement)) closeMenu(); }, 120));
 
   // What the agent's state changes here

@@ -175,10 +175,11 @@
         <button type="button" class="icon-btn" id="btn-asked" hidden aria-expanded="false" aria-controls="ask-pop" title="Earlier prompts (Alt+H)" data-i18n-title="terminal.prompt_history" aria-label="Earlier prompts" data-i18n-aria-label="terminal.prompt_history_title">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         </button>
-        <button type="button" class="chip-btn chat-place" id="btn-chat-place" hidden>
-          <svg class="is-terminal" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 6.2l2 1.8-2 1.8M8.4 10h2.8"/></svg>
-          <svg class="is-chat" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 2.8h8.8a1.6 1.6 0 0 1 1.6 1.6v5a1.6 1.6 0 0 1-1.6 1.6H7.2L4.2 13.5V11h-.6A1.6 1.6 0 0 1 2 9.4v-5a1.6 1.6 0 0 1 1.6-1.6z"/></svg>
-          <span></span>
+        <button type="button" class="icon-btn desktop-only" id="btn-files" hidden data-i18n-title="page.files_here_title" data-i18n-aria-label="page.files_here" title="Files of this folder (Alt+E)" aria-label="Files of this folder">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12.2V4a1.2 1.2 0 0 1 1.2-1.2h2.9l1.6 1.8h5.1A1.2 1.2 0 0 1 14 5.8v6.4a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 12.2z"/></svg>
+        </button>
+        <button type="button" class="icon-btn desktop-only" id="btn-under" hidden aria-pressed="false" aria-controls="under" data-i18n-title="page.under_title" data-i18n-aria-label="page.under" title="Terminal in this folder (Alt+I)" aria-label="Terminal in this folder">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 9.5h12"/></svg>
         </button>
         <button type="button" class="icon-btn mobile-only chat-sysop chip-toggle" id="btn-chat-sysop" data-state="idle" title="Sysop" data-i18n-title="chrome.landmark_sysop" aria-label="Sysop" data-i18n-aria-label="chrome.landmark_sysop"><span class="toggle-dot" aria-hidden="true"></span><span data-i18n="chrome.landmark_sysop">Sysop</span></button>
         <button type="button" class="icon-btn mobile-only mobile-topbar-keys" id="btn-mobile-keys" data-on="0" title="Toggle terminal keys (Esc, Tab, Ctrl+C, arrows)" data-i18n-title="page.keys_title" aria-label="Toggle terminal keys" data-i18n-aria-label="page.keys">
@@ -240,6 +241,20 @@
       </button>
     </div>
     <div class="chat-view" id="chat-view" hidden></div>
+    <!-- A shell in the folder of the agent shown, under it (app/under.js) -->
+    <section class="under" id="under" hidden data-i18n-aria-label="page.under" aria-label="Terminal in this folder">
+      <div class="under-edge" id="under-edge" role="separator" aria-orientation="horizontal" tabindex="0" data-i18n-aria-label="page.under_size" aria-label="Height of the terminal"></div>
+      <div class="under-head">
+        <span class="under-place" id="under-place"></span>
+        <button type="button" class="icon-btn" id="btn-under-tab" data-i18n-title="page.under_tab" data-i18n-aria-label="page.under_tab" title="Show it as a tab" aria-label="Show it as a tab">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="btn-under-close" data-i18n-title="page.under_hide" data-i18n-aria-label="page.under_hide" title="Hide (the shell keeps running)" aria-label="Hide (the shell keeps running)">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <div class="under-host" id="under-host"></div>
+    </section>
       <div class="term-toast" id="term-toast" role="status" aria-live="polite"></div>
     </div>
 

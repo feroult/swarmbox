@@ -13,7 +13,8 @@ import {
 } from './app/state.js';
 import { uiScale } from './app/ui-scale.js';
 import { initChat } from './app/chat.js';
-import { viewFollowing, viewOf, viewUp, viewsRowsChanged } from './app/tab-views.js';
+import { folderItems, initUnder, openFilesHere, syncUnder, toggleUnder, underOpening } from './app/under.js';
+import { viewFollowing, viewMoves, viewOf, viewUp, viewsRowsChanged } from './app/tab-views.js';
 import { initConnectionCard, noteTypingHeld, restartConnClock, setConnProbe, syncConnection } from './app/connection.js';
 import { decideForBot, clearThread, sayToBot } from './app/bot-ask.js';
 import { openTab, pressKey } from './app/box-tabs.js';
@@ -225,6 +226,8 @@ function runAltShortcut(sc) {
   if (sc.action === 'sysop-now') { toggleSysopNow(); return; }
   if (sc.action === 'sysop-reset-width') { resetDesktopSysopWidth(); return; }
   if (sc.action === 'sidebar') { toggleSidebar(); return; }
+  if (sc.action === 'files') { openFilesHere(); return; }
+  if (sc.action === 'under') { toggleUnder(); return; }
   if (sc.action === 'prompts') { toggleAskHistory(); return; }
   if (sc.action === 'goal') {
     if (window.innerWidth > 860 && appEl.dataset.sysopOpen !== '1') toggleDesktopSysop();
@@ -457,6 +460,7 @@ function connectEvents({ background = false } = {}) {
         if (!liveAddrs.has(addr)) disposeSession(addr);
       }
       viewsRowsChanged();
+      syncUnder();
       const view = viewUp();
       if (!state.activeId || !liveAddrs.has(state.activeId)) {
         // a conversation that went from the Chat to a terminal, or back, stays on the screen
@@ -490,7 +494,7 @@ function connectEvents({ background = false } = {}) {
         last: state.lastServerActive,
         activeId: state.activeId,
         known: state.terminals.some((t) => t.address === msg.active),
-        writing: Boolean(document.activeElement?.matches('[data-chat-input]') && document.activeElement.value.trim()),
+        writing: underOpening() || Boolean(document.activeElement?.matches('[data-chat-input]') && document.activeElement.value.trim()),
         switchedMs: state.lastLocalTabSwitchMs,
         typedMs: state.lastTerminalKeyMs,
       });
@@ -882,6 +886,7 @@ registerActions({
   requestCloseTab,
   sendGoal,
   composerFilled,
+  scheduleFit,
   sendPtyInput,
   setDesktopSidebar,
   setDesktopSysop,
@@ -912,6 +917,13 @@ attachTouchScroll();
 attachTerminalTap();
 attachLongPress();
 actions.termTabSwitched = termSelectTabSwitched;
+actions.syncUnder = syncUnder;
+// where a card's menu leads: on a phone the drawer it is in makes room
+actions.cardMenuPlaces = (row) => {
+  const moves = viewMoves(row);
+  return [...folderItems(row), ...(moves.length ? [{ sep: true }, ...moves] : [])]
+    .map((it) => (it.sep ? it : { ...it, onClick: () => { if (appEl.dataset.mobileSessions === '1') setMobileSessions(false); it.onClick(); } }));
+};
 initTerminal();
 initTabs();
 initAskBar();
@@ -955,6 +967,7 @@ if (btnMobileKeys) {
 
 const btnNewShell = document.getElementById('btn-new-shell');
 initChat();
+initUnder();
 if (dom.btnChatSysop) dom.btnChatSysop.addEventListener('click', () => { if (dom.mobileSysopBtn) dom.mobileSysopBtn.click(); });
 if (btnNewShell) btnNewShell.addEventListener('click', () => { spawnTab('shell'); focusTerminalIfDesktop(); });
 if (btnNewAgent) btnNewAgent.addEventListener('click', () => { openNewAgentPopover(false, '', { showProjectPicker: true }); });
