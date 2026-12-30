@@ -163,6 +163,15 @@ test('a message T3 took was taken; a thread that is gone is told from a T3 that 
   assert.equal(args[args.indexOf('--title') + 1], 'The title');
 });
 
+test('a project T3 lost while it was starting is added again by the next try', async (t) => {
+  const { t3, asked, dir } = program(t, 'case "$1 $2" in "project add") [ ! -e tried ] || : > has; : > tried;; "thread start") [ -e has ] || { echo "No T3 Code project matches" >&2; exit 1; }; echo th-1;; esac');
+  const start = () => t3.start({ folder: dir, owner: '', model: 'm', title: '', words: 'hi' });
+  await assert.rejects(start(), { message: /No T3 Code project/ });
+  assert.equal(await start(), 'th-1');
+  await start();
+  assert.equal(asked().filter(([what]) => what === 'project').length, 2, 'not again once a thread began in it');
+});
+
 test('the settings of a T3 that is there keep what the person chose, also when the file cannot be read', (t) => {
   const { t3, dir } = program(t, '');
   const file = path.join(dir, 'home', 'userdata', 'settings.json');

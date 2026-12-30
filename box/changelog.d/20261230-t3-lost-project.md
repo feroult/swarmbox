@@ -1,0 +1,1 @@
+- Fixed: agents that were already open when T3 Code started could stay out of it for good; now they appear by themselves.

@@ -57,7 +57,8 @@ export class T3 {
     const dir = folder ? await this.top(folder) : path.join(this.desks, owner.replace(/[/\\\0]/g, ' ').trim() || 'box');
     if (!folder) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (!this.projects.has(dir)) { await this.run(['project', 'add', dir]).catch((err) => { if (!/already/i.test(err.all || '')) throw err; }); this.projects.add(dir); }
-    const out = await this.run(['thread', 'start', dir, '-', '--provider', PROVIDER, '--model', model, '--local', ...(title ? ['--title', title.slice(0, 120)] : [])], words);
+    const out = await this.run(['thread', 'start', dir, '-', '--provider', PROVIDER, '--model', model, '--local', ...(title ? ['--title', title.slice(0, 120)] : [])], words)
+      .catch((err) => { this.projects.delete(dir); throw err; }); // a project added while T3 was starting may be lost: the next try adds it again
     return out.trim().split('\n').at(-1).trim();
   }
 
