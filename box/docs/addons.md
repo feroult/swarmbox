@@ -54,9 +54,10 @@ SwarmBox installs it again; `UPDATE=self` means the program updates itself with 
 - **How a command starts.** An addon that needs a shell function ships a `shell.sh`, which the box loads for every installed addon
   (OpenCode's adds `--auto` only for `opencode` and `opencode run`). An agent declares how it starts in its `agent/agent.conf` instead,
   and the box generates its function (below).
-- **A page of its own:** `page.json` names its `port` (and the variable that changes it), the `name` of its preview, and the `program` of the box that starts it again
+- **A page of its own:** `page.json` names its `port` (and the variable that changes it), the `name` of its address, and the `program` of the box that starts it again
   (`restart`) and gives a link for one device (`link URL TTL`, JSON with `link`). `door` says where the page tells whether a browser is let in: the gateway then lets
-  in who comes through the login of the box. The group `pages` of the core shows it to every client. `t3` has one.
+  in who comes through the login of the box. `connects`: true when `program connect start|status|off` turns on the way of its maker from another machine. It has its address as a preview has,
+  and is in no list of previews: nobody stops it but the removal of the addon. The group `pages` of the core shows it to every client. `t3` has one.
 - **Services, and MCP servers an addon offers:** the addon starts or installs them in `prepare.sh`.
 - **Which other addon it needs:** an addon asks the APIs of the box ([core.md](core.md), [bots.md](bots.md)), never another addon.
 

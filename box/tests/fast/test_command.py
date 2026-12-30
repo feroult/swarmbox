@@ -1,6 +1,8 @@
 """The command of the box, `swarmbox GROUP ACTION` (container/cli): what all groups share, and the group `power` against the real core with no agent. An agent
 that gets its message, and Claude Code's own hooks, are in tests/e2e/power.sh."""
 import http.server
+import importlib.util
+import io
 import json
 import os
 import shutil
@@ -21,6 +23,36 @@ from waiting import wait_until  # noqa: E402
 from command_support import OneBox, Quick, cli  # noqa: E402
 from swarmbox_cli import bot, common, power  # noqa: E402
 import swarmbox_core  # noqa: E402
+
+
+class T3Connect(unittest.TestCase):
+    """`swarmbox t3 connect` waits for the person: what it says as the sign-in goes on, with a core that answers each time the next state."""
+
+    def connect(self, *states, argv=()):
+        spec = importlib.util.spec_from_file_location("t3_command", os.path.join(ROOT, "container", "addons", "t3", "cli", "t3.py"))
+        t3 = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(t3)
+        off = {"addon": "t3", "state": "off", "sign_in": None, "account": None, "message": None}
+        coming = iter([{**off, **s} for s in states])
+        parser = common.Parser()
+        t3.add(parser)
+        args = parser.parse_args(["connect", *argv])
+        args.out, args.env, err = io.StringIO(), {}, io.StringIO()
+        with mock.patch.object(t3, "act", lambda *a, **k: next(coming)), mock.patch.object(t3, "read", lambda *a, **k: next(coming)), \
+                mock.patch.object(t3.time, "sleep"), mock.patch.object(sys, "stderr", err):
+            try:
+                args.run(args)
+            except common.Failure as e:
+                return e.message, err.getvalue()
+        return args.out.getvalue(), err.getvalue()
+
+    def test_it_gives_the_code_once_and_ends_with_the_account_or_with_why_not(self):
+        asking = {"state": "signing_in", "sign_in": {"url": "https://accounts.example.com/device", "code": "ABCD-EFGH", "expires_at": "2026-12-30T15:10:00Z"}}
+        out, err = self.connect({"state": "preparing"}, asking, asking, {"state": "starting"}, {"state": "on", "account": "person@example.com"})
+        self.assertEqual([err.count("ABCD-EFGH"), out], [1, "T3 Connect is on: the T3 app of your account reaches this box (person@example.com)\n"])
+        self.assertEqual(self.connect(asking, {"message": "the code expired"})[0], "T3 Connect stays off: the code expired")
+        self.assertEqual(self.connect({}, argv=["--off"]), ("T3 Connect is off\n", ""))
+        self.assertIn("ABCD-EFGH", self.connect(asking, argv=["--status"])[0])
 
 
 class Shared(unittest.TestCase):
@@ -199,8 +231,8 @@ class Box(OneBox, unittest.TestCase):
     def test_t3_code_that_is_not_there_says_how_it_comes(self):
         self.assertIn("swarmbox addon install t3", self.ok("t3"))
         self.assertEqual(self.ok("t3", "status", "--json")["state"], "absent")
-        for word in ("open", "pair", "restart"):
-            self.no("unknown_page", "t3", word)
+        for word in ("open", "pair", "restart", "connect"):
+            self.no("page_not_installed", "t3", word)
 
     def test_a_refusal_is_the_core_s(self):
         for argv, code in ((("share", "7681"), "port_of_the_box"), (("share", "x"), "bad_port"), (("share", "3030", "--name", "www"), "bad_name"), (("url", "3030"), "not_shared"), (("domain", "add"), "bad_domain")):

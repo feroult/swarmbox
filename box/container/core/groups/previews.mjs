@@ -1,5 +1,7 @@
 // The servers of the box and their addresses (docs/previews.md): which ports are shared, what listens in the repositories, and what the gateway needs to
 // take a request to its port. Sharing opens no port: the gateway takes only what is listed here.
+//
+// The page of an installed addon has its address the same way, and is no preview: it is not in the list, and nobody stops it here (pages.mjs shares it).
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -8,7 +10,7 @@ import { readJson, writeJson } from '../../api/files.mjs';
 import { time } from '../../api/words.mjs';
 import { portsOf } from '../ports.mjs';
 import { repoOf } from '../repos.mjs';
-import { addonDirs, pagesOf } from './addons.mjs';
+import { addonDirs, installedPages, pagesOf } from './addons.mjs';
 import { refuse } from './programs.mjs';
 
 const WEB_PORT = 7681;
@@ -106,10 +108,24 @@ export default (box) => {
       if (name.length + 1 + own.length > LABEL) no('bad_name', `${name}-${own} is longer than one part of an address`);
     }
     const other = ports().find((p) => p !== port && kept.ports[p].name === name);
-    if (other) no('name_taken', `port ${other} has it: stop sharing that one first`);
+    const its = pagesOf(env).find((p) => p.port === other);
+    if (other) no('name_taken', its ? `the page of ${its.addon} has it` : `port ${other} has it: stop sharing that one first`);
     return name;
   }
   const domainIn = (raw) => hostsIn([raw], DOMAIN)[0] || refuse(400, 'bad_domain', `'${raw || ''}' is not a domain`);
+
+  /** The ports of the pages of installed addons: not of one that is gone, whose port is anybody's again. */
+  const pages = async () => new Map((await installedPages(env)).map((p) => [p.port, p]));
+  async function mine(port) {
+    const p = (await pages()).get(port);
+    if (p) refuse(409, 'page_of_the_box', `port ${port} is the page of ${p.addon}, which the box shares by itself: swarmbox addon remove ${p.addon} ends it`);
+    return port;
+  }
+  async function share(port, name) {
+    const had = kept.ports[port] || { name: null, at: box.now() };
+    keep({ ports: { ...kept.ports, [port]: { ...had, name: name === undefined ? had.name : name === null ? null : nameIn(name, port) } } });
+    return { ...address(port), listening: await listens(port) };
+  }
 
   function drop(gone) {
     if (gone.length) keep({ ports: Object.fromEntries(Object.entries(kept.ports).filter(([p]) => !gone.includes(Number(p)))) });
@@ -128,8 +144,8 @@ export default (box) => {
   return {
     async read() {
       const t = told();
-      const { owners, repoFor, found } = await servers();
-      const previews = await Promise.all([...ports(), ...found].sort((a, b) => a - b).map(async (port) => {
+      const [{ owners, repoFor, found }, own] = await Promise.all([servers(), pages()]);
+      const previews = await Promise.all([...ports(), ...found].filter((port) => !own.has(port)).sort((a, b) => a - b).map(async (port) => {
         const at = kept.ports[port];
         const repo = repoFor(port);
         return {
@@ -137,7 +153,10 @@ export default (box) => {
           ...await health(port), command: owners.has(port) ? owners.get(port).command : '', repository: repo && { name: repo.name, path: repo.top, branch: repo.branch, worktree: repo.worktree },
         };
       }));
-      return { domains: domainsOf(t).map((name) => ({ name, from: t.domains.includes(name) ? 'host' : 'box' })), hosts: t.hosts, previews };
+      return {
+        domains: domainsOf(t).map((name) => ({ name, from: t.domains.includes(name) ? 'host' : 'box' })), hosts: t.hosts, previews,
+        pages: await Promise.all([...own.values()].filter((p) => kept.ports[p.port]).map(async ({ addon, port }) => ({ addon, port, status: (await health(port)).status, urls: address(port, t).urls }))),
+      };
     },
     views: {
       address: (q) => address(shared(q.get('port'))),
@@ -152,15 +171,18 @@ export default (box) => {
       async share(target, { name }) {
         const port = portIn(target);
         if (port === WEB_PORT || port === webPort) refuse(400, 'port_of_the_box', `port ${port} is the web port of the box itself`);
-        const had = kept.ports[port] || { name: null, at: box.now() };
-        keep({ ports: { ...kept.ports, [port]: { ...had, name: name === undefined ? had.name : name === null ? null : nameIn(name, port) } } });
-        return { ...address(port), listening: await listens(port) };
+        return share(await mine(port), name);
       },
-      stop: (target) => drop(target ? [portIn(target)].filter((p) => kept.ports[p]) : ports()),
+      async stop(target) {
+        if (target) return drop([await mine(portIn(target))].filter((p) => kept.ports[p]));
+        const own = await pages();
+        return drop(ports().filter((p) => !own.has(p)));
+      },
       async prune() {
         const were = kept.ports;
+        const own = await pages();
         const there = await Promise.all(ports().map(async (p) => [p, await listens(p)]));
-        return drop(there.filter(([p, yes]) => !yes && kept.ports[p] === were[p]).map(([p]) => p)); // not one shared again meanwhile
+        return drop(there.filter(([p, yes]) => !yes && !own.has(p) && kept.ports[p] === were[p]).map(([p]) => p)); // not one shared again meanwhile
       },
       domain_add(target) {
         const name = domainIn(target);
@@ -173,6 +195,8 @@ export default (box) => {
         return { domains: domainsOf(told()) };
       },
     },
+    /** The address of a page of the box, for pages.mjs: no client asks for it here. */
+    sharePage: share,
     start() {
       const changed = (now, was) => { if (now.mtimeMs !== was.mtimeMs || now.ino !== was.ino) box.changed('previews'); }; // it is called once for a file that is not there
       fs.watchFile(hostFile, { interval: Number(env.SWARMBOX_TEST_PREVIEWS_HOST_MS) || HOST_MS, persistent: false }, changed);

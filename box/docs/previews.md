@@ -51,6 +51,7 @@ shown by its absolute path (the Studio opens it in its viewer, `swarmbox-open FI
 The Studio's **Previews** panel (the Previews button of the Studio's toolbar at the bottom left, `Alt+P` or the command palette; a
 full-screen sheet on a phone, and `/previews` in a tab of its own) shows the group `previews` of the core ([core.md](core.md)):
 
+- The page of an installed addon (T3 Code) has its address the same way and is not here: it is opened from its page in Settings, and `swarmbox preview stop` leaves it.
 - **Shared**: every shared port, with its name, the `<title>` of its page, the repository and branch (or worktree) of the
   program that listens on it, and **Open** / **Copy link** (the public address through the tunnel, the `*.localhost` one at home).
 - **Detected, not shared**: a port some program listens on (127.0.0.1 or every address) while it runs in a Git repository: a dev

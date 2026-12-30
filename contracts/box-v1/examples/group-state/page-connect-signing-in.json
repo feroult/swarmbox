@@ -1,0 +1,15 @@
+{
+  "group": "pages",
+  "view": "connect",
+  "state": {
+    "addon": "t3",
+    "state": "signing_in",
+    "sign_in": {
+      "url": "https://accounts.example.com/device?user_code=ABCD-EFGH",
+      "code": "ABCD-EFGH",
+      "expires_at": "2026-12-30T15:10:00Z"
+    },
+    "account": null,
+    "message": null
+  }
+}

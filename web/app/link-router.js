@@ -20,14 +20,16 @@ import { pathOfRaw } from './box-files.js';
 import { openSite, openPanel, PAGES } from './page-panel.js';
 import { addressHere, isHome, isLoopback, previewsHere } from './previews-here.js';
 
-let known = { inPanel: false, domains: [], previews: [] };
+let known = { inPanel: false, domains: [], previews: [], pages: [] };
 
 // rememberPreviews(state): the group as it is now (a failed poll keeps the one before)
 export function rememberPreviews(state, loc = location) {
   const here = previewsHere(state, loc);
-  known = { ...here, previews: here.previews.filter((p) => p.shared) };
+  const { previews: pages } = previewsHere({ ...state, previews: state.pages || [] }, loc);
+  known = { ...here, previews: here.previews.filter((p) => p.shared), pages: pages.map((p) => ({ ...p, framed: false })) }; // the page of an addon opens in a tab
 }
 export const knownPreviews = () => known;
+export const knownPages = () => known.pages;
 
 export function isInstalledApp(win = typeof window !== 'undefined' ? window : null) {
   if (!win) return false;
@@ -64,10 +66,11 @@ export function routeLink(raw, { loc = location, data = known, installed = isIns
     return page ? { to: 'panel', name: page } : { to: 'tab', url };
   }
   if (!data.inPanel) return { to: 'tab', url };
+  const served = [...data.previews, ...(data.pages || [])];
 
   // a port of the box on loopback: its preview, when it is shared (else nothing of the box answers that address on this device)
   if (isLoopback(u.hostname) && u.port) {
-    const p = data.previews.find((x) => String(x.port) === u.port);
+    const p = served.find((x) => String(x.port) === u.port);
     const at = p ? addressHere(p, loc) : '';
     if (!at) return { to: 'tab', url };
     if (p.framed === false) return { to: 'tab', url: at.replace(/\/$/, '') + (pathOf(u) || '/') };
@@ -75,7 +78,7 @@ export function routeLink(raw, { loc = location, data = known, installed = isIns
   }
 
   // one of the shared previews' addresses, or an address under a preview domain (a port shared since the last poll)
-  const p = data.previews.find((x) => [...x.urls.public, ...x.urls.local].some((a) => originOf(a) === u.origin));
+  const p = served.find((x) => [...x.urls.public, ...x.urls.local].some((a) => originOf(a) === u.origin));
   if (p) return p.framed === false ? { to: 'tab', url } : { to: 'site', url, title: previewTitle(p) };
   const underDomain = data.domains.some((d) => u.hostname.endsWith(`.${d}`));
   const localPreview = u.hostname.endsWith('.localhost') && isHome(loc.hostname) && u.port === loc.port;

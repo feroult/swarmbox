@@ -62,6 +62,13 @@ console.log(JSON.stringify({ standalone, tab, ios: router.isInstalledApp(window)
 """)
         self.assertEqual(got, {"standalone": True, "tab": False, "ios": True})
 
+    def test_the_page_of_an_addon_opens_outside_by_its_address_and_by_its_port(self):
+        got = run(self, r"""
+router.rememberPreviews({ ...data, pages: [{ addon: 't3', port: 3773, status: 'up', urls: { public: ['https://t3.example.dev/'], local: ['http://t3.localhost:7681/'] } }] });
+console.log(JSON.stringify([route('https://t3.example.dev/x'), route('http://127.0.0.1:3773/x')]));
+""")
+        self.assertEqual(got, [{"to": "tab", "url": "https://t3.example.dev/x"}] * 2)
+
     def test_a_preview_opens_in_the_sheet_under_its_name_and_a_new_port_of_a_preview_domain_under_its_host(self):
         got = run(self, r"""
 console.log(JSON.stringify([route('https://app.example.dev/a?b=1#c'), route('https://5173.example.dev/'),

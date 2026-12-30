@@ -21,14 +21,14 @@ const levelsOf = (env) => [['image', env.SWARMBOX_IMAGE_ADDONS_DIR || '/usr/loca
 export const addonDirs = (env) => levelsOf(env).flatMap(([, dir]) => subdirs(dir).map((name) => path.join(dir, name, 'lib'))).filter((d) => there(d));
 
 /**
- * The addons of the image with a page of their own (`page.json` in their folder): { addon, port, name, program, door }. `program` is the box's: it gives a link and
- * starts it again. `door`: what the page itself is asked to know whether it lets a browser in ({ path, field }), or null.
+ * The addons of the image with a page of their own (`page.json` in their folder): { addon, port, name, program, door, connects }. `program` is the box's: it gives a link and
+ * starts it again. `connects`: it also turns on the way of its maker to reach it from another machine. `door`: what the page itself is asked to know whether it lets a browser in ({ path, field }), or null.
  */
 export function pagesOf(env) {
   const [, dir] = levelsOf(env)[0];
   return subdirs(dir).sort().flatMap((addon) => {
     const o = readJson(path.join(dir, addon, 'page.json'));
-    return o ? [{ addon, port: Number(env[o.port_variable]) || o.port, name: o.name, program: o.program, door: o.door || null }] : [];
+    return o ? [{ addon, port: Number(env[o.port_variable]) || o.port, name: o.name, program: o.program, door: o.door || null, connects: o.connects === true }] : [];
   });
 }
 
@@ -102,6 +102,14 @@ export async function addonsOf(env) {
       coming: at ? null : coming.get(a.name) || null,
     };
   }));
+}
+
+/** Those of `pagesOf` whose addon is installed. */
+export async function installedPages(env) {
+  const pages = pagesOf(env);
+  if (!pages.length) return [];
+  const there = new Set((await addonsOf(env)).filter((a) => a.installed).map((a) => a.name));
+  return pages.filter((p) => there.has(p.addon));
 }
 
 export default (box) => {

@@ -1,0 +1,11 @@
+{
+  "group": "pages",
+  "view": "connect",
+  "state": {
+    "addon": "t3",
+    "state": "off",
+    "sign_in": null,
+    "account": null,
+    "message": "Authorization expired"
+  }
+}

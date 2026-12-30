@@ -20,7 +20,7 @@ import { openWorktreePopover, resumeSession, terminalRepoGroupInfo } from './wor
 import { rankItems } from './palette-match.js';
 import { formatChord, formatShortcut } from './shortcuts.js';
 import { startTour } from './tour.js';
-import { knownPreviews } from './link-router.js';
+import { knownPages } from './link-router.js';
 import { addressHere } from './previews-here.js';
 
 const MAX_ROWS = 60;
@@ -160,7 +160,7 @@ export function buildCommands(projects = []) {
   action('theme', t('palette.next_theme'), { hint: formatShortcut('theme'), keywords: keywords('kw_theme'), run: () => runShortcut({ action: 'theme' }) });
   action('settings', t('palette.settings'), { hint: formatShortcut('settings'), keywords: keywords('kw_settings'), run: () => runShortcut({ action: 'settings' }) });
   action('previews', t('palette.previews'), { sub: t('palette.previews_sub'), hint: formatShortcut('previews'), keywords: keywords('kw_previews'), run: () => openStudioPage('previews') });
-  const t3 = knownPreviews().previews.find((p) => p.name === 't3' && p.status === 'up');
+  const t3 = knownPages().find((p) => p.addon === 't3' && p.status === 'up');
   if (t3) action('t3', t('palette.t3'), { sub: t('palette.t3_sub'), keywords: keywords('kw_t3'), run: () => openPage(addressHere(t3)) });
   action('usage', t('palette.usage'), {
     sub: t('palette.usage_sub'),
