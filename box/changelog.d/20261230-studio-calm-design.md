@@ -21,3 +21,4 @@
 - Changed: the name of an agent on its card is larger, bolder and at full contrast, also at rest, and its branch has the git sign outside a worktree too.
 - Changed: in Chat, how long the agent has worked is under the message that began it, still and with a thin line, instead of at the end of the conversation.
 - Changed: how long a quiet agent has before it dozes is a small ring beside its time, which empties, instead of a line under its card.
+- Fixed: in Chat, the conversation no longer gets a focus border after a click in it and a key.

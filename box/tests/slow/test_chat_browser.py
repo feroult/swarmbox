@@ -455,6 +455,10 @@ class TheChatPage(unittest.TestCase):
         page.eval(INPUT + ".focus()")
         page.key("PageUp")
         page.wait_for("%s.scrollTop < %s - 100" % (SCROLL, top), 3, "PageUp from the composer")
+        # the conversation that has the focus, with the keyboard in use, has no ring around it
+        page.eval("%s.focus({ focusVisible: true })" % SCROLL)
+        self.assertEqual(page.eval("(() => { const e = %s, s = getComputedStyle(e); return [document.activeElement === e, e.matches(':focus-visible'), s.boxShadow, s.outlineStyle]; })()" % SCROLL),
+                         [True, True, "none", "none"])
         # back in the window with nothing focused: the letters go to the chat again
         page.eval("(document.activeElement.blur(), window.dispatchEvent(new Event('focus')))")
         self.assertTrue(page.eval("document.activeElement === %s" % INPUT))

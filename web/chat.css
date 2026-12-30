@@ -44,6 +44,7 @@
   color: var(--text); font-family: var(--sans); font-size: var(--c-fs); line-height: 1.6;
 }
 .c-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; outline: none; scrollbar-gutter: stable; }
+.c-scroll:focus-visible { outline: none; box-shadow: none; } /* a press gives it the focus, never Tab: a ring from the next key would say nothing */
 .c-inner { max-width: calc(var(--c-w) + 48px); margin: 0 auto; padding: 24px 24px 36px; box-sizing: border-box; }
 .c-feed { display: flex; flex-direction: column; gap: 16px; }
 .c-feed:empty { display: none; }
