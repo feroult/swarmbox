@@ -33,7 +33,7 @@ export class Kept {
       for (const tab of leave) await this.tabs.run(['close', tab]).catch((err) => this.log(`${tab} did not close: ${err.message}`));
       if (first && this.firstShell && !this.sessions.byId.size) await this.tabs.run(['open', '--name', 'shell', '--cwd', this.home]).catch((err) => this.log(`no first shell: ${err.message}`));
       // a worktree that went away took its place with it: nobody can come back there
-      const lost = (r) => r.session.state === 'parked' && r.session.worktree && !fs.existsSync(pathOf(r.session.folder, { home: this.home }));
+      const lost = (r) => r.session.state === 'parked' && !/^c\d+$/.test(r.address) && r.session.worktree && !fs.existsSync(pathOf(r.session.folder, { home: this.home }));
       if (first) for (const r of [...this.sessions.byId.values()].filter(lost)) await this.sessions.then(() => this.sessions.close(r));
       const back = this.settings.get('sessions.at_start') === 'autostart';
       for (const r of [...this.sessions.byId.values()].filter((x) => x.due)) {

@@ -34,13 +34,15 @@ export class Server {
     return ws;
   }
 
-  /** `told({ id, title, naming, model, sequence })`: each thread as it is, and again when it changes. `naming`: T3 is finding a title by itself. `model`: { instanceId, model }. */
+  /** `told({ id, title, naming, model, sequence })`: each thread as it is, and again when it changes; `told({ id, left, sequence })` when it is 'archived' or
+   * 'deleted', and the first form again when it comes back from the archive. `naming`: T3 is finding a title by itself. `model`: { instanceId, model }. */
   async follow(told) {
     const on = (m, ws) => {
       if (m._tag === 'Exit') ws.close();
       if (m._tag !== 'Chunk') return;
       ws.send(JSON.stringify({ _tag: 'Ack', requestId: m.requestId }));
       for (const v of m.values) {
+        if (v.kind === 'thread.removed') { told({ id: v.threadId, left: v.deleted ? 'deleted' : 'archived', sequence: v.sequence }); continue; }
         const [threads, sequence] = v.kind === 'snapshot' ? [v.snapshot.threads || [], v.snapshot.snapshotSequence] : [v.thread ? [v.thread] : [], v.sequence];
         for (const x of threads) told({ id: x.id, title: x.title, naming: Boolean(x.titleRegeneration), model: x.modelSelection, sequence });
       }

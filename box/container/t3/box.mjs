@@ -20,6 +20,10 @@ export class Session {
   /** The worktree it works in: { folder, branch, base }. */
   get place() { const w = this.row.worktree; return w && { folder: this.folder, branch: w.branch, base: w.base }; }
   get away() { return this.row.view === 'terminal'; }
+  /** Put away with its conversation: nobody writes in it before `wake`. */
+  get asleep() { return this.row.state === 'parked'; }
+  /** It has nothing to do and nobody to wait for. */
+  get rests() { const c = this.conv; return ['idle', 'failed', 'login_needed'].includes(this.row.state) && !(c && (c.live.turn || c.asks.length || c.queue.length)); }
   /** How much its model thinks; null when that is not known. */
   get effort() { return this.wants || (this.conv && this.conv.live.effort) || null; }
   /** What effort takes with the model it runs; none when that is not known. */
@@ -98,7 +102,9 @@ export class Session {
     this.wanting.unref();
   }
 
-  async act(action) { await this.side.api.ask(`/v1/sessions/${this.row.id}/actions`, { action }); }
+  async act(action) { return this.side.api.ask(`/v1/sessions/${this.row.id}/actions`, { action }); }
+  async park() { this.side.row((await this.act('park')).session); }
+  async wake() { this.side.row((await this.act('resume')).session); }
   async stop(x) { this.stopped = x && x.id; await this.act('stop'); }
   async clear() { await this.say('/clear', []); }
   async back() { await this.act('to_chat'); this.side.follow(this); }

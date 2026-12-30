@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import net from 'node:net';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { LEAVES_MS } from '../../container/t3/acp.mjs';
 import { effortOption } from '../../container/t3/shape.mjs';
 import { T3 } from '../../container/t3/t3.mjs';
 import { assert, fs, path, sleep, until } from '../support/api/kit.mjs';
@@ -21,7 +22,7 @@ async function agent(log) {
   readline.createInterface({ input: process.stdin }).on('line', (l) => {
     const { id, method, params: p = {} } = JSON.parse(l);
     if (!method) return;
-    fs.appendFileSync(log, `${JSON.stringify([process.env.T3CODE_THREAD_ID || null, method, p.cwd || null])}\n`);
+    fs.appendFileSync(log, `${JSON.stringify([process.env.T3CODE_THREAD_ID || null, method, p.cwd || null, Date.now()])}\n`);
     const up = (update) => out({ method: 'session/update', params: { sessionId: p.sessionId, update } });
     if (method === 'session/set_config_option') { if (p.configId === 'model') model = p.value; else effort = p.value; }
     const options = { configOptions: [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: model, options: [{ value: 'one', name: 'One' }, { value: 'two', name: 'Two' }] }, effortOption(model === 'one' ? ['low', 'high'] : ['max'])] };
@@ -67,7 +68,7 @@ async function main(bin) {
   const placed = (id, at) => until(() => t3.place(id, at).then(() => true, () => false), 'the folder', 15000);
   try {
     t3.serve();
-    t3.follow((x) => threads.set(x.id, x));
+    t3.follow((x) => threads.set(x.id, { ...x, heard: Date.now() }));
     await until(() => threads.size || t3.server.ws, 'T3', 30000);
     const id = await start('slowly', 'First');
     await step('a folder is refused during a turn, which goes on to its end', async () => {
@@ -81,7 +82,7 @@ async function main(bin) {
       assert.equal(await t3.send(id, 'and now'), true);
       await said(id, new RegExp(`I work in ${wt}$`));
       const mine = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter(([thread]) => thread === id);
-      assert.deepEqual(mine.filter(([, m]) => /new|resume/.test(m)), [[id, 'session/new', repo], [id, 'session/resume', wt]]);
+      assert.deepEqual(mine.filter(([, m]) => /new|resume/.test(m)).map((x) => x.slice(0, 3)), [[id, 'session/new', repo], [id, 'session/resume', wt]]);
     });
     await step('a name is told both ways, with numbers that grow', async () => {
       const n = await t3.rename(id, 'Second');
@@ -115,6 +116,33 @@ async function main(bin) {
       await until(() => threads.get(id).chosen.effort === null, 'no effort');
     });
     await step('a thread goes back to its project', async () => { await placed(id, null); await t3.send(id, 'back'); await said(id, new RegExp(`I work in ${repo}$`)); });
+    await step('out of the list and back in it is told, by whoever did it, and an archived thread takes no message', async () => {
+      const n = await t3.archive(id);
+      const x = await until(() => threads.get(id).left && threads.get(id), 'the archive');
+      assert.deepEqual([x.left, x.sequence >= n], ['archived', true]);
+      await assert.rejects(t3.send(id, 'hello'), /is archived/);
+      await assert.rejects(t3.archive(id), /already archived/);
+      const back = await t3.unarchive(id);
+      assert.ok((await until(() => !threads.get(id).left && threads.get(id), 'the thread back')).sequence >= back);
+      await t3.send(id, 'once more');
+      await said(id, /I work in /);
+    });
+    await step('archived or deleted during a turn, its agent hears a stop, and the reason comes within the time the bridge waits for it', async () => {
+      const heard = (x) => fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter(([thread]) => thread === x);
+      const left = { 'thread.archive': 'archived', 'thread.delete': 'deleted' };
+      const ids = [];
+      for (const type of Object.keys(left)) ids.push([type, await start('slowly', type)]);
+      await Promise.all(ids.map(async ([type, it]) => {
+        await until(() => heard(it).some(([, m]) => m === 'session/prompt'), 'the turn');
+        await t3.server.dispatch(type, { threadId: it });
+        const closed = await until(() => heard(it).find(([, m]) => m === 'session/close'), 'the stop');
+        const x = await until(() => threads.get(it).left && threads.get(it), left[type]);
+        console.log(type, 'told', x.heard - closed[3], 'ms after the stop');
+        assert.ok(x.heard - closed[3] < LEAVES_MS / 2);
+        await sleep(1500);
+        assert.equal(threads.get(it).left, left[type], 'nothing says it is back');
+      }));
+    });
     await step('a worktree of T3 is in the folder of the box, and says the branch it is from', async () => {
       const other = (await t3.run(['thread', 'start', repo, 'hello', '--provider', 'swarmbox', '--model', 'one', '--worktree', 'develop', '--title', 'Third'])).trim().split('\n').at(-1).trim();
       const s = await said(other, /I work in /);

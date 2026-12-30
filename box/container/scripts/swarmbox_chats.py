@@ -70,10 +70,10 @@ class ChatBackend(TabsBackend):
         return self.rows
 
     def list_tabs_raw(self, first=1):
-        """The chats as rows of the tab list, numbered from `first`; one that is open in a terminal is its tab's."""
+        """The chats as rows of the tab list, numbered from `first`; one that is open in a terminal is its tab's, and one that is parked is in no tab."""
         home, out = os.path.expanduser("~"), []
         for c in self.load().values():
-            if c.get("place") == "terminal":
+            if c.get("place") == "terminal" or ((c.get("labels") or {}).get("swarmbox.parked") and c.get("status") not in ("working", "needs")):
                 continue
             cwd = str(c.get("cwd") or "")
             if home != "/" and (cwd == home or cwd.startswith(home + "/")):

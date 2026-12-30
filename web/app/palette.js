@@ -140,7 +140,7 @@ export function buildCommands(projects = []) {
       run: () => openWorktreePopover(active.address),
     });
   }
-  if (active && active.kind !== 'chat') {
+  if (active) {
     action('park', t('palette.park', { title: tabDisplayName(active) }), {
       sub: t('palette.park_sub'),
       keywords: keywords('kw_park'),

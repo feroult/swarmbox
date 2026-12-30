@@ -57,6 +57,10 @@ export class T3 {
 
   async settle(thread) { await this.run(['thread', 'settle', thread]); }
 
+  /** Out of the list of T3, or back in it. Gives the number of the change, as `rename`. */
+  async archive(thread) { return (await this.server.dispatch('thread.archive', { threadId: thread })).sequence; }
+  async unarchive(thread) { return (await this.server.dispatch('thread.unarchive', { threadId: thread })).sequence; }
+
   /** A thread in the project of `folder`, or in that of `owner` when it is about no folder. Gives its id. */
   async start({ folder, owner, model, title, words }) {
     const dir = folder ? await this.top(folder) : path.join(this.desks, owner.replace(/[/\\\0]/g, ' ').trim() || 'box');
@@ -94,9 +98,10 @@ export class T3 {
     return (await this.server.dispatch('thread.model-selection.set', { threadId: thread, modelSelection })).sequence;
   }
 
-  /** `chosen`: { model, effort } of a thread, as its page has them; null when it is with no agent of the box. */
+  /** As the server tells them. `chosen`: { model, effort } of a thread, as its page has them; null when it is with no agent of the box. */
   follow(told) {
     return this.server.follow(({ model: m, ...x }) => {
+      if (x.left) { told(x); return; }
       const { value = UNSET } = ((m && m.options) || []).find((o) => o.id === EFFORT) || {};
       told({ ...x, chosen: m && m.instanceId === PROVIDER ? { model: m.model, effort: value === UNSET ? null : value } : null });
     });

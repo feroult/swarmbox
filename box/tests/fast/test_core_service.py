@@ -124,8 +124,10 @@ class Service(CoreWorld):
         found = {s["id"]: s for s in box.sessions()}[sid]
         self.assertEqual([found["title"], swarmbox_core.place_path(found["folder"], "/nowhere")], ["The api", self.dir + "/work"])
         with self.assertRaises(swarmbox_core.CoreError) as no:
-            box.act(sid, "park")          # a chat is kept as it is
-        self.assertEqual([no.exception.code, no.exception.status < 500], ["unsupported", True])
+            box.act(sid, "stop_task")     # with no task
+        self.assertLess(no.exception.status, 500)
+        wait_until(lambda: {s["id"]: s for s in box.sessions()}[sid]["state"] == "idle")
+        self.assertEqual([box.act(sid, "park")["state"], box.act(sid, "resume")["state"] != "parked"], ["parked", True])
         self.assertEqual(box.act(sid, "close")["state"], "closed")
         with self.assertRaises(swarmbox_core.CoreError) as gone:
             swarmbox_core.Core({"SB_RUN_DIR": self.dir + "/nothing"}).sessions()

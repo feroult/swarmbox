@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import readline from 'node:readline';
 
-const LEAVES_MS = 400; // T3 going down closes its sessions too, and drops the connection at once
+export const LEAVES_MS = 400; // T3 going down closes its sessions too, and drops the connection at once; for a thread put away it says so by then
 
 export class Peer {
   /** `on`: prompt(peer, sid, blocks), stop(peer, sid), steer(peer, sid), left(peer), options(peer), opened(peer, sid, new). */

@@ -351,6 +351,16 @@ describe('chat engine', { concurrency: CONCURRENCY }, () => {
     need(await code(go()) === 'no_such_tab', 'a tab that is gone');
   });
 
+  test('a message takes the word that it is parked from a chat', async (t) => {
+    const { boot } = sandbox(t);
+    const w = await boot(); const c = await w.fresh();
+    const labels = async () => (await w.a.get(`/v1/chats/${c.id}`)).labels;
+    await c.call('labels', { labels: { 'swarmbox.parked': '1', other: 'x' } });
+    need((await labels())['swarmbox.parked'] === '1', 'not parked');
+    await c.say('alpha'); await c.done();
+    need(JSON.stringify(await labels()) === '{"other":"x"}', await labels());
+  });
+
   test('a move asked again while it is made is the same move', async (t) => {
     // The core fell in the middle and asks again under the same request: it was told `it is already moving`, and the client that nothing was done.
     const { T, boot } = sandbox(t);

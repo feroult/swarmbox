@@ -310,8 +310,8 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       const source = by === 'program' ? 'auto' : 'user';
       const named = isChat(r) ? ((r.told || {}).labels || {})['swarmbox.title_source'] : (r.spot || {}).source;
       if (title && source === 'auto' && named === 'user') throw new Refusal('named_by_a_person', 'a person gave this session its name', 409);
-      if (isParked(r)) {
-        if (mode || model || effort) throw parked();
+      if (isParked(r) && (mode || model || effort)) throw parked();
+      if (isParked(r) && !isChat(r)) {
         await sessions.then(() => {
           r.spot = { ...r.spot, ...(keep === undefined ? {} : { keep }), ...(title ? { source } : {}) };
           sessions.tell(r, { ...parkedView(r.session), ...(title ? { title } : {}), ...(keep === undefined ? {} : { kept: keep }) }, []);
@@ -329,7 +329,9 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
 
     async action(r, { action, message_id: message, task_id: task, request }, asked) {
       const tab = tabOf(r);
-      if (isParked(r)) {
+      const away = async (yes) => { await chats.post(`chats/${r.address}/labels`, { labels: { 'swarmbox.parked': yes ? '1' : '' } }); await sessions.then(() => sessions.touchChat(r.address)); };
+      if (isParked(r) && isChat(r) && action === 'resume') { await away(false); return {}; }
+      if (isParked(r) && !(isChat(r) && action === 'close')) {
         if (action === 'close') await sessions.then(() => sessions.close(r));
         else if (action === 'resume') await kept.bring(r);
         else if (action === 'to_chat' || action === 'to_terminal' || action === 'unqueue' || action === 'stop_task') throw parked();
@@ -338,7 +340,12 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       switch (action) {
         case 'resume': return {};
         case 'park':
-          if (isChat(r)) throw unsupported('a chat is kept as it is: nothing of it runs while it is idle');
+          if (isChat(r)) { // nothing of it runs while it is idle: it only leaves the list of those at work
+            if (r.session.state === 'working' || r.session.state === 'waiting' || r.session.state === 'starting') throw new Refusal('busy', 'it is at work, or waits for an answer: it is parked once that is over', 409);
+            if (tab) await chats.post(`chats/${r.address}/chat`);
+            await away(true);
+            return {};
+          }
           await sessions.then(() => { r.leaving = tab; sessions.park(r); }); // said first: a terminal that is gone would be a session that is closed
           await tabs.run(['close', tab]).catch((err) => { if (err.code !== 'no_such_tab') { r.leaving = null; throw err; } });
           return {};

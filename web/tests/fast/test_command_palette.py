@@ -111,6 +111,15 @@ console.log(JSON.stringify(buildCommands([]).map((c) => c.id)));
         self.assertNotIn("act:merge", got)
         self.assertIn("act:park", got)
 
+    def test_a_chat_is_parked_as_a_terminal(self):
+        got = run_node(self, STATE + r"""
+state.terminals.push({ address: 'c1', kind: 'chat', name: 'talk', cwd: '/home/agent/notes', labels: {} });
+state.activeId = 'c1';
+const { buildCommands } = await import('./palette.js');
+console.log(JSON.stringify(buildCommands([]).map((c) => c.id)));
+""")
+        self.assertIn("act:park", got)
+
     def test_ctrl_k_opens_it_but_not_from_a_terminal_where_cmd_k_still_does(self):
         got = run_node(self, r"""
 const { isPaletteKey } = await import('./palette.js');
