@@ -10,9 +10,11 @@
 - Changed: the card of an agent has two lines: its title and state, then what it does or asks now and its branch. The agent's name, the last prompt and the last answer are no longer on it. The rows of the phone's drawer follow.
 - Changed: the sidebar and the Sysop panel open and close with the same panel icon, and the Inbox's line says who waits.
 - Fixed: with the sidebar closed and the Sysop panel open, the open tabs no longer push the last buttons out of the top bar.
-- Changed: in Chat, what is happening now (a command, a thought, *Working*) has a light going over its words instead of a spinner.
+- Changed: in Chat, what is happening now (a command, a thought, *Working*) has a light going over its words, the command included, instead of a spinner.
 - Fixed: a card's name being written no longer loses its field, saved half written, when another agent changes; on Enter the new name shows at once and the card's icons no longer flicker. The field has no border of its own.
 - Added: in the Web Studio, a button opens a terminal in the folder of the agent, in a panel under its conversation (Alt+I). Each agent keeps its own, hidden or shown; it is a shell as any other, in the sidebar too. Another button opens the files of that folder (Alt+E). On a phone both are in the menu of the card.
 - Changed: a conversation goes from Chat to the terminal and back in the menu of its card (`⋯` or the right button), no longer in the top bar.
 - Changed: the button that attaches pictures in Chat is a paperclip.
 - Fixed: in Chat, a click in the message box closes the open list of models, of permissions or of the context.
+- Changed: the branch on an agent's card is small, at the end of its line, and no longer a button, so a click on it selects the agent. The worktree and its merge open from the card's `⋯` menu and from the top bar.
+- Changed: the context sign is on an agent's card only while the agent waits for the context or when it began without one; the head of the project has it always.

@@ -166,7 +166,7 @@ export default {
     wake: 'Wake',
     worktrees_in: { one: '{n} worktree in {repo}', other: '{n} worktrees in {repo}' },
     worktrees_in_compare: { one: '{n} worktree in {repo} · click to compare & reconcile', other: '{n} worktrees in {repo} · click to compare & reconcile' },
-    wt_link_title: 'Worktree {branch} → {base} · click to merge or inspect',
+    wt_title: 'Worktree {branch} → {base}',
   },
   'pt-BR': {
     actions_for: 'Ações de {name}',
@@ -333,6 +333,6 @@ export default {
     wake: 'Retomar',
     worktrees_in: { one: '{n} worktree em {repo}', other: '{n} worktrees em {repo}' },
     worktrees_in_compare: { one: '{n} worktree em {repo} · clique para comparar e reconciliar', other: '{n} worktrees em {repo} · clique para comparar e reconciliar' },
-    wt_link_title: 'Worktree {branch} → {base} · clique para fazer merge ou inspecionar',
+    wt_title: 'Worktree {branch} → {base}',
   },
 };

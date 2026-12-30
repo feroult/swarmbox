@@ -303,7 +303,8 @@ const linesOf = (it) => { const n = it.kind === 'edit' ? typedOf(it.input).text.
 
 // Words with a light that goes over them and back: what is happening now. A step is redrawn at each piece of its output, faster than the light
 // goes over it: new words go on from where the light of the ones they replace was
-export const shineEl = (text, cls = '') => el('span', { class: `${cls} c-shine`.trim(), text, style: { animationDelay: `${-Math.round(performance.now())}ms` } });
+const shining = (tag, cls, more) => el(tag, { ...more, class: `${cls} c-shine`.trim(), style: { animationDelay: `${-Math.round(performance.now())}ms` } });
+export const shineEl = (text, cls = '') => shining('span', cls, { text });
 const isLive = (it) => (it.type === 'thought' ? Boolean(it.live) : it.status === 'writing' || it.status === 'running');
 
 function stepMeta(it) {
@@ -397,7 +398,8 @@ function drawStep(e, it, ctx) {
   // the line keeps its nodes when only its words changed: a finger may be on it
   const n = kids ? kids.children.length : 0;
   const right = [n ? el('span', { class: 'c-meta', text: t('chat.steps', { n }) }) : null, stepMeta(it), can ? icon('chevron', 'c-chev') : null].filter(Boolean);
-  head.replaceChildren(...[icon(e.dataset.kind), isLive(it) ? shineEl(verb, 'c-verb') : el('span', { class: 'c-verb', text: verb }), target ? el('code', { class: `c-target${about ? ' is-more' : ''}`, text: target.split('\n')[0], title: target }) : null, peek ? el('span', { class: 'c-peek', text: peek }) : null,
+  const lit = (tag, cls, more) => (isLive(it) ? shining(tag, cls, more) : el(tag, { ...more, class: cls })); // what runs has the light over its name and over what it runs
+  head.replaceChildren(...[icon(e.dataset.kind), lit('span', 'c-verb', { text: verb }), target ? lit('code', `c-target${about ? ' is-more' : ''}`, { text: target.split('\n')[0], title: target }) : null, peek ? el('span', { class: 'c-peek', text: peek }) : null,
     right.length ? el('span', { class: 'c-step-right' }, right) : null].filter(Boolean));
   if (can) { head.removeAttribute('aria-disabled'); head.setAttribute('aria-expanded', open ? 'true' : 'false'); } else { head.setAttribute('aria-disabled', 'true'); head.removeAttribute('aria-expanded'); }
   if (!(open && can)) { e.__body.replaceChildren(); e.__sig = ''; e.__typing = null; return; }

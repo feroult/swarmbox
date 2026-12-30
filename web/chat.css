@@ -175,11 +175,13 @@
 .c-verb { flex: none; color: var(--text-muted); font-weight: 500; }
 .c-step[data-kind="edit"] > .c-step-head .c-verb,
 .c-step:is([data-status="running"], [data-status="writing"], [data-status="pending"], [data-status="failed"]) > .c-step-head .c-verb { color: var(--text); }
-.c-shine, .c-step-head .c-verb.c-shine {
-  background: linear-gradient(90deg, var(--text-dim) 35%, var(--text) 50%, var(--text-dim) 65%) 100% 0 / 300% 100%;
+.c-shine, .c-step-head :is(.c-verb, .c-target).c-shine {
+  --rest: color-mix(in srgb, var(--text-dim) 62%, var(--bg));
+  background: linear-gradient(90deg, var(--rest) 34%, var(--text) 46% 54%, var(--rest) 66%) 100% 0 / 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
-  color: transparent;
+  -webkit-text-fill-color: transparent;
+  opacity: 1;
   animation: c-shine 1.4s ease-in-out infinite alternate;
 }
 @keyframes c-shine { to { background-position: 0 0; } }
@@ -748,7 +750,7 @@
   .app[data-view="chat"] .chat-sysop { display: inline-flex !important; align-items: center; gap: 6px; width: auto; height: 38px; padding: 0 9px; font-size: var(--fs); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .c-shine, .c-step-head .c-verb.c-shine { background: none; color: var(--text-muted); animation: none; }
+  .c-shine, .c-step-head :is(.c-verb, .c-target).c-shine { background: none; -webkit-text-fill-color: currentcolor; color: var(--text-muted); animation: none; }
 }
 @media (forced-colors: active) {
   .chat-pane :is(button, [tabindex="0"], input, summary, a):focus-visible { outline: 2px solid Highlight; box-shadow: none; }

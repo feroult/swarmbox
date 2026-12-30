@@ -330,8 +330,8 @@ starts with it.
 
   Claude Code and Antigravity also declare the `DIGEST` call that writes it. What an agent got is fixed when it starts.
 - **What you see.** In the Web Studio the repository header in the sidebar has a pill with the digest's age, *writing*, *failed* or *no
-  answer*; a click opens its card (**View**, **Retry now**, rewrite). An agent card shows a small book (green: started with it; amber:
-  without), and a click shows what it got. **New agent** has a **Repository context** box (unticked: `SWARMBOX_CONTEXT=0`, and the session
+  answer*; a click opens its card (**View**, **Retry now**, rewrite). The top bar shows a book for the agent of the tab (green: started with it; amber:
+  without), and a click shows what it got; its card has the book only while it waits for the context or when it started without one. **New agent** has a **Repository context** box (unticked: `SWARMBOX_CONTEXT=0`, and the session
   starts without it). The Sysop panel's Events tab lists each digest written or failed. Every outcome is also a line `autocontext ...` in
   `serve.log`.
 - **Off.** The toggle in **Settings › Sysop** (at once), or `swarmbox config set sysop.autocontext 0` and `swarmbox reset` on the host: the

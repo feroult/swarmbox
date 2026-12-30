@@ -1529,60 +1529,26 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
 .top-tab:focus-within .top-tab-close { opacity: 0.9; }
 .top-tab.is-close-armed .top-tab-close.is-armed { height: 18px; opacity: 1; }
 
-/* Where the agent works: alone it has the line, beside words it is at its end */
+/* Where the agent works: small words at the end of the line */
 .agent-card-place {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  margin-left: auto;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
   color: var(--text-dim);
-  font-size: calc(11px * var(--ui, 1));
+  font-size: calc(10px * var(--ui, 1));
 }
-.agent-card-line > :is(.agent-card-msg, .agent-card-step):not([hidden]) ~ .agent-card-place { max-width: 50%; }
+.agent-card-place svg { flex-shrink: 0; width: 9px; height: 9px; opacity: 0.7; }
+.agent-card-place .work-chip { font-size: inherit; }
+.agent-card-line > :is(.agent-card-msg, .agent-card-step):not([hidden]) ~ .agent-card-place { max-width: 40%; }
 /* its folder only when it says nothing else: the group is that folder */
 .agent-card-line > :is(.agent-card-msg, .agent-card-step):not([hidden]) ~ .agent-card-place[data-folder] { display: none; }
 .agent-card-br { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-card-acts { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; }
-.agent-wt-link {
-  appearance: none;
-  border: none;
-  background: transparent;
-  padding: 0;
-  height: 16px;
-  line-height: 16px;
-  border-radius: 5px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 100%;
-  font-family: var(--sans);
-  font-size: calc(11px * var(--ui, 1));
-  font-weight: 400;
-  color: var(--text-dim);
-  cursor: pointer;
-  transition: background var(--dur) ease, color var(--dur) ease;
-}
-.agent-wt-link svg {
-  flex-shrink: 0;
-  width: 10px;
-  height: 10px;
-  opacity: 0.78;
-}
-.agent-wt-br {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-@media (hover: hover) {
-  .agent-wt-link:hover {
-    color: var(--text);
-  }
-}
-
+.agent-card-place ~ .agent-card-acts { margin-left: 0; }
 /* Floating Card Context Menu (⋯ button or right-click) */
 .card-ctx-menu {
   position: fixed;

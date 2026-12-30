@@ -2280,31 +2280,19 @@ export function renderTabs(force = false) {
 
       const cPlace = document.createElement('div');
       cPlace.className = 'agent-card-place';
-      if (wtBranch) {
-        const wtLink = document.createElement('button');
-        wtLink.type = 'button';
-        wtLink.className = 'agent-wt-link';
-        wtLink.innerHTML = `${ICO_BRANCH_SVG}<span class="agent-wt-br">${escHtml(shortBranch)}</span>`;
-        if (!fold.folded && cs.work) wtLink.appendChild(workChip(cs, true, true));
-        wtLink.title = tr('tabs.wt_link_title', { branch: wtBranch, base: wtBase });
-        wtLink.addEventListener('click', (e) => {
-          e.stopPropagation();
-          closeCardMenu();
-          openWorktreePopover(t.address);
-        });
-        cPlace.append(wtLink);
-      } else {
-        const brTxt = document.createElement('span');
-        brTxt.className = 'agent-card-br';
-        brTxt.textContent = repoBranch || tabFolder(t);
-        if (!repoBranch) cPlace.dataset.folder = '1';
-        brTxt.title = brTxt.textContent;
-        cPlace.append(brTxt);
-        if (!fold.folded && cs.work) cPlace.appendChild(workChip(cs, true, true));
-      }
+      // only words: a press on them is a press on the card. The merge is in the ⋯ menu and in the top bar
+      const brTxt = document.createElement('span');
+      brTxt.className = 'agent-card-br';
+      brTxt.textContent = shortBranch || repoBranch || tabFolder(t);
+      brTxt.title = wtBranch ? tr('tabs.wt_title', { branch: wtBranch, base: wtBase }) : brTxt.textContent;
+      if (wtBranch) cPlace.innerHTML = ICO_BRANCH_SVG;
+      else if (!repoBranch) cPlace.dataset.folder = '1';
+      cPlace.append(brTxt);
+      if (!fold.folded && cs.work) cPlace.appendChild(workChip(cs, true, true));
       const cActs = document.createElement('span');
       cActs.className = 'agent-card-acts';
-      if (ctxSess && typeof actions.makeCtxChip === 'function') {
+      // the head of the project tells of its context: a card only when its agent waits for it, or began without it
+      if (ctxSess && (ctxSess.waiting || (!ctxSess.context && !ctxSess.off)) && typeof actions.makeCtxChip === 'function') {
         cActs.appendChild(actions.makeCtxChip(t, ctxSess, true));
       }
       if (cs.agent === 'stuck') {
@@ -3062,7 +3050,7 @@ function renderActiveStrip(parked) {
       if (aWork) {
         const words = aCs.stepText ? `${aCs.workTitle}. ${tr('tabs.next_label', { step: aCs.stepText })}` : aCs.workTitle;
         btn.title = words;
-        btn.setAttribute('aria-label', `${tr('tabs.wt_link_title', { branch: aWtBranch, base: aWtBase })}. ${words}`);
+        btn.setAttribute('aria-label', `${tr('tabs.wt_title', { branch: aWtBranch, base: aWtBase })}. ${words}`);
       } else {
         btn.title = tr('page.wt_status');
         btn.removeAttribute('aria-label');

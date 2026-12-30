@@ -186,19 +186,23 @@ class TheAgentCard(unittest.TestCase):
                               " && document.activeElement.tabIndex === 0" % (js(order[i]), rows), 3,
                               "%s on to row %d, the only Tab stop" % (key, i))
         with self.step(page, "popover"):
-            # the card's worktree button: Enter opens its popover, Esc gives the focus back to the button
-            link = "%s.querySelector('.agent-wt-link')" % self.card
-            page.eval("(window.__opener = %s).focus(), true" % link)
+            # a press on the branch of the card is a press on the card: its tab opens, and no popover
+            page.eval("(() => { const b = %s.querySelector('.agent-card-br'); for (const k of ['mousedown', 'mouseup', 'click'])"
+                      " b.dispatchEvent(new MouseEvent(k, { bubbles: true, cancelable: true, button: 0, detail: 1 })); return true; })()" % self.card)
+            page.wait_for("%s.classList.contains('active') && !(%s)" % (self.card, POPOVER_OPEN), 5, "the tab of the card, by its branch")
+            # the worktree button of the top bar: Enter opens its popover, Esc gives the focus back to the button
+            page.wait_for("!!document.querySelector('#topbar-wt-btn:not(.hidden)')")
+            page.eval("(window.__opener = document.getElementById('topbar-wt-btn')).focus(), true")
             page.key("Enter")
             page.wait_for("%s && document.getElementById('studio-popover').contains(document.activeElement)" % POPOVER_OPEN, 10,
-                          "Enter on the card's worktree button opening its popover, with the focus in it")
+                          "Enter on the worktree button opening its popover, with the focus in it")
             page.key("Escape")
             page.wait_for("!(%s) && document.activeElement === window.__opener" % POPOVER_OPEN, 5,
                           "Esc closing the popover, the focus back on the worktree button")
         with self.step(page, "errors"):
             self.assertEqual([e for e in page.errors if not any(x in e for x in EXPECTED)], [])
 
-    @unittest.expectedFailure  # the next-step badge is a plain <span>: no Tab stop and no Enter (the worktree button above opens it)
+    @unittest.expectedFailure  # the next-step badge is a plain <span>: no Tab stop and no Enter (the card's menu and the top bar open it)
     def test_enter_on_the_next_step_badge_opens_the_popover(self):
         page = self.open()
         badge = "%s.querySelector('.next-step')" % self.card

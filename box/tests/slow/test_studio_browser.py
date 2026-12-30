@@ -966,7 +966,7 @@ class TheMergeFlow(unittest.TestCase):
         # its name in reading order: the tab's name first (not the avatar), the next step before the agent
         name, label = page.eval("[%s.getAttribute('aria-label'), %s.querySelector('.agent-card-name-text').textContent]" % (card, card))
         self.assertTrue(name.startswith("%s, idle, 1 commit not merged into main yet, Next: Review and merge, " % label), name)
-        page.eval("%s.querySelector('.agent-wt-link').click(), true" % card)
+        page.eval("%s.querySelector('.agent-card-more').click(), document.querySelector('.card-ctx-menu .is-wt').click(), true" % card)
         btn = "[...document.querySelectorAll('#studio-popover .spop-btn.green')].find((b) => b.offsetParent)"
         page.wait_for("!!(%s)" % btn, 10, "the worktree popover with its merge button")
         self.assertEqual(page.eval("(%s).getAttribute('aria-label')" % btn), "Merge into main")
