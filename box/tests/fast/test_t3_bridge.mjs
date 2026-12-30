@@ -1,7 +1,7 @@
 // The rules of the bridge of T3 Code (container/t3/bridge.mjs, acp.mjs) between conversations written here and a T3 that behaves as the real one: what
 // happens when both sides do something at the same moment. With real sessions and bots it is in test_t3_box.mjs, test_t3_fall.mjs and test_t3_bots.mjs.
 import { EventEmitter } from 'node:events';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { message, step } from '../../container/t3/shape.mjs';
 import { assert, serve, sleep, tempDir, texts, tools, until } from '../support/t3/kit.mjs';
 
@@ -44,15 +44,16 @@ class Side extends EventEmitter {
   async open({ model, text }) { const talk = this.ready || this.talk(`new-${this.talks.length}`, { model }); return { talk, name: await talk.say(text) }; }
 }
 
-async function world(t, before = () => {}) {
+async function world(t, before = () => {}, times = {}) {
   const side = new Side();
   before(side);
-  const W = await serve(t, tempDir(t, 'sbr-'), { side, times: { rest: 60, retry: 5, steer: 60 } });
+  const W = await serve(t, tempDir(t, 'sbr-'), { side, times: { rest: 3000, retry: 5, steer: 300, ...times } });
   /** A conversation that has its thread. */
   const begun = async (key = 'a', more = {}) => { const talk = side.talk(key, more); talk.add(`begin ${key}`); const th = await W.t3.of(`begin ${key}`); await th.over(); return { talk, th }; };
   return { side, W, t3: W.t3, begun, begin: (more) => W.t3.thread({ model: 'm1', cwd: '/work', ...more }) };
 }
 
+describe('bridge', { concurrency: 20 }, () => { // all in this process, each in its own world: they wait more than they work
 test('a conversation from before says once how much there was', async (t) => {
   const w = await world(t, (side) => { const a = side.talk('a'); for (const x of ['one', 'two', 'three']) a.add(x); });
   const th = await w.t3.of('three');
@@ -114,7 +115,7 @@ test('while T3 is down a message is tried again and the log says it once; the sa
 });
 
 test('the rest of an answer that was cut is given when T3 takes it, however long it was down', async (t) => {
-  const { W, t3, begun } = await world(t);
+  const { W, t3, begun } = await world(t, undefined, { rest: 60 });
   const { talk, th } = await begun();
   const turn = await th.say('long one');
   const x = talk.all.at(-1);
@@ -161,7 +162,7 @@ test('a message T3 refuses is tried again, and the one on its way to another thr
 });
 
 test('an answer that was cut and then cleared away has no rest', async (t) => {
-  const { t3, begun } = await world(t);
+  const { t3, begun } = await world(t, undefined, { rest: 60 });
   const { talk, th } = await begun();
   const turn = await th.say('long one');
   await until(() => texts(turn), 'its first words');
@@ -214,6 +215,8 @@ test('an answer that was not taken is asked for again, unless somebody gave it a
   talk.refuses = [refusal('already_answered')];
   th.answer({ choice: 'y' });
   await until(() => /answered already/.test(texts(turn)), 'the word about it');
+  talk.says(talk.all.at(-1), 'at work', false); // the request is still there for a moment: it is not asked a third time
+  await until(() => /at work/.test(texts(turn)), 'what it says meanwhile');
   talk.wants();
   talk.says(talk.all.at(-1), 'done', true);
   await th.over(turn);
@@ -244,6 +247,7 @@ test('a message from elsewhere waits while a form is open, for each of them, and
     talk.wants(allow(`p${n}`));
     await until(() => next.form, 'the form');
     await away();
+    await until(() => next.over, 'the turn ended');
     talk.open = [];
     talk.says(talk.all.at(-1), 'done', true);
     talk.add(`after ${n}`);
@@ -353,4 +357,5 @@ test('T3 asks only what ACP has', async (t) => {
   const { th } = await begun();
   assert.deepEqual(await th.call('session/list', {}), { sessions: [] });
   for (const method of ['end', 'constructor', 'session/else']) await assert.rejects(th.call(method, {}), /Method not found/, method);
+});
 });

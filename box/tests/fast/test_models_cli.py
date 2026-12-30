@@ -15,6 +15,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+import models_support  # noqa: E402
 from models_support import LIB, SCRIPTS  # noqa: E402
 
 
@@ -43,22 +44,24 @@ class Cli(unittest.TestCase):
                     "SWARMBOX_TEST_HF_URL": "http://127.0.0.1:%d" % free_port(), "SWARMBOX_TEST_GPU_FREE_MB": "none",
                     "SWARMBOX_TEST_MODELS_PORT": PORT}
 
-    def cli(self, *args):
+    def cli(self, *args, process=False):
         if not self.env.get("SWARMBOX_TEST_MODELS_PORT"):
             raise AssertionError("SWARMBOX_TEST_MODELS_PORT is not set: the command would reach the live service")
+        if not process:
+            return models_support.run(args, self.env)
         return subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", *args], env=self.env, cwd=self.tmp, capture_output=True,
                               text=True, stdin=subprocess.DEVNULL, timeout=30)
 
     def test_help_words_print_the_help_on_stdout_and_exit_0(self):
         for word in ("--help", "-h", "help"):
             with self.subTest(word=word):
-                r = self.cli(word)
+                r = self.cli(word, process=word == "--help")       # one of them as the program itself
                 self.assertEqual((r.returncode, r.stderr), (0, ""))
                 self.assertIn("swarmbox-models fetch NAME", r.stdout)
                 self.assertIn("swarmbox-models engine", r.stdout, "the docstring lists every command")
 
     def test_an_unknown_option_is_one_line_and_a_pointer_to_help(self):
-        r = self.cli("--bogus")
+        r = self.cli("--bogus", process=True)
         self.assertEqual((r.returncode, r.stdout), (2, ""))
         lines = r.stderr.strip().splitlines()
         self.assertEqual(len(lines), 2, r.stderr)

@@ -1,7 +1,7 @@
 // A conversation as its followers get it, over an engine that says here what it likes (container/core/talk.mjs): each change once, the whole again to who
 // is too far behind, and the end said to everybody. And the words of its items (shape.mjs).
 // Run with: node --test tests/fast/test_core_talk.mjs
-import test from 'node:test';
+import { describe, test } from 'node:test';
 import { itemOf, liveOf } from '../../container/core/shape.mjs';
 import { Talk, Talks } from '../../container/core/talk.mjs';
 import { assert, sleep } from '../support/core/kit.mjs';
@@ -29,6 +29,7 @@ async function following(more) {
 }
 const changes = (t, from) => t.since(from).changes;
 
+describe('talks', { concurrency: 6 }, () => {
 test('words that grow are told as they come, and an item whole when more than its words changed', async () => {
   const { E, t } = await following();
   let n = t.n;
@@ -211,4 +212,5 @@ test('the state of a conversation, with what each model takes and only a context
   assert.deepEqual([l.models.map((m) => m.efforts), l.context, l.cost_usd, l.commands], [[['low'], [], ['high']], null, null, [{ name: 'x', about: 'h' }]]);
   const c = liveOf({ context: { size: 100.4, used: -3, parts: [{ name: 'a', tokens: 1 }, { name: 'b', tokens: 0.5 }, { tokens: 9 }] }, cost: 0 });
   assert.deepEqual([c.context, c.cost_usd], [{ used: 0, size: 100, parts: [{ name: 'a', tokens: 1 }] }, 0]);
+});
 });

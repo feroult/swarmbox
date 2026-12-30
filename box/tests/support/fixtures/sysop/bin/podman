@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fake podman of every Sysop world (FAKE_BIN): the box has no containers. The overview of the system asks it (swarmbox-state.py).
+echo "[]"

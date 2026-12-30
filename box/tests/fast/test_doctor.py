@@ -19,6 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT, FakePodman, reserve_port  # noqa: E402
+from run_program import run_program  # noqa: E402
 
 DOCTOR = os.path.join(ROOT, "container", "scripts", "swarmbox-doctor.py")
 HOST = os.path.join(ROOT, "container", "host", "swarmbox-host")
@@ -84,6 +85,10 @@ class BoxReport(unittest.TestCase):
         with open(self.meminfo, "w") as f:
             f.write("MemTotal: 8388608 kB\nMemAvailable: 4194304 kB\n")
         self.fakes(HEALTHY)
+        self.web = socket.socket()      # what the gateway check looks for: not the port of the box that runs the suite
+        self.addCleanup(self.web.close)
+        self.web.bind(("127.0.0.1", 0))
+        self.web.listen(8)
 
     def fakes(self, scripts):
         for name, body in scripts.items():
@@ -94,8 +99,9 @@ class BoxReport(unittest.TestCase):
 
     def run_doctor(self, *args):
         env = {"PATH": self.bin + os.pathsep + "/usr/bin:/bin", "HOME": self.tmp, "XDG_STATE_HOME": os.path.dirname(self.state),
-               "SWARMBOX_TEST_MEMINFO": self.meminfo, "SWARMBOX_TEST_DISK_PATH": self.tmp, "SWARMBOX_WEB": "0"}
-        p = subprocess.run([sys.executable, DOCTOR, "--json", *args], env=env, capture_output=True, text=True, timeout=60)
+               "SWARMBOX_TEST_MEMINFO": self.meminfo, "SWARMBOX_TEST_DISK_PATH": "/", "SWARMBOX_WEB": "0",      # /tmp may be a small file system in memory
+               "SWARMBOX_WEB_PORT": str(self.web.getsockname()[1])}
+        p = run_program(DOCTOR, "--json", *args, env=env)
         return p.returncode, {c["check"]: c for c in json.loads(p.stdout)["checks"]} if p.stdout.startswith("{") else p.stderr
 
     def statuses(self, checks):
@@ -158,9 +164,9 @@ class BoxReport(unittest.TestCase):
         self.assertEqual([k for k, c in checks.items() if c["status"] != "pass" and not c["fix"]], [], "each problem has a fix")
 
     def test_usage_error_and_help(self):
-        p = subprocess.run([sys.executable, DOCTOR, "--bogus"], capture_output=True, text=True, timeout=30)
+        p = run_program(DOCTOR, "--bogus")
         self.assertEqual(p.returncode, 2)
-        p = subprocess.run([sys.executable, DOCTOR, "--help"], capture_output=True, text=True, timeout=30)
+        p = subprocess.run([DOCTOR, "--help"], capture_output=True, text=True, timeout=30)
         self.assertEqual((p.returncode, p.stdout.split("\n")[2]), (0, "usage: swarmbox-doctor [--json] [--no-color]"))
 
 

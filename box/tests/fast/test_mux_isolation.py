@@ -109,6 +109,9 @@ class ShellMuxLoader(unittest.TestCase):
             "SWARMBOX_TEST_BACKOFF_SCALE": "0",
             "SWARMBOX_TEST_SERVICE_WAIT": "2",
             "SWARMBOX_TEST_BUS_WAIT": "1",
+            "SWARMBOX_TEST_POLL_HZ": "100",
+            "SWARMBOX_BIN_DIR": c.fake,
+            "SWARMBOX_TEST_NIX_DIR": os.path.join(c.base, "nix"),
             "LANG": "C.UTF-8",
         }
         p = subprocess.Popen(

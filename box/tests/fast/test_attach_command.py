@@ -10,8 +10,6 @@ import pty
 import select
 import subprocess
 import sys
-import threading
-import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,6 +18,17 @@ from attach_support import ATTACH, AWKWARD, FakeMuxCase, bash_words  # noqa: E40
 
 
 class ReadinessTests(FakeMuxCase):
+    def fake_sleep(self, do=""):
+        """a `sleep` that takes no time: it records its argument, then runs `do` with $n, the number of the call"""
+        path = os.path.join(self.fake, "sleep")
+        with open(path, "w") as f:
+            f.write('#!/bin/sh\necho "$1" >> "$FAKE_DIR/slept"\nn=$(wc -l < "$FAKE_DIR/slept")\n%s\n' % do)
+        os.chmod(path, 0o755)
+
+    def slept(self):
+        with open(os.path.join(self.fake, "slept")) as f:
+            return f.read().split()
+
     def test_not_ready_exits_6_and_never_calls_the_multiplexer(self):
         self.not_ready()
         r = self.run_noterm(self.fake, ["true"], SWARMBOX_TEST_READY_TIMEOUT="0")
@@ -30,6 +39,7 @@ class ReadinessTests(FakeMuxCase):
 
     def test_a_watching_terminal_is_told_once_that_the_box_is_starting(self):
         self.not_ready()
+        self.fake_sleep()
         master, slave = pty.openpty()
         try:
             r = subprocess.run(["bash", ATTACH, "true"], env=self.env(self.fake, SWARMBOX_TEST_READY_TIMEOUT="1"),
@@ -47,6 +57,7 @@ class ReadinessTests(FakeMuxCase):
         finally:
             os.close(master)
         self.assertEqual(r.returncode, 6)
+        self.assertEqual(self.slept(), ["0.2"] * 5, "it looks for the whole of the second it was given")
         lines = shown.decode("utf-8").replace("\r", "").splitlines()
         self.assertEqual(lines[0], "swarmbox: waiting for the box to finish starting…")
         self.assertEqual(len(lines), 2, lines)
@@ -54,13 +65,10 @@ class ReadinessTests(FakeMuxCase):
 
     def test_a_box_that_becomes_ready_during_the_wait_is_attached_to(self):
         self.not_ready()
-        timer = threading.Timer(0.4, self.mark_ready)
-        timer.start()
-        self.addCleanup(timer.cancel)
-        t0 = time.time()
+        self.fake_sleep('[ "$n" -lt 3 ] || echo ok > "$SWARMBOX_TEST_RUN_DIR/ready"')
         r = self.run_noterm(self.fake, ["true"], SWARMBOX_TEST_READY_TIMEOUT="10")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertLess(time.time() - t0, 5, "the wait ends when the marker appears, not at the timeout")
+        self.assertEqual(self.slept(), ["0.2"] * 3, "the wait ends when the marker appears, not at the timeout")
 
 
 class DispatchTests(FakeMuxCase):

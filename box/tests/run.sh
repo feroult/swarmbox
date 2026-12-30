@@ -2,8 +2,8 @@
 # run.sh: the one runner of the test suite. A thin front end of tests/support/runner.py (python3 only).
 #
 #   sh tests/run.sh                  the fast tests (tests/fast), in parallel
-#   sh tests/run.sh loop             inner loop: tests for changed files + guards (--fail-fast by default)
-#   sh tests/run.sh commit           alias for fast (full local suite)
+#   sh tests/run.sh loop             inner loop: the tests of the changed areas + guards (--fail-fast by default)
+#   sh tests/run.sh commit           fast without what waits for the push (support/push.list): for each commit
 #   sh tests/run.sh smoke            alias for slow (the image smoke test is slow/test_smoke_image.py, skipped without its opt-in)
 #   sh tests/run.sh slow             the integration tests (tests/slow): pty, Chromium (dev/test-slow.sh); Podman and the image run
 #                                    on a host with Podman only, with the variables of docs/nested-podman.md

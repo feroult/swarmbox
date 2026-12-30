@@ -10,19 +10,27 @@ import concurrent.futures
 import os
 import shutil
 import signal
+import subprocess
 import sys
+import tempfile
 import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from serve_support import ENTRYPOINT, ServeCase, alive, put, read, wait_for, write_exec  # noqa: E402,F401
+from serve_support import ENTRYPOINT, ServeCase, alive, put, read, shell_function, wait_for, write_exec  # noqa: E402,F401
 from helpers import child_argvs  # noqa: E402
 
 
 def idle(sup_pid):
     """True when the supervisor that gave up is in its idle wait (its `sleep infinity`): past the last restart it would ever make."""
     return sup_pid is not None and ["sleep", "infinity"] in child_argvs(sup_pid)
+
+
+def call(function, *args, **env):
+    """One function of the entrypoint, in a bash of its own."""
+    return subprocess.run(["bash", "-c", shell_function(read(ENTRYPOINT), function) + function + ' "$@"', "bash", *args],
+                          env={"PATH": "/usr/bin:/bin", **env}, capture_output=True, text=True, timeout=30)
 
 
 class FatalSteps(ServeCase):
@@ -102,54 +110,30 @@ class DefaultRun(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.c.run_dir, "gateway-supervisor.pid")))
 
 
-SIGINT_LIMIT = 5.0
+class RunFolderNotWritable(ServeCase):
+    """After a host reboot the tmpfs of the box came back unwritable for the agent: serve made no marker and the host timed out. The stack volume
+    (docs/stacks-design.md) can come back owned by another user too: serve gives its top folder back to the agent."""
 
-
-class Signals(ServeCase):
-    def test_sigint_gives_130_promptly(self):
-        p = self.run_ready()
-        wait_for(lambda: self.settled(p), 5)   # what stop() waits for first: not part of the stop itself
-        t0 = time.monotonic()
-        os.kill(p.pid, signal.SIGINT)
-        p.wait(timeout=60)
-        self.assertEqual(p.returncode, 130)
-        # a stop that waits for a child takes the 10 s of the container's grace; this one took up to 0.23 s under 48 busy processes
-        # with 8 copies at once (SIGINT_LIMIT is over 20 times that)
-        self.assertLess(time.monotonic() - t0, SIGINT_LIMIT)
-
-
-class NixFolderNotWritable(ServeCase):
-    """The stack volume (docs/stacks-design.md) came back owned by another user: serve gives its top folder back to the agent."""
-
-    def test_an_unwritable_nix_folder_is_given_back_to_the_agent_with_sudo(self):
+    def test_a_run_folder_and_a_nix_folder_the_agent_cannot_write_are_made_writable_with_sudo(self):
         if os.geteuid() == 0:
             self.skipTest("root ignores the mode")
+        os.mkdir(self.run_dir, 0o555)
         nix = os.path.join(self.base, "nix")
         os.mkdir(nix, 0o555)
         self.addCleanup(os.chmod, nix, 0o755)
         write_exec(os.path.join(self.fake, "sudo"),
                    '#!/bin/bash\necho "sudo $*" >> "$FAKE_DIR/calls.log"\n[ "$1" = -n ] && shift\n[ "$1" = chown ] && exec chmod u+w "$3"\nexec "$@"\n')
         p = self.run_ready()
+        self.assertEqual(self.marker(), "ok")
+        self.assertIn("sudo -n chmod 1777 %s" % self.run_dir, self.calls())
+        self.assertIn("was not writable", self.serve_log())
         self.assertIn("sudo -n chown %d:%d %s" % (os.getuid(), os.getgid(), nix), self.calls())
         self.assertTrue(os.access(nix, os.W_OK))
         self.assertIn("made it the agent's", self.serve_log())
         self.stop(p)
 
 
-class RunFolderNotWritable(ServeCase):
-    """After a host reboot the tmpfs of the box came back unwritable for the agent: serve made no marker and the host timed out."""
-
-    def test_a_run_folder_the_agent_cannot_write_is_made_writable_with_sudo(self):
-        if os.geteuid() == 0:
-            self.skipTest("root ignores the mode")
-        os.mkdir(self.run_dir, 0o555)
-        write_exec(os.path.join(self.fake, "sudo"),
-                   '#!/bin/bash\necho "sudo $*" >> "$FAKE_DIR/calls.log"\n[ "$1" = -n ] && shift\nexec "$@"\n')
-        p = self.run_ready()
-        self.assertEqual(self.marker(), "ok")
-        self.assertIn("sudo -n chmod 1777 %s" % self.run_dir, self.calls())
-        self.assertIn("was not writable", self.serve_log())
-        self.stop(p)
+SIGINT_LIMIT = 5.0
 
 
 class NestedPodmanState(ServeCase):
@@ -179,10 +163,7 @@ class NestedPodmanState(ServeCase):
             return s_marker(c, "no-such-fuse", runroot=rr, extra=lambda: (rr, os.path.exists(rr), lr, os.path.exists(lr), c.calls()))
 
         def s_marker(c, fuse_spec, content="true", runroot=None, extra=lambda: None):
-            if fuse_spec == "dir-not-device":
-                fuse = os.path.join(c.base, "dir-not-device")
-                os.mkdir(fuse)
-            elif fuse_spec == "no-such-fuse":
+            if fuse_spec == "no-such-fuse":
                 fuse = os.path.join(c.base, "no-such-fuse")
             else:
                 fuse = fuse_spec
@@ -197,7 +178,6 @@ class NestedPodmanState(ServeCase):
 
         tasks = {
             "stale": s_stale,
-            "dir_not_dev": lambda c: s_marker(c, "dir-not-device"),
             "usable_fuse": lambda c: s_marker(c, "/dev/null", "true"),
             "marker_false": lambda c: s_marker(c, "/nonexistent-fuse", "false"),
         }
@@ -239,12 +219,14 @@ class NestedPodmanState(ServeCase):
     def test_without_a_usable_fuse_the_stale_marker_is_removed_before_the_service_starts(self):
         # one probe of native overlay that fails on another graph root (the cache is shared by all of them) makes Podman fall back to
         # fuse-overlayfs and leave .has-mount-program = true for good: every later run died with "fuse: device not found" (a real box)
-        for label, key in (("no such path", "stale"), ("not a character device", "dir_not_dev")):
-            with self.subTest(label):
-                exists, _, seen, log, _ = self._res[key]
-                self.assertFalse(exists)
-                self.assertEqual(seen, "no", "the marker must be gone when the service starts")
-                self.assertIn("removed the stale marker", log)
+        exists, _, seen, log, _ = self._res["stale"]       # no such path
+        self.assertFalse(exists)
+        self.assertEqual(seen, "no", "the marker must be gone when the service starts")
+        self.assertIn("removed the stale marker", log)
+        # what else is no usable device: a folder; /dev/null is a character device the agent can open
+        for path, rc in ((os.path.dirname(ENTRYPOINT), 1), ("/nonexistent-fuse", 1), ("/dev/null", 0)):
+            with self.subTest(path):
+                self.assertEqual(call("fuse_usable", SWARMBOX_TEST_FUSE=path).returncode, rc)
 
     def test_a_usable_fuse_device_or_a_marker_that_says_false_leaves_the_marker_alone(self):
         for label, key, content in (("usable fuse", "usable_fuse", "true"), ("marker false", "marker_false", "false")):
@@ -276,35 +258,26 @@ class PodmanServiceFolders(ServeCase):
             c.stop(p)
             return res
 
-        def s_shared_fs(c):
-            with open(os.path.join(c.fake, "stat"), "w") as f:
-                f.write('#!/bin/sh\ncase "$*" in "-f -c %T "*) echo fuse ;; *) exec /usr/bin/stat "$@" ;; esac\n')
-            os.chmod(os.path.join(c.fake, "stat"), 0o755)
-            p = c.run_ready()
-            res = c.serve_log()
-            c.stop(p)
-            return res
-
-        tasks = {"no_sock": s_no_sock, "shared_fs": s_shared_fs}
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            cls._res = {k: cls._run_scenario(fn) for k, fn in tasks.items()}
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=len(tasks)) as ex:
-                futs = {k: ex.submit(cls._run_scenario, fn) for k, fn in tasks.items()}
-                cls._res = {k: f.result() for k, f in futs.items()}
+        cls._no_sock = cls._run_scenario(s_no_sock)
 
     def setUp(self):
         pass
 
     def test_a_state_folder_that_cannot_hold_a_socket_gets_the_service_on_the_box_disk(self):
         # a Mac: the workspace is a virtiofs share, a stale podman.sock in it cannot be seen or removed and Podman cannot bind there ("operation not supported")
-        fb, log, calls = self._res["no_sock"]
+        fb, log, calls = self._no_sock
         self.assertIn("cannot hold a unix socket", log)
         self.assertTrue([c for c in calls if c.startswith("podman system service") and fb in c], calls)
 
     def test_a_state_folder_on_a_shared_file_system_gets_the_service_on_the_box_disk(self):
         # the bind probe passes on virtiofs; what fails is a stale socket from an earlier run. The file system type decides, whatever the probe says.
-        self.assertIn("cannot hold a unix socket", self._res["shared_fs"])
+        d = tempfile.mkdtemp(prefix="serve-test-")
+        self.addCleanup(shutil.rmtree, d, True)
+        write_exec(os.path.join(d, "stat"), '#!/bin/sh\n[ "$*" = "-f -c %T $STATE" ] && echo "$FS"\n')
+        for fs, rc in (("fuse", 1), ("virtiofs", 1), ("9p", 1), ("ext2/ext3", 0)):
+            with self.subTest(fs):
+                p = call("socket_works_in", d, PATH=d + ":/usr/bin:/bin", STATE=d, FS=fs, SB_PODMAN_SOCK=os.path.join(d, "podman.sock"))
+                self.assertEqual((p.returncode, p.stderr), (rc, ""))
 
 
 class PodmanOnDemand(ServeCase):
@@ -316,100 +289,79 @@ class PodmanOnDemand(ServeCase):
         sockact = os.path.join(os.path.dirname(ENTRYPOINT), "scripts", "swarmbox-sockact.py")
         write_exec(os.path.join(self.fake, "swarmbox-sockact"), '#!/bin/sh\necho "swarmbox-sockact $*" >> "$FAKE_DIR/calls.log"\nexec %s -S %s "$@"\n' % (sys.executable, sockact))
 
-    def test_the_check_starts_the_activated_service_and_a_stop_ends_both(self):
+    def test_the_check_starts_the_activated_service_a_mode_chosen_applies_at_once_and_a_stop_ends_it(self):
         p = self.run_ready()
         self.assertEqual(self.marker(), "ok", self.serve_log())
         calls = self.calls()
         self.assertTrue([c for c in calls if c.startswith("swarmbox-sockact ") and c.endswith("podman system service --time=120")], calls)
-        self.assertEqual(read(os.path.join(self.fake, "service.activated")), "yes", "the service got the socket as fd 3")
+        self.assertTrue(wait_for(lambda: read(os.path.join(self.fake, "service.activated")) == "yes", 10), "the service got the socket as fd 3")
         svc = int(read(os.path.join(self.fake, "service.pid")))
-        self.assertEqual(self.stop(p), 143)
-        self.assertTrue(wait_for(lambda: not alive(svc), 10), "the service ends with the box")
-
-    def test_the_mode_chosen_while_the_box_runs_applies_at_once(self):
-        # what `swarmbox-podman api always` does: podman.json, then USR1 to the supervisor of the service
-        p = self.run_ready()
+        # the mode chosen while the box runs applies at once: what `swarmbox-podman api always` does, podman.json, then USR1 to the supervisor of the service
         sup = int(read(os.path.join(self.run_dir, "podman-supervisor.pid")).strip())
         os.makedirs(os.path.join(self.home, ".config", "swarmbox"), exist_ok=True)
         put(os.path.join(self.home, ".config", "swarmbox", "podman.json"), '{"api": "always"}')
         os.kill(sup, signal.SIGUSR1)
         self.assertTrue(wait_for(lambda: [c for c in self.calls() if c.startswith("podman system service --time=0 unix://")], 10), self.calls())
         self.assertTrue(wait_for(lambda: os.path.exists(os.path.join(self.state, "podman.sock")), 10), "the service listens again")
-        self.stop(p)
+        self.assertTrue(wait_for(lambda: not alive(svc), 10), "the activated service went with its activator")
+        svc = int(wait_for(lambda: read(os.path.join(self.fake, "service.pid")) not in ("", str(svc)) and read(os.path.join(self.fake, "service.pid")), 10))
+        self.assertEqual(self.stop(p), 143)
+        self.assertTrue(wait_for(lambda: not alive(svc), 10), "the service ends with the box")
 
-    def test_podman_idle_0_runs_the_service_for_ever(self):
+    def test_podman_idle_0_runs_the_service_for_ever_and_sigint_gives_130_promptly(self):
         p = self.run_ready(SWARMBOX_PODMAN_IDLE="0")
         self.assertEqual(self.marker(), "ok")
         calls = self.calls()
         self.assertFalse([c for c in calls if c.startswith("swarmbox-sockact")], calls)
         self.assertTrue([c for c in calls if c.startswith("podman system service --time=0 unix://")], calls)
-        self.stop(p)
+        self.assertTrue(wait_for(lambda: self.at_rest(p), 20), "it never came to rest")   # not part of the stop itself
+        t0 = time.monotonic()
+        os.kill(p.pid, signal.SIGINT)
+        p.wait(timeout=60)
+        self.assertEqual(p.returncode, 130)
+        # a stop that waits for a child takes the 10 s of the container's grace; this one took up to 0.23 s under 48 busy processes
+        # with 8 copies at once (SIGINT_LIMIT is over 20 times that)
+        self.assertLess(time.monotonic() - t0, SIGINT_LIMIT)
 
 
 class WarnSteps(ServeCase):
     """Steps 4 to 10: failure writes a health line and continues (W); the marker carries the count."""
 
     @classmethod
-    def _run_warn(cls, setup):
-        c = ServeCase()
-        c.setUp()
-        try:
-            setup(c)
-            p = c.run_ready(SWARMBOX_TEST_HC_WAIT_SLEEP="0")
-            gateway_ok = wait_for(lambda: any(x.startswith("swarmbox-gateway ") for x in c.calls()), 10, 0.01)
-            res = (c.marker(), c.health_lines(), gateway_ok)
-            c.stop(p)
-            return res
-        finally:
-            c.doCleanups()
-
-    @classmethod
-    def _run_with(cls):
-        c = ServeCase()
-        c.setUp()
-        try:
-            put(os.path.join(c.fake, "swarmbox-addon.startup.out"), "sync-failed\nfailed opencode\n")
-            put(os.path.join(c.fake, "swarmbox-addon.refresh.out"), "failed codex\nupdated opencode 1.0 1.1\n")
-            p = c.run_ready(SWARMBOX_WITH="claude, opencode")
-            done = wait_for(lambda: len(c.health_lines()) >= 3, 10, 0.01)
-            calls, lines = c.calls(), c.health_lines()
-            c.stop(p)
-            return done, calls, lines
-        finally:
-            c.doCleanups()
-
-    @classmethod
     def setUpClass(cls):
-        # the three W failures in one start: each is its own line, and serve goes on past every one of them
-        def fail_all(c):
-            put(os.path.join(c.fake, "swarmbox-pubkey.exit"), "1")   # step 5 ssh key
-            put(os.path.join(c.fake, "service.mode"), "fail")        # step 8 service
-            put(os.path.join(c.fake, "hc.exit"), "1")                # step 9 herdr-core
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            cls._warn_res = cls._run_warn(fail_all)
-            cls._with_res = cls._run_with()
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
-                f_warn = ex.submit(cls._run_warn, fail_all)
-                f_with = ex.submit(cls._run_with)
-                cls._warn_res = f_warn.result()
-                cls._with_res = f_with.result()
+        # every W failure in one start: each is its own line, and serve goes on past every one of them
+        c = ServeCase()
+        c.setUp()
+        cls.addClassCleanup(c.doCleanups)
+        put(os.path.join(c.fake, "swarmbox-pubkey.exit"), "1")   # step 5 ssh key
+        put(os.path.join(c.fake, "service.mode"), "fail")        # step 8 service
+        put(os.path.join(c.fake, "hc.exit"), "1")                # step 9 herdr-core
+        put(os.path.join(c.fake, "swarmbox-addon.startup.out"), "sync-failed\nfailed opencode\n")       # step 12
+        put(os.path.join(c.fake, "swarmbox-addon.refresh.out"), "failed codex\nupdated opencode 1.0 1.1\n")
+        # serve looks for the service 20 times in its second; the first look here lasts until the supervisor of the failed service gave up (whose
+        # line serve then takes away, as one step is one line), the others no time at all
+        write_exec(os.path.join(c.fake, "sleep"), '#!/bin/sh\n[ "$1" = 0.050 ] || exec /bin/sleep "$@"\n'
+                   'n=0; while [ "$n" -lt 500 ] && ! grep -q "Podman service keeps crashing" "%s"; do n=$((n + 1)); /bin/sleep 0.01; done\n' % c.health)
+        p = c.run_ready(SWARMBOX_WITH="claude, opencode", SWARMBOX_TEST_HC_WAIT_SLEEP="0", SWARMBOX_TEST_POLL_HZ="20", SWARMBOX_TEST_SERVICE_WAIT="1")
+        # the gateway is started by its supervisor in the background, about when the marker appears: wait for the call
+        cls.gateway_ok = wait_for(lambda: any(x.startswith("swarmbox-gateway ") for x in c.calls()), 10, 0.01)
+        cls.done = wait_for(lambda: len(c.health_lines()) >= 6, 10, 0.01)
+        cls.marker_, cls.lines, cls.calls_ = c.marker(), c.health_lines(), c.calls()
+        c.stop(p)
 
     def setUp(self):
         pass
 
     def test_each_w_step_failure_is_one_health_line_and_serve_continues(self):
-        marker, lines, gateway_ok = self._warn_res
-        self.assertEqual(marker, "warnings=3")
-        self.assertEqual(len(lines), 3, lines)
+        self.assertEqual(self.marker_, "warnings=3", "those before the marker")
+        self.assertEqual(len(self.lines), 6, self.lines)
         for label, word in (("step 5 ssh key", "ssh"), ("step 8 service", "podman"), ("step 9 herdr-core", "herdr")):
             with self.subTest(label):
-                self.assertEqual(len([l for l in lines if word in l.lower()]), 1, lines)
-        # the gateway is started by its supervisor in the background, about when the marker appears: wait for the call
-        self.assertTrue(gateway_ok, "the gateway must still start")
+                self.assertEqual(len([l for l in self.lines[:3] if word in l.lower()]), 1, self.lines)
+        self.assertTrue(self.gateway_ok, "the gateway must still start")
 
     def test_the_record_is_planned_before_the_marker_and_the_installs_run_after_it(self):
-        done, calls, _ = self._with_res
+        calls = self.calls_
         rec = os.path.join("run", "addons.json")
         starts = [c for c in calls if c.startswith("swarmbox-addon startup ")]
         self.assertEqual(len(starts), 2, calls)
@@ -419,8 +371,8 @@ class WarnSteps(ServeCase):
         self.assertIn("startup --status saw-ready", calls)
 
     def test_a_failed_install_sync_or_refresh_of_step_12_is_one_health_line_each(self):
-        done, _, lines = self._with_res
-        self.assertTrue(done, lines)
+        self.assertTrue(self.done, self.lines)
+        lines = self.lines[3:]
         self.assertEqual(len(lines), 3, lines)
         self.assertTrue(any("installing opencode failed" in l for l in lines), lines)
         self.assertTrue(any("updating an addon to the version of this image failed" in l for l in lines), lines)
@@ -460,8 +412,8 @@ class Supervisor(ServeCase):
         os.kill(self.sup_pid(), signal.SIGUSR1)
         self.assertTrue(wait_for(lambda: self.starts() == 6, 5, 0.01), "the gateway was not restarted")
         self.assertTrue(wait_for(lambda: not any("keeps crashing" in l for l in self.health_lines()), 3, 0.01), self.health_lines())
-        self.assertTrue(wait_for(lambda: read(os.path.join(self.fake, "gateway.pid")).strip().isdigit(), 3, 0.01), "gateway.pid was not written")
-        self.assertTrue(alive(int(read(os.path.join(self.fake, "gateway.pid")).strip())))
+        # the number of the one that crashed last is there until the new one writes its own
+        self.assertTrue(wait_for(lambda: alive(int(read(os.path.join(self.fake, "gateway.pid")).strip() or 0)), 3, 0.01), "it does not run")
         # the count was reset: five more quick exits are needed before it gives up again
         put(os.path.join(self.fake, "gateway.mode"), "crash")
         os.kill(self.sup_pid(), signal.SIGUSR1)
@@ -482,15 +434,20 @@ class Supervisor(ServeCase):
         self.stop(p)
 
     def test_a_killed_service_is_started_again_with_the_backoff(self):
-        # the real backoff (scale 1: the first retry is "1 s"), with a second of 250 ms
-        p = self.run_ready(SWARMBOX_TEST_BACKOFF_SCALE="1", SWARMBOX_TEST_BACKOFF_MS="250")
+        # the real backoff (scale 1: the first retry is "1 s"), with a second of 50 ms; the next one is twice that
+        p = self.run_ready(SWARMBOX_TEST_BACKOFF_SCALE="1", SWARMBOX_TEST_BACKOFF_MS="50")
         pid = int(wait_for(lambda: read(os.path.join(self.fake, "gateway.pid")).strip(), 10, 0.01))
         t0 = time.time()
         os.kill(pid, signal.SIGKILL)
         self.assertTrue(wait_for(lambda: self.starts() == 2, 5, 0.01), "it was not restarted")
-        self.assertGreaterEqual(time.time() - t0, 0.9 * 0.25, "the first retry is after 1 s")
+        self.assertGreaterEqual(time.time() - t0, 0.9 * 0.05, "the first retry is after 1 s")
         self.assertIn("gateway exited; restarting in 1 s", self.serve_log())
         self.assertRegex(read(os.path.join(self.state, "gateway.log")), r"supervisor\[\d+\]: gateway exited \(code -, signal KILL\) after \d+ s; restart 1 in the last hour\n")
+        again = lambda: read(os.path.join(self.fake, "gateway.pid")).strip()
+        self.assertTrue(wait_for(lambda: again() not in ("", str(pid)), 5, 0.01))
+        os.kill(int(again()), signal.SIGKILL)
+        self.assertTrue(wait_for(lambda: self.starts() == 3, 5, 0.01), "it was not restarted")
+        self.assertIn("gateway exited; restarting in 2 s", self.serve_log())
         self.stop(p)
 
 

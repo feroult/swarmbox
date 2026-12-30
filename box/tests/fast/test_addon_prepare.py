@@ -63,7 +63,7 @@ class Base(unittest.TestCase):
         self.addons = os.path.join(self.home, ".local", "share", "swarmbox", "addons")
 
     def addon(self, *args, **extra):
-        e = {"PATH": "/usr/bin:/bin", "HOME": self.home, "TMPDIR": self.tmp, "SWARMBOX_TEST_LIB": LIB,
+        e = {"PATH": "/usr/bin:/bin", "HOME": self.home, "TMPDIR": self.tmp, "SWARMBOX_BIN_DIR": "/nonexistent", "SWARMBOX_TEST_LIB": LIB,
              "SWARMBOX_TEST_IMAGE_ADDONS": self.image, "SWARMBOX_TEST_USER_ADDONS": self.user,
              "SWARMBOX_TEST_HOST_DIR": os.path.join(self.base, "host"),
              "SWARMBOX_TEST_LOCK": os.path.join(self.base, "run", "addons.lock"), "SWARMBOX_TEST_ARCH": "amd64",

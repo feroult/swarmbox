@@ -132,9 +132,9 @@ class Runner(unittest.TestCase):
     def test_shuffle_prints_its_seed_and_the_same_seed_gives_the_same_order(self):
         tmp, env = fake_tests({"test_%s.py" % c: GOOD for c in "abcdef"})
         self.addCleanup(shutil.rmtree, tmp, True)
-        first = run_inproc("fast", "-j", "1", "--shuffle", "7", env=env).stdout
+        first = run_inproc("fast", "-v", "-j", "1", "--shuffle", "7", env=env).stdout
         self.assertIn("shuffle seed 7", first)
-        again = run_inproc("fast", "-j", "1", "--shuffle", "7", env=env).stdout
+        again = run_inproc("fast", "-v", "-j", "1", "--shuffle", "7", env=env).stdout
         order = lambda t: [l.split()[0] for l in t.splitlines() if l.endswith("s") and " OK " in l]  # noqa: E731
         self.assertEqual(len(order(first)), 6)
         self.assertEqual(order(first), order(again))
@@ -152,16 +152,28 @@ class Runner(unittest.TestCase):
         p = run_inproc("--only", "test_good.py,test_probe_missing.py", env=env)
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
         self.assertIn("test_probe_missing.py", p.stderr)
-        p = run_inproc("--only", "test_good.py", "--werror", env=env)
+        # compact by default: no per-file OK line, concise summary only
+        p_compact = run_inproc("--only", "test_good.py", "--werror", env=env)
+        self.assertEqual(p_compact.returncode, 0, p_compact.stdout + p_compact.stderr)
+        self.assertNotIn("test_good.py OK", p_compact.stdout)
+        self.assertRegex(p_compact.stdout, r"(?m)^TOTAL 1 files, (\d+) tests, 0 failed files")
+        self.assertNotIn("slowest files:", p_compact.stdout)
+        # --timings shows slowest files; -v / SWARMBOX_TEST_VERBOSE=1 shows per-file OK lines
+        p_timings = run_inproc("--only", "fast/test_good.py", "--timings", env=env)
+        self.assertEqual(p_timings.returncode, 0, p_timings.stdout + p_timings.stderr)
+        self.assertIn("slowest files:", p_timings.stdout)
+        p = run_inproc("--only", "test_good.py", "-v", "--werror", env=env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertRegex(p.stdout, r"(?m)^test_good\.py OK \d+ tests, \d+ skipped, [\d.]+ s$")
+        self.assertRegex(p.stdout, r"(?m)^fast/test_good\.py OK \d+ tests, \d+ skipped, [\d.]+ s$")
         self.assertRegex(p.stdout, r"(?m)^TOTAL 1 files, (\d+) tests, 0 failed files")
         self.assertIn("slowest files:", p.stdout)
         self.assertNotIn("test_other.py", p.stdout)
+        p_env_v = run_inproc("--only", "test_good.py", env=dict(env, SWARMBOX_TEST_VERBOSE="1"))
+        self.assertRegex(p_env_v.stdout, r"(?m)^fast/test_good\.py OK 1 tests")
         self.assertEqual(run_inproc("slow", "--only", "test_good.py", env=env).returncode, 2, "test_good.py is not a slow test")
-        p = run_inproc("--only", "test_good.py", "--repeat", "2", env=env)
+        p = run_inproc("--only", "test_good.py", "-v", "--repeat", "2", env=env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertEqual(len(re.findall(r"(?m)^test_good\.py OK", p.stdout)), 2)
+        self.assertEqual(len(re.findall(r"(?m)^fast/test_good\.py OK", p.stdout)), 2)
         self.assertIn("TOTAL 2 runs", p.stdout)
 
     def test_a_failing_file_makes_the_runner_fail_and_files_run_in_parallel(self):
@@ -170,13 +182,30 @@ class Runner(unittest.TestCase):
         for j in ("1", "2"):
             p = run_inproc("-j", j, env=env)
             self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
-            self.assertRegex(p.stdout, r"(?m)^test_bad\.py FAIL")
-            self.assertRegex(p.stdout, r"(?m)^test_good\.py OK 1 tests")
+            self.assertRegex(p.stdout, r"(?m)^fast/test_bad\.py FAIL")
+            self.assertIn("    rerun: sh tests/run.sh --only fast/test_bad.py", p.stdout)
+            self.assertNotIn("test_good.py OK", p.stdout)
             self.assertRegex(p.stdout, r"TOTAL 2 files, 2 tests, 1 failed files")
-        p = run_inproc("--github", env=env)
-        self.assertIn("::error title=test_bad.py failed::", p.stdout)
-        # the default -j is the CPUs up to 8 (an explicit -j may be larger)
-        self.assertIn("-j %d)" % min(os.cpu_count() or 2, 8), p.stdout)
+        p = run_inproc("-v", "--github", env=env)
+        self.assertRegex(p.stdout, r"(?m)^fast/test_good\.py OK 1 tests")
+        self.assertIn("::error title=fast/test_bad.py failed::", p.stdout)
+        # the default -j is the CPUs up to MAX_DEFAULT_JOBS (an explicit -j may be larger)
+        self.assertIn("-j %d)" % min(os.cpu_count() or 2, runner_mod.MAX_DEFAULT_JOBS), p.stdout)
+
+    def test_failure_output_extracts_actionable_block_beyond_15_lines(self):
+        verbose_fail = (
+            "import unittest\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_x(self):\n"
+            "        self.fail('ROOT_CAUSE_MARKER\\n' + '\\n'.join('detail %d' % i for i in range(25)))\n"
+            "unittest.main()\n"
+        )
+        tmp, env = fake_tests({"test_long_fail.py": verbose_fail})
+        self.addCleanup(shutil.rmtree, tmp, True)
+        p = run_inproc(env=env)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("ROOT_CAUSE_MARKER", p.stdout, "failure extraction must preserve the first FAIL header, not only the last 15 lines")
+        self.assertIn("    rerun: sh tests/run.sh --only fast/test_long_fail.py", p.stdout)
 
     def test_a_file_gets_no_terminal_and_the_terminal_of_the_runner_is_left_as_it_was(self):
         """A file once started a full-screen panel on the developer's terminal and left it in raw mode (the lines of the output no longer returned to
@@ -210,7 +239,7 @@ class Runner(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         p = run_inproc("--timeout", "0.05", env=env)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
-        self.assertRegex(p.stdout, r"(?m)^test_hang\.py FAIL")
+        self.assertRegex(p.stdout, r"(?m)^fast/test_hang\.py FAIL")
         self.assertIn("time limit", p.stdout)
 
     def test_multi_class_file_shards_safely_and_respects_module_hooks(self):
@@ -233,13 +262,37 @@ class Runner(unittest.TestCase):
         )
         folder, env = fake_tests({"test_sharded.py": sharded, "test_hooked.py": hooked})
         self.addCleanup(shutil.rmtree, folder, True)
-        p = run_inproc("-j", "4", env=env)
+        p = run_inproc("-v", "-j", "4", env=env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertRegex(p.stdout, r"(?m)^test_sharded\.py OK 3 tests, 1 skipped, [\d.]+ s$")
-        self.assertRegex(p.stdout, r"(?m)^test_hooked\.py OK 2 tests, 0 skipped, [\d.]+ s$")
+        self.assertRegex(p.stdout, r"(?m)^fast/test_sharded\.py OK 3 tests, 1 skipped, [\d.]+ s$")
+        self.assertRegex(p.stdout, r"(?m)^fast/test_hooked\.py OK 2 tests, 0 skipped, [\d.]+ s$")
         self.assertRegex(p.stdout, r"TOTAL 2 files, 5 tests, 0 failed files")
         with open(hook_file) as f:
             self.assertEqual(f.read(), "x", "setUpModule must run once, not once per class")
+
+    def test_aggregate_shards_sums_active_work_without_queue_gap_inflation(self):
+        shards = [
+            {"file": "fast/test_x.py", "rc": 0, "timeout": False, "ran": 3, "skipped": 0, "skips": {},
+             "secs": 0.6, "reaped": 0, "text": "ok", "start": 100.0, "end": 100.6},
+            {"file": "fast/test_x.py", "rc": 0, "timeout": False, "ran": 2, "skipped": 0, "skips": {},
+             "secs": 0.4, "reaped": 0, "text": "ok", "start": 135.0, "end": 135.4},
+        ]
+        agg = runner_mod._aggregate_shards("fast/test_x.py", shards)
+        self.assertEqual(agg["secs"], 0.6, "queue gap between shards must not inflate duration")
+        self.assertEqual(agg["shard_max"], 0.6)
+        self.assertEqual(agg["work_secs"], 1.0)
+        self.assertEqual(agg["shards"], 2)
+        self.assertEqual(agg["ran"], 5)
+        # A bloated 20s file sharded into 10 x 2.0s shards is STILL caught by over_budget
+        bloated = [
+            {"file": "fast/test_bloated.py", "rc": 0, "timeout": False, "ran": 1, "skipped": 0, "skips": {},
+             "secs": 2.0, "reaped": 0, "text": "ok", "start": float(i), "end": float(i + 2)}
+            for i in range(10)
+        ]
+        agg_bloated = runner_mod._aggregate_shards("fast/test_bloated.py", bloated)
+        self.assertEqual(agg_bloated["work_secs"], 20.0)
+        ob = runner_mod.over_budget([agg, agg_bloated])
+        self.assertEqual([x[0] for x in ob], ["test_bloated.py"])
 
     @unittest.skipUnless(runner_mod.USE_FORK, "the reasons are collected in the forked child (Linux)")
     def test_skip_reasons_per_file_a_skipped_total_and_the_files_that_ran_nothing(self):
@@ -258,24 +311,29 @@ class Runner(unittest.TestCase):
                 "        raise unittest.SkipTest('no podman here')\n    def test_x(self): pass\nunittest.main()\n")
         folder, env = fake_tests({"test_reasons.py": reasons, "test_none.py": none, "test_good.py": GOOD})
         self.addCleanup(shutil.rmtree, folder, True)
-        p = run_inproc("-j", "4", env=env)
+        p = run_inproc("-v", "-j", "4", env=env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertRegex(p.stdout, r"(?m)^test_reasons\.py OK 5 tests, 3 skipped, [\d.]+ s\n    skipped 2: needs the image\n"
+        self.assertRegex(p.stdout, r"(?m)^fast/test_reasons\.py OK 5 tests, 3 skipped, [\d.]+ s\n    skipped 2: needs the image\n"
                                    r"    skipped 1: one more reason\n")
-        self.assertRegex(p.stdout, r"(?m)^test_none\.py OK 0 tests, 1 skipped, [\d.]+ s\n    skipped 1: no podman here\n")
+        self.assertRegex(p.stdout, r"(?m)^fast/test_none\.py OK 0 tests, 1 skipped, [\d.]+ s\n    skipped 1: no podman here\n")
         self.assertRegex(p.stdout, r"(?m)^SKIPPED 4 of 6 tests$")
         self.assertEqual(re.findall(r"(?m)^ran nothing: .*$", p.stdout), ["ran nothing: test_none.py (1 skipped)"])
         self.assertNotIn("reap_run: skips", p.stdout)
+        # compact mode still summarizes skip reasons and ran-nothing
+        p_compact = run_inproc("-j", "4", env=env)
+        self.assertRegex(p_compact.stdout, r"(?m)^SKIPPED 4 of 6 tests\n    skipped 2: needs the image\n")
+        self.assertEqual(re.findall(r"(?m)^ran nothing: .*$", p_compact.stdout), ["ran nothing: test_none.py (1 skipped)"])
 
     def test_a_fast_file_over_its_time_is_named_and_far_over_it_fails(self):
-        nap = "import time, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        time.sleep(0.3)\nunittest.main()\n"
-        folder, env = fake_tests({"test_nap.py": nap, "test_chat_engine.py": nap})
+        known = sorted(f for f in runner_mod.push_tier()[0] if f.endswith(".py"))[0]
+        nap = "import time, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        time.sleep(0.06)\nunittest.main()\n"
+        folder, env = fake_tests({"test_nap.py": nap, known: nap})
         self.addCleanup(shutil.rmtree, folder, True)
-        for budget, code in ((60, 0), (0.2, 0), (0.02, 1)):
+        for budget, code in ((60, 0), (0.05, 0), (0.001, 1)):
             with mock.patch.object(runner_mod, "BUDGET_S", budget), mock.patch.object(runner_mod, "OVER_BUDGET", 10):
                 p = run_inproc(env=env)
             self.assertEqual([p.returncode, "test_nap.py took" in p.stdout], [code, budget < 1], p.stdout)
-            self.assertNotIn("test_chat_engine.py took", p.stdout, "it is in the list of today's slow files")
+            self.assertNotIn("%s took" % known, p.stdout, "it waits for the push: it is not held to the time of a commit")
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "reap_run adopts orphans with a Linux child subreaper (prctl)")
     def test_orphans_left_by_a_file_are_killed_and_counted(self):
@@ -289,11 +347,44 @@ class Runner(unittest.TestCase):
         self.addCleanup(shutil.rmtree, folder, True)
         p = run_inproc(env=env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertRegex(p.stdout, r"(?m)^test_leak\.py OK 1 tests, 0 skipped, [\d.]+ s, reaped 1$")
+        self.assertRegex(p.stdout, r"(?m)^fast/test_leak\.py OK 1 tests, 0 skipped, [\d.]+ s, reaped 1$")
         with open(pidfile) as f:
             pid = int(f.read())
         self.addCleanup(lambda: os.path.exists("/proc/%d" % pid) and os.kill(pid, 9))
         self.assertFalse(os.path.exists("/proc/%d" % pid) and "sleep" in open("/proc/%d/cmdline" % pid).read())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "reap_run adopts orphans with a Linux child subreaper (prctl)")
+    def test_what_a_killed_unit_started_in_a_session_of_its_own_ends_with_the_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "fast"))
+            note = os.path.join(d, "pid")
+            with open(os.path.join(d, "fast", "test_a.py"), "w") as f:
+                f.write("import subprocess, time, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n"
+                        "        p = subprocess.Popen(['sleep', '60'], start_new_session=True)\n        open(%r, 'w').write(str(p.pid))\n        time.sleep(60)\nunittest.main()\n" % note)
+            with open(os.path.join(d, "fast", "test_b.py"), "w") as f:
+                f.write("import os, time, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n"
+                        "        while not (os.path.exists(%r) and open(%r).read()): time.sleep(0.01)\n        self.fail('no')\nunittest.main()\n" % (note, note))
+            r = run("fast", "--fail-fast", "-j", "2", env=dict(os.environ, SWARMBOX_TESTS_DIR=d))
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            with open(note) as f:
+                pid = int(f.read())
+            self.addCleanup(lambda: os.path.exists("/proc/%d" % pid) and os.kill(pid, 9))
+            self.assertFalse(os.path.exists("/proc/%d" % pid))
+
+    def test_a_dead_orphan_is_collected_while_the_tests_run(self):
+        # one that waits to be collected is a member of its group still: whoever waits for the group to be gone waited for its whole limit
+        orphan = ("import os, subprocess, time, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n"
+                  "        pid = int(subprocess.check_output(['sh', '-c', 'sleep 0.05 > /dev/null & echo $!']))\n"
+                  "        end = time.monotonic() + 10\n"
+                  "        while os.path.exists('/proc/%d' % pid):\n"
+                  "            self.assertLess(time.monotonic(), end)\n"
+                  "            time.sleep(0.01)\nunittest.main()\n")
+        folder, env = fake_tests({"test_orphan.py": orphan})
+        self.addCleanup(shutil.rmtree, folder, True)
+        for args, more in ((("-j", "1"), {}), (("-j", "1"), {"SWARMBOX_RUNNER_SUBPROCESS": "1"})):     # forked, and through reap_run.py
+            p = run_inproc(*args, env=dict(env, **more))
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            self.assertNotIn("reaped", p.stdout)
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "reap_run lists the children of a process in /proc (Linux)")
     def test_a_leaked_process_that_is_slow_to_die_is_counted_once(self):
@@ -335,9 +426,33 @@ class Runner(unittest.TestCase):
         self.assertEqual([m for m in runner_mod.PREIMPORT if m.split(".")[0] not in std], [])
         self.assertIn("unittest", runner_mod.PREIMPORT)
 
-    def test_commit_and_smoke_are_aliases_for_fast_and_slow(self):
-        self.assertEqual(run_inproc("commit", "--list").stdout.split(), on_disk("fast"))
-        self.assertEqual(run_inproc("smoke", "--list").stdout.split(), on_disk("slow"))
+    def test_commit_is_fast_without_what_waits_for_the_push(self):
+        files, classes = runner_mod.push_tier()
+        self.assertEqual(run_inproc("commit", "--list").stdout.split(), [f for f in on_disk("fast") if os.path.basename(f) not in files])
+        self.assertFalse(files & set(classes), "a file that waits whole needs no class")
+        self.assertEqual(run_inproc("smoke", "--list").stdout.split(), on_disk("slow"), "smoke is slow")
+
+    def test_a_class_that_waits_for_the_push_runs_with_fast_and_in_its_area_but_not_at_a_commit(self):
+        two = ("import unittest\nclass Quick(unittest.TestCase):\n    def test_q(self):\n        print('ran quick')\n"
+               "class Long(unittest.TestCase):\n    def test_l(self):\n        self.fail('ran long')\nunittest.main()\n")
+        folder, env = fake_tests({"test_two.py": two, "test_whole.py": BAD, "test_good.py": GOOD})
+        self.addCleanup(shutil.rmtree, folder, True)
+        listed = os.path.join(folder, "push.list")
+        with open(listed, "w") as f:
+            f.write("# a comment\ntest_whole.py   # all of it\ntest_two.py::Long\n")
+        times = os.path.join(folder, "times.json")
+        with mock.patch.object(runner_mod, "PUSH_LIST", listed):
+            for args in (("-j", "1"), ("-j", "4"), ("-j", "4"), ("--shuffle", "3")):      # the third has the durations of the one before
+                p = run_inproc("commit", *args, env=dict(env, SWARMBOX_TEST_TIMINGS=times))
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                self.assertRegex(p.stdout, r"(?m)^TOTAL 2 files, 2 tests, 0 failed files")
+                self.assertIn("commit: 1 files and 1 classes wait for the push", p.stdout)
+            p = run_inproc("fast", env=env)
+            self.assertRegex(p.stdout, r"(?m)^TOTAL 3 files, 4 tests, 2 failed files")
+            self.assertRegex(run_inproc("--only", "test_two.py", env=env).stdout, r"(?m)^TOTAL 1 files, 2 tests, 1 failed")
+            with open(listed, "w") as f:
+                f.write("test_two.py::Long\ntest_two.py::Quick\n")
+            self.assertEqual(run_inproc("commit", env=env).returncode, 2, "a file with no class left is named whole")
 
     def test_areas_are_valid_and_area_flag_selects_area_plus_guards(self):
         fast_basenames = set(os.path.basename(f) for f in on_disk("fast"))
@@ -381,7 +496,7 @@ class Runner(unittest.TestCase):
             elapsed = time.monotonic() - t0
             self.assertEqual(p.returncode, 1, "%s: %s" % (mode, p.stdout + p.stderr))
             self.assertLess(elapsed, 10.0, "%s: fail-fast took %.1fs" % (mode, elapsed))
-            self.assertRegex(p.stdout, r"(?m)^test_fail\.py FAIL")
+            self.assertRegex(p.stdout, r"(?m)^fast/test_fail\.py FAIL")
             self.assertNotIn("test_slow_b.py OK", p.stdout)
             self.assertNotIn("test_slow_a.py OK", p.stdout)
 
@@ -405,7 +520,7 @@ class Runner(unittest.TestCase):
         with mock.patch.object(runner_mod, "_exec_in_child", unscheduled):
             p = run_inproc("-j", "2", "--fail-fast", env=env)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
-        self.assertRegex(p.stdout, r"(?m)^test_fail\.py FAIL")
+        self.assertRegex(p.stdout, r"(?m)^fast/test_fail\.py FAIL")
         self.assertLess(time.monotonic() - t0, 10.0, p.stdout)
 
     def test_every_sysop_test_file_belongs_to_an_area(self):
@@ -420,6 +535,26 @@ class Runner(unittest.TestCase):
             selected, _, fallback = areas.resolve_changed([path], fast)
             self.assertFalse(fallback, path)
             self.assertIn("web/fast/test_sysop_labels.py", selected, path)
+
+    def test_loop_maps_mjs_tests_and_explicit_support_rules_without_full_fallback(self):
+        fast = on_disk("fast")
+        for rel, want in (
+            ("tests/fast/test_core_rules.mjs", "fast/test_core_rules.mjs"),
+            ("web/tests/fast/test_bots_panel.mjs", "web/fast/test_bots_panel.mjs"),
+        ):
+            selected, _, fallback = areas.resolve_changed([rel], fast)
+            self.assertFalse(fallback, rel)
+            self.assertEqual(selected, sorted(set([want] + ["fast/%s" % g for g in areas.GUARDS])), rel)
+        for rel, want in (
+            ("tests/support/core/kit.mjs", "fast/test_core_rules.mjs"),
+            ("tests/support/t3/kit.mjs", "fast/test_t3_rules.mjs"),
+            ("container/config/agent-notes.md", "fast/test_sysop_digest.py"),
+            ("container/addons/codex/install.sh", "fast/test_addon_codex.py"),
+        ):
+            selected, _, fallback = areas.resolve_changed([rel], fast)
+            self.assertFalse(fallback, rel)
+            self.assertIn(want, selected, rel)
+            self.assertLess(len(selected), len(fast), rel)
 
     def test_loop_clean_tree_domain_edit_test_edit_and_since(self):
         base_tests = {
@@ -457,15 +592,16 @@ class Runner(unittest.TestCase):
         with open(herdr_file, "w") as f:
             f.write("// v1\n")
 
-        # Direct test-file edit (untracked new test file): included directly + guards.
-        new_test = os.path.join(repo, "tests", "fast", "test_custom_feature.py")
-        with open(new_test, "w") as f:
-            f.write(GOOD)
-        listed = run_inproc("loop", "--list", env=env).stdout.split()
-        self.assertIn("fast/test_custom_feature.py", listed)
-        self.assertIn("fast/test_layout.py", listed)
-        self.assertNotIn("fast/test_stack.py", listed)
-        os.remove(new_test)
+        # Direct test-file edit (untracked new .py and .mjs test files): included directly + guards.
+        for fname, content in (("test_custom_feature.py", GOOD), ("test_custom_js.mjs", "import test from 'node:test';\ntest('ok', () => {});\n")):
+            new_test = os.path.join(repo, "tests", "fast", fname)
+            with open(new_test, "w") as f:
+                f.write(content)
+            listed = run_inproc("loop", "--list", env=env).stdout.split()
+            self.assertIn("fast/%s" % fname, listed, fname)
+            self.assertIn("fast/test_layout.py", listed, fname)
+            self.assertNotIn("fast/test_stack.py", listed, fname)
+            os.remove(new_test)
 
         # --since / --ref diffs against a git ref even when working tree is clean.
         with open(os.path.join(repo, "container", "scripts", "swarmbox-stack.py"), "w") as f:
@@ -481,7 +617,7 @@ class Runner(unittest.TestCase):
         self.assertNotIn("fast/test_herdr_backend.py", since_list)
         self.assertEqual(run_inproc("loop", "--since", "no-such-ref-xyz", env=env).returncode, 2)
 
-    def test_loop_falls_back_to_full_fast_on_shared_infra_and_unmapped_files(self):
+    def test_loop_falls_back_to_the_commit_suite_on_shared_infra_and_unmapped_files(self):
         base_tests = {
             "test_layout.py": GOOD,
             "test_dockerfile.py": GOOD,
@@ -499,7 +635,13 @@ class Runner(unittest.TestCase):
         }
         repo, env = fake_git_repo(base_tests, shared_files)
         self.addCleanup(shutil.rmtree, repo, True)
-        all_fast = sorted("fast/%s" % n for n in base_tests)
+        listed = os.path.join(repo, ".git", "push.list")
+        with open(listed, "w") as f:
+            f.write("test_worktree.py\n")
+        patcher = mock.patch.object(runner_mod, "PUSH_LIST", listed)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        at_commit = sorted("fast/%s" % n for n in base_tests if n != "test_worktree.py")
 
         for shared, orig in shared_files.items():
             p_abs = os.path.join(repo, shared)
@@ -508,11 +650,11 @@ class Runner(unittest.TestCase):
             p = run_inproc("loop", env=env)
             self.assertEqual(p.returncode, 0, "%s: %s" % (shared, p.stdout + p.stderr))
             self.assertIn("shared infra changed", p.stdout, shared)
-            self.assertEqual(run_inproc("loop", "--list", env=env).stdout.split(), all_fast, shared)
+            self.assertEqual(run_inproc("loop", "--list", env=env).stdout.split(), at_commit, shared)
             with open(p_abs, "w") as f:
                 f.write(orig)
 
-        # Unmapped production file also falls back safely to full fast suite.
+        # Unmapped production file also falls back safely to the commit suite.
         unmapped = os.path.join(repo, "container", "scripts", "brand_new_unmapped.py")
         os.makedirs(os.path.dirname(unmapped), exist_ok=True)
         with open(unmapped, "w") as f:
@@ -520,7 +662,25 @@ class Runner(unittest.TestCase):
         p = run_inproc("loop", env=env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("unmapped file changed", p.stdout)
-        self.assertEqual(run_inproc("loop", "--list", env=env).stdout.split(), all_fast)
+        self.assertEqual(run_inproc("loop", "--list", env=env).stdout.split(), at_commit)
+
+    def test_loop_runs_for_a_support_file_the_tests_that_stand_on_it(self):
+        folder = tempfile.mkdtemp(prefix="swarmbox-test-runner.")
+        self.addCleanup(shutil.rmtree, folder, True)
+        for rel, text in {
+            "support/world.py": "", "support/deep.py": "from world import World\n", "support/lonely.py": "",
+            "support/chat/kit.mjs": "", "support/core/kit.mjs": "", "support/core/engine.mjs": "import './kit.mjs';\n",
+            "fast/test_direct.py": "import os, world\n", "fast/test_through.py": "import deep\n", "fast/test_word.py": "# the world of a worldly test\n",
+            "fast/test_chat.mjs": "import '../support/chat/kit.mjs';\n", "fast/test_core.mjs": "import '../support/core/engine.mjs';\n",
+            "fast/test_joined.py": "KIT = os.path.join(HERE, 'support', 'core', 'kit.mjs')\nCASES = os.path.join(HERE, 'fixtures', 'stuck', name)\n",
+        }.items():
+            os.makedirs(os.path.dirname(os.path.join(folder, rel)), exist_ok=True)
+            with open(os.path.join(folder, rel), "w") as f:
+                f.write(text)
+        for path, users in (("world.py", ["test_direct.py", "test_through.py"]), ("lonely.py", []), ("chat/kit.mjs", ["test_chat.mjs"]),
+                            ("core/kit.mjs", ["test_core.mjs", "test_joined.py"]), ("fixtures/stuck/one.txt", ["test_joined.py"])):
+            got = [f for f in areas.users_of_support("tests/support/" + path, folder) if f.startswith("fast/")]
+            self.assertEqual(got, ["fast/" + u for u in users], path)
 
     def test_loop_implies_fail_fast_and_no_fail_fast_overrides_it(self):
         repo, env = fake_git_repo({
@@ -650,12 +810,57 @@ class Timings(unittest.TestCase):
         with open(path, "w") as f:
             json.dump({"version": runner_mod.TIMINGS_VERSION, "files": hist}, f)
         env["SWARMBOX_TEST_TIMINGS"] = path
-        p = run_inproc("-j", "4", env=env)
+        p = run_inproc("-v", "-j", "4", env=env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertRegex(p.stdout, r"(?m)^test_two\.py OK 4 tests, 0 skipped")
+        self.assertRegex(p.stdout, r"(?m)^fast/test_two\.py OK 4 tests, 0 skipped")
         self.assertRegex(p.stdout, r"TOTAL 2 files, 5 tests, 0 failed files")
         a = runner_mod.load_timings(path)["fast/test_two.py"]["classes"]["A"]
         self.assertEqual(sorted(a["tests"]), ["test_a1", "test_a2", "test_a3"], "the parts of a split class are put together again")
+
+    def test_sharding_threshold_is_capped_by_budget_even_in_large_suites(self):
+        folder, _ = fake_tests({"test_two.py": TWO_CLASSES, "test_small.py": GOOD})
+        self.addCleanup(shutil.rmtree, folder, True)
+        # Simulate a large suite (total=400s, jobs=8 -> total/jobs*0.5 = 25s >> BUDGET_S=2s).
+        # A 5s multi-class file must STILL shard because cap is bounded by BUDGET_S.
+        hist = {
+            "fast/test_two.py": {"import": 0.1, "classes": {
+                "A": {"setup": 0.0, "tests": {"test_a1": 1.0, "test_a2": 1.0, "test_a3": 1.0}},
+                "B": {"setup": 0.0, "tests": {"test_b": 2.0}}}},
+            "fast/test_small.py": {"import": 0.1, "classes": {"T": {"setup": 0.0, "tests": {"test_x": 395.0}}}},
+        }
+        old = runner_mod.TESTS
+        runner_mod.TESTS = folder
+        self.addCleanup(setattr, runner_mod, "TESTS", old)
+        units = runner_mod._plan_units(["fast/test_small.py", "fast/test_two.py"], 8, True, hist)
+        two_units = [u for u in units if u["file"] == "fast/test_two.py"]
+        self.assertGreater(len(two_units), 1, "a 5s file must shard even when total/jobs*0.5 exceeds it")
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_mjs_files_run_first_class_record_timings_and_trigger_ran_nothing(self):
+        js_ok = "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('works', () => { assert.equal(1, 1); });\n"
+        js_skip = "import test from 'node:test';\ntest('skipped', { skip: 'no browser' }, () => {});\n"
+        js_fail = "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('boom', () => { assert.equal(1, 2); });\n"
+        folder, env = fake_tests({"test_js_ok.mjs": js_ok, "test_js_skip.mjs": js_skip, "test_js_fail.mjs": js_fail})
+        self.addCleanup(shutil.rmtree, folder, True)
+        path = self.cache()
+        env["SWARMBOX_TEST_TIMINGS"] = path
+        p = run_inproc("-j", "2", env=env)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertRegex(p.stdout, r"(?m)^fast/test_js_fail\.mjs FAIL 1 tests, 0 skipped")
+        self.assertIn("    rerun: sh tests/run.sh --only fast/test_js_fail.mjs", p.stdout)
+        self.assertIn("ran nothing: test_js_skip.mjs (1 skipped)", p.stdout)
+        self.assertIn("skipped 1: no browser", p.stdout)
+        files = runner_mod.load_timings(path)
+        for name in ("fast/test_js_ok.mjs", "fast/test_js_skip.mjs", "fast/test_js_fail.mjs"):
+            self.assertIn(name, files)
+            self.assertIsInstance(files[name].get("total"), float)
+        # LPT scheduling uses recorded .mjs totals
+        hist = {"fast/test_js_ok.mjs": {"total": 4.5}, "fast/test_js_skip.mjs": {"total": 0.1}}
+        old = runner_mod.TESTS
+        runner_mod.TESTS = folder
+        self.addCleanup(setattr, runner_mod, "TESTS", old)
+        units = runner_mod._plan_units(["fast/test_js_skip.mjs", "fast/test_js_ok.mjs"], 2, True, hist)
+        self.assertEqual([u["file"] for u in units], ["fast/test_js_ok.mjs", "fast/test_js_skip.mjs"])
 
 
 if __name__ == "__main__":

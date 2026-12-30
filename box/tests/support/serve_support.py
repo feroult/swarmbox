@@ -6,6 +6,7 @@ comes first on PATH (the test refuses to run when hc or podman would resolve els
 comment of container/entrypoint.sh; they are never settings.
 """
 import os
+import re
 import shutil
 import signal
 import stat
@@ -45,6 +46,13 @@ def write_exec(path, text):
     with open(path, "w") as f:
         f.write(text)
     os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def shell_function(text, name):
+    """the text of the shell function `name` of a script (from `name() {` to the `}` that starts a line)"""
+    m = re.search(r"^%s\(\) \{\n.*?^\}\n" % re.escape(name), text, re.M | re.S)
+    assert m, name
+    return m.group(0)
 
 
 def _children(pid):
@@ -285,6 +293,11 @@ class ServeCase(unittest.TestCase):
         resets the inherited traps), and serve then waits for that subshell for ever: no box is stopped within milliseconds of its start, a test is."""
         own = _cmdline(p.pid)
         return all(_children(k) for k in _children(p.pid) if _cmdline(k) == own and alive(k))
+
+    def at_rest(self, p):
+        """settled(), and serve itself is in the wait it ends its start with. Before that, bash drops a SIGINT that comes while it waits for a command
+        in the foreground which then ends well (15 of 1280 under load; a SIGTERM, which is what `podman stop` sends, 0 of 1280)."""
+        return b"sleep\0infinity\0" in [_cmdline(k) for k in _children(p.pid)] and self.settled(p)
 
     def stop(self, p, sig=signal.SIGTERM):
         wait_for(lambda: self.settled(p), 5)   # best effort: a supervisor between two restarts has no child for a moment

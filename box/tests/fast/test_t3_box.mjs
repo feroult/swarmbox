@@ -1,6 +1,6 @@
 // The sessions of the box in T3 Code: the bridge between the real core, with the real Chat engine and a fake agent, and a T3 that behaves as the real
 // one (tests/support/t3). What is written on either side is on the other once.
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { answering, doing, opening, say } from '../support/core/kit.mjs';
 import { boxAndT3 } from '../support/t3/box.mjs';
 import { assert, sleep, texts, tools, until } from '../support/t3/kit.mjs';
@@ -10,7 +10,7 @@ const { C, E, W, api, t3, open, said, sessions, begin } = await boxAndT3(async (
   await until(async () => (await box.session(early.session.id)).last_reply, 'the first answer');
   await box.act(early.session.id, 'messages', say('and one more'));
   await until(async () => /one more/.test((await box.session(early.session.id)).last_reply || ''), 'the second answer');
-});
+}, { times: { opened: 30 } });
 
 test('a conversation from before T3: its last message is there, and says that there is more', async () => {
   const t = await t3.of('and one more');
@@ -31,8 +31,9 @@ test('a session of another client has its thread; both sides write in it, and no
   await until(() => t.turns.length === 3, 'the third turn');
   await t.over();
   assert.equal(t.reply, 'You said: and back');
-  await sleep(100);
+  await sleep(40);
   assert.deepEqual([await said(s.id), t.turns.map((x) => x.text), t.sessions], [['hello from the Studio', 'hello from T3', 'and back'], ['hello from the Studio', 'hello from T3', 'and back'], 1]);
+  t3.direct = true; // the first two tests exercised real stdio.mjs; the remaining many threads use direct socket
 });
 
 test('a thread begun in T3 is a session of the box, in the folder of its project, with the author T3', async () => {
@@ -45,10 +46,11 @@ test('a thread begun in T3 is a session of the box, in the folder of its project
   const s = all.find((x) => x.opened_by && x.opened_by.client === 't3');
   assert.deepEqual([all.length, s.agent, s.folder, s.view], [before + 1, 'demo', { root: 'home', path: '' }, 'chat']);
   assert.deepEqual(t.options.map((o) => [o.configId, o.currentValue, o.options.map((x) => x.name)]), [['model', 'demo', ['Demo']]]);
-  await sleep(50);
+  await sleep(25);
   assert.equal(t3.sent.some(([id]) => id === t.id), false);
 });
 
+describe('t3 box sessions', { concurrency: process.env.SWARMBOX_RUNNER_PARALLEL ? 3 : 4 }, () => {
 test('the steps, the thoughts, the changes of files and the plan are drawn as those of any agent', async () => {
   const t = begin();
   const turn = await t.say('tour');
@@ -62,16 +64,6 @@ test('the steps, the thoughts, the changes of files and the plan are drawn as th
   const kinds = [...turn.rows.values()].map((r) => r.sessionUpdate);
   assert.ok(kinds.includes('agent_thought') && kinds.includes('plan_update'), String(kinds));
   assert.match(texts(turn), /All \*\*14 tests\*\* pass\./);
-});
-
-test('an answer grows while it is written', async () => {
-  const t = begin();
-  const turn = await t.say('slow');
-  await until(() => /^1 2 3/.test(texts(turn)), 'its first words');
-  assert.equal(turn.over, null);
-  await t.over(turn);
-  assert.match(texts(turn), /40 the end$/);
-  assert.equal([...turn.rows.values()].filter((r) => r.sessionUpdate === 'agent_message').length, 1);
 });
 
 for (const [choice, word] of [['y', 'It is made.'], ['n', 'As you wish.'], ['rather not', 'As you wish.']]) {
@@ -96,7 +88,7 @@ test('a permission answered in the Studio closes the form of T3, and the turn go
   await api.act(s.id, 'answers', answering(a.id, 'y'));
   await t.over(turn);
   assert.match(texts(turn), /It is made\./);
-  assert.deepEqual(t3.sent.at(-1), [t.id, 'Answered in SwarmBox']);
+  assert.deepEqual(t3.sent.filter(([id]) => id === t.id).at(-1), [t.id, 'Answered in SwarmBox']);
   assert.deepEqual(await said(s.id), ['ask from the Studio']);
 });
 
@@ -109,17 +101,6 @@ test('a question of the agent is asked with its options, and takes other words t
   t.answer({ [id]: 'green' });
   await t.over(turn);
   assert.match(texts(turn), /"color":"green"/);
-});
-
-test('/clear in T3 clears the conversation of the box, and the next words begin a new one', async () => {
-  const t = begin();
-  await t.over(await t.say('something to forget'));
-  await t.clear();
-  const next = await t.say('recall');
-  await t.over(next);
-  assert.equal(E.heard().at(-1), 'recall');
-  const s = (await sessions()).find((x) => x.last_reply && x.last_reply.startsWith('before:') && x.opened_by.client === 't3');
-  assert.ok(s);
 });
 
 test('a session in its terminal is asked for before it is used in T3', async () => {
@@ -156,18 +137,6 @@ test('a session that is closed leaves the list of T3, and a thread T3 deleted is
   await until(() => u.settled, 'the thread at rest');
 });
 
-test('two sessions that begin with the same words have a thread each', async () => {
-  t3.slow = 60;
-  const [a, b] = await Promise.all([open('the same words'), open('the same words')]);
-  const both = await until(() => { const l = [...t3.threads.values()].filter((x) => x.turns.some((y) => y.text === 'the same words' && y.over)); return l.length === 2 && l; }, 'two threads');
-  await api.act(a.id, 'messages', say('only for a'));
-  const t = await t3.of('only for a');
-  assert.ok(both.includes(t));
-  assert.equal(both.filter((x) => x.turns.length === 2).length, 1);
-  assert.ok(b);
-  t3.slow = 0;
-});
-
 test('a session opened with no message has its thread, and what is written later goes on in it', async () => {
   const { session: s } = await api.post('/v1/sessions', opening({ mode: 'default', title: 'Opened empty' }));
   const t = await until(() => [...t3.threads.values()].find((x) => x.title === 'Opened empty' && x.turn), 'its thread');
@@ -177,6 +146,52 @@ test('a session opened with no message has its thread, and what is written later
   assert.equal(await t3.of('the first words'), t);
   await t.over(await t.say('and from T3'));
   assert.deepEqual([t.turns.length, t.reply, await said(s.id)], [3, 'You said: and from T3', ['the first words', 'and from T3']]);
+});
+
+test('a session opened with its message has one thread, which begins with it', async () => {
+  await open('with its message', { title: 'Opened with words' });
+  const t = await t3.of('with its message');
+  await t.over();
+  await sleep(60); // longer than a session with no message waits
+  assert.deepEqual([[...t3.threads.values()].filter((x) => x.title === 'Opened with words').length, t.turns.length], [1, 1]);
+});
+});
+
+test('an answer grows while it is written', async () => {
+  const t = begin();
+  E.hold();
+  try {
+    const turn = await t.say('slow');
+    await until(() => /^1 2 3/.test(texts(turn)), 'its first words');
+    assert.equal(turn.over, null);
+    E.release();
+    await t.over(turn);
+    assert.match(texts(turn), /40 the end$/);
+    assert.equal([...turn.rows.values()].filter((r) => r.sessionUpdate === 'agent_message').length, 1);
+  } finally { E.release(); }
+});
+
+test('/clear in T3 clears the conversation of the box, and the next words begin a new one', async () => {
+  const t = begin();
+  await t.over(await t.say('something to forget'));
+  await t.clear();
+  const next = await t.say('recall');
+  await t.over(next);
+  assert.equal(E.heard().at(-1), 'recall');
+  const s = (await sessions()).find((x) => x.last_reply && x.last_reply.startsWith('before:') && x.opened_by.client === 't3');
+  assert.ok(s);
+});
+
+test('two sessions that begin with the same words have a thread each', async () => {
+  t3.slow = 25;
+  const [a, b] = await Promise.all([open('the same words'), open('the same words')]);
+  const both = await until(() => { const l = [...t3.threads.values()].filter((x) => x.turns.some((y) => y.text === 'the same words' && y.over)); return l.length === 2 && l; }, 'two threads');
+  await api.act(a.id, 'messages', say('only for a'));
+  const t = await t3.of('only for a');
+  assert.ok(both.includes(t));
+  assert.equal(both.filter((x) => x.turns.length === 2).length, 1);
+  assert.ok(b);
+  t3.slow = 0;
 });
 
 test('an agent opened in a terminal has its thread, a shell has none', async () => {
@@ -191,12 +206,4 @@ test('an agent opened in a terminal has its thread, a shell has none', async () 
   t.answer({ choice: 'Leave it there' });
   await t.over(turn);
   assert.equal(t3.threads.size, before + 1);
-});
-
-test('a session opened with its message has one thread, which begins with it', async () => {
-  await open('with its message', { title: 'Opened with words' });
-  const t = await t3.of('with its message');
-  await t.over();
-  await sleep(150); // longer than a session with no message waits
-  assert.deepEqual([[...t3.threads.values()].filter((x) => x.title === 'Opened with words').length, t.turns.length], [1, 1]);
 });

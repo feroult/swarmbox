@@ -85,7 +85,7 @@ class PtyProc:
             if rc is not None:
                 self.pump()
                 return rc
-            time.sleep(0.05)
+            time.sleep(0.005)
         raise AssertionError("timeout waiting for %r; output so far: %r" % (self.p.args, self.out[-500:]))
 
     def alive(self):

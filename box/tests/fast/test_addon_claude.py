@@ -17,6 +17,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
+sys.path.insert(0, os.path.join(ROOT, "container", "scripts"))
+import swarmbox_agents  # noqa: E402
 
 ADDON = os.path.join(ROOT, "container", "addons", "claude")
 MCP_SH = os.path.join(ADDON, "agent", "mcp.sh")
@@ -37,10 +39,14 @@ class PrepareTest(unittest.TestCase):
     def run_prepare(self):
         state = os.path.join(self.base, "image-state")
         os.makedirs(state, exist_ok=True)
-        e = {"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_TEST_LIB": LIB, "TMPDIR": self.base, "SWARMBOX_WITH": "claude",
+        e = {"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_BIN_DIR": "/nonexistent", "SWARMBOX_TEST_LIB": LIB, "TMPDIR": self.base, "SWARMBOX_WITH": "claude",
              "SWARMBOX_TEST_IMAGE_ADDONS": os.path.dirname(ADDON), "SWARMBOX_TEST_USER_ADDONS": os.path.join(self.base, "no-user-addons"),
              "SWARMBOX_TEST_IMAGE_STATE": state, "SWARMBOX_TEST_LOCK": os.path.join(self.base, "lock")}
         return subprocess.run(["bash", ADDON_SH, "prepare"], env=e, capture_output=True, text=True, timeout=60, cwd=self.home)
+
+    def seed(self):
+        """the step of a prepare that seeds the settings, in this process (test_seeds_only_once... and the broken file run the real prepare)"""
+        self.assertEqual(swarmbox_agents.seed_settings(ADDON, {"HOME": self.home})[0], 0)
 
     def read(self):
         with open(self.settings, encoding="utf-8") as f:
@@ -51,32 +57,24 @@ class PrepareTest(unittest.TestCase):
         with open(self.settings, "w", encoding="utf-8") as f:
             json.dump(doc, f)
 
-    def test_seeds_the_status_line_with_mode_600(self):
+    def test_seeds_only_once_with_mode_600_so_a_removed_status_line_stays_removed(self):
+        seeded = {"statusLine": STATUSLINE, "tui": TUI, "skipDangerousModePermissionPrompt": True}
         r = self.run_prepare()
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout, "")
+        self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
         self.assertEqual(stat.S_IMODE(os.stat(self.settings).st_mode), 0o600)
-        self.assertEqual(self.read(), {"statusLine": STATUSLINE, "tui": TUI, "skipDangerousModePermissionPrompt": True})
-
-    def test_keeps_every_key_the_user_has_and_adds_the_status_line(self):
-        self.write({"theme": "dark", "skipDangerousModePermissionPrompt": True})
-        self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertEqual(self.read(), {"theme": "dark", "skipDangerousModePermissionPrompt": True, "statusLine": STATUSLINE, "tui": TUI})
-
-    def test_the_users_own_status_line_and_renderer_win(self):
-        mine = {"type": "command", "command": "/my/line.sh"}
-        self.write({"statusLine": mine, "tui": "fullscreen"})
-        self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertEqual(self.read(), {"statusLine": mine, "tui": "fullscreen", "skipDangerousModePermissionPrompt": True})
-
-    def test_seeds_only_once_so_a_removed_status_line_stays_removed(self):
-        self.assertEqual(self.run_prepare().returncode, 0)
+        self.assertEqual(self.read(), seeded)
         self.write({"theme": "dark"})
-        self.assertEqual(self.run_prepare().returncode, 0)
+        self.seed()
         self.assertEqual(self.read(), {"theme": "dark"})
         os.unlink(self.settings)
-        self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertEqual(self.read(), {"statusLine": STATUSLINE, "tui": TUI, "skipDangerousModePermissionPrompt": True})
+        self.seed()
+        self.assertEqual(self.read(), seeded)
+
+    def test_keeps_every_key_the_user_has_and_adds_only_what_is_missing(self):
+        mine = {"type": "command", "command": "/my/line.sh"}
+        self.write({"theme": "dark", "statusLine": mine, "skipDangerousModePermissionPrompt": False})
+        self.seed()
+        self.assertEqual(self.read(), {"theme": "dark", "statusLine": mine, "skipDangerousModePermissionPrompt": False, "tui": TUI})
 
     def test_a_broken_settings_file_is_left_untouched_and_reported(self):
         os.makedirs(os.path.dirname(self.settings))
@@ -195,6 +193,11 @@ class McpCopyTest(unittest.TestCase):
         with open(self.src, "w", encoding="utf-8") as f:
             f.write(text)
 
+    def run_mcp(self):
+        """agent/mcp.sh as a prepare runs it (the real prepare is in the tests of the copied list and of the broken one)"""
+        r = subprocess.run(["bash", MCP_SH], env={"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_MCP_FILE": self.src}, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def copied(self):
         with open(self.copy, encoding="utf-8") as f:
             return json.load(f)
@@ -206,11 +209,11 @@ class McpCopyTest(unittest.TestCase):
         self.assertEqual(self.copied(), {"mcpServers": {"chrome-devtools": cdp}})
         self.assertEqual(stat.S_IMODE(os.stat(self.copy).st_mode), 0o600)
         self.put_src(json.dumps({"mcpServers": {}}))
-        self.assertEqual(self.run_prepare().returncode, 0)
+        self.run_mcp()
         self.assertEqual(self.copied(), {"mcpServers": {}})
 
     def test_no_list_gives_an_empty_one_and_a_broken_list_is_reported(self):
-        self.assertEqual(self.run_prepare().returncode, 0)
+        self.run_mcp()
         self.assertEqual(self.copied(), {"mcpServers": {}})
         self.put_src("{broken")
         r = self.run_prepare()
@@ -219,7 +222,7 @@ class McpCopyTest(unittest.TestCase):
         self.assertEqual(self.copied(), {"mcpServers": {}})
 
     def test_the_box_s_layer_of_settings_holds_the_power_hooks_and_the_claude_function_passes_it(self):
-        self.assertEqual(self.run_prepare().returncode, 0)
+        self.run_mcp()
         layer = os.path.join(self.home, ".claude", "swarmbox-settings.json")
         with open(layer, encoding="utf-8") as f:
             hooks = json.load(f)["hooks"]

@@ -3,12 +3,15 @@
 records, the answers of a bad token. Importing this module starts the server and sets CLOUDFLARE_API_BASE to it.
 """
 import http.server
+import io
 import json
 import os
 import re
 import socketserver
 import threading
+import urllib.error
 import urllib.parse
+import urllib.request
 
 GOOD_TOKEN = "good-token"
 
@@ -181,3 +184,21 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 SERVER = Server(("127.0.0.1", 0), Handler)
 threading.Thread(target=SERVER.serve_forever, daemon=True).start()
 os.environ["CLOUDFLARE_API_BASE"] = "http://127.0.0.1:%d/client/v4" % SERVER.server_address[1]
+
+
+_real_urlopen = urllib.request.urlopen
+
+
+def direct_urlopen(req, timeout=None):
+    """urlopen() that asks FAKE in this process, without a connection and a thread for each of the ~25 calls of a setup. What is sent and
+    what is answered go through JSON as they do over HTTP; an address that is not the fake's is opened for real."""
+    base = os.environ["CLOUDFLARE_API_BASE"]
+    if isinstance(req, str) or not req.full_url.startswith(base):
+        return _real_urlopen(req, timeout=timeout)
+    u = urllib.parse.urlparse(req.full_url[len(base):])
+    status, payload = FAKE.handle(req.get_method(), u.path, urllib.parse.parse_qs(u.query),
+                                  json.loads(req.data) if req.data else None, req.get_header("Authorization"))
+    data = io.BytesIO(json.dumps(payload).encode())
+    if status >= 400:
+        raise urllib.error.HTTPError(req.full_url, status, "refused", {}, data)
+    return data

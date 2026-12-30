@@ -63,7 +63,7 @@ def git(cwd, *args):
 
 def run_wt(args, env, input="", check=False):
     """The command line of the module (main) in this process, with `env` as the whole environment: a python start spared per call.
-    The real program runs as a process in the cancelled guard (exit 130) and repo-status."""
+    The real program runs as a process in repo-status and Interrupts."""
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "stdin", io.StringIO(input)), \
             mock.patch.object(sys, "stdout", out), mock.patch.object(sys, "stderr", err):
@@ -77,8 +77,39 @@ def run_wt(args, env, input="", check=False):
     return r
 
 
+_TPL_TMP = None
+_TPL_REPO = None
+
+
+def _ensure_wt_template():
+    """Build the template git repository once per process (shared across all WorktreeCase subclasses)."""
+    global _TPL_TMP, _TPL_REPO
+    if _TPL_REPO is not None and os.path.isdir(_TPL_REPO):
+        return _TPL_REPO
+    _TPL_TMP = tempfile.mkdtemp(prefix="swarmbox-test-wt-tpl.")
+    unittest.addModuleCleanup(_remove_wt_template)
+    _TPL_REPO = os.path.join(_TPL_TMP, "shop-api")
+    os.makedirs(_TPL_REPO, exist_ok=True)
+    git(_TPL_REPO, "init", "-q", "--template=", "-b", "main")     # no sample hooks: fewer files for every copy
+    git(_TPL_REPO, "config", "user.name", "Test")
+    git(_TPL_REPO, "config", "user.email", "test@example.com")
+    with open(os.path.join(_TPL_REPO, "app.py"), "w", encoding="utf-8") as f:
+        f.write("def greet():\n    return 'hello'\n")
+    git(_TPL_REPO, "add", "app.py")
+    git(_TPL_REPO, "commit", "-q", "-m", "initial")
+    return _TPL_REPO
+
+
+def _remove_wt_template():
+    global _TPL_TMP, _TPL_REPO
+    if _TPL_TMP:
+        shutil.rmtree(_TPL_TMP, True)
+        _TPL_TMP = None
+        _TPL_REPO = None
+
+
 class WorktreeCase(unittest.TestCase):
-    """A real repository (made once per class and copied for each test) under a mktemp HOME. The tests are in several classes so that
+    """A real repository (made once per process and copied for each test) under a mktemp HOME. The tests are in several classes so that
     the runner can run them side by side."""
 
     @classmethod
@@ -86,17 +117,7 @@ class WorktreeCase(unittest.TestCase):
         env_patch = mock.patch.dict(os.environ, NO_MAINTENANCE)    # the module's own git calls inherit this process's environment
         env_patch.start()
         cls.addClassCleanup(env_patch.stop)
-        cls._tpl_tmp = tempfile.mkdtemp(prefix="swarmbox-test-wt-tpl.")
-        cls.addClassCleanup(shutil.rmtree, cls._tpl_tmp, True)
-        cls._tpl_repo = os.path.join(cls._tpl_tmp, "shop-api")
-        os.makedirs(cls._tpl_repo, exist_ok=True)
-        git(cls._tpl_repo, "init", "-q", "--template=", "-b", "main")     # no sample hooks: fewer files for every copy
-        git(cls._tpl_repo, "config", "user.name", "Test")
-        git(cls._tpl_repo, "config", "user.email", "test@example.com")
-        with open(os.path.join(cls._tpl_repo, "app.py"), "w", encoding="utf-8") as f:
-            f.write("def greet():\n    return 'hello'\n")
-        git(cls._tpl_repo, "add", "app.py")
-        git(cls._tpl_repo, "commit", "-q", "-m", "initial")
+        cls._tpl_repo = _ensure_wt_template()
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-wt.")
@@ -542,9 +563,9 @@ class ShellGuard(WorktreeCase):
 
         # Mode ask + 'c' -> exit 130 (cancel)
         choose(genv, {"worktrees.when": "ask"})
-        r_cancel = subprocess.run(
-            [sys.executable, WT_SCRIPT, "guard", "--shell", "--agent", "agy", self.repo],
-            input="c\n", env=genv, capture_output=True, text=True,
+        r_cancel = run_wt(
+            ["guard", "--shell", "--agent", "agy", self.repo],
+            genv, input="c\n",
         )
         self.assertEqual(r_cancel.returncode, 130)
         self.assertIn("Collision in shop-api", r_cancel.stderr)
@@ -644,6 +665,7 @@ class ShellGuard(WorktreeCase):
             "SWARMBOX_VENV": "/nonexistent",
             "SWARMBOX_TEST_WORKTREE_BIN": WT_SCRIPT,
             "SWARMBOX_TEST_TABS_BIN": fake_tabs,
+            "SWARMBOX_AGENT_NOTES": "/nonexistent",      # with notes, the launcher writes them to /tmp/swarmbox: that of the box in use
             "SWARMBOX_AGENTS_BIN": os.path.join(ROOT, "container", "scripts", "swarmbox-agents.py"),   # the agent functions of the registry
             "HC_TERMINAL_ID": "t2",
         }
@@ -670,7 +692,7 @@ class ShellGuard(WorktreeCase):
             while time.time() < deadline:
                 if proc.poll() is not None:
                     break
-                r, _, _ = select.select([master], [], [], 0.1)
+                r, _, _ = select.select([master], [], [], 0.01)
                 if r:
                     try:
                         os.read(master, 4096)
@@ -1223,7 +1245,7 @@ def _gone(pid, timeout=5.0):
                     return True
         except (OSError, IndexError):
             return True
-        time.sleep(0.05)
+        time.sleep(0.005)
     return False
 
 
@@ -1240,7 +1262,7 @@ class Interrupts(WorktreeCase):
                 pass
             if p.poll() is not None:
                 self.fail("the command ended first: %r" % (p.communicate(),))
-            time.sleep(0.05)
+            time.sleep(0.005)
         self.fail("%s never appeared" % path)
 
     def interrupt(self, argv, pids, signo, **extra):
@@ -1249,6 +1271,7 @@ class Interrupts(WorktreeCase):
                              text=True)
         self.addCleanup(lambda: p.poll() is None and p.kill())
         started = [self.wait_for(path, p) for path in pids]
+        time.sleep(0.02)
         p.send_signal(signo)
         out, err = p.communicate(timeout=20)
         return p.returncode, out, err, started

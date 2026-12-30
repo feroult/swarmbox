@@ -13,12 +13,20 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT, WEB  # noqa: E402
+import areas  # noqa: E402
+import runner  # noqa: E402
 
 TESTS = os.path.join(ROOT, "tests")
 
 
 def names(layer):
     return sorted(f for f in os.listdir(os.path.join(TESTS, layer)) if f.endswith(".py"))
+
+
+def fast_test_names():
+    out = [f for f in os.listdir(os.path.join(TESTS, "fast")) if re.match(r"test_.*\.(py|mjs)$", f)]
+    out += [f for f in os.listdir(os.path.join(WEB, "tests", "fast")) if re.match(r"test_.*\.(py|mjs)$", f)]
+    return sorted(out)
 
 
 def test_path(name):
@@ -39,7 +47,8 @@ class Layout(unittest.TestCase):
         self.assertEqual(set(n for n in names("fast") if n.startswith("test_")) & set(names("slow")), set(), "one file, one layer")
         of_web = [f for f in os.listdir(os.path.join(WEB, "tests", "fast")) if f.startswith("test_")]
         self.assertEqual([f for f in of_web if os.path.exists(os.path.join(TESTS, "fast", f))], [], "a name is one file: --only and the areas go by it")
-        self.assertEqual([d for d in os.listdir(os.path.join(WEB, "tests")) if d != "fast"], [], "what starts a box or a browser is in box/tests")
+        self.assertEqual([d for d in os.listdir(os.path.join(WEB, "tests")) if d != "fast"], [],
+                         "what starts a box or a browser is in box/tests")
         for layer in ("fast", "slow"):
             for f in names(layer):
                 if f.startswith("test_"):
@@ -76,6 +85,40 @@ class Layout(unittest.TestCase):
         self.assertEqual(sorted(set(listed)), sorted(listed), "a name twice")
         self.assertEqual([x for x in listed if x not in names("fast")], [])
 
+    def test_every_fast_file_belongs_to_an_area_and_lists_have_no_dead_entries(self):
+        all_fast = set(fast_test_names())
+        in_areas = set(f for files in areas.AREAS.values() for f in files)
+        self.assertEqual(sorted(all_fast - in_areas), [], "fast test file missing from support/areas.py AREAS")
+        missing_in_areas = sorted((a, f) for a, files in areas.AREAS.items() for f in files if f not in all_fast)
+        self.assertEqual(missing_in_areas, [], "support/areas.py AREAS names nonexistent test file(s)")
+
+    def test_what_waits_for_the_push_exists_and_can_be_left_out(self):
+        listed = [ln.split("#")[0].strip() for ln in read("tests", "support", "push.list").splitlines()]
+        listed = [x for x in listed if x]
+        self.assertEqual(sorted(set(listed)), sorted(listed), "a name twice in support/push.list")
+        files, classes = runner.push_tier()
+        self.assertEqual(sorted((files | set(classes)) - set(fast_test_names())), [], "support/push.list names nonexistent file(s)")
+        self.assertEqual(sorted(files & set(areas.GUARDS)), [], "a guard runs in every loop and commit")
+        for name, out in classes.items():
+            path = os.path.join(TESTS, "fast", name)
+            table = runner.class_table(path if os.path.exists(path) else test_path("web/fast/" + name))
+            self.assertTrue(table, "%s cannot be run class by class: name the file, or make it so" % name)
+            have = {c for c, _ in table}
+            self.assertEqual(sorted(out - have), [], "%s: no such class" % name)
+            self.assertTrue(have - out, "%s: every class waits: name the file" % name)
+
+    def test_no_path_rule_is_shadowed_by_shared_infra_or_an_earlier_rule(self):
+        seen = []
+        for pattern, kind, targets in areas.PATH_RULES:
+            sample = pattern + "x" if pattern.endswith("/") else (pattern[:-1] + "x" if pattern.endswith("*") else pattern)
+            self.assertFalse(areas.is_shared_infra(sample), "PATH_RULES entry %r is shadowed by SHARED_INFRA" % (pattern,))
+            shadow = [prev for prev in seen if areas._matches(prev, sample)]
+            self.assertEqual(shadow, [], "PATH_RULES entry %r is shadowed by earlier rule(s) %r" % (pattern, shadow))
+            seen.append(pattern)
+            if kind == "areas":
+                for area in targets:
+                    self.assertIn(area, areas.AREAS, "PATH_RULES %r references unknown area %r" % (pattern, area))
+
     def test_the_test_image_has_no_tmux_or_ttyd_either(self):
         recipe = read("dev", "test-image", "Containerfile")
         self.assertNotRegex(recipe, r"(?i)\btmux\b")
@@ -91,7 +134,7 @@ class Layout(unittest.TestCase):
         self.assertGreater(len(ids), 60, "the ledger lists the tests that guard the bugs of version 1")
         for name, title in re.findall(r"`((?:web/)?(?:fast|slow)/test_\w+\.mjs)::([^`]+)`", ledger):
             with open(test_path(name), encoding="utf-8") as f:
-                self.assertIn("test('%s'" % title, f.read(), "%s: no such test: %s" % (name, title))
+                self.assertTrue("test('%s'" % title in f.read(), "%s: no such test: %s" % (name, title))
         tree = {}
         for i in sorted(set(ids)):
             path, *rest = i.split("::")

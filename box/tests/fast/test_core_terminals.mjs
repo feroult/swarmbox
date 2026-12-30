@@ -1,5 +1,6 @@
 // swarmbox-core and the terminals: sessions that swarmbox-tabs holds, without herdr-core and without the Chat engine.
 import { test } from 'node:test';
+import { Journal, pageOf } from '../../container/api/journal.mjs';
 import { agentsIn, ask, assert, doing, fakeTabs, fs, opening, path, say, serve, tempDir, until } from '../support/core/kit.mjs';
 
 async function world(t, more = {}) {
@@ -84,11 +85,23 @@ test('a shell is at work while a command runs in it, and a dialog read from the 
   delete tabs.rows[0].runs;
   tabs.change();
   assert.deepEqual(names((await api.get(`/v1/events?after=${page.cursor}&wait_s=20`)).events), ['turn_ended']);
-  const empty = await api.get('/v1/events');
-  assert.deepEqual((await api.get(`/v1/events?after=${empty.cursor}&wait_s=1`)).events, [], 'nothing came: an empty page, in its time');
   Object.assign(tabs.rows[0], { agent: 'demo', asks: 'rm -rf x · Do you want to proceed?' });
   tabs.set('t1', { state: 'blocked' });
   await until(async () => (await list(api))[0].waits_for === 'rm -rf x · Do you want to proceed?');
+});
+
+test('a page of events with nothing new is held for the time that was asked, and is then empty', async (t) => {
+  const journal = new Journal(tempDir(t));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let page = null;
+  const came = pageOf(journal, new URLSearchParams({ after: journal.cursor(), wait_s: '2' })).then((p) => { page = p; });
+  t.mock.timers.tick(1999);
+  await new Promise((ok) => { setImmediate(ok); });
+  assert.equal(page, null);
+  t.mock.timers.tick(1 + 20);
+  t.mock.timers.tick(20); // and what comes together with it
+  await came;
+  assert.deepEqual([page.events, journal.watchers.size], [[], 0]);
 });
 
 test('a terminal nobody opened here is a session too, and its name stays across a restart', async (t) => {

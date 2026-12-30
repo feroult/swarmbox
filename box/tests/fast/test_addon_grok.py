@@ -193,7 +193,7 @@ class GrokInstall(unittest.TestCase):
 
     def test_a_version_whose_second_line_comes_after_a_pause_still_installs(self):
         # `--version | head -n 1` under pipefail: head had left, the second line got SIGPIPE, and the install failed
-        r = self.install(FAKE_VERSION_PAUSE="0.3")
+        r = self.install(FAKE_VERSION_PAUSE="0.05")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("grok: installed grok 1.0.106 (fake)", r.stderr)
 

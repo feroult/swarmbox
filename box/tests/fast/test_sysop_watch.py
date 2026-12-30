@@ -263,8 +263,8 @@ LIGHT = r"""
 import sys, json
 sys.path.insert(0, %(lib)r)
 from swarmbox_sysop.__main__ import _light
-fn = _light(%(argv)r)
-print(json.dumps([fn is not None, sorted(m for m in sys.modules if m.startswith("swarmbox_sysop."))]))
+found = [_light(argv) is not None for argv in %(argvs)r]
+print(json.dumps([found, sorted(m for m in sys.modules if m.startswith("swarmbox_sysop."))]))
 """
 
 
@@ -274,22 +274,22 @@ class LightEntry(unittest.TestCase):
 
     HEAVY = {"swarmbox_sysop.service", "swarmbox_sysop.model", "swarmbox_sysop.mcpserver", "swarmbox_sysop.cli"}
 
-    def light(self, argv):
+    def light(self, *argvs):
+        """[whether each is light], and the modules that were loaded to tell."""
         import json
-        r = subprocess.run([sys.executable, "-B", "-c", LIGHT % {"lib": ss.LIB, "argv": argv}], capture_output=True, text=True, timeout=20)
+        r = subprocess.run([sys.executable, "-B", "-c", LIGHT % {"lib": ss.LIB, "argvs": list(argvs)}], capture_output=True, text=True, timeout=20)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
     def test_the_resident_commands_load_no_heavy_module(self):
         for argv in (["serve", "--log", "--watch"], ["mcp-proxy", "/x.sock"]):
             found, mods = self.light(argv)
-            self.assertTrue(found, argv)
+            self.assertEqual(found, [True], argv)
             self.assertFalse(self.HEAVY & set(mods), (argv, sorted(self.HEAVY & set(mods))))
 
     def test_any_other_command_goes_to_the_full_cli(self):
-        for argv in (["serve", "--log"], ["serve", "--watch", "--bogus"], ["serve", "--watch", "--watch"], ["status"], ["mcp-proxy"],
-                     ["mcp-proxy", "a", "b"]):
-            self.assertFalse(self.light(argv)[0], argv)
+        argvs = (["serve", "--log"], ["serve", "--watch", "--bogus"], ["serve", "--watch", "--watch"], ["status"], ["mcp-proxy"], ["mcp-proxy", "a", "b"])
+        self.assertEqual(self.light(*argvs)[0], [False] * len(argvs), argvs)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,8 @@ import glob
 import json
 import os
 import re
+import runpy
+import selectors
 import shutil
 import subprocess
 import sys
@@ -70,16 +72,143 @@ class Help(unittest.TestCase):
                "SB_RUN_DIR": os.path.join(tmp, "run"), "SWARMBOX_TEST_RUN_DIR": os.path.join(tmp, "run"),
                "SWARMBOX_TEST_LIB": SCRIPTS}
 
+    def _fork_spawn_py(self, path, words):
+        """Fork a child to run a Python CLI script without Python interpreter cold-start; returns (pid, r_out, r_err)."""
+        r_out, w_out = os.pipe()
+        r_err, w_err = os.pipe()
+        sys.stdout.flush()
+        sys.stderr.flush()
+        pid = os.fork()
+        if pid == 0:
+            try:
+                os.close(r_out)
+                os.close(r_err)
+                devnull = os.open(os.devnull, os.O_RDONLY)
+                os.dup2(devnull, 0)
+                os.close(devnull)
+                os.dup2(w_out, 1)
+                os.dup2(w_err, 2)
+                os.close(w_out)
+                os.close(w_err)
+                os.environ.clear()
+                os.environ.update(self.env)
+                os.chdir(self.tmp)
+                sys.argv = [path] + list(words)
+                script_dir = os.path.dirname(path)
+                if script_dir not in sys.path:
+                    sys.path.insert(0, script_dir)
+                rc = 0
+                try:
+                    runpy.run_path(path, run_name="__main__")
+                except SystemExit as e:
+                    if isinstance(e.code, int):
+                        rc = e.code
+                    elif e.code is None:
+                        rc = 0
+                    else:
+                        sys.stderr.write(str(e.code) + "\n")
+                        rc = 1
+                except BaseException:
+                    import traceback
+                    traceback.print_exc()
+                    rc = 1
+                sys.stdout.flush()
+                sys.stderr.flush()
+                os._exit(rc)
+            except BaseException:
+                os._exit(1)
+        os.close(w_out)
+        os.close(w_err)
+        os.set_blocking(r_out, False)
+        os.set_blocking(r_err, False)
+        return pid, r_out, r_err
+
+    def _fork_run_py_batch(self, py_items, max_procs=4):
+        """Run [(idx, name, words, path), ...] via concurrent os.fork() with non-blocking pipe reads (single-threaded, fork-safe)."""
+        results = {}
+        pending = list(py_items)
+        active = {}   # pid -> [idx, name, words, path, r_out, r_err, out_buf, err_buf, open_fds]
+        sel = selectors.DefaultSelector()
+        try:
+            while pending or active:
+                while pending and len(active) < max_procs:
+                    idx, name, words, path = pending.pop(0)
+                    pid, r_out, r_err = self._fork_spawn_py(path, words)
+                    rec = [idx, name, words, path, r_out, r_err, bytearray(), bytearray(), 2]
+                    active[pid] = rec
+                    sel.register(r_out, selectors.EVENT_READ, (pid, 6))
+                    sel.register(r_err, selectors.EVENT_READ, (pid, 7))
+                for key, _ in sel.select(timeout=0.05):
+                    pid, buf_idx = key.data
+                    rec = active[pid]
+                    try:
+                        chunk = os.read(key.fd, 65536)
+                    except BlockingIOError:
+                        continue
+                    if chunk:
+                        rec[buf_idx].extend(chunk)
+                    else:
+                        sel.unregister(key.fd)
+                        os.close(key.fd)
+                        rec[8] -= 1
+                        if rec[8] == 0:
+                            _, status = os.waitpid(pid, 0)
+                            rc = os.waitstatus_to_exitcode(status)
+                            del active[pid]
+                            cp = subprocess.CompletedProcess(
+                                [sys.executable, rec[3], *rec[2]], rc,
+                                rec[6].decode("utf-8", "replace"), rec[7].decode("utf-8", "replace"),
+                            )
+                            results[rec[0]] = (rec[1], rec[2], cp)
+        finally:
+            sel.close()
+            for pid, rec in list(active.items()):
+                for fd in (rec[4], rec[5]):
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+                try:
+                    os.kill(pid, 9)
+                except OSError:
+                    pass
+                try:
+                    os.waitpid(pid, 0)
+                except OSError:
+                    pass
+        return results
+
     def run_all(self, items):
-        def run(item):
+        def run_sub(item):
             name, words = item
             path = os.path.join(SCRIPTS, name)
             r = subprocess.run(interpreter(path) + [path] + list(words), env=self.env, cwd=self.tmp, capture_output=True,
                                text=True, stdin=subprocess.DEVNULL, timeout=30)
             return name, words, r
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1 if os.environ.get("SWARMBOX_RUNNER_PARALLEL") else 8) as pool:
-            return list(pool.map(run, items))
+        if sys.platform == "linux" and hasattr(os, "fork"):
+            # Run Python scripts via concurrent fork first (single-threaded, fork-safe, zero Python startup cost),
+            # then shell scripts (few in number) via subprocess.
+            py_items = []
+            sh_items = []
+            for idx, item in enumerate(items):
+                name, words = item
+                path = os.path.join(SCRIPTS, name)
+                if interpreter(path) == [sys.executable]:
+                    py_items.append((idx, name, words, path))
+                else:
+                    sh_items.append((idx, item))
+            max_procs = 4 if os.environ.get("SWARMBOX_RUNNER_PARALLEL") else 8
+            results = self._fork_run_py_batch(py_items, max_procs=max_procs) if py_items else {}
+            if sh_items:
+                workers = min(len(sh_items), 4)
+                with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                    for (idx, _), res in zip(sh_items, pool.map(lambda x: run_sub(x[1]), sh_items)):
+                        results[idx] = res
+            return [results[i] for i in range(len(items))]
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4 if os.environ.get("SWARMBOX_RUNNER_PARALLEL") else 8) as pool:
+            return list(pool.map(run_sub, items))
 
     def test_every_command_answers_help_and_an_unknown_option_alike(self):
         results = [(n, w[0], r) for n, w, r in self.run_all([(n, (w,)) for n in scripts() for w in WORDS])]

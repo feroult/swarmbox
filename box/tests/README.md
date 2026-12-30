@@ -1,63 +1,73 @@
 # The tests
 
-Python `unittest` files, standard library only, one runner. They are split by what they need, so that the default run is fast and
+Python `unittest` (standard library only) and JavaScript `node:test` (`.mjs`) files, one runner. They are split by what they need, so that the default run is fast and
 the slow ones run where their programs are (a container).
 
 ```
 tests/
   run.sh              the one runner (sh tests/run.sh [loop|commit|smoke|fast|slow|all|e2e|macos] ...)
-  fast/               no real herdr-core, browser, Podman or network, no long waits. The default. dev/check.sh and the pre-push hook run it.
+  fast/               no real herdr-core, browser, Podman or network, no long waits (`.py` and `.mjs`). The default. dev/check.sh and the pre-push hook run it.
   slow/               integration: a pty, Podman, the image. Skips with a message when a program is missing.
   e2e/                whole boxes in nested Podman with the real agents (manual, never in a default run; its README)
-../web/tests/fast/    the tests of the pages of the Web Studio: fast ones, collected by this runner as web/fast/... (--area web)
-  support/            helpers.py (FakePodman and friends), *_support.py, areas.py, fixtures/, reap_run.py, runner.py, macos.list
+../web/tests/fast/    the tests of the pages of the Web Studio (`.py` and `.mjs`): fast ones, collected by this runner as web/fast/... (--area web)
+  support/            helpers.py (FakePodman and friends), *_support.py, areas.py, clean_env.py, js_reporter.mjs, fixtures/, reap_run.py, runner.py, macos.list, push.list
 ```
+
+## When each test runs
+
+| Moment | Command | What runs |
+| --- | --- | --- |
+| while you work, after each edit | `sh tests/run.sh loop` | what your changes can break, and the guards |
+| before a commit | `sh tests/run.sh commit` | all the fast tests but those of `support/push.list` |
+| before a push (`dev/check.sh`, the hook), CI | `sh tests/run.sh fast` | every fast test |
+| before a release, CI | `sh dev/test-slow.sh`, `slow` | a pty, Chromium, Podman, the image |
+
+`support/push.list` names the fast tests that start chains of real processes or need seconds by their nature, as `test_file.py`, `test_file.mjs` or `test_file.py::Class`.
+Nothing in it is lost: `fast` runs it, and `loop` does when its area changes. A name there is a debt: first make the test cheap, and
+name it only when what it checks needs the real processes.
 
 ## Running
 
 ```
-sh tests/run.sh loop                    # inner loop: changed files (via git) + static guards, --fail-fast on by default (--since REF to diff a ref)
-sh tests/run.sh commit                  # full fast suite (alias of `fast`; default when no selector is given)
+sh tests/run.sh loop                    # inner loop: the tests of the changed areas + static guards, --fail-fast on by default (--since REF: what differs from a ref)
+sh tests/run.sh commit                  # the fast tests without those of support/push.list
 sh tests/run.sh smoke                   # integration suite (alias of `slow`): in a container, see below
 sh tests/run.sh --area herdr            # one or more areas (repeatable or comma-separated) + guards
-sh tests/run.sh                         # fast, in parallel (-j: the CPUs up to 8; a larger -j may be given), one line per file, the slowest files at the end
+sh tests/run.sh                         # fast, all of it, in parallel (-j: the CPUs up to 8; a larger -j may be given), compact output by default (`-v` for per-file OK lines)
 sh tests/run.sh slow                    # slow (3 files at a time): in a container, see below
 sh tests/run.sh all                     # fast, then slow
 sh tests/run.sh macos                   # the fast files of support/macos.list: what the macOS job runs
-sh tests/run.sh --only test_tabs.py      # one file, wherever it is (a name that does not exist is an error)
-sh tests/run.sh --list | --fail-fast | --repeat 3 | --werror | -j 16 | --timing 25 | --timeout 600 | --durations 10
-python3 tests/fast/test_tabs.py          # one file directly (the usual way when you work on it)
+sh tests/run.sh --only test_tabs.py     # one `.py` or `.mjs` file, wherever it is (a name that does not exist is an error)
+sh tests/run.sh --list | -v | --fail-fast | --repeat 3 | --werror | -j 16 | --timings | --timing 25 | --timeout 600 | --durations 10
+python3 tests/fast/test_tabs.py         # one Python file directly (the usual way when you work on it)
 sh dev/test-slow.sh                     # slow, in Podman, in the image of dev/test-image/Containerfile (built when missing)
 sh dev/test-slow.sh fast                # fast in the same offline, read-only container: the world of a CI runner
-sh dev/check.sh                         # shellcheck + the fast tests in a clean environment (also run by the pre-push hook)
+sh dev/check.sh                         # shellcheck in parallel with the fast tests in a clean environment (also run by the pre-push hook)
+cd ../mobile && npm run check -- --fast # phone app: contract types, TypeScript check and unit tests (`npm run check` also runs expo export)
 ```
 
-`loop` maps uncommitted changes (or `--since <ref>`) through `support/areas.py` to matching `fast/` tests plus the static guards; edits to shared infrastructure or unmapped files fall back to the full `fast` suite, and a clean tree runs only the guards. Pass `--no-fail-fast` to keep running after a failure. `--area` accepts `guards`, `web` (all the tests of the pages), `herdr`, `sysop`, `studio-sysop` (the Studio's sysop chat, CSS and words), `voice`, `host`, `tabs`, `start`, `worktree`, `addons`, `chat`, `core`, `stack`, `release`, and `runner`. `--fail-fast` stops scheduling and terminates running jobs on the first failing file.
+`loop` runs the tests of the changed areas and the guards: `support/areas.py` maps the changed files (uncommitted, or `--since <ref>`) to areas; edits to what everything stands on (`SHARED_INFRA_EXACT`) or to unmapped files run `commit`. Pass `--no-fail-fast` to keep running after a failure. `--area` accepts `addons`, `bots`, `browser`, `chat`, `contracts`, `core`, `gateway`, `guards`, `herdr`, `host`, `mcp`, `models`, `release`, `runner`, `stack`, `start`, `studio-sysop` (the Studio's sysop chat, CSS and words), `sysop`, `t3`, `tabs`, `voice`, `web` (all the tests of the pages), and `worktree`. `--fail-fast` stops scheduling and terminates running jobs on the first failing file.
 
-On Linux the runner splits the fast files into units (a file, a group of its classes, or the methods of one long class) and starts the longest first. It plans them from the
-durations of the last runs, which every forked file reports per class and per test: they are kept in `$XDG_CACHE_HOME/swarmbox-tests/timings.json`
-(`~/.cache/...`; `SWARMBOX_TEST_TIMINGS=PATH` moves it, `SWARMBOX_TEST_TIMINGS=` turns it off). A file without a history is split by its size;
-a class is split by method only when the history names exactly its methods. Delete the file to plan from scratch; a read-only home only loses the plan.
-The units are forked from the runner, which imports the standard modules most files use (`unittest`, what `support/helpers.py` pulls in:
-`PREIMPORT` in `support/runner.py`) once before the first fork; a module of this repository is still imported by each file itself.
+Output is compact by default: passing `OK` lines are suppressed (except files that reaped orphaned processes), failures print the actionable assertion/traceback block with the relative path (`fast/...` or `web/fast/...`) and a copy-pasteable `rerun: sh tests/run.sh --only <relpath>` hint, followed by `TOTAL`, `SKIPPED`, over-budget warnings, and the top-5 slowest files when a run is slow (or `--timings` / `--timing N`). Pass `-v` / `--verbose` (or set `SWARMBOX_TEST_VERBOSE=1`) to print every passing file line and per-file skip reasons.
 
-`--werror` runs each file as `python3 -W error`; `--github` adds a GitHub annotation for a failed file (CI). Every file runs under
-`support/reap_run.py`: when it ends, the processes it left behind are found by PID (never by name), killed and shown as `reaped N`.
+On Linux the runner forks every fast `.py` and `.mjs` unit directly under a child subreaper (without spawning `reap_run.py` per file): `.py` units share pre-imported stdlib modules (`PREIMPORT` + `gc.freeze`) and are sharded by class or method when their recorded duration exceeds the sharding cap (bounded by `BUDGET_S`); `.mjs` units exec `node` directly. Durations for both `.py` (per class/test) and `.mjs` (file total) are kept in `$XDG_CACHE_HOME/swarmbox-tests/timings.json` (`~/.cache/...`; `SWARMBOX_TEST_TIMINGS=PATH` moves it, `SWARMBOX_TEST_TIMINGS=` turns it off) so the longest units always start first. A file without a history is planned by its size; a class is split by method only when the history names exactly its methods. Delete the file to plan from scratch; a read-only home only loses the plan.
+
+`--werror` runs each Python file as `python3 -W error`; `--github` adds a GitHub annotation for a failed file (CI). Every file runs under a child subreaper (in-process on Linux, `support/reap_run.py` elsewhere), which collects the orphans that end while the tests run, as PID 1 does in a box; when the file ends, the processes it left behind are found by PID (never by name), killed and shown as `reaped N`.
 A test that leaks a process is a bug in that test: end children in `addCleanup`.
 
-Targets and what they measure today (32 cores, Podman): `fast` under 60 seconds in parallel, offline, with a read-only root file system:
-80 files, 1352 tests, 22 s wall (157 s of file time at `-j 8`). A loaded machine (every core busy, or two cores for the
-whole run) takes 2 to 9 times longer (40 s, 80 s and 178 s in the three runs of the review) and still passes: the tests wait for the effect they check, never for a fixed time.
+Targets: `fast` (`box/tests/fast/` + `web/tests/fast/`, ~290 files) runs in parallel, offline, with a read-only root file system, and stays green even under heavy CPU load because tests wait for the effect they check rather than fixed wall-clock sleeps.
 
-**Time is a budget.** A fast file has 2 seconds. The runner names the ones over it at the end, and fails when one takes 4 times that. The files that were slower
-when the rule came are in `support/slow_fast.list`, which may only get shorter. The aim for the whole fast suite is 30 seconds with 8 processes.
+**Time is a budget.** A fast file has 2 seconds. The runner names the ones over it at the end, and fails when one takes 4 times that. The files
+named in `support/push.list` are not held to it (`fast/test_layout.py` checks that every entry exists and that every fast file belongs to an area).
 
-**JavaScript.** A block written in JavaScript has its fast tests in JavaScript: `tests/fast/test_*.mjs`, with `node:test`, collected by the same runner
+**JavaScript.** A block written in JavaScript has its fast tests in JavaScript: `tests/fast/test_*.mjs` (and `../web/tests/fast/test_*.mjs`), with `node:test`, collected by the same runner
 (`sh tests/run.sh --only test_core_rules.mjs` runs one).
 
 **The environment.** Every fast file runs in that of a CI runner (`support/clean_env.py`): no variable of the box or of its agents, an empty home, and a `PATH`
 without `hc`, `swarmbox` and the programs of an installed box. So it gives the same answer in a box in use as in CI, and cannot reach the box. A Python file run by
 hand cleans itself; a `.mjs` file run with `node` does not: use the runner. A program of the box that a test needs goes in the world of the test.
+Nor can it reach the containers of the machine: `podman`, `docker`, `buildah` and `skopeo` are a guard that fails, and the run fails with `REACHED` when a test got past its
+fake (a shell that cannot run the fake goes on along `PATH`; that way a fast test once fetched a real image).
 
 ## Which folder
 

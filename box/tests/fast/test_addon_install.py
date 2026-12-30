@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from addon_support import ADDON, Base, MANAGED, SHA, SHIM, tree_hash  # noqa: E402
 
 class InstallManaged(Base):
-    def test_passes_prefix_version_arch_and_runs_in_home(self):
+    def test_passes_prefix_version_arch_and_runs_in_home_and_force_reinstalls(self):
         self.managed()
         r = self.addon("install", "demo")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -29,6 +29,10 @@ class InstallManaged(Base):
         self.assertEqual(rec[2], "amd64")
         self.assertEqual(rec[4], self.home)
         self.assertEqual(rec[5], self.home)
+        r = self.addon("install", "demo", "--force")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.installs(), 2)
+        self.assertTrue(os.path.isfile(os.path.join(self.addons, "demo", "current", "bin", "demo")))
 
     def test_arch_from_uname_m(self):
         fake = os.path.join(self.base, "fakebin")
@@ -74,14 +78,6 @@ class InstallManaged(Base):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(os.readlink(os.path.join(d, "current")), "1.2.3")
         self.assertEqual(self.installs(), 2)
-
-    def test_force_reinstalls(self):
-        self.managed()
-        self.addon("install", "demo")
-        r = self.addon("install", "demo", "--force")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.installs(), 2)
-        self.assertTrue(os.path.isfile(os.path.join(self.addons, "demo", "current", "bin", "demo")))
 
     def test_sha256_mismatch_aborts_and_removes_files(self):
         arch = os.path.join(self.base, "fixture.tar.gz")
@@ -246,7 +242,7 @@ class ImageLevel(Base):
     def run_demo(self, *args):
         return self.addon("run", "demo", "demo", "--", *args)
 
-    def test_managed_image_install_goes_to_the_image_state_not_the_workspace(self):
+    def test_managed_image_install_goes_to_the_image_state_not_the_workspace_and_run_uses_it(self):
         self.managed()
         r = self.addon("install", "demo", "--image")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -255,10 +251,7 @@ class ImageLevel(Base):
         self.assertFalse(os.path.exists(self.addons), "the workspace addons folder was created")
         (rec,) = self.records()
         self.assertEqual(rec[0], os.path.join(self.state, "demo", "1.2.3"))
-
-    def test_run_uses_the_image_install_without_the_installer_and_without_network(self):
-        self.managed()
-        self.assertEqual(self.addon("install", "demo", "--image").returncode, 0)
+        # `run` uses it, without the installer and without network
         n = self.installs()
         r = self.run_demo("a b", "c")
         self.assertEqual(r.returncode, 0, r.stderr)

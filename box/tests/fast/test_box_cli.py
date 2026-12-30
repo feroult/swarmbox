@@ -20,6 +20,7 @@ import urllib.parse
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import clean_env  # noqa: E402,F401
+from run_program import run_program  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -118,7 +119,7 @@ class Base(unittest.TestCase):
         with open(os.path.join(self.dir, "status.json"), "w") as f:
             json.dump(data, f)
 
-    def run_cli(self, *args, env=None, cwd=None):
+    def run_cli(self, *args, env=None, cwd=None, real=False):
         home = os.path.join(self.dir, "home")   # no ~/swarmbox unless a test makes one
         os.makedirs(home, exist_ok=True)
         helper = os.path.join(self.dir, "helper")   # the image's VERSION and DEFAULTS (a test writes them)
@@ -126,13 +127,15 @@ class Base(unittest.TestCase):
         e = dict(os.environ, SWARMBOX_HOST_DIR=self.dir, SWARMBOX_ORIGIN_FILE=self.origin, HOME=home,
                  XDG_STATE_HOME=os.path.join(self.dir, "state"), SWARMBOX_BOX_HELPER_DIR=helper)
         e.update(env or {})
-        return subprocess.run([sys.executable, CLI, *args], capture_output=True, text=True, env=e, timeout=60, cwd=cwd or home)
+        if real:
+            return subprocess.run([sys.executable, CLI, *args], capture_output=True, text=True, env=e, timeout=60, cwd=cwd or home)
+        return run_program(CLI, *args, env=e, cwd=cwd or home)
 
 
 class Verbs(Base):
     def test_restart_done(self):
         w = self.warden([{"phase": "accepted"}, {"phase": "done", "message": "restarted"}])
-        r = self.run_cli("restart")
+        r = self.run_cli("restart", real=True)   # the program itself, as the box runs it; the other tests run it in this process
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(w.requests, [b"restart\n"])
         self.assertIn("restarted", r.stderr)
@@ -233,21 +236,38 @@ class Status(Base):
         self.assertTrue(c["exists"])
         self.assertTrue(c["differs"])
         self.assertFalse(c["dirty"])
+        # the commit of the image, with a change on top, differs too; without one it does not
+        with open(self.origin, "w") as f:
+            f.write("path=%s\ncommit=%s\n" % (repo, c["head"]))
+        seen = []
+        for _ in range(2):
+            c = json.loads(self.run_cli("status", "--json", "--cached").stdout)["checkout"]
+            seen.append((c["dirty"], c["differs"]))
+            open(os.path.join(repo, "new"), "w").close()
+        self.assertEqual(seen, [(False, False), (True, True)])
 
 
 class Rebuild(Base):
     def checkout(self):
         repo = os.path.join(self.dir, "ck")
+        shutil.copytree(self.made, repo)
+        return repo
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        tmp = tempfile.mkdtemp(prefix="sbbox-")
+        cls.addClassCleanup(shutil.rmtree, tmp, True)
+        cls.made = repo = os.path.join(tmp, "ck")   # made once; each test gets a copy
         os.makedirs(os.path.join(repo, "box", "container", "host"))
         with open(os.path.join(repo, "box", "Dockerfile"), "w") as f:
             f.write("ARG NODE_VERSION=24\nFROM node:${NODE_VERSION}-slim\nRUN apt-get update\nUSER agent\nCMD [\"serve\"]\n")
         with open(os.path.join(repo, "box", "container", "host", "VERSION"), "w") as f:
             f.write("2.3.1\n")
         g = ["git", "-C", repo, "-c", "user.email=x@x", "-c", "user.name=x"]
-        subprocess.run(["git", "init", "-q", repo], check=True)
+        subprocess.run(["git", "init", "-q", "--template=", repo], check=True)
         subprocess.run(["git", "-C", repo, "add", "."], check=True)
         subprocess.run(g + ["commit", "-q", "-m", "a"], check=True)
-        return repo
 
     def fake_env(self):
         podman = os.path.join(self.dir, "podman")

@@ -15,15 +15,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import REPO, ROOT  # noqa: E402
 
 BINARY = (".pyc", ".png", ".gif", ".jpg", ".ico", ".woff", ".woff2", ".gz", ".tar")
-_files = None
+_files = {}
 _texts = {}
 
 
 def repo_files(root=ROOT):
-    """Sorted relative paths of the files of the repository (computed once for ROOT)."""
-    global _files
-    if root == ROOT and _files is not None:
-        return _files
+    """Sorted relative paths of the files of the repository (computed once per root)."""
+    key = os.path.realpath(root)
+    if key in _files:
+        return _files[key]
     out = None
     try:
         r = subprocess.run(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], capture_output=True, timeout=60)
@@ -39,14 +39,13 @@ def repo_files(root=ROOT):
             dirnames[:] = [d for d in dirnames if (not d.startswith(".") or d == ".github") and d != "__pycache__"]
             out.extend((rel_dir + "/" + f).lstrip("/") for f in filenames)
         out.sort()
-    if root == ROOT:
-        _files = out
+    _files[key] = out
     return out
 
 
 def read(rel, root=ROOT):
     """The text of a file of the repository, or None when it is binary, a link, a folder or cannot be read."""
-    key = (root, rel)
+    key = (os.path.realpath(root), rel)
     if key not in _texts:
         full = os.path.join(root, rel)
         text = None

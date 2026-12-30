@@ -7,7 +7,7 @@ import { createCore } from '../../../container/core/core.mjs';
 import { checker } from '../../../container/api/schema.mjs';
 import { ask, assert, blockOf, clientOf, contractOf, fs, path, until, validOf } from '../api/kit.mjs';
 
-export { AUTHOR, ask, sleep, tempDir, until, sameSchemas } from '../api/kit.mjs';
+export { AUTHOR, ask, lives, sleep, tempDir, until, sameSchemas } from '../api/kit.mjs';
 export const CONTRACT = contractOf('box-v1');
 export const CORE = blockOf('core');
 export const valid = validOf(CONTRACT);

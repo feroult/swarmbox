@@ -7,7 +7,7 @@ import { createBots } from '../../../container/bots/bots.mjs';
 import { checker } from '../../../container/api/schema.mjs';
 import { ask, blockOf, clientOf, contractOf, fs, path, validOf } from '../api/kit.mjs';
 
-export { AUTHOR, ask, assert, fs, path, sameSchemas, sleep, tempDir, until } from '../api/kit.mjs';
+export { AUTHOR, ask, assert, fs, lives, path, sameSchemas, sleep, tempDir, until } from '../api/kit.mjs';
 export const CONTRACT = contractOf('bots-v1');
 export const BOTS = blockOf('bots');
 export const valid = validOf(CONTRACT);
@@ -108,10 +108,11 @@ export async function serve(t, E, { env = {}, listening, ...options } = {}) {
   let up = true;
   const end = (f) => () => { if (!up) return; up = false; for (const s of open) s.destroy(); server.close(); f(); bots.stop(); };
   const stop = end(() => {});
-  t.after(end(() => { bots.journal.close = () => {}; })); // its folder may be gone by now
+  const kill = end(() => { bots.journal.close = () => {}; }); // nothing said, nothing saved: its folder may be gone by now
+  t.after(kill);
   const listen = async () => { const ws = await api.listen(); t.after(() => ws.close()); return ws; };
   const api = client(sock);
-  return { bots, api, sock, lines, listen, stop };
+  return { bots, api, sock, lines, listen, stop, kill };
 }
 
 export async function world(t, make, dir, options) {

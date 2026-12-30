@@ -20,10 +20,11 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT, DEFAULT_CONNECTOR, DEFAULT_NAME  # noqa: E402
-from cloudflare_support import FAKE, GOOD_TOKEN, Server  # noqa: E402
+from cloudflare_support import FAKE, GOOD_TOKEN, Server, direct_urlopen  # noqa: E402
 
 SCRIPT = os.path.join(ROOT, "cloudflare-setup.py")
 
@@ -35,7 +36,28 @@ _spec.loader.exec_module(cs)
 BASE = ["--domain", "talkr.run", "--email", "me@example.com", "--no-connector", "--no-verify"]
 
 
+# the podman of the connector: it keeps the state and the token in $SHIM_DIR, and logs its calls
+FAKE_PODMAN = '''#!/bin/sh
+echo "$@" >> "$SHIM_DIR/calls"
+case "$1" in
+  inspect) [ -f "$SHIM_DIR/state" ] || exit 1
+           read st tok < "$SHIM_DIR/state"
+           if [ "$st" = running ]; then r=true; else r=false; fi
+           printf '%s|TUNNEL_TOKEN=%s\\n' "$r" "$tok"; exit 0 ;;
+  run) if [ -n "$SHIM_RUN_FAIL" ]; then
+         printf 'Trying to pull x...\nCopying blob a\nCopying blob b\nCopying blob c\nError: potentially insufficient UIDs or GIDs available in user namespace (requested 65532:65532)\n' >&2
+         exit 125
+       fi
+       echo "TUNNEL_TOKEN=$TUNNEL_TOKEN" >> "$SHIM_DIR/env"; echo "running $TUNNEL_TOKEN" > "$SHIM_DIR/state" ;;
+  start) read st tok < "$SHIM_DIR/state"; echo "running $tok" > "$SHIM_DIR/state" ;;
+  rm) rm -f "$SHIM_DIR/state" ;;
+esac
+'''
+
+
 class T(unittest.TestCase):
+    HTTP = False    # True: the API is asked over HTTP, as the script does; False: the same fake, called in this process
+
     def setUp(self):
         FAKE.reset()
         self.tmp = tempfile.mkdtemp()
@@ -43,6 +65,17 @@ class T(unittest.TestCase):
         self.env = {"CLOUDFLARE_API_TOKEN": GOOD_TOKEN, "XDG_CONFIG_HOME": self.tmp}
         for k in ("SWARMBOX_WEB_DOMAIN", "SWARMBOX_WEB_EMAIL"):
             os.environ.pop(k, None)
+        self.shim = tempfile.mkdtemp()     # every test has the fake podman: a remove asks it for the connector
+        self.addCleanup(shutil.rmtree, self.shim, True)
+        path = os.path.join(self.shim, "podman")
+        with open(path, "w") as f:
+            f.write(FAKE_PODMAN)
+        os.chmod(path, 0o755)
+        self.env.update({"SHIM_DIR": self.shim, "PATH": self.shim + os.pathsep + os.environ["PATH"]})
+        if not self.HTTP:
+            direct = mock.patch.object(cs.urllib.request, "urlopen", direct_urlopen)
+            direct.start()
+            self.addCleanup(direct.stop)
 
     def run_cli(self, *argv, env=None):
         full = dict(self.env, **(env or {}))
@@ -108,6 +141,8 @@ class TestApply(T):
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
 
 class TestSafetyAndErrors(T):
+    HTTP = True     # the errors of the API are HTTP errors
+
     def test_dry_run_and_status_never_mutate(self):
         for argv in (BASE + ["--dry-run"], ["status", "--domain", "talkr.run", "--email", "me@example.com",
                                             "--no-connector", "--no-verify"]):
@@ -419,30 +454,10 @@ class TestPhoneApp(T):
 
 
 class TestConnector(T):
+    HTTP = True
+
     def setUp(self):
         super().setUp()
-        self.shim = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.shim, True)
-        path = os.path.join(self.shim, "podman")
-        with open(path, "w") as f:
-            f.write('''#!/bin/sh
-echo "$@" >> "$SHIM_DIR/calls"
-case "$1" in
-  inspect) [ -f "$SHIM_DIR/state" ] || exit 1
-           read st tok < "$SHIM_DIR/state"
-           if [ "$st" = running ]; then r=true; else r=false; fi
-           printf '%s|TUNNEL_TOKEN=%s\\n' "$r" "$tok"; exit 0 ;;
-  run) if [ -n "$SHIM_RUN_FAIL" ]; then
-         printf 'Trying to pull x...\nCopying blob a\nCopying blob b\nCopying blob c\nError: potentially insufficient UIDs or GIDs available in user namespace (requested 65532:65532)\n' >&2
-         exit 125
-       fi
-       echo "TUNNEL_TOKEN=$TUNNEL_TOKEN" >> "$SHIM_DIR/env"; echo "running $TUNNEL_TOKEN" > "$SHIM_DIR/state" ;;
-  start) read st tok < "$SHIM_DIR/state"; echo "running $tok" > "$SHIM_DIR/state" ;;
-  rm) rm -f "$SHIM_DIR/state" ;;
-esac
-''')
-        os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
-        self.env.update({"SHIM_DIR": self.shim, "PATH": self.shim + os.pathsep + os.environ["PATH"]})
         self.conn = ["--domain", "talkr.run", "--email", "me@example.com", "--no-verify"]
 
     def calls(self):
@@ -465,8 +480,19 @@ esac
             self.assertIn("TUNNEL_TOKEN=tok.tun", f.read())
         self.run_cli(*self.conn)
         self.assertEqual(len([c for c in self.calls() if c.startswith("run ")]), 1, "no second connector")
+        with open(os.path.join(self.shim, "state"), "w") as f:
+            f.write("running tok.another\n")
+        self.run_cli(*self.conn)
+        self.assertEqual([c.split()[0] for c in self.calls()][-3:], ["inspect", "rm", "run"], "a connector of another tunnel is replaced")
 
-    # ---- remove stops the connector only when nothing else uses the tunnel; image pinning
+    def test_remove_stops_the_connector_only_with_the_last_name_of_the_tunnel(self):
+        self.run_cli(*self.conn)
+        self.run_cli(*self.conn, "--name", "second", "--port", "7682")
+        self.assertEqual(self.remove("--name", "second")[0], 0)
+        self.assertEqual([c for c in self.calls() if c.startswith("rm ")], [], "the first name still uses it")
+        self.assertEqual(self.remove()[0], 0)
+        self.assertEqual([c for c in self.calls() if c.startswith("rm ")], ["rm -f " + DEFAULT_CONNECTOR])
+
     def remove(self, *extra):
         return self.run_cli("remove", "--domain", "talkr.run", "--yes", *extra)
 

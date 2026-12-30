@@ -1,6 +1,7 @@
 """swarmbox-bots as the box runs it, for a test: the launcher and the real sysop beside it, whose brain is the fake claude."""
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -84,3 +85,8 @@ class BotsWorld(unittest.TestCase):
     def run_sysop(self):
         self.start([os.path.join(self.e.dir, "bin", "swarmbox-sysop"), "serve", "--log"], "sysop.log")
         self.until(lambda v: v["bot"]["state"] == "idle", "it never came up")
+        self.assertTrue(wait_until(self.listening, 10), "its control socket")      # it says it is idle a moment before it listens
+
+    def listening(self):
+        with socket.socket(socket.AF_UNIX) as s:
+            return s.connect_ex(os.path.join(self.e.paths.run, "control.sock")) == 0

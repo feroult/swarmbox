@@ -56,7 +56,7 @@ class Base(unittest.TestCase):
         self.prefix = os.path.join(self.addons, "voice", "1.9.5")
 
     def env(self, **extra):
-        e = {"PATH": self.fake + ":/usr/bin:/bin", "HOME": self.home, "FAKE_DIR": self.tmp, "SWARMBOX_TEST_LIB": self.lib,
+        e = {"PATH": self.fake + ":/usr/bin:/bin", "HOME": self.home, "FAKE_DIR": self.tmp, "SWARMBOX_BIN_DIR": "/nonexistent", "SWARMBOX_TEST_LIB": self.lib,
              "SWARMBOX_TEST_RUN_DIR": self.run_dir, "LANG": "C.UTF-8", "SWARMBOX_TEST_IMAGE_ADDONS": ADDONS,
              "SWARMBOX_TEST_HC_BIN": os.path.join(self.fake, "hc"),
              "SWARMBOX_TEST_IMAGE_STATE": os.path.join(self.tmp, "image-state"), "SWARMBOX_TEST_HOST_DIR": os.path.join(self.tmp, "host"),

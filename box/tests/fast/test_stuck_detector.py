@@ -1,7 +1,9 @@
 """The stuck detector (docs/stuck-detector.md): a working agent whose status and transcript have not moved for SWARMBOX_STUCK_MINUTES is
 "possibly stuck". swarmbox_agents.py meets the vectors of
 tests/support/fixtures/stuck/cases.json; `swarmbox-tabs list` and `swarmbox-tabs stuck` show it against a fake hc. Nothing here acts on a tab. Run with: python3 tests/fast/test_stuck_detector.py"""
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -9,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -113,6 +116,13 @@ class TestTabsCli(unittest.TestCase):
             json.dump({"session_id": "s2", "transcript_path": tp}, f)
         self.old = old
 
+    def cli(self, *args, **env):
+        """`swarmbox-tabs ARGS` in this process, against the same fake."""
+        main, out, err = type(self.ft.driver()).list_tabs.__globals__["main"], io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, self.ft.env(**env), clear=True), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = main(list(args))
+        return rc, json.loads(out.getvalue()), err.getvalue()
+
     def test_list_marks_only_the_working_agent_silent_past_the_threshold(self):
         rows = {r["tab"]: r for r in self.ft.driver().list_tabs()}
         self.assertEqual(rows["t1"]["stuck"]["since_ms"], self.old)
@@ -123,24 +133,24 @@ class TestTabsCli(unittest.TestCase):
     def test_the_stuck_command_lists_them_and_takes_a_threshold(self):
         rc, out, err = self.ft.cli("stuck")
         self.assertEqual((rc, [r["tab"] for r in out]), (0, ["t1"]), err)
-        rc, out, _ = self.ft.cli("stuck", "--minutes", "60")
+        rc, out, _ = self.cli("stuck", "--minutes", "60")
         self.assertEqual((rc, out), (0, []))
-        rc, out, _ = self.ft.cli("stuck", SWARMBOX_STUCK_MINUTES="0")
+        rc, out, _ = self.cli("stuck", SWARMBOX_STUCK_MINUTES="0")
         self.assertEqual((rc, out), (0, []), "0 turns the detector off")
-        rc, out, _ = self.ft.cli("stuck", "--minutes", "0")
+        rc, out, _ = self.cli("stuck", "--minutes", "0")
         self.assertEqual((rc, out["err"]), (2, "usage"))
 
     def test_a_new_progress_between_two_lists_is_activity(self):
         # herdr-core keeps the first report's status_ms; the new progress is seen through <run>/tabs/t1.status-seen.json
         self.assertIn("stuck", self.ft.driver().list_tabs()[0])
-        self.ft.load()["terminals"][0]["status"]["progress"] = 40
-        self.ft.save()
+        with self.ft.change() as state:
+            state["terminals"][0]["status"]["progress"] = 40
         rows = {r["tab"]: r for r in self.ft.driver().list_tabs()}
         self.assertNotIn("stuck", rows["t1"])
 
     def test_the_detector_never_acts_on_a_tab(self):
         self.ft.driver().list_tabs()
-        self.ft.cli("stuck")
+        self.assertEqual(self.cli("stuck")[0], 0)
         acting = [a for _, a in self.ft.calls() if a[:1] and a[0] not in ("ls", "get")]
         self.assertEqual(acting, [])
 

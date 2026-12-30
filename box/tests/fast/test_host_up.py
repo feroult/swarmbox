@@ -9,7 +9,6 @@ CREATE_FLAGS (a program that stands for `swarmbox-host create-flags`, so a test 
 The race tests wait on marker files, never on sleeps that decide the outcome.
 Run: python3 tests/fast/test_host_up.py
 """
-import concurrent.futures
 import json
 import os
 import shutil
@@ -23,7 +22,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import FakePodman, child_argvs  # noqa: E402
+from helpers import child_argvs  # noqa: E402
 from host_support import UpBase, BUSY, DEFAULTS_SRC, HELPER_PROGRAMS, HELPER_SRC, IMAGE, NAME, NOSUCH, VERSION_SRC, env_hash, fingerprint, line  # noqa: E402
 
 _EMPTY_ENV_HASH = env_hash([])
@@ -158,39 +157,16 @@ class PrerequisiteTest(Base):
         return r
 
     def test_versions_are_compared_as_numbers_and_a_podman_older_than_4_3_is_exit_3(self):
-        cases = (("4.10.0", 0), ("10.0.0", 0), ("4.3.0-dev", 0), ("4.2.9", 3), ("3.4.4", 3))
-        fps = []
-        for v, _ in cases:
-            fp = FakePodman(self.conf(version={"stdout": v + "\n"}))
-            fp.__enter__()
-            self.addCleanup(fp.__exit__)
-            fps.append(fp)
-
-        def run_one(item):
-            i, ((v, code), fp) = item
-            home = os.path.join(self.tmp, "vh-%d" % i)
-            os.mkdir(home)
-            e = fp.env()
-            for k in list(e):
-                if k.startswith("SWARMBOX_"):
-                    del e[k]
-            e.update(self.env(HOME=home))
-            e["PATH"] = fp.env()["PATH"]
-            r = self.run_h("up", env=e)
-            return v, code, r, fp
-
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            results = [run_one(item) for item in enumerate(zip(cases, fps))]
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
-                results = list(pool.map(run_one, enumerate(zip(cases, fps))))
-        for v, code, r, fp in results:
+        # a version that is new enough goes on to the next check, and /dev/net/tun is not there
+        self.podman()
+        for v, ok in (("4.10.0", True), ("10.0.0", True), ("4.3.0-dev", True), ("4.2.9", False), ("3.4.4", False)):
             with self.subTest(v):
-                self.assertEqual(r.returncode, code, r.stderr)
-                if code:
-                    self.assertIn("4.3 or newer is required", r.stderr)
-                    runs = [c for c in fp.calls() if c and c[0] == "run" and "--rm" not in c]
-                    self.assertEqual(runs, [])
+                self.fp.configure(self.conf(version={"stdout": v + "\n"}))
+                r = self.up(SWARMBOX_TEST_TUN=os.path.join(self.tmp, "absent"))
+                self.assertEqual(r.returncode, 3, r.stderr)
+                self.assertIn("/dev/net/tun is missing" if ok else "4.3 or newer is required", r.stderr)
+                self.assertNotIn("4.3 or newer is required" if ok else "/dev/net/tun", r.stderr)
+        self.assertEqual(self.real_runs(), [])
 
     def test_an_unreadable_version_is_a_warning_not_a_failure(self):
         r = self.version_case("garbage\n", 0)
@@ -234,13 +210,8 @@ class CreateTest(Base):
         self.assertTrue(run[5].startswith(self.state + os.sep), run[5])
         self.assertEqual(run[6:-2], flags)
         self.assertEqual(run[-2:], [IMAGE, "serve"])
-        self.assertEqual(run[0], "run")
-
-    def test_the_mount_point_of_the_nested_storage_is_made_by_the_helper_as_the_user(self):
-        # if Podman made .local/share/containers it would make .local and .local/share too, owned by the container's root
-        self.podman()
-        r = self.up()
-        self.assertEqual(r.returncode, 0, r.stderr)
+        # the mount point of the nested storage is made by the helper, as the user: if Podman made .local/share/containers it would make
+        # .local and .local/share too, owned by the container's root
         for d in (".local", ".local/share", ".local/share/containers"):
             st = os.stat(os.path.join(self.ws, d))
             self.assertEqual(st.st_uid, os.getuid(), d)

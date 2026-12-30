@@ -192,28 +192,23 @@ class ShortNameTest(Base):
         os.chmod(os.path.join(d, "sx"), 0o755)
         return d
 
-    def test_it_is_written_by_default_and_runs_the_swarmbox_next_to_it(self):
+    def test_it_is_written_once_and_runs_the_swarmbox_next_to_it_from_anywhere(self):
         r = self.run_installer()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(sorted(os.listdir(self.bin)), ["swarmbox", "sx"], "no temporary file is left")
         self.assertEqual(stat.S_IMODE(os.stat(self.sx()).st_mode), 0o755)
         self.assertIn("sx is a short name for swarmbox", r.stdout)
         self.assertFalse(os.path.islink(self.sx()), "a link would be replaced by `update`")
-        p = subprocess.run([self.sx(), "version"], env=self.env(), capture_output=True, text=True, cwd=self.tmp)
-        self.assertEqual((p.returncode, p.stdout.strip()), (0, VERSION), p.stderr)
-
-    def test_it_works_through_the_path_and_from_the_folder_itself(self):
-        self.run_installer()
-        for cmd, cwd in ((["sx", "version"], self.tmp), (["./sx", "version"], self.bin), (["sh", "sx", "version"], self.bin)):
-            p = subprocess.run(cmd, env=self.env(PATH=self.bin + os.pathsep + self.fp.env()["PATH"]), capture_output=True, text=True, cwd=cwd)
+        on_path = self.bin + os.pathsep + self.fp.env()["PATH"]
+        for cmd, cwd, path in (([self.sx(), "version"], self.tmp, None), (["sx", "version"], self.tmp, on_path), (["./sx", "version"], self.bin, on_path),
+                               (["sh", "sx", "version"], self.bin, on_path)):
+            p = subprocess.run(cmd, env=self.env(path), capture_output=True, text=True, cwd=cwd)
             self.assertEqual((p.returncode, p.stdout.strip()), (0, VERSION), (cmd, p.stderr))
-
-    def test_a_second_setup_changes_nothing_and_says_nothing(self):
-        self.run_installer()
         first = read_bytes(self.sx())
-        r = self.run_installer(PATH=self.bin + os.pathsep + self.fp.env()["PATH"])   # now `sx` is found on the PATH: it is ours
+        r = self.run_installer(PATH=on_path)   # now `sx` is found on the PATH: it is ours
         self.assertEqual(read_bytes(self.sx()), first)
         self.assertNotIn("short name", r.stdout)
+        self.assertIn("(shortcut: sx)", r.stdout, "the welcome still tells it")
 
     def test_another_sx_on_the_path_is_left_alone_and_none_is_written(self):
         other = self.foreign_sx_dir()
@@ -238,18 +233,13 @@ class ShortNameTest(Base):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(os.readlink(self.sx()), "/nonexistent/target")
 
-    def test_swarmbox_no_sx_skips_it(self):
-        r = self.run_installer(SWARMBOX_NO_SX="1")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(sorted(os.listdir(self.bin)), ["swarmbox"])
-        self.assertNotIn("short name", r.stdout)
-
 
 class InstallRunTest(Base):
     def run_installer(self, *args, **env):
         return self.pipe_to_sh(self.installer_script(*args), **env)
 
     def test_it_writes_the_script_mode_755_the_support_files_and_the_config(self):
+        self.assertFalse(os.path.exists(self.bin), "it is made when missing")
         r = self.run_installer("--with", "claude,voice")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(read_bytes(self.installed()), read_bytes(SCRIPT))
@@ -267,6 +257,43 @@ class InstallRunTest(Base):
         self.assertIn("Next steps", r.stdout)
         self.assertIn("swarmbox remote setup", r.stdout)
         self.assertNotIn("\033[", r.stdout, "non-TTY stdout must stay plain")
+        self.assertNotIn("short name", r.stdout, "SWARMBOX_NO_SX: no sx, and nothing said of it")
+        self.assertIn("%s is not in your PATH" % self.bin, r.stdout)
+        self.assertIn("export PATH=", r.stdout)
+        self.assertIn("fish_add_path %s" % self.bin, r.stdout)
+        self.assertNotIn("old swarmbox shell function", r.stderr)
+        for rel in (".bashrc", ".zshrc", ".profile", ".bash_profile", ".config/fish"):
+            self.assertFalse(os.path.exists(os.path.join(self.home, rel)), rel)
+        for args, want in ((["version"], VERSION + "\n"), (["config", "get", "IMAGE"], IMG + "\n"), (["config", "get", "WITH"], "claude,voice\n")):
+            r = subprocess.run([self.installed(), *args], env=self.env(), capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, want, ""), args)
+
+    def test_running_it_again_changes_nothing_and_reports_a_different_value_once(self):
+        def state():
+            return read_bytes(self.installed()), self.config(), os.stat(self.installed()).st_mode
+        self.assertEqual(self.run_installer("--with", "claude").returncode, 0)
+        before = state()
+        r = self.run_installer("--with", "claude", PATH=self.bin + os.pathsep + self.fp.env()["PATH"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(state(), before)
+        self.assertNotIn("installer asked", r.stderr)
+        self.assertNotIn("not in your PATH", r.stdout)
+        self.assertEqual(sorted(os.listdir(self.bin)), ["swarmbox"])
+        r = self.run_installer("--with", "gemini")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("the installer asked for WITH=gemini, the config says WITH=claude; run `swarmbox config set WITH gemini`", r.stderr)
+        self.assertIn("WITH=claude\n", self.config())
+        self.assertNotIn("installer asked", self.run_installer("--with", "gemini").stderr)
+
+    def test_the_default_bin_folder_is_home_local_bin_and_the_welcome_tells_the_port_the_remote_url_and_sx(self):
+        env = self.env(SWARMBOX_NO_SX="", SWARMBOX_WEB_PORT="8899", SWARMBOX_WEB_HOSTNAME="box.example.test")
+        env.pop("SWARMBOX_BIN_DIR")
+        r = subprocess.run(["sh"], input=self.installer_script(), env=env, capture_output=True, text=True, cwd=self.tmp)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(self.home, ".local", "bin", "swarmbox")))
+        self.assertIn("http://127.0.0.1:8899", r.stdout)
+        self.assertIn("https://box.example.test", r.stdout)
+        self.assertIn("(shortcut: sx)", r.stdout)
 
     def test_setup_turns_the_warden_on_without_the_dev_option(self):
         sc_dir = os.path.join(self.tmp, "systemctl-bin")
@@ -287,17 +314,6 @@ class InstallRunTest(Base):
         self.assertNotIn("2. Open Web Studio", r.stdout)
         self.assertNotIn("http://127.0.0.1:", r.stdout)
         self.assertIn("Start the box", r.stdout)
-
-    def test_welcome_shows_custom_port_and_remote_url(self):
-        r = self.run_installer(SWARMBOX_WEB_PORT="8899", SWARMBOX_WEB_HOSTNAME="box.example.test")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("http://127.0.0.1:8899", r.stdout)
-        self.assertIn("https://box.example.test", r.stdout)
-
-    def test_welcome_shows_shortcut_sx_when_available(self):
-        r = self.run_installer(SWARMBOX_NO_SX="")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("(shortcut: sx)", r.stdout)
 
     def test_welcome_glow_sweep_on_tty_and_plain_fallback(self):
         self.assertEqual(self.run_installer().returncode, 0)
@@ -375,10 +391,6 @@ class InstallRunTest(Base):
         self.assertIn("1. Start the box", r2.stdout)
         self.assertEqual([c for c in self.fp.calls()[before:] if "swarmbox" in c], [], "--no-start never looks at the box")
 
-    def test_without_addons_no_with_line_is_written(self):
-        self.assertEqual(self.run_installer().returncode, 0)
-        self.assertNotIn("WITH", self.config())
-
     def test_default_goes_first_in_with_once(self):
         r = self.run_installer("--default", "codex", "--with", "claude,codex,voice")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -390,29 +402,6 @@ class InstallRunTest(Base):
         self.assertIn("--default takes one agent name", r.stderr)
         self.assertIsNone(self.config())
 
-    def test_the_installed_script_works(self):
-        self.run_installer("--with", "claude")
-        for args, want in ((["version"], VERSION + "\n"), (["config", "get", "IMAGE"], IMG + "\n"), (["config", "get", "WITH"], "claude\n")):
-            r = subprocess.run([self.installed(), *args], env=self.env(), capture_output=True, text=True)
-            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, want, ""), args)
-
-    def test_running_it_again_changes_nothing_that_was_right(self):
-        self.assertEqual(self.run_installer("--with", "claude").returncode, 0)
-        before = (read_bytes(self.installed()), self.config(), os.stat(self.installed()).st_mode)
-        r = self.run_installer("--with", "claude")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual((read_bytes(self.installed()), self.config(), os.stat(self.installed()).st_mode), before)
-        self.assertNotIn("installer asked", r.stderr)
-        self.assertEqual(sorted(os.listdir(self.bin)), ["swarmbox"])
-
-    def test_a_different_value_on_a_rerun_is_reported_once_and_never_overwrites(self):
-        self.run_installer("--with", "claude")
-        r = self.run_installer("--with", "gemini")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("the installer asked for WITH=gemini, the config says WITH=claude; run `swarmbox config set WITH gemini`", r.stderr)
-        self.assertIn("WITH=claude\n", self.config())
-        self.assertNotIn("installer asked", self.run_installer("--with", "gemini").stderr)
-
     def test_it_replaces_an_older_script_by_a_rename(self):
         os.makedirs(self.bin)
         with open(self.installed(), "w") as f:
@@ -421,6 +410,7 @@ class InstallRunTest(Base):
         self.assertEqual(self.run_installer().returncode, 0)
         self.assertNotEqual(os.stat(self.installed()).st_ino, ino)
         self.assertEqual(read_bytes(self.installed()), read_bytes(SCRIPT))
+        self.assertNotIn("WITH", self.config(), "no addons, no WITH line")
 
     def test_the_setup_reads_nothing_of_the_pipe_the_installer_came_through(self):
         # `podman run IMAGE install | sh`: the setup the installer ends with gets /dev/null as its stdin, never the pipe
@@ -440,14 +430,6 @@ class InstallRunTest(Base):
         self.assertEqual(read_bytes(self.installed()), b"#!/bin/sh\necho old\n")
         self.assertEqual(os.listdir(self.bin), ["swarmbox"])
 
-    def test_path_advice_only_when_the_folder_is_not_in_path(self):
-        r = self.run_installer()
-        self.assertIn("%s is not in your PATH" % self.bin, r.stdout)
-        self.assertIn("export PATH=", r.stdout)
-        self.assertIn("fish_add_path %s" % self.bin, r.stdout)
-        r = self.run_installer(PATH=self.bin + os.pathsep + self.fp.env()["PATH"])
-        self.assertNotIn("not in your PATH", r.stdout)
-
     def test_an_old_function_block_is_found_and_reported_but_never_edited(self):
         rcs = {".bashrc": OLD_BLOCK, ".zshrc": "# nothing here\n", ".config/fish/config.fish": "function swarmbox\nend\n# >>> swarmbox 2.0.0 >>>\n"}
         for rel, text in rcs.items():
@@ -466,12 +448,6 @@ class InstallRunTest(Base):
         self.assertIn("delete that block", r.stderr)
         after = {rel: (read_bytes(os.path.join(self.home, rel)), os.stat(os.path.join(self.home, rel)).st_mtime_ns) for rel in rcs}
         self.assertEqual(after, before)
-
-    def test_no_rc_file_is_created_or_touched_and_no_warning_without_the_block(self):
-        r = self.run_installer()
-        self.assertNotIn("old swarmbox shell function", r.stderr)
-        for rel in (".bashrc", ".zshrc", ".profile", ".bash_profile", ".config/fish"):
-            self.assertFalse(os.path.exists(os.path.join(self.home, rel)), rel)
 
     def test_podman_older_than_4_3_is_exit_3_and_nothing_else_is_written(self):
         archive = os.path.join(self.tmp, "image.tar")
@@ -498,18 +474,6 @@ class InstallRunTest(Base):
         self.assertFalse(os.path.exists(os.path.join(self.home, ".local", "share", "swarmbox", "host")))
         self.assertEqual(os.listdir(os.path.join(self.home, ".local", "share", "swarmbox")), [])
 
-    def test_the_bin_folder_is_made_when_missing(self):
-        self.assertFalse(os.path.exists(self.bin))
-        self.assertEqual(self.run_installer().returncode, 0)
-        self.assertTrue(os.path.isdir(self.bin))
-
-    def test_the_default_bin_folder_is_home_local_bin(self):
-        env = self.env()
-        env.pop("SWARMBOX_BIN_DIR")
-        r = subprocess.run(["sh"], input=self.installer_script(), env=env, capture_output=True, text=True, cwd=self.tmp)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue(os.path.isfile(os.path.join(self.home, ".local", "bin", "swarmbox")))
-
 
 class InstallShTest(Base):
     def release(self, version=VERSION, script=None, sha=None):
@@ -534,12 +498,17 @@ class InstallShTest(Base):
         self.assertEqual(sorted(os.listdir(self.bin)), ["swarmbox"])
         self.assertIn("IMAGE=%s\n" % IMG, self.config())
         self.assertIn("WITH=claude\n", self.config())
+        before = (read_bytes(self.installed()), self.config())
+        r = self.run_sh("--image", IMG, "--with", "claude")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((read_bytes(self.installed()), self.config()), before, "a second run gives the same")
 
     def test_without_version_it_asks_the_script_and_the_image_is_repo_colon_version(self):
-        r = self.run_sh()
+        r = self.run_sh("--default", "claude")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("%s:%s" % (DEFAULT_IMAGE_REPO, VERSION), r.stderr)
         self.assertIn("IMAGE=%s:%s\n" % (DEFAULT_IMAGE_REPO, VERSION), self.config())
+        self.assertIn("WITH=claude\n", self.config(), "--default goes to the setup")
         self.assertEqual(read_bytes(self.installed()), read_bytes(SCRIPT))
 
     def test_a_checksum_that_does_not_match_installs_nothing(self):
@@ -610,11 +579,6 @@ class InstallShTest(Base):
         with open(out) as f:
             self.assertEqual(f.read(), "")
 
-    def test_default_is_passed_to_the_setup(self):
-        r = self.run_sh("--image", IMG, "--default", "claude")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("WITH=claude\n", self.config())
-
     def test_bad_arguments_are_refused_before_any_download(self):
         for args in (["--version", "x"], ["--version", "2.0.0;id"], ["--image", "a b"], ["--nope", "1"], ["--with"]):
             with self.subTest(args=args):
@@ -639,13 +603,6 @@ class InstallShTest(Base):
     def test_its_repository_is_the_one_of_the_defaults_file(self):
         with open(INSTALL_SH) as f:
             self.assertIn("REPO='%s'\n" % read_defaults()["SWARMBOX_DEFAULT_IMAGE_REPO"], f.read())
-
-    def test_it_runs_twice_with_the_same_result(self):
-        self.assertEqual(self.run_sh("--image", IMG, "--with", "claude").returncode, 0)
-        before = (read_bytes(self.installed()), self.config())
-        r = self.run_sh("--image", IMG, "--with", "claude")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual((read_bytes(self.installed()), self.config()), before)
 
 
 if __name__ == "__main__":

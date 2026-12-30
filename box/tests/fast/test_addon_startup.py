@@ -22,6 +22,19 @@ if [ -n "${ADDON_FETCH:-}" ]; then
     exit 0
 fi
 echo "$(date +%s.%N) start $name ${ADDON_CACHE:+cache}" >> "$FAKE_REC"
+if [ -n "${FAKE_BARRIER_DIR:-}" ] && [ -n "${FAKE_BARRIER_N:-}" ]; then
+    mkdir -p "$FAKE_BARRIER_DIR"
+    : > "$FAKE_BARRIER_DIR/$name"
+    _w=0
+    while [ "$(set -- "$FAKE_BARRIER_DIR"/*; echo $#)" -lt "$FAKE_BARRIER_N" ] && [ "$_w" -lt 250 ]; do
+        sleep 0.01
+        _w=$((_w + 1))
+    done
+fi
+if [ -n "${FAKE_HOLD:-}" ] && mkdir "$FAKE_HOLD.first" 2>/dev/null; then      # the first one holds its slot until another has said that it waits
+    _w=0
+    until grep -qs "waits for one to end" "$FAKE_HOLD"/*/log || [ "$_w" -ge 1000 ]; do sleep 0.01; _w=$((_w + 1)); done
+fi
 [ -z "${FAKE_SLEEP:-}" ] || sleep "$FAKE_SLEEP"
 case " ${FAKE_FAIL_NAMES:-} " in *" $name "*) echo "curl: could not resolve host" >&2; exit 6 ;; esac
 mkdir -p "$ADDON_PREFIX/bin"
@@ -39,8 +52,13 @@ class StartupBase(Base):
         os.makedirs(os.path.join(self.base, "host"))
         with open(os.path.join(self.base, "host", "VERSION"), "w") as f:
             f.write("1.0\n")
-        for n in ("aa", "bb", "cc"):
+        for n in ("aa", "bb"):
             make_addon(self.image, n, install=INSTALLER, COMMANDS='"%s"' % n, VERSION="latest", PREFETCH="verified")
+
+    def env(self, **extra):
+        e = super().env(**extra)
+        e.setdefault("SWARMBOX_TEST_POLL", "0.02")
+        return e
 
     def load(self):
         with open(self.record) as f:
@@ -65,14 +83,25 @@ class StartupBase(Base):
 
 
 class Record(StartupBase):
+    def status(self, *args):
+        return self.addon("status", *args)
+
     def test_every_addon_installed_gives_a_done_record_that_says_ok_and_where_each_came_from(self):
+        self.prefetch("aa")          # in the host's cache; bb is downloaded
         r = self.addon("startup", "aa", "bb")
         self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
         d = self.load()
         self.assertEqual((d["schema"], d["state"], d["ok"], d["sync"]), (1, "done", True, "ok"))
         self.assertIsInstance(d["finished"], int)
         self.assertEqual([(a["name"], a["state"], a["source"], a["reason"]) for a in d["addons"]],
-                         [("aa", "installed", "download", None), ("bb", "installed", "download", None)])
+                         [("aa", "installed", "cache", None), ("bb", "installed", "download", None)])
+        r = self.status("--json")
+        self.assertEqual((r.returncode, json.loads(r.stdout)["state"]), (0, "done"))
+        # the next start: nothing is installed again
+        os.unlink(self.rec)
+        self.assertEqual(self.addon("startup", "aa").returncode, 0)
+        self.assertEqual(self.by_name()["aa"]["source"], "present")
+        self.assertFalse(os.path.exists(self.rec), "nothing ran the installer")
 
     def test_a_failed_install_is_failed_with_its_reason_and_the_others_still_install(self):
         r = self.addon("startup", "aa", "bb", "nope", FAKE_FAIL_NAMES="bb")
@@ -85,19 +114,9 @@ class Record(StartupBase):
         self.assertIn("the install of bb failed", a["bb"]["reason"])
         self.assertIn("no addon named 'nope'", a["nope"]["reason"])
         self.assertIn("curl: could not resolve host", r.stderr, "the installer's own words go to serve.log")
-
-    def test_an_addon_in_the_hosts_cache_says_cache_and_one_downloaded_says_download(self):
-        self.prefetch("aa")
-        self.assertEqual(self.addon("startup", "aa", "bb").returncode, 0)
-        a = self.by_name()
-        self.assertEqual((a["aa"]["source"], a["bb"]["source"]), ("cache", "download"))
-
-    def test_an_addon_already_installed_says_present_and_is_not_installed_again(self):
-        self.assertEqual(self.addon("install", "aa").returncode, 0)
-        os.unlink(self.rec)
-        self.assertEqual(self.addon("startup", "aa").returncode, 0)
-        self.assertEqual(self.by_name()["aa"]["source"], "present")
-        self.assertFalse(os.path.exists(self.rec), "nothing ran the installer")
+        r = self.status()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("nope", r.stdout)
 
     def test_plan_writes_every_addon_queued_and_installs_nothing(self):
         r = self.addon("startup", "--plan", "aa", "bb", "aa")
@@ -106,6 +125,21 @@ class Record(StartupBase):
         self.assertEqual((d["state"], d["ok"], d["sync"], d["started"]), ("installing", None, "queued", None))
         self.assertEqual([(a["name"], a["state"]) for a in d["addons"]], [("aa", "queued"), ("bb", "queued")])
         self.assertFalse(os.path.exists(self.rec))
+        self.assertEqual(self.status().returncode, 4, "still installing")
+
+    def test_status_without_a_record_is_2(self):
+        r = self.status("--json")
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(json.loads(r.stdout)["err"], "no_record")
+
+    def test_status_wait_returns_when_the_installs_end(self):
+        self.addon("startup", "--plan", "aa")
+        p = subprocess.Popen(["bash", ADDON, "startup", "aa"], env=self.env(FAKE_SLEEP="0.04"), cwd=self.base,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(p.wait)
+        r = self.status("--wait", "30")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("aa", r.stdout)
 
     def test_a_failed_sync_is_in_the_record_and_on_stdout(self):
         make_addon(self.image, "pinned", install="#!/bin/sh\nexit 1\n", COMMANDS='"pinned"', VERSION="2.0")
@@ -129,20 +163,24 @@ class Parallel(StartupBase):
         return s[a][0] < s[b][1] and s[b][0] < s[a][1]
 
     def test_installs_from_the_cache_run_side_by_side(self):
-        self.prefetch("aa", "bb", "cc")
-        r = self.addon("startup", "aa", "bb", "cc", FAKE_SLEEP="0.5", SWARMBOX_ADDONS_DOWNLOADS="1")
+        self.prefetch("aa", "bb")
+        r = self.addon("startup", "aa", "bb",
+                       FAKE_BARRIER_DIR=os.path.join(self.base, "barrier-cache"), FAKE_BARRIER_N="2",
+                       SWARMBOX_ADDONS_DOWNLOADS="1")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue(self.overlap("aa", "bb") and self.overlap("bb", "cc"), self.spans())
+        self.assertTrue(self.overlap("aa", "bb"), self.spans())
 
     def test_downloads_take_at_most_the_slots_of_swarmbox_addons_downloads(self):
-        r = self.addon("startup", "aa", "bb", FAKE_SLEEP="0.5", SWARMBOX_ADDONS_DOWNLOADS="1")
+        r = self.addon("startup", "aa", "bb", FAKE_HOLD=self.record + ".d", SWARMBOX_ADDONS_DOWNLOADS="1")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertFalse(self.overlap("aa", "bb"), self.spans())
         self.assertIn("waits for one to end", r.stderr)
         self.assertEqual(self.load()["downloads"], 1)
 
     def test_with_two_slots_two_downloads_run_side_by_side(self):
-        r = self.addon("startup", "aa", "bb", FAKE_SLEEP="0.5", SWARMBOX_ADDONS_DOWNLOADS="2")
+        r = self.addon("startup", "aa", "bb",
+                       FAKE_BARRIER_DIR=os.path.join(self.base, "barrier-dl"), FAKE_BARRIER_N="2",
+                       SWARMBOX_ADDONS_DOWNLOADS="2")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(self.overlap("aa", "bb"), self.spans())
 
@@ -152,39 +190,9 @@ class Parallel(StartupBase):
             fcntl.flock(f, fcntl.LOCK_EX)
             r = self.addon("install", "bb")
             self.assertEqual(r.returncode, 0, r.stderr)
-            r = self.addon("install", "aa", SWARMBOX_TEST_LOCK_WAIT="1")
+            r = self.addon("install", "aa", SWARMBOX_TEST_LOCK_WAIT="0.05")
         self.assertEqual(r.returncode, 69)
         self.assertIn("another install of aa is running", r.stderr)
-
-
-class Status(StartupBase):
-    def status(self, *args):
-        return self.addon("status", *args)
-
-    def test_no_record_is_2(self):
-        r = self.status("--json")
-        self.assertEqual(r.returncode, 2)
-        self.assertEqual(json.loads(r.stdout)["err"], "no_record")
-
-    def test_a_record_still_installing_is_4_and_done_is_0_or_1(self):
-        self.addon("startup", "--plan", "aa")
-        self.assertEqual(self.status().returncode, 4)
-        self.addon("startup", "aa")
-        r = self.status("--json")
-        self.assertEqual((r.returncode, json.loads(r.stdout)["state"]), (0, "done"))
-        self.addon("startup", "aa", "nope")
-        r = self.status()
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("nope", r.stdout)
-
-    def test_wait_returns_when_the_installs_end(self):
-        self.addon("startup", "--plan", "aa")
-        p = subprocess.Popen(["bash", ADDON, "startup", "aa"], env=self.env(FAKE_SLEEP="1"), cwd=self.base,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.addCleanup(p.wait)
-        r = self.status("--wait", "30")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("aa", r.stdout)
 
 
 if __name__ == "__main__":

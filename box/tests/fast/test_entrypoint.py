@@ -20,7 +20,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
-from serve_support import ServeCase, alive, read, wait_for  # noqa: E402
+from serve_support import ServeCase, alive, read, shell_function, wait_for  # noqa: E402
 
 ENTRYPOINT = os.path.join(ROOT, "container", "entrypoint.sh")
 ATTACH = os.path.join(ROOT, "container", "scripts", "swarmbox-attach.sh")
@@ -195,13 +195,6 @@ class HostHelper(Base):
         self.assertTrue(r.stdout.startswith(b"#!/bin/sh\n"))
         self.assertIn(b"WITH='claude'", r.stdout)
         self.assertEqual(r.stderr, b"")
-
-def shell_function(text, name):
-    """the text of the shell function `name` of a script (from `name() {` to the `}` that starts a line)"""
-    m = re.search(r"^%s\(\) \{\n.*?^\}\n" % re.escape(name), text, re.M | re.S)
-    assert m, name
-    return m.group(0)
-
 
 @unittest.skipUnless(os.path.isdir("/proc/self"), "stop_pid looks at /proc (the box is Linux)")
 class StopChildren(unittest.TestCase):

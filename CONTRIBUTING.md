@@ -20,33 +20,35 @@ Tests and experiments run on a machine where someone may have a real SwarmBox ru
 
 ## Running the tests
 
-Tests are Python `unittest` scripts that need only Python 3 and the standard library. The suite is small on purpose: one test per
-behaviour or branch, no copies of the same case, no tests of wording in docs. They live in three folders by what they need, and those of the pages of the Web Studio in `web/tests/fast/`, run by the same runner
+Box and Web Studio tests are Python `unittest` scripts (Python 3 standard library only) and JavaScript `node:test` (`.mjs`, Node 24) files. Contract schemas live in `contracts/` (verified by `tests/fast/test_contracts.py` and `mobile/scripts/types.mjs`), and the phone app in `mobile/` has its own check script (`npm run check -- --fast`). The suite is small on purpose: one test per
+behaviour or branch, no copies of the same case, no tests of wording in docs. Box tests live in three folders by what they need, and those of the pages of the Web Studio in `web/tests/fast/`, run by the same runner
 (`tests/README.md` has the layout, the gating rules and how to add a test):
 
-- `tests/fast/`: no real herdr-core, browser, Podman or network, no long waits; fakes and a `mktemp` world. The default, and what `dev/check.sh` and the pre-push hook run.
+- `tests/fast/`: no real herdr-core, browser, Podman or network, no long waits (`.py` and `.mjs`); fakes and a `mktemp` world. The default, and what `dev/check.sh` and the pre-push hook run.
 - `tests/slow/`: integration tests with a pty, Podman or the image. They skip with a message when a program is missing. `sh dev/test-slow.sh` runs them in Podman.
 - `tests/e2e/`: whole boxes in nested Podman with the real agents and their logins. Manual, never in a default run (see its README).
 
 ```
-python3 tests/fast/test_host_up.py   # one file
-sh tests/run.sh loop                 # inner loop: changed files + guards, fail-fast (falls back to full fast on shared infra)
-sh tests/run.sh commit               # full fast suite (alias of `fast`; also the default)
+python3 tests/fast/test_host_up.py   # one Python file directly
+sh tests/run.sh --only test_core_rules.mjs  # one .py or .mjs file through the runner
+sh tests/run.sh loop                 # while you work: what your changes can break, and the guards; stops at the first failure
+sh tests/run.sh commit               # before a commit: the fast tests without those of tests/support/push.list
 sh tests/run.sh smoke                # slow integration tests (alias of `slow`; prefer dev/test-slow.sh)
-sh tests/run.sh                      # the fast tests, in parallel, one line per file, the slowest files at the end
+sh tests/run.sh                      # the fast tests, in parallel (default -j up to 8), compact output; dev/check.sh runs them before a push (`-v` for per-file OK lines)
 sh tests/run.sh macos                # the fast files of tests/support/macos.list: what the macOS job runs
 sh tests/run.sh slow                 # the slow ones (use dev/test-slow.sh: real processes belong in a container)
 sh dev/test-slow.sh                  # the slow ones in Podman, in the image of dev/test-image/Containerfile (built when missing)
 sh dev/test-slow.sh fast             # the fast ones in the same container, offline with a read-only root file system: the world of a CI runner
+cd ../mobile && npm run check -- --fast  # phone app: contract types, TypeScript and unit tests
 ```
 
-On a 32-core machine the fast tests take about 20 seconds (150 s of file time, run 8 files at a time) and the slow ones about two minutes in
+The fast suite (`box/tests/fast/` + `web/tests/fast/`) runs in parallel by default (`-j` up to 8 CPUs) using cached timings in `$XDG_CACHE_HOME/swarmbox-tests/timings.json` to start the longest units first, and the slow ones take about two minutes in
 Podman. A test is a regression test when a past bug lives on in it: `tests/regressions.md` lists each bug of
 version 1 with the test that guards it, and `tests/fast/test_layout.py` checks that those tests still exist, so change that file when you
 rename or delete one of them.
 
-`tests/run.sh` options: `-j N` (files in parallel), `--area NAME` (targeted area + guards), `--fail-fast` (stop on first failing file; default for `loop`, override with `--no-fail-fast`), `--since REF` (diff base for `loop`), `--only a.py,b.py`, `--list`, `--repeat N`, `--werror` (each file under `python3 -W error`),
-`--timing N`, `--timeout S`. It runs every file under `tests/support/reap_run.py`, which kills by PID whatever a file left behind and shows
+`tests/run.sh` options: `-j N` (files in parallel), `--area NAME` (targeted area + guards), `--fail-fast` (stop on first failing file; default for `loop`, override with `--no-fail-fast`), `--since REF` (diff base for `loop`), `--only a.py,b.mjs`, `--list`, `-v` / `--verbose` (print every passing file line), `--repeat N`, `--werror` (each Python file under `python3 -W error`),
+`--timings` / `--timing N`, `--timeout S`. Every file runs under a child subreaper (in-process on Linux, `tests/support/reap_run.py` elsewhere), which kills by PID whatever a file left behind and shows
 it as `reaped N`; a test that leaks a process is a bug to fix in that test (end children in `addCleanup`). Run the slow and the whole
 suites in the background.
 
@@ -77,14 +79,14 @@ CI rejects a push for things that pass on a developer machine: shellcheck findin
 (`TERM`, `COLORTERM`, `STARSHIP_SHELL`; a CI runner has none of them). `dev/check.sh` runs those checks here:
 
 ```bash
-sh dev/check.sh                # shellcheck 0.9 on the files ci.yml lists, then the fast tests in a clean environment
+sh dev/check.sh                # shellcheck 0.9 on the files ci.yml lists in parallel with the fast tests in a clean environment
 sh dev/check.sh --release      # and dev/release-check.sh, before a release tag
 git config core.hooksPath box/dev/hooks    # once per clone, at the repository root: run it before every push of main or of a v* tag
 ```
 
 The shellcheck file lists are read from `.github/workflows/ci.yml`, so they cannot drift; a new shell file goes into that list and is checked from then on.
 The version is pinned to 0.9, the one of the CI runner: when none is installed, `dev/check.sh` fetches it with pip into `~/.cache/swarmbox-dev`.
-The tests run under `env -i` with `PATH`, `HOME` and a UTF-8 `LANG`: a test that reads `TERM` or another variable must set it itself.
+The tests run under `env -i` with `PATH`, `HOME`, `XDG_CACHE_HOME` (when set) and a UTF-8 `LANG`: a test that reads `TERM` or another variable must set it itself.
 A push of another branch is not checked. Skip it once with `git push --no-verify` (or `SWARMBOX_SKIP_CHECK=1 git push`).
 It cannot cover what only CI has: the macOS job (bash 3.2), the arm64 job and the image smoke test. It also prints how many tests were skipped
 here (no dash or busybox, for example): CI installs them and runs those tests.

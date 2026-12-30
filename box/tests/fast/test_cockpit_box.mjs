@@ -1,5 +1,5 @@
 // The cockpit on the real core and the real bots service, with the multiplexer in memory: what a person sees and does from their terminal.
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { agentsIn, assert, fakeTabs, fs, path, serve, tempDir, until } from '../support/core/kit.mjs';
 import { definition, engine, serve as serveBots } from '../support/bots/kit.mjs';
 import { fakeWire } from '../support/core/terminals.mjs';
@@ -33,6 +33,7 @@ async function world(t, { shells = 2, cols = 100, bots = null, patienceMs, ...mo
   return Object.assign(w, { c, out });
 }
 
+describe('cockpit', { concurrency: 6 }, () => {
 test('the terminal in front is drawn in the size of its pane; another is chosen, and the box is told', { skip }, async (t) => {
   const w = await world(t);
   const s = await w.drawn('t1');
@@ -140,6 +141,18 @@ test('a program of the box puts a terminal in front: the person goes there, unle
   assert.equal(w.c.active, 't2');
 });
 
+test('an address and a file that a program asks to open are on the clipboard and a press away', { skip }, async (t) => {
+  const w = await world(t);
+  assert.equal((await w.core.api.does('show', 'url', 'https://login.example/x?code=1')).result.seen_by, 1);
+  await w.shows('Open login.example/x (copied');
+  assert.ok(w.out.bytes.includes(`\x1b]52;c;${Buffer.from('https://login.example/x?code=1').toString('base64')}\x07`));
+  fs.writeFileSync(path.join(w.core.home, 'report.md'), 'x');
+  await w.core.api.does('show', 'file', '~/report.md');
+  await w.shows('A file for you: ');
+});
+});
+
+// the language and the name of the bot are of the whole process: these two run alone
 test('the theme and the language are those of the box, changed here or elsewhere', { skip }, async (t) => {
   const w = await world(t, { cols: 200 });
   await w.shows('Catppuccin');
@@ -149,16 +162,6 @@ test('the theme and the language are those of the box, changed here or elsewhere
   await w.core.api.does('settings', 'set', null, { revision, values: { theme: 'nord', 'language.people': 'pt-BR' } });
   await w.shows('Nord');
   await w.shows('TERMINAIS');
-});
-
-test('an address and a file that a program asks to open are on the clipboard and a press away', { skip }, async (t) => {
-  const w = await world(t);
-  assert.equal((await w.core.api.does('show', 'url', 'https://login.example/x?code=1')).result.seen_by, 1);
-  await w.shows('Open login.example/x (copied');
-  assert.ok(w.out.bytes.includes(`\x1b]52;c;${Buffer.from('https://login.example/x?code=1').toString('base64')}\x07`));
-  fs.writeFileSync(path.join(w.core.home, 'report.md'), 'x');
-  await w.core.api.does('show', 'file', '~/report.md');
-  await w.shows('A file for you: ');
 });
 
 test('the panel is that of the main bot, whatever it is called: a goal, what it waits for, and the end', { skip }, async (t) => {

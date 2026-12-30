@@ -45,7 +45,7 @@ class SysopOnAChat(CoreWorld):
         ctx = mcpserver.Context({"goal": "g1", "source": "voice", "goal_dir": paths.private_dir(self.pth.goal_dir("g1")), "audit": self.pth.audit,
                                  "autonomy": "full-auto", "countdown": 0, "approval_timeout": 5, "max_steps": 50, "deadline": None})
         srv = mcpserver.Server(ctx, tabs=self.tabs)
-        srv.settle_args = {"quiet": 0.05, "cap": 0.5, "step": 0.05}
+        srv.settle_args = {"quiet": 0.01, "cap": 0.5, "step": 0.005}
 
         def ok(name, **args):
             text, err = srv.call(name, args)

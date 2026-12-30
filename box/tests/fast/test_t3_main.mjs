@@ -1,7 +1,7 @@
 // What of swarmbox-t3 is a process of its own (container/t3/main.mjs, stdio.mjs, command.mjs): when T3 Code is started and what it is told of the agents,
 // with a core and bots written here. That it is kept running and let go of is in test_t3_service.py.
 import { spawn } from 'node:child_process';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { block } from '../support/fake_block.mjs';
 import { blockOf } from '../support/api/kit.mjs';
 import { assert, fs, path, tempDir, until } from '../support/t3/kit.mjs';
@@ -18,6 +18,7 @@ function run(name, args, env = {}) {
   return new Promise((ok) => { p.on('close', (code) => ok({ code, ...r })); });
 }
 
+describe('the programs', { concurrency: 6 }, () => {
 test('T3 Code is started once there is an agent, and hears of one that comes later', async (t) => {
   const dir = tempDir(t, 'sbm-');
   const [sock, state] = [path.join(dir, 'run'), path.join(dir, 'state')];
@@ -36,11 +37,11 @@ test('T3 Code is started once there is an agent, and hears of one that comes lat
   await core.listens(2); // it had the time to do something of the first time
   assert.deepEqual([fs.existsSync(path.join(dir, 'began')), fs.existsSync(file)], [false, false]);
   core.gives['/v1'] = { agents: [agent('a')], journal: { head: 'x:0' } };
-  core.cut();
+  core.tell({ op: 'reset' }); // it asks for everything again, without the wait after a connection that is lost
   await until(() => fs.existsSync(path.join(dir, 'began')), 'T3');
   const first = list();
   core.gives['/v1'] = { agents: [agent('a'), agent('b')], journal: { head: 'x:0' } };
-  core.cut();
+  core.tell({ op: 'reset' }); // it asks for everything again, without the wait after a connection that is lost
   await until(() => list() !== first, 'the other agents');
   assert.equal(fs.readFileSync(path.join(dir, 'began'), 'utf8'), 'serve\n');
   p.kill('SIGTERM');
@@ -65,4 +66,5 @@ test('a link that T3 does not give is told in the words of T3', async (t) => {
   fs.writeFileSync(bin, '#!/bin/sh\nexit 1\n');
   const silent = await run('command.mjs', ['pair'], { SB_RUN_DIR: dir, SB_STATE_DIR: dir, SWARMBOX_TEST_T3_BIN: bin });
   assert.match(silent.err, /did not answer: \S/, 'one that says nothing is told too');
+});
 });

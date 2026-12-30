@@ -44,14 +44,14 @@ class Base(UpBase):
                 os.unlink(p)
         with open(wrap, "w") as f:
             f.write('#!/bin/sh\necho $$ > "$1.tmp"; mv "$1.tmp" "$1"; shift\n'
-                    'while [ ! -e "$1" ]; do sleep 0.01; done\nshift\nexec "$@"\n')
+                    'while [ ! -e "$1" ]; do sleep 0.002; done\nshift\nexec "$@"\n')
         os.chmod(wrap, 0o755)
         p = subprocess.Popen([wrap, pidf, go, self.helper, *args], env=env or self.env(), stdin=subprocess.DEVNULL,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=self.tmp)
         deadline = time.time() + 20
         while not os.path.exists(pidf):
             self.assertLess(time.time(), deadline, "the wrapper did not start")
-            time.sleep(0.01)
+            time.sleep(0.002)
         with open(pidf) as f:
             pid = int(f.read().strip())
         self.assertEqual(pid, p.pid)
@@ -84,22 +84,17 @@ HOSTILE_NAMES = ["with space\ttab", "it's dq\"quote", "$(touch MARK) `touch MARK
 
 
 class QuotingTest(Base):
-    def flags(self, ws, **extra):
-        return subprocess.run([self.helper, "create-flags"], env=self.env(SWARMBOX_WORKSPACE=ws, **extra),
-                              capture_output=True, text=True, input="", cwd=self.tmp)
-
     def test_workspace_names_with_hostile_characters_stay_one_literal_argument(self):
-        for name in HOSTILE_NAMES:
-            with self.subTest(name=name):
-                ws = os.path.join(self.tmp, "ws-" + name)
-                os.makedirs(ws, exist_ok=True)
-                p = self.flags(ws)
+        folders = [os.path.join(self.tmp, "ws-" + name) for name in HOSTILE_NAMES]
+        for ws in folders:
+            os.makedirs(ws)
+        for ws, p in zip(folders, self.many(*((["create-flags"], {"SWARMBOX_WORKSPACE": ws}) for ws in folders))):
+            with self.subTest(ws=ws):
                 self.assertEqual(p.returncode, 0, p.stderr)
                 lines = p.stdout.split("\n")[:-1]
-                i = lines.index("-v")
-                self.assertEqual(lines[i + 1], ws + ":/home/agent")
+                self.assertEqual(lines[lines.index("-v") + 1], ws + ":/home/agent")
                 self.assertIn("swarmbox.workspace=" + ws, lines)
-                self.assert_no_marker()
+        self.assert_no_marker()
 
     def test_config_set_refuses_shell_metacharacters_and_writes_nothing(self):
         # one value per class: command substitution, a separator, a path out of the folder, an option, a stray separator of the key
@@ -107,12 +102,11 @@ class QuotingTest(Base):
         cases = [("HOSTNAME", "$(touch MARK)"), ("TZ", "../../etc/passwd"), ("PORTS", "80;touch MARK"), ("WITH", "`touch MARK`"),
                  ("AGENT", "-x"), ("ENV_KEYS", "A;B"), ("IMAGE", "$(touch MARK)"), ("WEB_PORT", "80;x"), ("BROWSER_URL", "http://a b"),
                  ("WORKSPACE", "/tmp/a:b")]
-        for key, val in cases:
-            with self.subTest(key=key, val=val):
-                r = self.run_h("config", "set", key, val)
+        for case, r in zip(cases, self.many(*((["config", "set", *case], {}) for case in cases))):
+            with self.subTest(case):
                 self.assertEqual(r.returncode, 2, r.stderr)
-                self.assertFalse(os.path.exists(os.path.join(self.home, ".config", "swarmbox", "config")))
-                self.assert_no_marker()
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".config", "swarmbox", "config")))
+        self.assert_no_marker()
 
 # ============================================================================ image references (option injection)
 
@@ -120,11 +114,8 @@ class ImageReferenceTest(Base):
     def test_an_image_reference_that_starts_with_a_dash_is_refused_in_every_source(self):
         for bad in ("-x:1", "--privileged", "--rm=false", "-"):
             with self.subTest(bad=bad):
-                self.assertEqual(self.run_h("config", "set", "IMAGE", bad).returncode, 2)
-                p = subprocess.run([self.helper, "create-flags"], env=self.env(SWARMBOX_IMAGE=bad), capture_output=True,
-                                   text=True, input="", cwd=self.tmp)
-                self.assertEqual(p.returncode, 2, p.stderr)
-                self.assertEqual(self.run_h("config", "seed", "--image", bad).returncode, 2)
+                for r in self.many((["config", "set", "IMAGE", bad], {}), (["create-flags"], {"SWARMBOX_IMAGE": bad}), (["config", "seed", "--image", bad], {})):
+                    self.assertEqual(r.returncode, 2, (r.args, r.stderr))
 
 # ============================================================================ temporary files, the lock, private folders
 
@@ -151,7 +142,7 @@ class TempFileTest(Base):
         lock = os.path.join(self.state, "up-%s.lock" % DEFAULT_NAME)
         os.symlink(target, lock)
         self.podman()
-        r = self.up(SWARMBOX_TEST_LOCK_PIDWAIT="3", SWARMBOX_TEST_NAP="0.02")
+        r = self.up(SWARMBOX_TEST_LOCK_PIDWAIT="3", SWARMBOX_TEST_NAP="0.005", SWARMBOX_TEST_READY_TRIES="400")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(os.listdir(target), ["keep"])
         self.assertFalse(os.path.lexists(lock))
@@ -174,21 +165,21 @@ class CleanupTest(Base):
                 gate = os.path.join(self.tmp, "gate-%d" % sig)
                 prog = os.path.join(self.tmp, "slow-flags-%d" % sig)
                 with open(prog, "w") as f:
-                    f.write('#!/bin/sh\necho $$ > "%s.pid"\n: > "%s.in"\nwhile [ ! -e "%s" ] && [ -e "$0" ]; do sleep 0.02; done\nexec "%s" create-flags\n'
+                    f.write('#!/bin/sh\necho $$ > "%s.pid"\n: > "%s.in"\nwhile [ ! -e "%s" ] && [ -e "$0" ]; do sleep 0.005; done\nexec "%s" create-flags\n'
                             % (gate, gate, gate, self.helper))
                 os.chmod(prog, 0o755)
                 p = subprocess.Popen([self.helper, "up"], env=self.env(SWARMBOX_TEST_CREATE_FLAGS=prog),
-                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                     cwd=self.tmp,
+                                     # no pipe: the create-flags of a helper that ends before it notes its number would hold it open
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=self.tmp,
                                      # a runner started with nohup passes SIGHUP as ignored, and a shell cannot trap that
                                      preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_DFL))
                 deadline = time.time() + 20
                 while not os.path.exists(gate + ".in"):
                     self.assertLess(time.time(), deadline)
-                    time.sleep(0.02)
+                    time.sleep(0.002)
                 self.assertTrue(os.path.isdir(os.path.join(self.state, "up-%s.lock" % DEFAULT_NAME)))
                 p.send_signal(sig)
-                p.communicate(timeout=20)
+                p.wait(20)
                 open(gate, "w").close()
                 # the slow create-flags outlives the killed helper and goes on once the gate opens: wait for its end, so that what it
                 # leaves is checked below and it does not outlive the test
@@ -196,7 +187,7 @@ class CleanupTest(Base):
                     orphan = int(f.read())
                 deadline = time.time() + 20
                 while _running(orphan) and time.time() < deadline:
-                    time.sleep(0.01)
+                    time.sleep(0.002)
                 self.assertEqual(p.returncode, rc)
                 self.assertEqual(self.leftovers(), [])
                 self.assertEqual(self.real_runs(), [])

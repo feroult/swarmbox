@@ -1,33 +1,46 @@
 // The worktrees, the repositories and the folders of the box over its API (container/core/groups/{worktrees,repositories,folders}.mjs), with real git and
 // the real swarmbox-worktree; the agents are terminals in memory, and "an agent commits" is the test that commits.
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { warm } from '../support/warm.mjs';
 import { agentsIn, ask, assert, fakeTabs, fs, path, programs, serve, tempDir, until, opening } from '../support/core/kit.mjs';
 
 const PROGRAM = fileURLToPath(new URL('../../container/scripts/swarmbox-worktree.py', import.meta.url));
 const WHO = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', env: { ...process.env, ...WHO }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+/** Again while another git has the index: the core looks at a worktree when it likes, and `git status` takes the lock for a moment. */
+function git(dir, ...a) {
+  for (let n = 0; ; n += 1) {
+    try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', env: { ...process.env, ...WHO }, stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch (err) { if (n > 50 || !/index\.lock/.test(err.stderr)) throw err; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+}
+
+// one repository with a commit, copied for each world; and the program, warm
+const base = tempDir();
+git(base, 'init', '-q', '-b', 'main', '--template=', 'shop');
+fs.writeFileSync(path.join(base, 'shop', 'a.txt'), 'one\n');
+git(path.join(base, 'shop'), 'add', '.');
+git(path.join(base, 'shop'), 'commit', '-qm', 'first');
+await warm(base, { 'swarmbox-worktree': PROGRAM });
 
 async function world(t, { options } = {}) {
   const dir = fs.realpathSync(tempDir(t));
   const home = path.join(dir, 'home');
   const repo = path.join(home, 'shop');
-  fs.mkdirSync(repo, { recursive: true });
-  git(repo, 'init', '-q', '-b', 'main');
-  fs.writeFileSync(path.join(repo, 'a.txt'), 'one\n');
-  git(repo, 'add', '.');
-  git(repo, 'commit', '-qm', 'first');
-  const p = programs(dir, { 'swarmbox-worktree': `exec python3 ${PROGRAM} "$@"` });
+  fs.cpSync(path.join(base, 'shop'), repo, { recursive: true });
+  const p = programs(dir, { 'swarmbox-worktree': `${base}/swarmbox-worktree "$@"; s=$?; echo "$1" >> ${dir}/done; exit $s` });
   const tabs = fakeTabs();
   const env = { ...WHO, ...p.env, SB_TABS_BIN: '/nowhere/hc', SWARMBOX_AGENTS_CMD: agentsIn(dir), SB_DATA_DIR: path.join(dir, 'data'), XDG_CONFIG_HOME: path.join(home, '.config') };
   const again = () => serve(t, dir, { env, tabs, ...options });
   const s = await again();
   const w = { ...s, dir, home, repo, tabs, p, again, env };
-  w.made = (name) => JSON.parse(execFileSync(p.file('swarmbox-worktree'), ['create', repo, '--branch', name], { env: { ...process.env, ...env, HOME: home }, encoding: 'utf8' }));
+  w.by = async (...args) => JSON.parse((await promisify(execFile)(p.file('swarmbox-worktree'), args, { env: { ...process.env, ...env, HOME: home } })).stdout);
+  w.made = (name) => w.by('create', repo, '--branch', name);
   /** A worktree with an agent in it: { path, tab, session } */
   w.agent = async (name, at) => {
-    const wt = at ? null : w.made(name);
+    const wt = at ? null : await w.made(name);
     const row = tabs.row({ agent: 'demo', dir: at || wt.path, title: name, status: { state: 'idle' }, ...(wt ? { worktree: { path: wt.path, branch: wt.branch, base: wt.base } } : {}) });
     tabs.change();
     const session = await until(async () => (await w.api.get('/v1/sessions')).sessions.find((x) => x.title === name), `the session ${name}`);
@@ -59,7 +72,7 @@ describe('worktrees', { concurrency: 8 }, () => {
 
   test('a session opened in a worktree nobody is in is of that worktree, and a part of a repository begins in the same part of a new one', async (t) => {
     const w = await world(t);
-    const wt = w.made('calc');
+    const wt = await w.made('calc');
     const { session: s } = await w.api.post('/v1/sessions', opening({ agent: 'demo', view: 'terminal', folder: { root: 'box', path: wt.path.slice(1) } }));
     assert.deepEqual([s.worktree.branch, s.worktree.base], ['calc', 'main']);
     fs.mkdirSync(path.join(w.repo, 'mobile'));
@@ -105,8 +118,11 @@ describe('worktrees', { concurrency: 8 }, () => {
     assert.equal(r.agent.session, a.session);
     assert.equal(r.waiting.options.clean, true);
     assert.match(w.sent(a)[0], /^\[UI action\] Review our uncommitted changes/);
+    const looks = () => fs.readFileSync(path.join(w.dir, 'done'), 'utf8').split('\n').filter((l) => l === 'status').length;
+    const before = looks();
     w.turn(a); // a question: nothing committed
     await until(async () => (await w.told('session.turn_ended')).length === 1);
+    await until(() => looks() > before, 'the look at the worktree'); // a turn that ends during it is not looked at
     assert.deepEqual([(await w.told('worktree.merged')).length, (await w.api.group('worktrees')).worktrees.length], [0, 1]);
     git(a.path, 'commit', '-qam', 'two');
     w.turn(a);
@@ -201,7 +217,7 @@ describe('worktrees', { concurrency: 8 }, () => {
     fs.writeFileSync(path.join(b.path, 'b.txt'), 'b\n');
     git(b.path, 'add', '.');
     git(b.path, 'commit', '-qm', 'b');
-    execFileSync(w.p.file('swarmbox-worktree'), ['merge', b.path], { env: { ...process.env, ...w.env, HOME: w.home } });
+    await w.by('merge', b.path);
     const file = path.join(w.dir, 'state', 'swarmbox', 'core', 'merges.json');
     const session = b.session;
     fs.writeFileSync(file, JSON.stringify({ waiting: [{ path: b.path, since: Date.now(), resolving: false, merging: true, session, request: ask().request, options: {}, branch: 'other', base: 'main', repo: w.repo }] }));
@@ -218,7 +234,7 @@ describe('worktrees', { concurrency: 8 }, () => {
   test('an empty worktree nobody is in is tidied away; one with work, or with somebody in it, stays', async (t) => {
     const w = await world(t);
     const a = await w.agent('busy');
-    const [empty, work] = [w.made('empty'), w.made('work')];
+    const [empty, work] = [await w.made('empty'), await w.made('work')];
     w.write(work.path, 'two\n');
     assert.deepEqual(await Promise.all([a, empty, work].map((x) => w.act('worktrees', 'tidy', x.path))), [{ removed: false }, { removed: true }, { removed: false }]);
     assert.equal((await w.api.refuses('worktrees', 'remove', work.path)).code, 'dirty_worktree');
@@ -247,7 +263,7 @@ describe('worktrees', { concurrency: 8 }, () => {
 
   test('a worktree removed while the box is already removing it is removed, not a failure', async (t) => {
     const w = await world(t);
-    const { path: dir } = w.made('empty');
+    const { path: dir } = await w.made('empty');
     const [one, two] = await Promise.all([w.act('worktrees', 'tidy', dir), w.act('worktrees', 'remove', dir)]);
     assert.deepEqual([one.removed, two.ok, fs.existsSync(dir)], [true, true, false]);
   });
@@ -263,8 +279,8 @@ describe('worktrees', { concurrency: 8 }, () => {
   test('all that is ready is merged; the rest is left with its reason, and nothing is tried after a failure', async (t) => {
     const w = await world(t);
     const file = (dir, name) => { fs.writeFileSync(path.join(dir, name), name); git(dir, 'add', '.'); git(dir, 'commit', '-qm', name); };
-    const [one, two, dirty, bad] = ['one', 'two', 'dirty', 'bad'].map((n) => w.made(n));
-    w.made('empty');
+    const [one, two, dirty, bad] = await Promise.all(['one', 'two', 'dirty', 'bad'].map((n) => w.made(n)));
+    await w.made('empty');
     file(one.path, '1');
     w.write(bad.path, 'bad\n', 'bad');
     w.write(two.path, 'two\n', 'two');
@@ -285,7 +301,7 @@ describe('worktrees', { concurrency: 8 }, () => {
     git(w.repo, 'remote', 'add', 'origin', origin);
     git(w.repo, 'commit', '-qm', 'make');
     git(w.repo, 'push', '-qu', 'origin', 'main');
-    const one = w.made('one');
+    const one = await w.made('one');
     w.write(one.path, 'ok\n', 'ok');
     const r = await w.act('worktrees', 'merge', one.path, { clean: true, verify: true, push: true });
     assert.deepEqual([r.after.by, r.after.push], ['box', true]);
@@ -308,6 +324,7 @@ describe('worktrees', { concurrency: 8 }, () => {
     git(w.repo, 'init', '-q', '--bare', origin);
     git(w.repo, 'remote', 'add', 'origin', origin);
     const hook = path.join(w.repo, '.git', 'hooks', 'pre-push');
+    fs.mkdirSync(path.dirname(hook));
     fs.writeFileSync(hook, '#!/bin/sh\necho "2 tests failed" >&2\nexit 1\n', { mode: 0o755 });
     assert.equal((await w.api.refuses('repositories', 'fix_push', w.repo)).code, 'no_failed_push');
     const no = await over(w, await w.act('repositories', 'push', w.repo));

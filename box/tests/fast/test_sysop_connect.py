@@ -4,11 +4,13 @@ the user pastes goes to it (its Enter a moment later, alone), and the token it p
 when the host gives none. A refused code, a cancel, a dead runner: the session says why and nothing is saved. The Studio reads the login
 and the session (bot-view.js) and the panel offers Connect (sysop-layout.js, sysop-chat.js).
 
-Real programs: the sysop's command and its runner, the claude addon's agent.conf from the tree, and a fake `claude setup-token` that
+Real programs: the runner as `connect start` detaches it (one test; the others run the same connect.run in a fork, with a shorter wait before
+the Enter), the claude addon's agent.conf from the tree, and a fake `claude setup-token` that
 prints the way Claude Code 2.1.337 does (an OSC 8 link, words placed by cursor moves, the token between colour codes) and records what it
 got. The Studio's modules under Node.
 Run with: python3 -W error tests/fast/test_sysop_connect.py
 """
+import contextlib
 import json
 import os
 import shutil
@@ -17,17 +19,18 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
 from helpers import ROOT, WEB  # noqa: E402
 sys.path.append(os.path.join(WEB, "tests", "fast"))   # test_sysop_labels: the small page of the panel
 
-from swarmbox_sysop import connect, model  # noqa: E402
+from swarmbox_sysop import cli, connect, model  # noqa: E402
 
 TOKEN = "sk-ant-oat01-" + "Ab3_-" * 19
 URL = "https://claude.ai/oauth/authorize?code=true&state=xyz"
-FAKE = r'''#!/usr/bin/env python3
+FAKE = r'''#!%(python)s -IS
 import json, os, sys
 rec = os.path.join(os.path.dirname(os.path.realpath(__file__)), "record.json")
 got = {"argv": sys.argv[1:], "home": os.environ.get("HOME"), "secret": "CLAUDE_CODE_OAUTH_TOKEN" in os.environ or "ANTHROPIC_API_KEY" in os.environ,
@@ -47,7 +50,7 @@ if code == "hang":
     time.sleep(60)
 w("\x1b[2GInvalid\x1b[10Gcode\r\n")
 sys.exit(1)
-'''.replace("%(url)s", URL).replace("%(token)s", TOKEN).replace("\\xc2\\xb7", "·").replace("\\xe2\\x9c\\x94", "✔")
+'''.replace("%(python)s", sys.executable).replace("%(url)s", URL).replace("%(token)s", TOKEN).replace("\\xc2\\xb7", "·").replace("\\xe2\\x9c\\x94", "✔")
 
 
 class Connect(unittest.TestCase):
@@ -67,9 +70,30 @@ class Connect(unittest.TestCase):
         self.addCleanup(lambda: self.sysop("connect", "cancel"))
 
     def sysop(self, *args, stdin="", env=None):
-        r = subprocess.run([sys.executable, "-B", "-m", "swarmbox_sysop"] + list(args), input=stdin, capture_output=True, text=True,
-                           env=env or self.env, timeout=30)
-        return r.returncode, r.stdout, r.stderr
+        """`swarmbox-sysop ARGS` (cli.main), in this process."""
+        return ss.run_cli(env or self.env, *args, stdin=stdin)
+
+    def forked(self):
+        """`connect start` whose runner is a fork of this process: no python to start, and the Enter comes sooner after the code."""
+        def spawn(argv, env, **_):
+            pid = os.fork()
+            if pid == 0:
+                try:
+                    connect.ENTER_AFTER = 0.05
+                    os.environ.clear()
+                    os.environ.update(env)
+                    os._exit(cli.main(argv[argv.index("connect"):]))
+                finally:
+                    os._exit(70)
+            self.addCleanup(self.reap, pid)
+            return mock.Mock(pid=pid)
+        with mock.patch.object(connect.subprocess, "Popen", spawn):
+            self.assertEqual(self.sysop("connect", "start")[0], 0)
+
+    @staticmethod
+    def reap(pid):
+        with contextlib.suppress(ChildProcessError):
+            os.waitpid(pid, 0)
 
     def session(self):
         return connect.public(connect.session(self.pth)) or {}
@@ -118,7 +142,7 @@ class Connect(unittest.TestCase):
         self.assertEqual(self.sysop("disconnect")[0], 1, "nothing left to forget")
 
     def test_a_refused_code_saves_nothing_and_the_session_says_so(self):
-        self.sysop("connect", "start")
+        self.forked()
         self.wait_state("waiting")
         self.assertEqual(self.sysop("connect", "code", stdin="wrong#code\n")[0], 0)
         s = self.wait_state("failed")
@@ -127,7 +151,7 @@ class Connect(unittest.TestCase):
         self.assertEqual(self.sysop("connect", "code", stdin="again#code\n")[0], 1, "no session waits for a code any more")
 
     def test_cancel_ends_the_session_and_its_command(self):
-        self.sysop("connect", "start")
+        self.forked()
         self.wait_state("waiting")
         self.assertEqual(self.sysop("connect", "code", stdin="hang\n")[0], 0)
         self.wait_state("checking")
@@ -168,39 +192,40 @@ class StudioReadsTheLogin(unittest.TestCase):
     def setUp(self):
         self.e = ss.Env()
         self.addCleanup(self.e.cleanup)
-        self.state = os.path.join(self.e.dir, "state", "sysop")
-        self.run_ = os.path.join(self.e.dir, "run", "sysop")
-        os.makedirs(self.state)
-        os.makedirs(self.run_)
 
-    def read(self, status, up=True):
-        self.write("status.json", {"pid": os.getpid() if up else 0, "updated": time.time() - 60, **status})
-        return node("import { readSysopSnapshot } from %s;\nconsole.log(JSON.stringify(readSysopSnapshot([], { state: %s, run: %s }).login ?? 'null'));" % (
-            json.dumps("file://" + PANEL), json.dumps(os.path.dirname(self.state)), json.dumps(os.path.dirname(self.run_))))
-
-    def write(self, name, obj, where=None):
-        with open(os.path.join(where or self.run_, name), "w") as f:
-            json.dump(obj, f)
+    def case(self, status, up=True, login=None, connect=None):
+        """The folders of one state of the engine: {state, run}."""
+        top = os.path.join(self.e.dir, "case-%d" % len(os.listdir(self.e.dir)))
+        for where, name, obj in (("run", "status.json", {"pid": os.getpid() if up else 0, "updated": time.time() - 60, **status}),
+                                 ("state", "login.json", login), ("run", "connect.json", connect)):
+            os.makedirs(os.path.join(top, where, "sysop"), exist_ok=True)
+            if obj is not None:
+                with open(os.path.join(top, where, "sysop", name), "w") as f:
+                    json.dump(obj, f)
+        return {"state": os.path.join(top, "state"), "run": os.path.join(top, "run")}
 
     def test_the_login_and_the_session_as_the_page_may_see_them(self):
-        none = {"login": {"via": "none", "connect": True}}
-        self.assertEqual(self.read(none, up=False), "null", "a service that is down says nothing")
-        self.assertEqual(self.read({}), "null", "one that says nothing of its login neither")
-        self.assertEqual(self.read(none), {"via": "none", "connect": True})
-        self.assertEqual(self.read({"login": {"via": "env", "connect": True}})["via"], "env")
-        self.write("login.json", {"env": "X", "token": "secret"}, where=self.state)
-        got = self.read(none)
-        self.assertEqual(got["via"], "saved", "the file, before the service writes its status again")
-        self.assertNotIn("secret", json.dumps(got))
-        now = time.time()
-        # a runner that died while it waited; a link that is not https is not a link
-        self.write("connect.json", {"id": "abc123", "state": "waiting", "url": "javascript:alert(1)", "pid": 2 ** 22 + 7, "updated": now})
-        s = self.read(none)["session"]
+        none, now = {"login": {"via": "none", "connect": True}}, time.time()
+        cases = [
+            self.case(none, up=False), self.case({}), self.case(none), self.case({"login": {"via": "env", "connect": True}}),
+            self.case(none, login={"env": "X", "token": "secret"}),
+            # a runner that died while it waited; a link that is not https is not a link
+            self.case(none, connect={"id": "abc123", "state": "waiting", "url": "javascript:alert(1)", "pid": 2 ** 22 + 7, "updated": now}),
+            self.case(none, connect={"id": "abc124", "state": "waiting", "url": URL, "pid": os.getpid(), "updated": now}),
+            self.case(none, connect={"id": "abc125", "state": "done", "updated": now - 3600})]
+        down, silent, nothing, host, saved, died, waits, old = node(
+            "import { readSysopSnapshot } from %s;\nconsole.log(JSON.stringify(%s.map((at) => readSysopSnapshot([], at).login ?? 'null')));"
+            % (json.dumps("file://" + PANEL), json.dumps(cases)))
+        self.assertEqual(down, "null", "a service that is down says nothing")
+        self.assertEqual(silent, "null", "one that says nothing of its login neither")
+        self.assertEqual(nothing, {"via": "none", "connect": True})
+        self.assertEqual(host["via"], "env")
+        self.assertEqual(saved["via"], "saved", "the file, before the service writes its status again")
+        self.assertNotIn("secret", json.dumps(saved))
+        s = died["session"]
         self.assertEqual((s["state"], s["error"], "url" in s), ("failed", "failed", False))
-        self.write("connect.json", {"id": "abc124", "state": "waiting", "url": URL, "pid": os.getpid(), "updated": now})
-        self.assertEqual(self.read(none)["session"]["url"], URL)
-        self.write("connect.json", {"id": "abc125", "state": "done", "updated": now - 3600})
-        self.assertNotIn("session", self.read(none), "an old end is not shown")
+        self.assertEqual(waits["session"]["url"], URL)
+        self.assertNotIn("session", old, "an old end is not shown")
 
     def test_a_brain_without_a_login_puts_the_panel_on_connect_and_a_failed_goal_offers_it(self):
         from test_sysop_labels import run_node, RUNS

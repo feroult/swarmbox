@@ -85,10 +85,11 @@ def repo_env():
 
 
 class TheRepository(unittest.TestCase):
-    def setUp(self):
-        self.names = agent_names(repo_env())
-        self.agent_addons = sorted(set(self.names.values()))
-        self.texts = dict(repo_scan.texts(), **repo_scan.web_texts())
+    @classmethod
+    def setUpClass(cls):
+        cls.names = agent_names(repo_env())
+        cls.agent_addons = sorted(set(cls.names.values()))
+        cls.texts = dict(repo_scan.texts(), **repo_scan.web_texts())
 
     def test_the_registry_has_the_agents_this_guard_protects(self):
         for n in ("claude", "claude-code", "agy", "antigravity", "opencode"):

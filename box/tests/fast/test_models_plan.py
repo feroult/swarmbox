@@ -192,7 +192,7 @@ class BoxSettings(unittest.TestCase):
                "SWARMBOX_TEST_MODELS_PORT": held_port(self), "SWARMBOX_MODELS_MODEL": "qwen3-8b", "SWARMBOX_MODELS_IDLE": "60"}
 
         def cli(*args):
-            return subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", *args], env=env, capture_output=True, text=True, timeout=60)
+            return models_support.run(args, env)
 
         for args, why in ((["--model", "qwen3-8b"], "not downloaded"), (["--model", "nope"], "models.model"), (["--idle", "-1"], "models.idle")):
             p = cli("use", *args)
@@ -226,10 +226,17 @@ class Tune(unittest.TestCase):
                     "SWARMBOX_TEST_MODELS_PREFIX": self.tmp, "SWARMBOX_TEST_LLAMA_SERVER": models_support.write_fake(self.tmp),
                     "FAKE_LLAMA_LOG": os.path.join(self.tmp, "llama.log"), "SWARMBOX_TEST_GPU_USED_FILE": self.used,
                     "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_MODELS_PORT": held_port(self),
-                    "SWARMBOX_TEST_TUNE_TIME": "0.05"}
+                    "SWARMBOX_TEST_TUNE_TIME": "0.01"}
         old = {k: os.environ.get(k) for k in self.env}
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in old.items()])
         os.environ.update(self.env)
+        for attr, val in (("TIME", 0.01), ("SLOW_AFTER_S", 0.04), ("POLL_S", 0.005)):
+            self.addCleanup(setattr, tune, attr, getattr(tune, attr))
+            setattr(tune, attr, val)
+
+    def run_tune(self, *args, name=None, **env):
+        e = dict(os.environ, PYTHONPATH="%s:%s" % (LIB, SCRIPTS), SWARMBOX_TEST_LIB=SCRIPTS, **env)
+        return models_support.run(["tune", name or self.NAME, *args], e)
 
     def test_the_fastest_that_leaves_the_headroom_free_is_kept(self):
         cfg = config.load({})
@@ -241,9 +248,7 @@ class Tune(unittest.TestCase):
         configs = tune.candidates(base, placement.layout_of(self.NAME), 12288, plan.DEFAULT_HEADROOM_MB, quick=False)
         fits = [c for c in configs if fake_used - 400 * c["n_cpu_moe"] + c["ubatch"] // 4 <= budget]
         want = max(fits, key=lambda c: (100 - 3 * c["n_cpu_moe"], c["ubatch"]))
-        p = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "tune", self.NAME], capture_output=True, text=True,
-                           timeout=120, env=dict(os.environ, PYTHONPATH="%s:%s" % (LIB, SCRIPTS), SWARMBOX_TEST_LIB=SCRIPTS,
-                                                 FAKE_GPU_USED_MB=str(fake_used), FAKE_STREAM_TOKENS="3"))
+        p = self.run_tune(FAKE_GPU_USED_MB=str(fake_used), FAKE_STREAM_TOKENS="3")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("config %d/%d" % (len(configs), len(configs)), p.stderr)
         self.assertIn("leaves less than the headroom", p.stderr, "a faster one that took too much is not kept")
@@ -257,12 +262,12 @@ class Tune(unittest.TestCase):
         # a looped model: its compute buffer grows with the batch times the context, which no expert in RAM gives back. llama.cpp's
         # projection (the fake: 10000 MB less 200 a layer in RAM, KV ctx/32, compute ub*ctx/2048) needs 5 of 40 layers in RAM at the
         # least (8192 tokens, -ub 128); near that (9) only 16384 tokens with -ub 128 fits, with 9
-        models_support.write_fit(self.tmp)
+        models_support.fit_in_process(self, self.tmp)
         cfg = config.load({})
         base = placement.plan_for(self.NAME, cfg, device="gpu")
         self.assertGreaterEqual(base["context"], 32768)
-        p = self.tune("--progress-json", FAKE_GPU_USED_MB="9000", FAKE_STREAM_TOKENS="3")
-        _, err = p.communicate(timeout=120)
+        p = self.run_tune("--progress-json", FAKE_GPU_USED_MB="9000", FAKE_STREAM_TOKENS="3")
+        err = p.stderr
         self.assertEqual(p.returncode, 0, err)
         last = [json.loads(line.split("@tune ", 1)[1]) for line in err.splitlines() if "@tune " in line][-1]
         self.assertEqual(last["context"], 16384)
@@ -294,11 +299,8 @@ class Tune(unittest.TestCase):
         fake = models_support.write_fake_basalt(self.tmp)
 
         def tune_pack(**env):
-            p = subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_models", "tune", "pack"], stdin=subprocess.DEVNULL,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-                                 env=dict(os.environ, PYTHONPATH="%s:%s" % (LIB, SCRIPTS), SWARMBOX_TEST_LIB=SCRIPTS,
-                                          SWARMBOX_TEST_GPU_COMPUTE_CAP="12.0", SWARMBOX_TEST_BASALT_BIN=fake, **env))
-            return p, p.communicate(timeout=120)[1]
+            p = self.run_tune(name="pack", SWARMBOX_TEST_GPU_COMPUTE_CAP="12.0", SWARMBOX_TEST_BASALT_BIN=fake, **env)
+            return p, p.stderr
 
         # a pack newer than the engine: Basalt's own reason, on its standard output, is what the page shows
         p, err = tune_pack(FAKE_BASALT_ERROR="expert layout: layer 0 blob is 1769488 B but its formats make 2764816")
@@ -306,7 +308,7 @@ class Tune(unittest.TestCase):
         self.assertIn("Basalt cannot load pack: expert layout: layer 0 blob is 1769488 B but its formats make 2764816 "
                       "(the engine may need a newer Basalt)", err)
         os.unlink(os.path.join(self.tmp, "llama.log"))
-        p, err = tune_pack(FAKE_GPU_USED_MB="10100", FAKE_BASALT_LOAD_S="0.3")
+        p, err = tune_pack(FAKE_GPU_USED_MB="10100", FAKE_BASALT_LOAD_S="0.05")
         self.assertEqual(p.returncode, 0, err)
         self.assertIn("config 1/1", err)
         self.assertNotIn("llama.cpp", err)
@@ -326,10 +328,14 @@ class Tune(unittest.TestCase):
 
     def test_a_configuration_that_fills_the_gpu_or_crawls_is_given_up_on_and_the_page_gets_each_step(self):
         n0 = placement.plan_for(self.NAME, config.load({}), device="gpu")["n_cpu_moe"]
-        # quick: n0 crawls (4 tokens/s) with ub 512 and 1024, and with ub 2048 leaves 88 MB free (on WSL2 the rest goes to RAM); n0-1
+        # the floor is 5 tokens/s; here 40, and what crawls does 20: two tokens, which it takes to tell, come sooner
+        self.assertEqual(tune.SLOW_TPS, 5)
+        self.addCleanup(setattr, tune, "SLOW_TPS", tune.SLOW_TPS)
+        tune.SLOW_TPS = 40
+        # quick: n0 crawls with ub 512 and 1024, and with ub 2048 leaves 88 MB free (on WSL2 the rest goes to RAM); n0-1
         # fills the GPU too: nothing is kept (paced, so that a step lasts long enough for the GPU memory to be seen)
-        p = self.tune("--quick", "--progress-json", FAKE_GPU_USED_MB=str(11400 + 400 * n0), FAKE_SLOW_MOE=str(n0), FAKE_STREAM_PACED="1")
-        _, err = p.communicate(timeout=120)
+        p = self.run_tune("--quick", "--progress-json", FAKE_GPU_USED_MB=str(11400 + 400 * n0), FAKE_SLOW_MOE=str(n0), FAKE_STREAM_PACED="1")
+        err = p.stderr
         self.assertEqual(p.returncode, 1, err)
         self.assertIn("tokens/s: its memory went to RAM, or the CPU does the work", err)
         self.assertIn("the GPU memory filled up", err)
@@ -358,18 +364,21 @@ class Tune(unittest.TestCase):
         # a driver that gives the memory back late would make the next configuration look as if it filled the GPU
         with open(self.used, "w") as f:
             f.write("9000")
-        patcher = mock.patch.object(tune, "POLL_S", 0.05)
+        patcher = mock.patch.object(tune, "POLL_S", 0.01)
         patcher.start()
         self.addCleanup(patcher.stop)
-        threading.Timer(0.15, lambda: open(self.used, "w").close()).start()
-        said = []
-        began = time.monotonic()
-        tune.settle(12000, types.SimpleNamespace(say=said.append), wait_s=10)
-        self.assertGreaterEqual(time.monotonic() - began, 0.12)
-        self.assertEqual(said, [])
+        naps, said = [], []
+
+        def nap(seconds):
+            naps.append(seconds)
+            if len(naps) == 3:
+                open(self.used, "w").close()
+        with mock.patch.object(tune.time, "sleep", nap):
+            tune.settle(12000, types.SimpleNamespace(say=said.append), wait_s=10)
+        self.assertEqual((naps, said), ([0.005] * 3, []))
         with open(self.used, "w") as f:
             f.write("9000")
-        tune.settle(12000, types.SimpleNamespace(say=said.append), wait_s=0.1)
+        tune.settle(12000, types.SimpleNamespace(say=said.append), wait_s=0.03)
         self.assertIn("9000 less than at the start", said[0], "it goes on, and says why the GPU has less")
 
     def test_the_service_loads_nothing_while_a_tuning_holds_the_gpu(self):
@@ -390,17 +399,17 @@ class Tune(unittest.TestCase):
         self.assertEqual(probe.diagnose_stderr("error while handling argument: --spec-type draft-mtp")["flag"], "mtp")
         # fatal error in llama-fit-params stops before launching llama-server
         models_support.write_fit(self.tmp)
-        p = self.tune("--progress-json", FAKE_FIT_STDERR="0.00.440.110 E llama_model_load: error loading model vocabulary: unknown pre-tokenizer type: 'qwen4'")
-        _, err = p.communicate(timeout=60)
+        p = self.run_tune("--progress-json", FAKE_FIT_STDERR="0.00.440.110 E llama_model_load: error loading model vocabulary: unknown pre-tokenizer type: 'qwen4'")
+        err = p.stderr
         self.assertEqual(p.returncode, 1)
         self.assertIn("unknown pre-tokenizer type: 'qwen4'", err)
         self.assertNotIn("out of memory?", err)
         self.assertFalse(os.path.exists(self.env["FAKE_LLAMA_LOG"]), "never launched llama-server")
         # without llama-fit-params, a fatal error in llama-server stops on config 1 and skips the rest
         os.unlink(os.path.join(self.tmp, "llama-fit-params"))
-        p = self.tune("--progress-json", FAKE_LLAMA_EXIT="1",
-                      FAKE_LLAMA_STDERR="llama_model_load: error loading model vocabulary: unknown pre-tokenizer type: 'qwen4'")
-        _, err = p.communicate(timeout=60)
+        p = self.run_tune("--progress-json", FAKE_LLAMA_EXIT="1",
+                          FAKE_LLAMA_STDERR="llama_model_load: error loading model vocabulary: unknown pre-tokenizer type: 'qwen4'")
+        err = p.stderr
         self.assertEqual(p.returncode, 1)
         self.assertIn("unknown pre-tokenizer type: 'qwen4'", err)
         states = [json.loads(line.split("@tune ", 1)[1]) for line in err.splitlines() if "@tune " in line]
@@ -413,9 +422,9 @@ class Tune(unittest.TestCase):
         n0 = base["n_cpu_moe"]
         # Every initially planned config (up to n0+4) OOMs on GPU; n0+6 succeeds and fits within budget
         need_moe = min(n0 + 6, 40)
-        p = self.tune("--progress-json", FAKE_OOM_BELOW_MOE=str(need_moe),
-                      FAKE_GPU_USED_MB=str(9000 + 400 * need_moe), FAKE_STREAM_TOKENS="3")
-        _, err = p.communicate(timeout=120)
+        p = self.run_tune("--progress-json", FAKE_OOM_BELOW_MOE=str(need_moe),
+                          FAKE_GPU_USED_MB=str(9000 + 400 * need_moe), FAKE_STREAM_TOKENS="3")
+        err = p.stderr
         self.assertEqual(p.returncode, 0, err)
         states = [json.loads(line.split("@tune ", 1)[1]) for line in err.splitlines() if "@tune " in line]
         self.assertIn("skipped", {c["state"] for c in states[-1]["configs"]}, "heavier configs pruned after OOM")
@@ -424,7 +433,7 @@ class Tune(unittest.TestCase):
         self.assertGreaterEqual(got["n_cpu_moe"], need_moe)
 
     def test_probe_search_falls_back_to_q4_kv_and_dense_partial_ngl(self):
-        fitter = models_support.write_fit(self.tmp)
+        fitter = models_support.fit_in_process(self, self.tmp)
         path = catalogue.path(self.NAME, engine.models_dir())
         # 1. q8_0 KV pushes total over budget (6000 + 8192/32 + 128*8192/2048 + 400 = 7168 > 7050), q4_0 fits (7040 <= 7050)
         base = {"device": "gpu", "context": 8192, "n_cpu_moe": 0, "ngl": None, "ubatch": 128, "batch": 2048, "kv": "q8_0", "mtp": False, "threads": None}
@@ -524,9 +533,8 @@ class EngineUpdate(unittest.TestCase):
                     "SWARMBOX_TEST_ARCH": "x86_64", "SWARMBOX_TEST_GH_URL": self.gh_url,
                     "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_MODELS_PORT": held_port(self)}
 
-    def cli(self, *args):
-        return subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", *args], env=self.env,
-                              capture_output=True, text=True, timeout=60)
+    def cli(self, *args, env=None):
+        return models_support.run(args, env or self.env)
 
     def test_update_verifies_sha256_switches_binary_and_resets_to_pinned(self):
         fit_cache = os.path.join(self.tmp, "models", ".fit-qwen3-8b.json")
@@ -610,19 +618,16 @@ class EngineUpdate(unittest.TestCase):
         self.assertEqual(hf.default_name("Qwen3.6-NVFP4.basalt"), "qwen3.6-nvfp4")
         # Non-Blackwell GPU is refused
         non_bw = dict(self.env, SWARMBOX_TEST_GPU_COMPUTE_CAP="8.9", SWARMBOX_TEST_BASALT_SKIP_VENV="1")
-        p_no = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "engine", "update", "--backend", "basalt"],
-                              env=non_bw, capture_output=True, text=True, timeout=60)
+        p_no = self.cli("engine", "update", "--backend", "basalt", env=non_bw)
         self.assertEqual(p_no.returncode, 1)
         self.assertIn("Blackwell", p_no.stderr)
         # Blackwell GPU (12.0) installs basalt, emits progress JSON, spawns v2 config with cleanup, and removes cleanly
         bw = dict(self.env, SWARMBOX_TEST_GPU_COMPUTE_CAP="12.0", SWARMBOX_TEST_BASALT_SKIP_VENV="1")
-        p_ok = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "engine", "update", "--backend", "basalt", "--progress-json"],
-                              env=bw, capture_output=True, text=True, timeout=60)
+        p_ok = self.cli("engine", "update", "--backend", "basalt", "--progress-json", env=bw)
         self.assertEqual(p_ok.returncode, 0, p_ok.stderr)
         out = json.loads(p_ok.stdout)
         self.assertEqual((out["backend"], out["installed"], out["version"]), ("basalt", True, "v0.6.2"))
-        st = json.loads(subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "status", "--json"],
-                                       env=bw, capture_output=True, text=True, timeout=60).stdout)
+        st = json.loads(self.cli("status", "--json", env=bw).stdout)
         self.assertEqual((st["basalt"]["installed"], st["basalt"]["version"], st["basalt"]["supported"]), (True, "v0.6.2", True))
         with mock.patch.dict(os.environ, bw, clear=False):
             be = backends.get("basalt")
@@ -643,8 +648,7 @@ class EngineUpdate(unittest.TestCase):
                 cfg_data = json.load(f)
             spec["cleanup"]()
             self.assertEqual(("kv" in cfg_data["models"][0], cfg_data["engine"]["vram-reserve-mib"]), (False, 256))
-        p_rm = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "engine", "reset", "--backend", "basalt"],
-                              env=bw, capture_output=True, text=True, timeout=60)
+        p_rm = self.cli("engine", "reset", "--backend", "basalt", env=bw)
         self.assertEqual(p_rm.returncode, 0, p_rm.stderr)
         self.assertTrue(json.loads(p_rm.stdout)["removed"])
 

@@ -2,18 +2,15 @@
 is left of a goal when a part dies. The goals themselves are in test_sysop_model_engine.py.
 Run with: python3 -W error tests/fast/test_sysop_model_falls.py"""
 import os
-import signal
 import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "support")]
+from sysop_inproc import mcp_host  # noqa: E402
 from sysop_world import NODE, RealWorld  # noqa: E402
 from swarmbox_sysop import model  # noqa: E402
 from test_sysop_model import DONE, SAY, of  # noqa: E402
-
-
-@unittest.skipUnless(NODE, "node not on PATH")
 
 
 @unittest.skipUnless(NODE, "node not on PATH")
@@ -62,8 +59,10 @@ class TheEngineItself(unittest.TestCase):
 
 @unittest.skipUnless(NODE, "node not on PATH")
 class WhenAPartDies(unittest.TestCase):
-    def setUp(self):
-        self.w = RealWorld(self.addCleanup)
+    @classmethod
+    def setUpClass(cls):
+        cls.w = RealWorld(cls.addClassCleanup)
+        cls.w.McpHost = mcp_host(cls.w.tabs)      # the server as a process, outside the walls, is TheEngineItself's
 
     def test_the_core_and_the_engine_die_in_the_middle_of_a_goal_and_it_ends_well(self):
         w = self.w
@@ -84,12 +83,12 @@ class WhenAPartDies(unittest.TestCase):
         w = self.w
         w.goal(DONE)
         before = w.heard()
-        os.kill(before["pid"], signal.SIGKILL)
+        w.kill_agent()
         self.assertEqual(w.goal(DONE)[0].outcome, "done")
         after = w.heard()
         self.assertEqual(after["argv"][after["argv"].index("--resume") + 1], "session-%d" % before["pid"])
         session = w.model.session
-        os.kill(after["pid"], signal.SIGKILL)
+        w.kill_agent()
         w.mode("badresume")
         res, _ = w.goal(DONE)
         w.mode("script")

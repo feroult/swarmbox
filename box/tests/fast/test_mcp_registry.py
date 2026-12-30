@@ -4,6 +4,8 @@
 Everything runs in mktemp directories: HOME (the workspace), the XDG folders and a copy of the registry. Nothing touches the
 real configuration. Run with: python3 -W error tests/fast/test_mcp_registry.py
 """
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -11,13 +13,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
+sys.path.insert(0, os.path.join(ROOT, "container", "scripts"))
+import swarmbox_mcp  # noqa: E402
+
 GEN = os.path.join(ROOT, "container", "scripts", "swarmbox-mcp.py")
-DIRS_SH = os.path.join(ROOT, "container", "scripts", "dirs.sh")
 IMAGE_REG = os.path.join(ROOT, "container", "mcp")
 
 
@@ -38,19 +43,20 @@ class McpCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
         self.home = os.path.join(self.base, "home")
         self.reg = os.path.join(self.base, "registry")
-        self.lib = os.path.join(self.base, "lib")
         os.makedirs(self.home)
-        os.makedirs(self.lib)
-        os.symlink(DIRS_SH, os.path.join(self.lib, "dirs.sh"))
         shutil.copytree(IMAGE_REG, self.reg)
         self.out = os.path.join(self.home, ".local", "share", "swarmbox", "mcp-servers.json")
         self.user = os.path.join(self.home, ".config", "swarmbox", "mcp")
 
-    def run_gen(self, args=(), **extra):
-        env = {"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_TEST_LIB": self.lib,
-               "SWARMBOX_TEST_MCP_DIR": self.reg, "LANG": "C.UTF-8"}
-        env.update({k: v for k, v in extra.items() if v is not None})
-        return subprocess.run([sys.executable, GEN, *args], env=env, capture_output=True, text=True, timeout=30)
+    def run_gen(self, process=False, **extra):
+        """`swarmbox-mcp` with no argument, as serve runs it: in this process, or as a process of its own"""
+        env = {"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_TEST_MCP_DIR": self.reg, "LANG": "C.UTF-8", **extra}
+        if process:
+            return subprocess.run([sys.executable, GEN], env=env, capture_output=True, text=True, timeout=30)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = swarmbox_mcp.main([], self_path=GEN)
+        return subprocess.CompletedProcess([GEN], rc, out.getvalue(), err.getvalue())
 
     def data(self):
         return json.loads(read(self.out))
@@ -159,7 +165,7 @@ class McpCase(unittest.TestCase):
     def test_malformed_user_json_gives_one_warning_and_the_others_still_generate(self):
         put(os.path.join(self.user, "broken", "config.json"), "{not json")
         put(os.path.join(self.user, "mine", "config.json"), '{"command": "my-mcp"}')
-        r = self.run_gen()
+        r = self.run_gen(process=True)
         self.assertEqual(r.returncode, 1)  # the file is written, the exit status tells serve to log a health line
         self.assertEqual(len([l for l in r.stderr.splitlines() if "broken" in l]), 1, r.stderr)
         self.assertEqual(sorted(self.data()["mcpServers"]), ["chrome-devtools", "mine"])

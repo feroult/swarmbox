@@ -5,6 +5,7 @@ import http from 'node:http';
 import { test } from 'node:test';
 import { Client } from '../../container/api/client.mjs';
 import { accept, connect } from '../../container/api/ws.mjs';
+import { BoxSide } from '../../container/t3/box.mjs';
 import { said } from '../../container/t3/said.mjs';
 import { actionTitle, formsOf, images, updatesOf } from '../../container/t3/shape.mjs';
 import { T3, settingsWith } from '../../container/t3/t3.mjs';
@@ -185,6 +186,18 @@ test('a server that was told to stop is not started again', async (t) => {
   assert.deepEqual([t3.child, asked().length], [null, 1]);
 });
 
+test('a server that falls is started again, each time later than before, until it is told to stop', async (t) => {
+  const { t3, asked } = program(t, 'exit 1');
+  const waits = [];
+  t3.log = (l) => waits.push(/again in ([\d.]+) s/.exec(l)[1]);
+  t3.delay = 5;
+  t3.serve();
+  await until(() => waits.length === 3, 'three falls');
+  await t3.stop();
+  assert.deepEqual([waits, asked().length], [['0.01', '0.02', '0.04'], 3]);
+  assert.equal(new T3({ dir: t3.dir, env: {} }).delay * 2, 1000, 'a second at first');
+});
+
 /** A block that answers as it is told. */
 async function block(t, answer) {
   const sock = path.join(tempDir(t), 's');
@@ -236,4 +249,21 @@ test('who listens is connected again when the block comes back', async (t) => {
   c.listen({ up: () => seen.push('up'), down: () => seen.push('down'), told: (m) => seen.push(m) });
   await until(() => seen.length === 4);
   assert.deepEqual(seen, ['up', 'down', 'up', { a: 1 }]);
+});
+
+test('a conversation the core cannot give now is asked for again a second later, one it will not give is let go', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const side = new BoxSide({ socketPath: '/nonexistent', name: 't', home: '/home/agent' });
+  const asked = [];
+  side.api.say = (m) => asked.push([m.op, m.id]);
+  const talk = { away: false, gone: false, cursor: null, row: { id: 's1' } };
+  side.follow(talk);
+  side.told({ op: 'refused', id: 's1', error: { code: 'busy', retryable: true } });
+  t.mock.timers.tick(999);
+  assert.equal(asked.length, 1);
+  t.mock.timers.tick(1);
+  assert.deepEqual(asked, [['listen', 's1'], ['listen', 's1']]);
+  side.told({ op: 'refused', id: 's1', error: { code: 'not_found', retryable: false } });
+  t.mock.timers.tick(5000);
+  assert.deepEqual([asked.length, side.followed.size], [2, 0]);
 });

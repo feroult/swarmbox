@@ -21,7 +21,7 @@ class OneShot(unittest.TestCase):
         self.outside = os.path.join(self.e.dir, "outside.txt")
 
     def ask(self, *argv, **kw):
-        return oneshot.ask([sys.executable, *argv], home=self.home, env=dict(self.env, **kw.pop("more", {})), **kw)
+        return oneshot.ask([sys.executable, "-IS", *argv], home=self.home, env=dict(self.env, **kw.pop("more", {})), **kw)
 
     @unittest.skipUnless(model.can_enclose(), "Landlock is not available in this kernel or container")
     def test_it_writes_in_its_home_and_nowhere_else_unless_a_person_did_without(self):
@@ -68,7 +68,7 @@ class OneShot(unittest.TestCase):
         self.assertEqual(self.ask(*see, more={"SWARMBOX_SYSOP_FAST_USE_TAB_LOGIN": "1"}), self.env["HOME"])
 
     def test_each_failure_has_one_line(self):
-        for argv, words, kw in ((("-c", "import time; time.sleep(9)"), "timed out", {"timeout": 0.3}), (("-c", "raise SystemExit('a\\nthe last')"), "the last$", {}),
+        for argv, words, kw in ((("-c", "import time; time.sleep(9)"), "timed out", {"timeout": 0.05}), (("-c", "raise SystemExit('a\\nthe last')"), "the last$", {}),
                                 (("-c", "raise SystemExit(4)"), "exit 4", {})):
             with self.assertRaisesRegex(oneshot.OneShotError, words):
                 self.ask(*argv, **kw)

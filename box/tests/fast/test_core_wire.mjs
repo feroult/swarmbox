@@ -1,5 +1,5 @@
 // The socket of a terminal (box-v1, sessions/ID/terminal) from end to end: a client, the core, and `hc connect` in its frames (tests/support/core/hc.mjs).
-import test from 'node:test';
+import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { connect } from '../../container/api/ws.mjs';
 import { assert, agentsIn, fakeTabs, fs, opening, path, serve, tempDir, until, valid } from '../support/core/kit.mjs';
@@ -28,6 +28,7 @@ async function world(t, { fake = {}, ...more } = {}) {
   return w;
 }
 
+describe('the socket of a terminal', { concurrency: 6 }, () => {
 test('a client sees the terminal, types in it and gives it its size; the person is there for every client', async (t) => {
   const w = await world(t);
   const [a, b] = [await w.open(), await w.open()];
@@ -99,8 +100,9 @@ test('what is read is credited, and not while the client is slow', async (t) => 
 
 test('a program that never answers, or is not there, is given up', async (t) => {
   const w = await world(t, { fake: { mute: true } });
-  const mute = new Wire({ env: w.env, helloMs: 300 });
+  const mute = new Wire({ env: w.env, helloMs: 50 });
   await assert.rejects(mute.connect(), (err) => err.away && /did not answer/.test(err.message));
   assert.equal(mute.link, null);
   await assert.rejects(new Wire({ env: w.env, bin: path.join(w.dir, 'none') }).connect(), (err) => err.away);
+});
 });

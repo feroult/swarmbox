@@ -3,6 +3,7 @@ bridge to Streamable HTTP and legacy SSE servers. The fake (tests/support/mcp_fa
 
 Run with: python3 -W error tests/fast/test_mcp_remote.py
 """
+import contextlib
 import io
 import json
 import os
@@ -13,6 +14,8 @@ import sys
 import tempfile
 import threading
 import unittest
+from http.server import ThreadingHTTPServer
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -20,14 +23,23 @@ from helpers import ROOT  # noqa: E402
 from mcp_fake import FakeRemote  # noqa: E402
 
 sys.path.insert(0, os.path.join(ROOT, "container", "scripts"))
+import swarmbox_mcp  # noqa: E402
 import swarmbox_mcp_remote as remote  # noqa: E402
 
 MCP = os.path.join(ROOT, "container", "scripts", "swarmbox-mcp.py")
 STUDIO = "https://studio.example/mcp-login"
+_ORIG_SERVE_FOREVER = ThreadingHTTPServer.serve_forever
+
+
+def _fast_serve_forever(server, poll_interval=0.005):
+    return _ORIG_SERVE_FOREVER(server, poll_interval=min(poll_interval, 0.005))
 
 
 class Base(unittest.TestCase):
     def setUp(self):
+        patcher = mock.patch.object(ThreadingHTTPServer, "serve_forever", _fast_serve_forever)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.base = tempfile.mkdtemp(prefix="mcp-remote-")
         self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
         self.home = os.path.join(self.base, "home")
@@ -45,10 +57,19 @@ class Base(unittest.TestCase):
         self.addCleanup(f.__exit__, None, None, None)
         return f
 
-    def mcp(self, *args, stdin=""):
+    def mcp(self, *args, stdin="", subprocess_mode=False):
         env = {"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_TEST_MCP_DIR": self.reg, "LANG": "C.UTF-8",
                "SWARMBOX_TEST_ADDON_BIN": self.addon, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
-        return subprocess.run([sys.executable, MCP, *args], env=env, input=stdin, capture_output=True, text=True, timeout=60)
+        if subprocess_mode or args[:1] == ("run",):
+            return subprocess.run([sys.executable, MCP, *args], env=env, input=stdin, capture_output=True, text=True, timeout=60)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "stdin", io.StringIO(stdin)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                rc = swarmbox_mcp.main(list(args), self_path=MCP)
+            except SystemExit as e:
+                rc = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+        return subprocess.CompletedProcess([sys.executable, MCP, *args], rc, out.getvalue(), err.getvalue())
 
     def ok(self, *args, stdin=""):
         r = self.mcp(*args, stdin=stdin)
@@ -90,6 +111,10 @@ class OAuthFlow(Base):
         self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
         res = json.loads(self.ok("test", "remote", "--json").stdout)
         self.assertEqual(([t["name"] for t in res["tools"]], res["server"]["name"]), (["echo", "add"], "fake-remote"))
+        # Subprocess smoke check for the real CLI entrypoint
+        sub = self.mcp("list", "--json", subprocess_mode=True)
+        self.assertEqual(sub.returncode, 0, sub.stderr)
+        self.assertEqual({s["name"]: s["state"] for s in json.loads(sub.stdout)["servers"]}["remote"], "ready")
 
     def test_an_authorization_answer_serves_once(self):
         fake = self.fake()

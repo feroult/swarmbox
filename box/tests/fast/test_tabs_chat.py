@@ -3,35 +3,99 @@ tab, under the same guards. The command as a process, a fake hc for the terminal
 
 Run: python3 tests/fast/test_tabs_chat.py
 """
+import contextlib
+import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from chat_support import chat_world  # noqa: E402
-from tabs_support import TABS_PATH, FakeHc  # noqa: E402
+from tabs_support import TABS_PATH, FakeHc, InProcessHc, load_module  # noqa: E402
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class Chats(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._mod = load_module()
+        cls._real_subprocess = cls._mod.subprocess
+        cls._shared_cleanups = []
+
+        class _Holder:
+            def addCleanup(self, fn, *a, **kw):
+                cls._shared_cleanups.append((fn, a, kw))
+
+            def assertEqual(self, a, b, msg=None):
+                if a != b:
+                    raise AssertionError(msg or f"{a!r} != {b!r}")
+
+        cls._shared_dir, cls._shared_env = chat_world(_Holder(), SWARMBOX_TEST_FAKE_SLOW_MS="0", SWARMBOX_TEST_FAKE_TOUR_MS="0")
+
+    @classmethod
+    def tearDownClass(cls):
+        for fn, a, kw in reversed(cls._shared_cleanups):
+            fn(*a, **kw)
+
     def setUp(self):
         self.ft = FakeHc()
         self.addCleanup(self.ft.close)
         self.ft.term("t1", "shell")
         self.ft.save()
+        self._shim = InProcessHc(self.ft.bin)
+        self._opened_shared = []
 
     def world(self, **extra):
-        self.dir, self.env = chat_world(self, **extra)
+        if not extra:
+            self.dir, self.env = self._shared_dir, self._shared_env
+            self.addCleanup(self._close_shared_chats)
+            return
+        self.dir, self.env = chat_world(self, SWARMBOX_TEST_FAKE_SLOW_MS="0", SWARMBOX_TEST_FAKE_TOUR_MS="0", **extra)
+
+    def _close_shared_chats(self):
+        for tab in reversed(self._opened_shared):
+            if self.row(tab) is not None:
+                self.tabs("close", tab)
+        self._opened_shared.clear()
 
     def tabs(self, *args, stdin=None):
-        return self.ft.cli(*args, stdin=stdin, **{k: v for k, v in self.env.items() if k != "PATH"})[1]
+        extra = {k: v for k, v in self.env.items() if k != "PATH"}
+        env = self.ft.env(**extra)
+        mod = self._mod
+        out = io.StringIO()
+        saved_env = dict(os.environ)
+        saved_stdin = sys.stdin
+        mod.subprocess = type("subprocess", (), {
+            "run": staticmethod(self._shim.run),
+            "Popen": subprocess.Popen,
+            "TimeoutExpired": subprocess.TimeoutExpired,
+            "DEVNULL": subprocess.DEVNULL,
+            "PIPE": subprocess.PIPE,
+        })
+        try:
+            os.environ.clear()
+            os.environ.update(env)
+            if stdin is not None:
+                sys.stdin = io.StringIO(stdin)
+            with contextlib.redirect_stdout(out):
+                mod.main(list(args))
+        finally:
+            mod.subprocess = self._real_subprocess
+            sys.stdin = saved_stdin
+            os.environ.clear()
+            os.environ.update(saved_env)
+        text = out.getvalue()
+        return json.loads(text) if text.strip() else None
 
     def open(self, *more):
         r = self.tabs("open", "--agent", "demo", "--cwd", self.dir + "/work", "--chat", *more)
         self.assertTrue(r.get("ok"), r)
+        if getattr(self, "dir", None) == self._shared_dir:
+            self._opened_shared.append(r["tab"])
         return r["tab"]
 
     def until(self, test, what):
@@ -40,7 +104,7 @@ class Chats(unittest.TestCase):
             v = test()
             if v:
                 return v
-            time.sleep(0.05)
+            time.sleep(0.01)
         self.fail("waited for " + what)
 
     def row(self, tab):
@@ -52,6 +116,7 @@ class Chats(unittest.TestCase):
     def test_a_chat_is_listed_prompted_and_read_as_a_tab(self):
         self.world()
         tab = self.open("--title", "The api", "--focus")
+        self.assertIn(tab, [t["tab"] for t in self.tabs("list")])      # as a process: test_tabs.py, and what the engine runs below
         self.assertEqual(self.tabs("active")["tab"], tab)
         self.assertEqual(self.tabs("send", tab, "--run", "hello there"), {"ok": True, "tab": tab, "pane": tab, "submitted": True, "verified": True})
         row = self.state(tab, "done")
@@ -81,6 +146,7 @@ class Chats(unittest.TestCase):
         self.assertEqual(self.tabs("send", tab, "--input", "half a word")["err"], "unsupported")
         self.tabs("send", tab, "--run", "slower")
         self.state(tab, "working")
+        self.until(lambda: "1 " in self.tabs("screen", tab)["text"], "slower output")
         self.assertEqual(self.tabs("send", tab, "--run", "and this")["err"], "busy_tab")
         self.assertFalse(self.tabs("send", tab, "--input", "{Esc}")["submitted"])
         self.state(tab, "done")

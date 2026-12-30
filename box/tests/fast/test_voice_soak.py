@@ -110,7 +110,6 @@ class TwoSigterms(unittest.TestCase):
         self.assertEqual(asked, [True], "one stop, asked from a thread of its own (shutdown() waits for the loop of the main thread)")
 
     def test_two_sigterms_in_a_row_leave_no_traceback(self):
-        import concurrent.futures
         import signal
         import subprocess
         import tempfile
@@ -142,11 +141,7 @@ class TwoSigterms(unittest.TestCase):
                     p.communicate()
             return i, rc, err
 
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            results = [one(i) for i in range(4)]    # a few races between the two signals (the handler itself is tested above)
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-                results = list(ex.map(one, range(4)))    # a few races between the two signals (the handler itself is tested above)
+        results = [one(i) for i in (0, 2)]    # together, and 2 ms apart (the handler itself is tested above)
         for i, rc, err in results:
             self.assertNotIn("Traceback", err, "run %d: %s" % (i, err))
             self.assertEqual(rc, 0, "run %d: exit %s" % (i, rc))

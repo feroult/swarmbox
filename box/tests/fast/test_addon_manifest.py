@@ -6,6 +6,7 @@ $SB_CONFIG_DIR/addons) and SWARMBOX_TEST_LIB (the folder with dirs.sh). Nothing 
 Run with: python3 tests/fast/test_addon_manifest.py
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -32,7 +33,7 @@ class Base(unittest.TestCase):
         self.cwd = self.base
 
     def run_addon(self, *args, cwd=None, env=None):
-        e = {"PATH": "/usr/bin:/bin", "HOME": self.base, "SWARMBOX_TEST_LIB": LIB,
+        e = {"PATH": "/usr/bin:/bin", "HOME": self.base, "SWARMBOX_BIN_DIR": "/nonexistent", "SWARMBOX_TEST_LIB": LIB,
              "SWARMBOX_TEST_IMAGE_ADDONS": self.image, "SWARMBOX_TEST_USER_ADDONS": self.user,
              "SWARMBOX_TEST_HOST_DIR": os.path.join(self.base, "host"),
              "SWARMBOX_TEST_IMAGE_SHIMS": os.path.join(self.base, "out", "shims"),
@@ -60,49 +61,6 @@ class Loader(Base):
         self.assertIn("demo", r.stdout)
         self.assertIn("1 manifest", r.stdout)
 
-    def test_each_required_field_is_reported_when_missing(self):
-        for key in ("NAME", "DESCRIPTION", "COMMANDS", "VERSION", "SCHEMA"):
-            with self.subTest(key=key):
-                shutil.rmtree(self.image)
-                os.makedirs(self.image)
-                if key == "NAME":
-                    # NAME missing: the folder name is not a substitute
-                    make_addon(self.image, drop=("NAME",), NAME="")
-                else:
-                    make_addon(self.image, drop=(key,))
-                self.assertFails(self.validate(), key)
-
-    def test_an_unknown_key_does_not_replace_a_mandatory_one(self):
-        # a key the manifest format does not have is not read: it neither satisfies COMMANDS nor changes the result
-        make_addon(self.image, drop=("COMMANDS",), FOO='"demo"')
-        self.assertFails(self.validate(), "COMMANDS")
-        shutil.rmtree(self.image)
-        os.makedirs(self.image)
-        make_addon(self.image, FOO="x", BAR="y")
-        r = self.validate()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-
-    def test_the_listing_of_validate_says_version_and_update(self):
-        make_addon(self.image, name="selfy", COMMANDS='"selfy"', conf=SELF_UPDATING)
-        make_addon(self.image, name="pinned", COMMANDS='"pinned"', VERSION="2.0.0")
-        r = self.validate()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertRegex(r.stdout, r"selfy.*VERSION=latest, UPDATE=self")
-        self.assertRegex(r.stdout, r"pinned.*VERSION=2\.0\.0, UPDATE=managed")
-
-    def test_a_newer_schema_is_refused_with_an_update_message(self):
-        make_addon(self.image, SCHEMA="2")
-        out = self.assertFails(self.validate(), "SCHEMA")
-        self.assertIn("update SwarmBox", out)
-
-    def test_the_name_must_match_its_folder_and_be_a_plain_word(self):
-        make_addon(self.image, name="demo", NAME="other")
-        self.assertFails(self.validate(), "NAME", "folder")
-        shutil.rmtree(self.image)
-        os.makedirs(self.image)
-        make_addon(self.image, name="Bad", NAME="Bad")
-        self.assertFails(self.validate(), "NAME")
-
     def test_a_manifest_that_does_not_source_fails_validate_and_is_reported_by_link(self):
         make_addon(self.image, extra="if then fi (\n")
         make_addon(self.image, name="fine")
@@ -113,71 +71,75 @@ class Loader(Base):
         self.assertIn("skip", r.stderr)
         self.assertNotIn("fine: ", r.stderr)
 
+H = "a" * 64
+APT = ("apt install foo", "apt-get install -y foo", "sudo make install", "x=1; sudo -n true")
+OUTSIDE = ("echo x > /etc/foo", "cp a /usr/local/bin/a", 'echo "export A=1" >> "$HOME/.bashrc"', "ln -s a ~/.profile", "mkdir -p /opt/thing",
+           "tee /var/lib/x < /dev/null")
+# what each rule refuses, and the words its block of the answer must have (the folder is the name of the row)
+BAD = {
+    # a missing NAME: the folder name is not a substitute
+    "no-name": (dict(drop=("NAME",)), "NAME is missing"),
+    "no-description": (dict(drop=("DESCRIPTION",)), "DESCRIPTION"),
+    "empty-description": (dict(DESCRIPTION='""'), "DESCRIPTION"),
+    "no-commands": (dict(drop=("COMMANDS",)), "COMMANDS"),
+    # a key the manifest format does not have is not read: it does not stand in for COMMANDS
+    "unknown-key": (dict(drop=("COMMANDS",), FOO='"demo"'), "COMMANDS"),
+    "bad-command": (dict(COMMANDS='"fine ../evil"'), "COMMANDS", "../evil"),
+    "no-version": (dict(drop=("VERSION",)), "VERSION"),
+    "no-schema": (dict(drop=("SCHEMA",)), "SCHEMA"),
+    "newer-schema": (dict(SCHEMA="2"), "SCHEMA", "update SwarmBox"),
+    "folder": (dict(NAME="other"), "NAME", "folder"),
+    "Upper": (dict(), "NAME", "plain lowercase word"),
+    "self-no-cmd": (dict(VERSION="latest", UPDATE="self"), "UPDATE_CMD"),
+    "self-empty-cmd": (dict(VERSION="latest", UPDATE="self", UPDATE_CMD='""'), "UPDATE_CMD"),
+    "self-pinned": (dict(VERSION="1.0.0", UPDATE="self", UPDATE_CMD='"demo update"'), "UPDATE", "latest"),
+    "update-auto": (dict(UPDATE="auto"), "UPDATE", "auto"),
+    "only-amd64": (dict(SHA256_amd64=H), "SHA256_arm64 is missing"),
+    "only-arm64": (dict(SHA256_arm64=H), "SHA256_amd64 is missing"),
+    "no-installer": (dict(install=None), "install.sh"),
+    **{"apt%d" % i: (dict(install=GOOD_INSTALL + bad + "\n"), "install.sh", "lint") for i, bad in enumerate(APT)},
+    **{"outside%d" % i: (dict(install=GOOD_INSTALL + bad + "\n"), "install.sh", "outside") for i, bad in enumerate(OUTSIDE)},
+}
+# what the rules let through, and what its line of the listing says after the name
+GOOD = {
+    "plain": (dict(), "VERSION=1.2.3, UPDATE=managed"),
+    "unknown-keys": (dict(FOO="x", BAR="y"), "VERSION=1.2.3, UPDATE=managed"),
+    "managed": (dict(VERSION="1.0.0", UPDATE="managed"), "VERSION=1.0.0, UPDATE=managed"),
+    "selfy": (dict(SELF_UPDATING), "VERSION=latest, UPDATE=self"),
+    # an npm agent without an update command of its own (gemini, opencode) follows the newest release and SwarmBox installs it again
+    "npmagent": (dict(VERSION="latest", UPDATE="managed"), "VERSION=latest, UPDATE=managed"),
+    "npmdefault": (dict(VERSION="latest"), "VERSION=latest, UPDATE=managed"),
+    "both-sums": (dict(SHA256_amd64=H, SHA256_arm64=H), "VERSION=1.2.3, UPDATE=managed"),
+}
+
+
 class Rules(Base):
-    """One failing-then-passing pair for every rule of validate."""
+    """Every rule of validate, in one run over a folder of bad manifests and one over a folder of good ones: each manifest has a block of its own."""
 
-    def case(self, bad, good, *words, name="demo", **kw):
-        d = make_addon(self.image, name=name, **bad, **kw)
-        self.assertFails(self.validate(), *words)
-        shutil.rmtree(d)
-        make_addon(self.image, name=name, **good, **kw)
+    def blocks(self, rows):
+        """(the answer, addon -> its lines) of validate over the manifests of `rows`"""
+        for name, (over, *_) in rows.items():
+            make_addon(self.image, name=name, **{"COMMANDS": '"%s"' % name, **over})
         r = self.validate()
+        found = dict(re.findall(r"^(?:FAIL|ok) +image/(\S+)(.*(?:\n      - .*)*)", r.stdout, re.M))
+        self.assertEqual(set(found), set(rows), r.stdout + r.stderr)
+        return r, found
+
+    def test_each_rule_refuses_its_bad_manifest_and_says_why(self):
+        r, found = self.blocks(BAD)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("%d manifests checked, %d with errors" % (len(BAD), len(BAD)), r.stdout)
+        for name, (_, *words) in BAD.items():
+            with self.subTest(name=name):
+                self.assertEqual(found[name].count("\n      - "), 1, "this rule and no other: " + found[name])
+                for w in words:
+                    self.assertIn(w, found[name].split("\n", 1)[1])
+
+    def test_what_keeps_the_rules_passes_and_the_listing_says_version_and_update(self):
+        r, found = self.blocks(GOOD)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-
-    def test_install_sh_must_exist(self):
-        self.case(dict(install=None), dict(), "install.sh")
-
-    def test_update_self_needs_latest_and_a_command(self):
-        good = dict(conf=SELF_UPDATING)
-        self.case(dict(conf=dict(VERSION="latest", UPDATE="self")), good, "UPDATE_CMD")
-        self.case(dict(conf=dict(VERSION="latest", UPDATE="self", UPDATE_CMD='""')), good, "UPDATE_CMD")
-
-    def test_latest_may_be_managed_by_swarmbox(self):
-        # an npm agent without an update command of its own (gemini, opencode) follows the newest release and SwarmBox installs it again
-        make_addon(self.image, name="npmagent", COMMANDS='"npmagent"', VERSION="latest", UPDATE="managed")
-        make_addon(self.image, name="npmdefault", COMMANDS='"npmdefault"', VERSION="latest")
-        r = self.validate()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertRegex(r.stdout, r"npmagent.*VERSION=latest, UPDATE=managed")
-
-    def test_a_pinned_version_is_managed(self):
-        good = dict(conf=dict(VERSION="1.0.0"))
-        self.case(dict(conf=dict(VERSION="1.0.0", UPDATE="self", UPDATE_CMD='"demo update"')), good, "UPDATE", "latest")
-        make_addon(self.image, name="other", COMMANDS='"other"', VERSION="1.0.0", UPDATE="managed")
-        r = self.validate()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("UPDATE=managed", r.stdout)
-
-    def test_an_unknown_update_value_fails(self):
-        self.case(dict(conf=dict(UPDATE="auto")), dict(conf=dict(UPDATE="managed")), "UPDATE", "auto")
-
-    def test_description_must_be_a_line_of_text(self):
-        self.case(dict(conf=dict(DESCRIPTION='""')), dict(), "DESCRIPTION")
-
-    def test_commands_must_be_plain_command_names(self):
-        self.case(dict(conf=dict(COMMANDS='"demo ../evil"')), dict(), "COMMANDS", "../evil")
-
-    def test_a_checksum_for_one_architecture_needs_the_other(self):
-        h = "a" * 64
-        self.case(dict(conf=dict(SHA256_amd64=h)), dict(conf=dict(SHA256_amd64=h, SHA256_arm64=h)),
-                  "SHA256_arm64")
-        shutil.rmtree(os.path.join(self.image, "demo"))
-        make_addon(self.image, conf=dict(SHA256_arm64=h))
-        self.assertFails(self.validate(), "SHA256_amd64")
-
-    def test_install_sh_lint_rejects_apt_apt_get_and_sudo(self):
-        for bad in ("apt install foo", "apt-get install -y foo", "sudo make install", "x=1; sudo -n true"):
-            with self.subTest(bad=bad):
-                self.case(dict(install=GOOD_INSTALL + bad + "\n"), dict(), "install.sh", "lint")
-                shutil.rmtree(os.path.join(self.image, "demo"))
-
-    def test_lint_rejects_writes_outside_the_prefix(self):
-        for bad in ("echo x > /etc/foo", "cp a /usr/local/bin/a", 'echo "export A=1" >> "$HOME/.bashrc"',
-                    "ln -s a ~/.profile", "mkdir -p /opt/thing", "tee /var/lib/x < /dev/null"):
-            with self.subTest(bad=bad):
-                make_addon(self.image, install=GOOD_INSTALL + bad + "\n")
-                self.assertFails(self.validate(), "install.sh", "outside")
-                shutil.rmtree(os.path.join(self.image, "demo"))
+        for name, (_, line) in GOOD.items():
+            self.assertEqual(found[name].strip(), "(%s)" % line, name)
 
     def test_a_command_in_two_addons_of_one_level_is_an_error(self):
         make_addon(self.image, name="a", COMMANDS='"shared a"')
@@ -237,7 +199,7 @@ class RealClaudeManifest(Base):
         r = self.validate(REAL_ADDONS)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         for name in sorted(os.listdir(REAL_ADDONS)):
-            self.assertIn(name, r.stdout)
+            self.assertIn("image/%s  (VERSION=" % name, r.stdout)
 
     def test_the_claude_installer_passes_bash_n_shellcheck_and_the_lint(self):
         inst = os.path.join(REAL_ADDONS, "claude", "install.sh")

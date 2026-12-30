@@ -80,20 +80,9 @@ class ConnectorBase(Base):
         d.update(kw)
         return line(**d)
 
-    def _make_fp(self, conf):
-        fp = FakePodman(conf)
-        fp.__enter__()
-        self.addCleanup(fp.__exit__)
-        return fp
-
-    def _env_for_fp(self, fp, home=None, **extra):
-        e = self.env(**(dict(HOME=home, **extra) if home else extra))
-        e["PATH"] = fp.env()["PATH"]
-        return e
-
-    def with_connector(self, inspect=None):
-        """The default script plus an answer for the connector's inspect (None: no such container)."""
-        c = self.conf()
+    def with_connector(self, inspect=None, **conf):
+        """The default script (and `conf`) plus an answer for the connector's inspect (None: no such container)."""
+        c = self.conf(**conf)
         ans = inspect if inspect is not None else {"exit": 125, "stderr": "Error: no such container %s\n" % CN}
         c["container"]["rules"].insert(0, {"match": ["inspect", CN], **ans})
         self.fp.configure(c)
@@ -124,6 +113,10 @@ class ConnectorTest(ConnectorBase):
         self.assertEqual(r.stderr, "")
 
     def test_token_and_web_on_creates_the_connector_with_expected_flags_and_the_token_only_in_env(self):
+        cfg = os.path.join(self.home, ".config", "swarmbox")
+        os.makedirs(cfg)
+        with open(os.path.join(cfg, "config"), "w") as f:
+            f.write("CLOUDFLARED_IMAGE=example.invalid/cf:2\n")   # not a setting of the file: the pinned image runs, and a line says so
         self.with_connector()
         r = self.up(**self.tok_env())
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -134,21 +127,9 @@ class ConnectorTest(ConnectorBase):
         i = self.calls().index(runs[0])
         self.assertEqual(self.fp.envs()[i].get("TUNNEL_TOKEN"), TOK)
         self.assert_token_never_in_argv()
+        self.assertIn("CLOUDFLARED_IMAGE", r.stderr)
         self.assertNotIn(TOK, r.stdout + r.stderr)
         self.assertEqual(self.subs("rm"), [])
-
-    def test_a_running_box_still_brings_the_connector_up_on_every_entry(self):
-        """Ported from v0.1.0's test_existing_web_container_brings_up_the_tunnel_even_without_the_flag."""
-        running = {"stdout": self.matching_line()}
-        c = self.conf(lookup=running)
-        c["container"]["rules"].insert(0, {"match": ["inspect", CN], "exit": 125, "stderr": "Error: no such container %s\n" % CN})
-        self.fp.configure(c)
-        r = self.up(**self.tok_env())
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual([c for c in self.subs("run") if CN not in c], [], "the box itself was running: no box run")
-        self.assertEqual(len(self.run_calls()), 1, self.calls())
-        self.assertEqual(self.fp.envs()[self.calls().index(self.run_calls()[0])].get("TUNNEL_TOKEN"), TOK)
-        self.assert_token_never_in_argv()
 
     def test_reset_also_ensures_the_connector_is_running(self):
         self.with_connector({"stdout": cn_line(False)})
@@ -180,71 +161,28 @@ class ConnectorStateTest(ConnectorBase):
         self.assertEqual(self.run_calls(), [])
         self.assertEqual(self.subs("rm"), [])
 
-    def test_different_token_recreates(self):
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            for running in (True, False):
-                with self.subTest(running=running):
-                    open(self.fp.log_path, "w").close()
-                    self.with_connector({"stdout": cn_line(running, token=OTHER)})
-                    r = self.up(**self.tok_env())
-                    self.assertEqual(r.returncode, 0, r.stderr)
-                    self.assertEqual(self.subs("rm"), [["rm", "-f", CN]])
-                    self.assertEqual(len(self.run_calls()), 1)
-                    self.assertLess(self.calls().index(["rm", "-f", CN]), self.calls().index(self.run_calls()[0]))
-                    self.assertEqual(self.subs("start"), [])
-                    self.assert_token_never_in_argv()
-            return
-        items = []
-        for i, running in enumerate((True, False)):
-            c = self.conf()
-            c["container"]["rules"].insert(0, {"match": ["inspect", CN], "stdout": cn_line(running, token=OTHER)})
-            h = os.path.join(self.tmp, "h-rec-%d" % i)
-            os.mkdir(h)
-            items.append((running, self._make_fp(c), h))
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            results = list(pool.map(lambda it: (it[0], it[1], self.run_h("up", env=self._env_for_fp(it[1], home=it[2], **self.tok_env()))), items))
-        for running, fp, r in results:
+    def test_different_token_recreates_also_beside_a_box_that_was_running(self):
+        for running, box in ((True, {"stdout": self.matching_line()}), (False, None)):
             with self.subTest(running=running):
+                open(self.fp.log_path, "w").close()
+                self.with_connector({"stdout": cn_line(running, token=OTHER)}, lookup=box)
+                r = self.up(**self.tok_env())
                 self.assertEqual(r.returncode, 0, r.stderr)
-                calls = fp.calls()
-                self.assertEqual([c for c in calls if c and c[0] == "rm"], [["rm", "-f", CN]])
-                runs = self.run_calls(fp)
+                self.assertEqual(self.subs("rm"), [["rm", "-f", CN]])
+                runs = self.run_calls()
                 self.assertEqual(len(runs), 1)
-                self.assertLess(calls.index(["rm", "-f", CN]), calls.index(runs[0]))
-                self.assertEqual([c for c in calls if c and c[0] == "start"], [])
-                self.assert_token_never_in_argv(fp)
+                self.assertLess(self.calls().index(["rm", "-f", CN]), self.calls().index(runs[0]))
+                self.assertEqual(self.fp.envs()[self.calls().index(runs[0])].get("TUNNEL_TOKEN"), TOK)
+                self.assertEqual(self.subs("start"), [])
+                self.assertEqual(len([c for c in self.subs("run") if CN not in c]), 0 if box else 1, "a box that runs is not run again")
+                self.assert_token_never_in_argv()
 
 
 class ConnectorImageTest(ConnectorBase):
-    def test_image_override_by_env_and_not_by_config(self):
-        cfg = os.path.join(self.home, ".config", "swarmbox")
-        os.makedirs(cfg)
-        with open(os.path.join(cfg, "config"), "w") as f:
-            f.write("CLOUDFLARED_IMAGE=example.invalid/cf:2\n")
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            h_clean = os.path.join(self.tmp, "h-clean")
-            os.mkdir(h_clean)
-            self.with_connector()
-            self.up(HOME=h_clean, **self.tok_env(SWARMBOX_CLOUDFLARED_IMAGE="example.invalid/cf:1"))
-            self.assertEqual(self.run_calls()[0][-4], "example.invalid/cf:1")
-            open(self.fp.log_path, "w").close()
-            r = self.up(**self.tok_env())
-            self.assertEqual(self.run_calls()[0][-4], PINNED)
-            self.assertIn("CLOUDFLARED_IMAGE", r.stderr)
-            return
-        c = self.conf()
-        c["container"]["rules"].insert(0, {"match": ["inspect", CN], "exit": 125, "stderr": "Error: no such container %s\n" % CN})
-        fp1, fp2 = self._make_fp(c), self._make_fp(c)
-        h_clean = os.path.join(self.tmp, "h-clean")
-        os.mkdir(h_clean)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            f1 = pool.submit(self.run_h, "up", env=self._env_for_fp(fp1, home=h_clean, **self.tok_env(SWARMBOX_CLOUDFLARED_IMAGE="example.invalid/cf:1")))
-            f2 = pool.submit(self.run_h, "up", env=self._env_for_fp(fp2, **self.tok_env()))
-            f1.result()
-            r = f2.result()
-        self.assertEqual(self.run_calls(fp1)[0][-4], "example.invalid/cf:1")
-        self.assertEqual(self.run_calls(fp2)[0][-4], PINNED)
-        self.assertIn("CLOUDFLARED_IMAGE", r.stderr)
+    def test_the_environment_chooses_another_image(self):   # (the config file does not: test_token_and_web_on_...)
+        self.with_connector()
+        self.up(**self.tok_env(SWARMBOX_CLOUDFLARED_IMAGE="example.invalid/cf:1"))
+        self.assertEqual(self.run_calls()[0][-4], "example.invalid/cf:1")
 
     def test_default_image_equals_the_script_constant(self):
         with open(os.path.join(ROOT, "cloudflare-setup.py")) as f:
@@ -258,38 +196,13 @@ class ConnectorImageTest(ConnectorBase):
 
 class ConnectorFailureTest(ConnectorBase):
     def test_connector_failure_warns_and_the_up_exit_code_is_unchanged(self):
-        cases = (("run fails", None), ("start fails", {"stdout": cn_line(False)}),
-                 ("lookup fails", {"exit": 125, "stderr": "Error: something broke\n"}))
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            base = self.up()
-            self.assertEqual(base.returncode, 0)
-            for name, ans in cases:
-                with self.subTest(name):
-                    open(self.fp.log_path, "w").close()
-                    c = self.conf()
-                    c["container"]["rules"].insert(0, {"match": ["inspect", CN], **(ans or {"exit": 125, "stderr": "Error: no such container\n"})})
-                    c["run"] = {"rules": [{"match": [CN], "exit": 126, "stderr": "Error: boom for connector\n"}]}
-                    c["start"] = {"exit": 125, "stderr": "Error: cannot start\n"}
-                    self.fp.configure(c)
-                    r = self.up(**self.tok_env())
-                    self.assertEqual(r.returncode, 0, r.stderr)
-                    self.assertIn("connector", r.stderr)
-                    self.assertNotIn(TOK, r.stderr)
-            return
-        jobs = [(None, self.fp, self.home, {})]
-        for i, (name, ans) in enumerate(cases):
-            c = self.conf()
-            c["container"]["rules"].insert(0, {"match": ["inspect", CN], **(ans or {"exit": 125, "stderr": "Error: no such container\n"})})
-            c["run"] = {"rules": [{"match": [CN], "exit": 126, "stderr": "Error: boom for connector\n"}]}
-            c["start"] = {"exit": 125, "stderr": "Error: cannot start\n"}
-            h = os.path.join(self.tmp, "h-fail-%d" % i)
-            os.mkdir(h)
-            jobs.append((name, self._make_fp(c), h, self.tok_env()))
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-            results = list(pool.map(lambda j: (j[0], self.run_h("up", env=self._env_for_fp(j[1], home=j[2], **j[3]))), jobs))
-        self.assertEqual(results[0][1].returncode, 0)
-        for name, r in results[1:]:
+        failing = {"run": {"rules": [{"match": [CN], "exit": 126, "stderr": "Error: boom for connector\n"}]},
+                   "start": {"exit": 125, "stderr": "Error: cannot start\n"}}
+        for name, answer in (("run fails", None), ("start fails", {"stdout": cn_line(False)}),
+                             ("lookup fails", {"exit": 125, "stderr": "Error: something broke\n"})):
             with self.subTest(name):
+                self.with_connector(answer, lookup={"stdout": self.matching_line()}, **failing)
+                r = self.up(**self.tok_env())
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertIn("connector", r.stderr)
                 self.assertNotIn(TOK, r.stderr)

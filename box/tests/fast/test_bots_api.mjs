@@ -1,5 +1,5 @@
 // swarmbox-bots as a client uses it: the view of a bot and what changes in it, what can be asked, once each, and what happened while it was away.
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { definitionsIn, stateRootOf } from '../../container/bots/bots.mjs';
 import { ask, assert, definition, engine, fold, fs, path, say, serve, sleep, tempDir, until, world } from '../support/bots/kit.mjs';
 
@@ -8,6 +8,7 @@ const names = (l) => l.map((e) => e.type.slice(4));
 const all = async (api) => told(api, (await api.get('/v1')).journal.oldest);
 const told = async (api, after) => (await api.get(`/v1/events?after=${after}`)).events;
 
+describe('the bots over their API', { concurrency: 6 }, () => {
 test('a bot answers with all that a screen of it shows, each part as the contract has it', async (t) => {
   const now = S();
   const { api } = await world(t, (E) => {
@@ -337,4 +338,5 @@ test('what waits for a person in one bot is not said to be over by another, also
   s = await serve(t, A, { definitions });
   assert.deepEqual([names(await all(s.api)).filter((n) => n === 'answered'), (await all(s.api)).length], [[], count]);
   assert.deepEqual(s.bots.needs().map((n) => [n.turns.map((x) => x.state), n.routines.map((r) => r.id)]), [[['waiting'], []], [[], ['r1']]], 'what the box is kept awake for');
+});
 });

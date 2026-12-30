@@ -1,13 +1,15 @@
 // swarmbox-core with the real Chat engine and a fake agent, by box-v1 only: what a client can do with a conversation, and what it is told.
-import { after, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import { answering, ask, assert, doing, fakeTabs, fold, fs, opening, say, serve, tempDir, until } from '../support/core/kit.mjs';
 import { engine } from '../support/core/engine.mjs';
+import { Chats } from '../../container/core/chats.mjs';
 
+process.env.SWARMBOX_TEST_CHATS_BACKOFF_MS = '15';
 const ends = [];
 const dir = tempDir({ after: (f) => ends.push(f) });
 const E = await engine(dir);
 const tabs = fakeTabs();
-const C = await serve({ after: (f) => ends.unshift(f) }, dir, { env: E.env, tabs, lingerMs: 50, awayMs: 300 });
+const C = await serve({ after: (f) => ends.unshift(f) }, dir, { env: E.env, tabs, awayMs: 120 });
 const { api } = C;
 ends.unshift(E.end);
 after(async () => { for (const f of ends) await f(); });
@@ -19,12 +21,25 @@ const idle = (id) => until(async () => { const s = await api.session(id); return
 const turning = (c, id) => until(async () => (await since(c, id)).some((e) => e.type === 'session.turn_started'), 'the turn');
 const open = async (more) => { const { session } = await api.post('/v1/sessions', opening({ mode: 'default', ...more })); await until(async () => (await api.session(session.id)).state !== 'starting', 'the agent'); return session; };
 
+describe('chat sessions', { concurrency: process.env.SWARMBOX_RUNNER_PARALLEL ? 2 : 4 }, () => {
 test('hello says what the box is, what it serves and its agents', async () => {
   const h = await api.get('/v1');
   assert.deepEqual([h.draft, h.box.name, Object.keys(h.capabilities).slice(0, 4)], [true, 'swarmbox-test-core', ['events', 'sessions', 'conversations', 'jobs']]);
   assert.ok(['box', 'settings', 'usage'].every((k) => h.capabilities[k]), 'the administration is told too');
   assert.deepEqual(h.agents.map((a) => [a.id, a.installed, a.views, a.modes.map((m) => m.role)]), [['demo', true, ['chat', 'terminal'], ['bypass']], ['plain', false, ['terminal'], []]]);
   assert.equal((await api.get('/v1')).box.id, h.box.id);
+});
+
+test('a conversation read once is let go: nobody follows it any more', async (t) => {
+  const chats = new Chats({ runDir: `${dir}/run` });
+  const { stream } = chats;
+  let followed = 0;
+  chats.stream = (where, ...a) => { const off = stream.call(chats, where, ...a); if (!/^chats\/.*\/stream/.test(where)) return off; followed += 1; return () => { followed -= 1; off(); }; };
+  const other = await serve(t, tempDir(t), { env: E.env, tabs: fakeTabs(), chats, lingerMs: 150 });
+  const { session } = await other.api.post('/v1/sessions', opening({ mode: 'default' }));
+  assert.equal((await other.api.get(`/v1/sessions/${session.id}/conversation`)).session_id, session.id);
+  assert.equal(followed, 1);
+  await until(() => followed === 0, 'the end of its stream');
 });
 
 test('a session opened with a message: its answer, its events with who asked, its last words', async () => {
@@ -124,16 +139,6 @@ test('a thing it left running is stopped by its name, and only where its agent c
   await api.act(s.id, 'actions', doing('stop_task', { task_id: 'b1' }));
   assert.equal(fs.readFileSync(`${dir}/agent/stopped.txt`, 'utf8'), 'b1\n');
   assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/actions`, doing('stop_task'))).code, 'bad_request');
-});
-
-test('messages for later go one by one, each in a turn of its own', async () => {
-  const s = await open();
-  const c = await cursor();
-  await api.act(s.id, 'messages', say('slow'));
-  await turning(c, s.id);
-  for (const w of ['first of two', 'second of two']) await api.act(s.id, 'messages', say(w, { when: 'idle' }));
-  await until(async () => types(await since(c, s.id)).filter((x) => x === 'turn_ended').length === 3, 'three turns');
-  assert.deepEqual(types(await since(c, s.id)), ['turn_started', 'turn_ended', 'turn_started', 'turn_ended', 'turn_started', 'turn_ended']);
 });
 
 test('who follows a conversation ends with the same as who asks for it whole', async () => {
@@ -248,6 +253,20 @@ test('a chat is a screen as a terminal is: what it asks and answered, and it is 
   assert.equal((await api.refuses('screens', 'answer', s.id, { decision: 'deny' })).code, 'no_answer_keys');
   await api.does('screens', 'focus', s.id, { by: 'me' });
   await until(() => l.of('s').at(-1).front.tab === done.tab);
+});
+});
+
+test('messages for later go one by one, each in a turn of its own', async () => {
+  const s = await open();
+  const c = await cursor();
+  E.hold();
+  try {
+    await api.act(s.id, 'messages', say('slow'));
+    await turning(c, s.id);
+    for (const w of ['first of two', 'second of two']) await api.act(s.id, 'messages', say(w, { when: 'idle' }));
+  } finally { E.release(); }
+  await until(async () => types(await since(c, s.id)).filter((x) => x === 'turn_ended').length === 3, 'three turns');
+  assert.deepEqual(types(await since(c, s.id)), ['turn_started', 'turn_ended', 'turn_started', 'turn_ended', 'turn_started', 'turn_ended']);
 });
 
 test('who follows a conversation is told when its engine stays away, and goes on when it is back', async () => {

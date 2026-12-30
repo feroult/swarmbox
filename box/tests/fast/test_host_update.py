@@ -8,7 +8,6 @@ test's own. Nothing starts a real container; tests/test_registry_e2e.py runs the
 Reduced: the real Podman (pull, tag, run) is not involved here, only its recorded calls and the answers the fake gives.
 Run: python3 tests/fast/test_host_update.py
 """
-import concurrent.futures
 import hashlib
 import io
 import os
@@ -136,45 +135,14 @@ class UpdateBase(UpBase):
         with open(self.cfg, "rb") as f:
             return {"host": snap(self.host_dir), "bin": snap(self.bin), "cfg": f.read(), "mode": os.stat(self.cfg).st_mode}
 
-    def iso_env(self, tag, cfg_text, version="2.99.99", run=None, **archive_kw):
-        """An isolated (helper, env, fp, cfg, host_dir, bin) under self.tmp so subtests can run concurrently."""
-        d = os.path.join(self.tmp, "iso-" + tag)
-        home = os.path.join(d, "home")
-        cfg_dir = os.path.join(home, ".config", "swarmbox")
-        cfg = os.path.join(cfg_dir, "config")
-        host_dir = os.path.join(home, ".local", "share", "swarmbox", "host")
-        bindir = os.path.join(d, "bin")
-        os.makedirs(cfg_dir)
-        os.makedirs(host_dir)
-        os.makedirs(bindir)
-        with open(cfg, "w") as f:
-            f.write(cfg_text)
-        os.chmod(cfg, 0o600)
-        with open(os.path.join(ROOT, "container", "host", "DEFAULTS")) as f:
-            defaults = f.read()
-        for n, c in (("VERSION", "2.0.0\n"), ("DEFAULTS", defaults), ("addon-ports", "")):
-            with open(os.path.join(host_dir, n), "w") as f:
-                f.write(c)
-        helper = os.path.join(bindir, "swarmbox")
-        shutil.copy(HELPER_SRC, helper)
-        os.chmod(helper, 0o755)
-        if run is None:
-            arc = os.path.join(d, "image.tar")
-            make_archive(arc, version=version, **archive_kw)
-            run = {"stdout_file": arc}
-        fp = FakePodman(self.conf(pull={}, tag={}, run=run))
-        fp.__enter__()
-        self.addCleanup(fp.__exit__)
-        e = self.env(HOME=home)
-        e["PATH"] = fp.env()["PATH"]
-        return helper, e, fp, cfg, host_dir, bindir
-
 
 class PlainUpdateTest(UpdateBase):
     def test_pulls_the_series_tag_reads_the_version_tags_and_writes_image(self):
         self.podman_for("2.99.99")
-        r = self.update()
+        inode = os.stat(self.helper).st_ino
+        r = self.run_h("update")
         self.assertEqual(r.returncode, 0, r.stderr)
+        # these calls and no other: the box is not removed, stopped, started, created or even looked at
         self.assertEqual(self.calls(), [
             ["pull", "-q", REPO + ":2.0"],
             ["run", "--rm", REPO + ":2.0", "host-helper"],
@@ -186,6 +154,7 @@ class PlainUpdateTest(UpdateBase):
         # the script of the image is the new command, in place, and its copy is not left in the support folder
         self.assertEqual(self.script_text(), HELPER_SH)
         self.assertTrue(os.access(self.helper, os.X_OK))
+        self.assertNotEqual(os.stat(self.helper).st_ino, inode, "replaced by a rename: a running copy is never cut")
         self.assertEqual(self.bin_names(), ["swarmbox"])
         self.assertEqual(sorted(set(os.listdir(self.host_dir)) - {"calls"}),   # calls: the fake script records its `version` call
                          ["DEFAULTS", "VERSION", "addon-ports", "cloudflare-setup.py"])
@@ -197,53 +166,35 @@ class PlainUpdateTest(UpdateBase):
         self.write_config("IMAGE=%s:2.0\n" % REPO)   # a moving tag names no version: the image is what it was on
         self.podman_for("2.0.3")
         r = self.update()
+        self.assertEqual(self.calls()[0], ["pull", "-q", REPO + ":2.0"])
         self.assertEqual((r.returncode, r.stdout), (0, "updated %s:2.0 → 2.0.3; run `swarmbox reset` to use it (running sessions end)\n" % REPO),
                          r.stderr)
 
     def test_the_series_comes_from_the_current_image_tag(self):
-        cases = (("2.0.0", "2.0"), ("2.1", "2.1"), ("10.12.3", "10.12"), ("3.4.5-rc1", "3.4"))
-        prepped = [(tag, series, self.iso_env("ser-%d" % i, "IMAGE=%s:%s\n" % (REPO, tag), "%s.9" % series))
-                   for i, (tag, series) in enumerate(cases)]
-
-        def run_one(item):
-            tag, series, (helper, e, fp, cfg, _hd, _bd) = item
-            r = subprocess.run([helper, "update"], env=e, capture_output=True, text=True, input="", cwd=self.tmp, timeout=60)
-            with open(cfg) as f:
-                img = [ln for ln in f.read().splitlines() if ln.startswith("IMAGE=")]
-            return tag, series, r, fp.calls(), img
-
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            results = [run_one(item) for item in prepped]
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-                results = list(pool.map(run_one, prepped))
-        for tag, series, r, calls, img in results:
+        # (2.0.0 and the moving 2.0: the two tests above). The first is newer than this script as a number and older as text (0.10 for 0.6)
+        major, minor = CUR.split(".")[:2]
+        longer = "%s.1%s" % (major, "0" * len(minor))
+        for tag, series in ((longer + ".3", longer), ("10.12.3", "10.12"), ("3.4.5-rc1", "3.4")):
             with self.subTest(tag=tag):
+                self.write_config("IMAGE=%s:%s\n" % (REPO, tag))
+                self.podman_for(series + ".9")
+                r = self.update()
                 self.assertEqual(r.returncode, 0, r.stderr)
-                self.assertEqual(calls[0], ["pull", "-q", "%s:%s" % (REPO, series)])
-                self.assertEqual(img, ["IMAGE=%s:%s.9" % (REPO, series)])
+                self.assertEqual(self.calls()[0], ["pull", "-q", "%s:%s" % (REPO, series)])
+                self.assertEqual(self.image_line(), ["IMAGE=%s:%s.9" % (REPO, series)])
+                self.assertEqual(self.script_text(), HELPER_SH, "newer than this script: compared as numbers")
 
     def test_an_image_that_is_not_in_a_series_is_exit_2_before_any_podman_call(self):
+        self.podman_for("2.99.99")
         for ref in ("swarmbox", "%s:dev" % REPO, "%s:latest" % REPO, "%s:2" % REPO, "%s:main-2.0" % REPO):
             with self.subTest(ref=ref):
                 self.write_config("IMAGE=%s\n" % ref)
-                self.podman_for("2.99.99")
                 before = self.before()
                 r = self.update()
                 self.assertEqual(r.returncode, 2, r.stderr)
                 self.assertIn("update --to", r.stderr)
                 self.assertEqual(self.calls(), [])
                 self.assert_unchanged(before)
-
-    def test_update_never_recreates_the_box(self):
-        # no rm, stop, start, create, a box run or an inspect of the box: pull, the helper's `run --rm` and tag only
-        self.podman_for("2.99.99")
-        r = self.update()
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(sorted(self.names()), ["pull", "run", "tag"])
-        for c in self.subs("run"):
-            self.assertEqual(c[:2], ["run", "--rm"])
-            self.assertEqual(c[-1], "host-helper")
 
 class PullProgressTest(UpdateBase):
     def update_on_a_terminal(self, **env):
@@ -294,69 +245,23 @@ class PullProgressTest(UpdateBase):
         return r.returncode, shown
 
     def test_with_a_terminal_the_pull_has_no_quiet_flag(self):
-        envs = ({"TERM": "xterm-256color", "LANG": "C.UTF-8"}, {}, {"TERM": "dumb"}, {"TERM": "xterm", "SWARMBOX_PROGRESS": "plain"})
-        prepped = [(env, self.iso_env("pty-%d" % i, "IMAGE=%s:2.0.0\n" % REPO, "2.99.99")) for i, env in enumerate(envs)]
-
-        def run_one(item):
-            import pty
-            env, (helper, base_e, fp, _cfg, _hd, _bd) = item
-            e = dict(base_e, SWARMBOX_TEST_PULL_TICK="0.01", **env)
-            for k in ("TERM", "NO_COLOR", "SWARMBOX_PROGRESS", "STARSHIP_SHELL"):
-                if k not in env:
-                    e.pop(k, None)
-            master, slave = pty.openpty()
-            try:
-                p = subprocess.Popen([helper, "update"], env=e, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=slave, cwd=self.tmp)
-                end = time.monotonic() + 60
-
-                def drain(wait):
-                    if not select.select([master], [], [], wait)[0]:
-                        return False
-                    try:
-                        return bool(os.read(master, 65536))
-                    except OSError:
-                        return False
-                while p.poll() is None and time.monotonic() < end:
-                    drain(0.01)
-                if p.poll() is None:
-                    p.kill()
-                    p.wait()
-                if sys.platform.startswith("linux"):
-                    os.close(slave)
-                    slave = -1
-                    while drain(0.05):
-                        pass
-                else:
-                    while drain(0.02):
-                        pass
-                rc = p.returncode
-            finally:
-                if slave >= 0:
-                    os.close(slave)
-                os.close(master)
-            pulls = [c for c in fp.calls() if c and c[0] == "pull"]
-            return env, rc, pulls
-
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            results = [run_one(item) for item in prepped]
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-                results = list(pool.map(run_one, prepped))
-        for env, rc, pulls in results:
-            self.assertEqual(rc, 0, env)
-            self.assertEqual(pulls[-1], ["pull", REPO + ":2.0"], env)
-
-    def test_a_failed_pull_with_the_progress_line_shows_podmans_error_and_says_it_in_the_message(self):
-        self.podman_for("2.99.99", pull={"exit": 125, "stderr": "Error: unable to pull: connection refused\n"})
+        self.podman_for("2.99.99")
         rc, shown = self.update_on_a_terminal(TERM="xterm-256color", LANG="C.UTF-8")
-        self.assertEqual(rc, 3)
-        self.assertIn("cannot pull %s:2.0: Error: unable to pull: connection refused" % REPO, shown)
+        self.assertEqual(rc, 0, shown)
+        self.assertEqual(self.subs("pull"), [["pull", REPO + ":2.0"]])
+        self.assertEqual(self.image_line(), ["IMAGE=%s:2.99.99" % REPO])
 
-    def test_a_failed_pull_without_a_TERM_leaves_podmans_own_output_and_points_at_it(self):
-        self.podman_for("2.99.99", pull={"exit": 125, "stderr": "Error: unable to pull: connection refused\n"})
-        rc, shown = self.update_on_a_terminal()
-        self.assertEqual(rc, 3)
-        self.assertIn("cannot pull %s:2.0: see the Podman error above" % REPO, shown)
+    def test_a_failed_pull_says_podmans_error_in_the_message_or_points_at_podmans_own_output(self):
+        # the first has the progress line, which takes Podman's output: the message repeats its error. Without the line (no TERM, a dumb one,
+        # plain progress) Podman writes to the terminal itself
+        for env, said in (({"TERM": "xterm-256color", "LANG": "C.UTF-8"}, "Error: unable to pull: connection refused"), ({}, "see the Podman error above"),
+                          ({"TERM": "dumb"}, "see the Podman error above"), ({"TERM": "xterm", "SWARMBOX_PROGRESS": "plain"}, "see the Podman error above")):
+            with self.subTest(env):
+                self.podman_for("2.99.99", pull={"exit": 125, "stderr": "Error: unable to pull: connection refused\n"})
+                rc, shown = self.update_on_a_terminal(**env)
+                self.assertEqual(rc, 3)
+                self.assertIn("cannot pull %s:2.0: %s" % (REPO, said), shown)
+                self.assertEqual(self.subs("pull"), [["pull", REPO + ":2.0"]])
 
 
 class NewerVersionLiteralsTest(unittest.TestCase):
@@ -384,12 +289,6 @@ class ScriptRefreshTest(UpdateBase):
         self.assertNotIn("newer", r.stderr)
         self.assertEqual(self.script_text(), REAL_SCRIPT)
 
-    def test_two_digit_numbers_are_compared_as_numbers(self):
-        self.podman_for("2.99.100")
-        r = self.update("--to", "2.99.100")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.script_text(), HELPER_SH)
-
     def test_a_folder_that_cannot_be_written_warns_and_still_updates_the_rest(self):
         if os.geteuid() == 0:
             self.skipTest("root ignores the mode")
@@ -402,14 +301,6 @@ class ScriptRefreshTest(UpdateBase):
         self.assertIn("cannot write next to this script", r.stderr)
         self.assertEqual(self.script_text(), REAL_SCRIPT)
         self.assertEqual(self.image_line(), ["IMAGE=%s:2.99.99" % REPO])
-
-    def test_the_script_is_replaced_by_a_rename_so_a_running_copy_is_never_cut(self):
-        self.podman_for("2.99.99")
-        self.install_script()
-        before = os.stat(self.helper).st_ino
-        r = self.run_h("update", env=self.env())
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotEqual(os.stat(self.helper).st_ino, before)
 
     def test_a_checkout_is_never_replaced(self):
         # run from the folder that holds VERSION (the repository, the image's own folder): the file is not an installed copy
@@ -424,54 +315,27 @@ class ScriptRefreshTest(UpdateBase):
 
 class ToTest(UpdateBase):
     def test_to_an_exact_tag_pulls_exactly_that_tag(self):
-        cases = (("2.0.0", "2.0.0"), ("2.0.5", "2.0.5"), ("2.3.1", "2.3.1"), ("3.0.0", "3.0.0"), ("1.9.2", "1.9.2"))
-        prepped = [(tag, ver, self.iso_env("exact-%d" % i, "IMAGE=%s:2.0.0\n" % REPO, ver)) for i, (tag, ver) in enumerate(cases)]
-
-        def run_one(item):
-            tag, ver, (helper, e, fp, cfg, host_dir, _bd) = item
-            r = subprocess.run([helper, "update", "--to", tag], env=e, capture_output=True, text=True, input="", cwd=self.tmp, timeout=60)
-            with open(cfg) as f:
-                img = [ln for ln in f.read().splitlines() if ln.startswith("IMAGE=")]
-            with open(os.path.join(host_dir, "VERSION")) as f:
-                got_ver = f.read().strip()
-            return tag, ver, r, fp.calls(), img, got_ver
-
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            results = [run_one(item) for item in prepped]
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
-                results = list(pool.map(run_one, prepped))
-        for tag, ver, r, calls, img, got_ver in results:
-            with self.subTest(tag=tag):
-                self.assertEqual(r.returncode, 0, r.stderr)
-                self.assertEqual(r.stdout, "already on 2.0.0: nothing to do\n" if ver == "2.0.0" else MSG % ver)
-                self.assertEqual(calls, [["pull", "-q", "%s:%s" % (REPO, tag)],
-                                         ["run", "--rm", "%s:%s" % (REPO, tag), "host-helper"]])
-                self.assertEqual(img, ["IMAGE=%s:%s" % (REPO, ver)])
-                self.assertEqual(got_ver, ver)
+        for ver, said in (("2.0.0", "already on 2.0.0: nothing to do\n"), ("3.0.0", MSG % "3.0.0"), ("1.9.2", MSG % "1.9.2")):
+            with self.subTest(ver):
+                self.write_config("IMAGE=%s:2.0.0\n" % REPO)
+                self.install_old_helper("2.0.0")
+                self.podman_for(ver)
+                r = self.update("--to", ver)
+                self.assertEqual((r.returncode, r.stdout), (0, said), r.stderr)
+                self.assertEqual(self.calls(), [["pull", "-q", "%s:%s" % (REPO, ver)], ["run", "--rm", "%s:%s" % (REPO, ver), "host-helper"]])
+                self.assertEqual(self.image_line(), ["IMAGE=%s:%s" % (REPO, ver)])
+                with open(os.path.join(self.host_dir, "VERSION")) as f:
+                    self.assertEqual(f.read().strip(), ver)
 
     def test_to_a_moving_tag_tags_the_exact_version(self):
-        tags = ("2.1", "3", "latest", "edge")
-        prepped = [(tag, self.iso_env("mov-%d" % i, "IMAGE=%s:2.0.0\n" % REPO, "2.1.7")) for i, tag in enumerate(tags)]
-
-        def run_one(item):
-            tag, (helper, e, fp, cfg, _hd, _bd) = item
-            r = subprocess.run([helper, "update", "--to", tag], env=e, capture_output=True, text=True, input="", cwd=self.tmp, timeout=60)
-            with open(cfg) as f:
-                img = [ln for ln in f.read().splitlines() if ln.startswith("IMAGE=")]
-            tag_calls = [c for c in fp.calls() if c and c[0] == "tag"]
-            return tag, r, tag_calls, img
-
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            results = [run_one(item) for item in prepped]
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-                results = list(pool.map(run_one, prepped))
-        for tag, r, tag_calls, img in results:
+        for tag in ("2.1", "3", "latest", "edge"):
             with self.subTest(tag=tag):
+                self.write_config("IMAGE=%s:2.0.0\n" % REPO)
+                self.podman_for("2.1.7")
+                r = self.update("--to", tag)
                 self.assertEqual(r.returncode, 0, r.stderr)
-                self.assertEqual(tag_calls, [["tag", "%s:%s" % (REPO, tag), REPO + ":2.1.7"]])
-                self.assertEqual(img, ["IMAGE=%s:2.1.7" % REPO])
+                self.assertEqual(self.subs("tag"), [["tag", "%s:%s" % (REPO, tag), REPO + ":2.1.7"]])
+                self.assertEqual(self.image_line(), ["IMAGE=%s:2.1.7" % REPO])
 
     # one tag per class of what a tag must not be: a reference (path, registry, digest), an option, a hidden name, too long, a character
     # that separates words (space, tab, newline), that a shell expands or quotes, or that is not ASCII
@@ -482,13 +346,7 @@ class ToTest(UpdateBase):
     def test_an_invalid_tag_is_exit_2_before_any_podman_call_and_runs_nothing(self):
         self.podman_for("2.99.99")
         before = self.before()
-        env = self.env()
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            results = [(t, self.run_h("update", "--to", t, env=env)) for t in self.BAD_TAGS]
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-                results = list(pool.map(lambda t: (t, self.run_h("update", "--to", t, env=env)), self.BAD_TAGS))
-        for tag, r in results:
+        for tag, r in zip(self.BAD_TAGS, self.many(*((["update", "--to", t], {}) for t in self.BAD_TAGS))):
             with self.subTest(tag=tag):
                 self.assertEqual(r.returncode, 2, r.stderr)
                 self.assertEqual(r.stdout, "")
@@ -563,37 +421,23 @@ class FailureTest(UpdateBase):
         cases = (("parent", member("../escaped")), ("deep parent", member("a/../../escaped")),
                  ("absolute", member(absname)), ("symlink", member("./evil", tarfile.SYMTYPE, escaped)),
                  ("hard link", member("./evil", tarfile.LNKTYPE, "swarmbox-host")))
-        prepped = []
-        for i, (label, ti) in enumerate(cases):
+        image, jobs = os.path.join(self.tmp, "image.tar"), []
+        for _, ti in cases:
             p = self.archive(version="2.0.1")
             with tarfile.open(p, "a") as tf:
                 tf.addfile(ti, io.BytesIO(b"") if ti.type == tarfile.REGTYPE else None)
-            iso = self.iso_env("unsafe-%d" % i, "IMAGE=%s:2.0.0\n" % REPO, run={"stdout_file": p})
-            _, _, _, cfg, host_dir, bindir = iso
-            with open(cfg, "rb") as f:
-                snap_before = {"host": snap(host_dir), "bin": snap(bindir), "cfg": f.read(), "mode": os.stat(cfg).st_mode}
-            prepped.append((label, iso, snap_before))
-
-        def run_one(item):
-            label, (helper, e, fp, cfg, host_dir, bindir), snap_before = item
-            r = subprocess.run([helper, "update", "--to", "2.0.1"], env=e, capture_output=True, text=True, input="", cwd=self.tmp, timeout=60)
-            with open(cfg, "rb") as f:
-                snap_after = {"host": snap(host_dir), "bin": snap(bindir), "cfg": f.read(), "mode": os.stat(cfg).st_mode}
-            tag_calls = [c for c in fp.calls() if c and c[0] == "tag"]
-            return label, r, snap_before, snap_after, tag_calls
-
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            results = [run_one(item) for item in prepped]
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
-                results = list(pool.map(run_one, prepped))
-        for label, r, snap_before, snap_after, tag_calls in results:
+            jobs += ["cp '%s' '%s'" % (p, image), (["update", "--to", "2.0.1"], {})]
+        self.podman_for(run={"stdout_file": image})
+        for (label, _), r in zip(cases, self.many(*jobs)):
             with self.subTest(label):
-                self.assertEqual(snap_after, snap_before)
-                self.assertEqual(len(tag_calls), 0)
                 self.assertEqual(r.returncode, 3, r.stderr)
-                self.assertFalse(os.path.lexists(escaped))
-                self.assertFalse(os.path.lexists(absname))
+                self.assertIn("no usable host helper", r.stderr)
+        self.check_nothing_changed(r)
+        self.assertEqual(len(self.subs("run")), len(cases))
+        self.assertFalse(os.path.lexists(escaped))
+        self.assertFalse(os.path.lexists(absname))
+        shutil.copy(self.archive(version="2.0.1", extra={"notes": b"x"}), image)    # the member was the reason: a plain one more is taken
+        self.assertEqual(self.update("--to", "2.0.1").returncode, 0)
 
     def test_an_unwritable_config_folder_is_exit_1_after_the_helper_is_replaced(self):
         # documented order: tag, helper rename, config write; a failing write is the one failure that leaves the new helper

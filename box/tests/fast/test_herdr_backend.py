@@ -10,6 +10,7 @@
 Zero real `hc` daemon, zero network.
 Run: python3 tests/fast/test_herdr_backend.py
 """
+import contextlib
 import io
 import importlib.util
 import json
@@ -28,6 +29,9 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT, WEB  # noqa: E402
+
+sys.path.insert(0, os.path.join(WEB, "tests", "fast"))
+from _node_runner import run_node_script  # noqa: E402
 
 TABS_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-tabs.py")
 ATTACH_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-attach.sh")
@@ -266,6 +270,17 @@ def make_exec(path, content):
     os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
+class ShortSleeps:
+    """The module `time`, whose sleep is short: the fake reads all it is sent, however soon the driver lets go."""
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+    @staticmethod
+    def sleep(seconds):
+        time.sleep(min(seconds, 0.001))
+
+
 class HerdrTabsTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-herdr.")
@@ -283,6 +298,9 @@ class HerdrTabsTest(unittest.TestCase):
         p = mock.patch.object(tabs_mod.subprocess, "run", side_effect=_run_fake_hc_inproc(self.hc_bin))
         p.start()
         self.addCleanup(p.stop)
+        short = mock.patch.object(tabs_mod, "time", ShortSleeps())
+        short.start()
+        self.addCleanup(short.stop)
 
     def _restore_env(self):
         for k, v in self.old_env.items():
@@ -512,9 +530,9 @@ class HerdrTabsTest(unittest.TestCase):
         })
         env = {k: v for k, v in os.environ.items() if k not in ("SWARMBOX_MUX", "SB_TABS_BACKEND")}
         env.update(SB_TABS_HC_BIN=self.hc_bin, SB_RUN_DIR=self.run_dir)
-        p = subprocess.run([sys.executable, TABS_PATH, "list"], env=env, capture_output=True, text=True)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        data = json.loads(p.stdout)
+        with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(tabs_mod.main(["list"]), 0)
+        data = json.loads(out.getvalue())
         self.assertEqual(len(data), 1)
         self.assertEqual(data[0]["tab"], "t1")
 
@@ -688,7 +706,7 @@ fs.writeFileSync(process.env.XDG_STATE_HOME + '/swarmbox/sysop/conversation.json
 assert.deepEqual(readSysopSnapshot([]).turns.map((t) => t.id), ['g2']);
 """ % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=state)
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env)
+        p = run_node_script(js, cwd=ROOT, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_the_panel_reads_the_automations_and_the_notes_of_the_sysop(self):
@@ -724,7 +742,7 @@ const n = readNotes(%s);
 assert.deepEqual(n.map((x) => x.name), ['agy-quota'], 'only the names the sysop writes');
 assert.equal(n[0].preview, 'quota resets at 14:00 / then tell it to go on');
 """ % (json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs")), json.dumps(sysop), json.dumps(sysop))
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True)
+        p = run_node_script(js, cwd=ROOT, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_tab_references_in_a_reply_are_one_chip_each(self):
@@ -733,7 +751,9 @@ assert.equal(n[0].preview, 'quota resets at 14:00 / then tell it to go on');
         if not shutil.which("node"):
             self.skipTest("node is not installed")
         js = r"""
-const fs = require('fs'), vm = require('vm'), assert = require('assert/strict');
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
 const ctx = { module: { exports: {} } };
 vm.runInNewContext(fs.readFileSync(%s, 'utf8'), ctx);
 const { parse } = ctx.module.exports;
@@ -755,7 +775,7 @@ assert.equal(show('- `9:escritorio`: fresh; and 7:gone'), '- [escritorio*]: fres
 assert.equal(show('Agendado: em 1 minuto (2026-11-27 13:24), de novo às `14:05`'), 'Agendado: em 1 minuto (2026-11-27 13:24), de novo às <code:14:05>', 'a time is never a numbered label');
 assert.equal(show('**Resumo:** **swarmbox** e **`sabrina`** ok'), '<bold:Resumo:> [swarmbox] e [sabrina] ok', 'markdown bold renders cleanly and bold tab names become chips');
 """ % json.dumps(os.path.join(WEB, "tabrefs.js"))
-        p = subprocess.run(["node", "-e", js], capture_output=True, text=True)
+        p = run_node_script(js, cwd=ROOT, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
         with open(os.path.join(WEB, "index.html"), encoding="utf-8") as f:
             html = f.read()
@@ -897,7 +917,7 @@ assert.equal(s.turns[2].ui_label, '');
 assert.equal(s.turns[2].prompt, 'Oi sysop');
 """ % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=state_dir)
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
+        p = run_node_script(js, cwd=ROOT, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_a_run_of_a_routine_is_told_in_fields(self):
@@ -923,7 +943,7 @@ assert.deepEqual([run.automation, run.automation_name, run.automation_kind, run.
                  ['a2', 'TEST LOOP', 'schedule', 3, 120, 1765065300000]);
 """ % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
+        p = run_node_script(js, cwd=ROOT, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_the_events_are_read_past_the_nuls_a_crash_left(self):
@@ -938,7 +958,7 @@ import { readSysopSnapshot } from %s;
 assert.deepEqual(readSysopSnapshot([]).events.map((e) => e.text), ['after the crash']);
 """ % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_STATE_DIR=state, XDG_STATE_HOME=os.path.join(self.tmp, "xdg-state"))
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
+        p = run_node_script(js, cwd=ROOT, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_sysop_store_marks_a_quiet_timer_run_and_gives_the_runs_of_an_automation(self):
@@ -968,7 +988,7 @@ const last = a.history[a.history.length - 1];
 assert.deepEqual(last, { run: 4, t: last.t, state: 'done', quiet: true, summary: 'Nothing changed.' });
 """ % (json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs")), json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs")), json.dumps(sysop))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
+        p = run_node_script(js, cwd=ROOT, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_the_panel_has_each_turn_once_and_none_of_an_archived_session(self):
@@ -1001,7 +1021,7 @@ assert.deepEqual(ops.turns.map((t) => t.id), ['g3']);
 assert.equal(old.turns, undefined);
 """ % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
+        p = run_node_script(js, cwd=ROOT, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_sysop_store_marks_a_run_whose_reply_repeats_the_last_one_with_another_time_and_not_one_with_another_word(self):
@@ -1024,7 +1044,7 @@ import { readSysopSnapshot } from %s;
 assert.deepEqual(readSysopSnapshot([]).turns.map((t) => t.same_as_prev), [false, true, false, false]);
 """ % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
+        p = run_node_script(js, cwd=ROOT, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_sysop_chat_and_worktrees_ui_action_rendering(self):
@@ -1145,7 +1165,7 @@ const uiFallback = renderTurn({
 });
 assert.equal(uiFallback.find((e) => e.className === 'turn-ui-cmd-label').textContent, 'First line fallback');
 """ % (json.dumps(worktrees_js), json.dumps(sysop_chat_js))
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=15)
+        p = run_node_script(js, cwd=ROOT, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
 
@@ -1220,7 +1240,7 @@ assert.ok(!calls.some((c) => c.startsWith('close')), calls.join());
 assert.ok(shown.find((e) => e.textContent === 'Close & keep worktree'));
 assert.equal(shown.find((e) => e.textContent === 'Close & remove'), null);
 """ % {"state": json.dumps(os.path.join(app_dir, "state.js")), "feed": json.dumps(os.path.join(app_dir, "feed.js")), "wt": json.dumps(os.path.join(app_dir, "worktrees.js"))}
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=15)
+        p = run_node_script(js, cwd=ROOT, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
 

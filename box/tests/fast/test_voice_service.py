@@ -33,7 +33,10 @@ def ask(path, method, where, body=None, headers=None):
     c.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     c.sock.connect(path)
     try:
-        c.request(method, where, body=body, headers=headers or {})
+        try:
+            c.request(method, where, body=body, headers=headers or {})
+        except BrokenPipeError:      # a refusal is said before the whole body is taken: what it says is there to read
+            pass
         r = c.getresponse()
         o = json.loads(r.read())
         wrong = errors(SHAPES["%s %s" % (method, where)] if r.status == 200 else "error", o, "voice-v1")

@@ -5,7 +5,7 @@ import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { Files } from '../../container/core/files.mjs';
 import { connect } from '../../container/api/ws.mjs';
-import { AUTHOR, agentsIn, ask, assert, fakeTabs, fs, path, programs, serve, tempDir, until } from '../support/core/kit.mjs';
+import { AUTHOR, agentsIn, ask, assert, fakeTabs, fs, lives, path, programs, serve, tempDir, until } from '../support/core/kit.mjs';
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
 
@@ -153,6 +153,20 @@ test('what a client keeps is the same on every device, and nobody writes over wh
   assert.equal((await w.api.refuses('clients', 'keep', 'studio', { revision: 0, value: {} })).code, 'changed_meanwhile');
   assert.deepEqual(await w.api.group('clients/kept?client=studio'), { client: 'studio', revision: 1, value: { order: ['a'] } });
   for (const [who, value] of [['../x', 1], ['studio', 'x'.repeat(300000)]]) await w.api.refuses('clients', 'keep', who, { revision: 1, value });
+});
+
+test('an action the core did, and fell before it said so, is asked again and answered as done', async (t) => {
+  const dir = fs.realpathSync(tempDir(t));
+  const L = lives(dir);
+  const next = (where) => L.next(where, ({ crash }) => serve(t, dir, { env: { XDG_STATE_HOME: L.at() }, tabs: fakeTabs(), crash }));
+  const kept = ask({ action: 'keep', target: 'studio', args: { revision: 0, value: { order: ['a'] } } });
+  const fell = await next('begun');
+  await assert.rejects(fell.api.post('/v1/clients/actions', kept));
+  await fell.gone;
+  const c = await next();
+  await c.api.does('clients', 'keep', 'studio', kept.args); // what the first one left on disk
+  assert.deepEqual((await c.api.post('/v1/clients/actions', kept)).result, { client: 'studio', revision: 1, value: { order: ['a'] } });
+  assert.equal((await c.api.refuses('clients', 'keep', 'studio', kept.args)).code, 'changed_meanwhile', 'another request is another writer');
 });
 
 test('a trace keeps short plain values and says who wrote it', async (t) => {

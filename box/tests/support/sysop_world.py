@@ -11,12 +11,20 @@ import time
 
 import sysop_support as ss
 from helpers import ROOT
+from sysop_inproc import mcp_host
 from sysop_model import InProcess
 from waiting import alive
 
 from swarmbox_sysop import events, ipc, mcphost, model
 
 NODE = shutil.which("node")
+
+
+def sooner(end):
+    """The same code of model.py with shorter waits."""
+    for name, value in (("POLL", 0.002), ("SETTLED", 0.02), ("STOP_WAIT", 0.08)):
+        end(setattr, model, name, getattr(model, name))
+        setattr(model, name, value)
 
 
 class World:
@@ -41,6 +49,8 @@ class World:
         self.socket = self.paths.mcp_socket("session-default")
         self.agent = model.agent_of("claude")
         self.n, self.said = 0, []
+        self.McpHost = mcp_host(self.tabs)
+        sooner(end)
         self.core = self.open()
         self.model = model.Model(os.path.join(self.paths.state, "model.json"), "default", log=self.said.append, core=self.core)
 
@@ -65,7 +75,7 @@ class World:
         ctx = os.path.join(gdir, "context.json")
         ipc.write_json(ctx, {"goal": "g%d" % self.n, "source": "cli", "goal_dir": gdir, "audit": self.paths.audit, "countdown": 0, "max_steps": 0, "deadline": time.time() + 60})
         log = events.EventLog(os.path.join(gdir, "events.jsonl"))
-        host = mcphost.McpHost(self.socket, mcphost.server_env(ctx, self.paths, ss.LIB), log)
+        host = self.McpHost(self.socket, mcphost.server_env(ctx, self.paths, ss.LIB), log)
         host.start()
         try:
             why = self.model.ensure(self.agent, "sonnet", profile or self.profile(), since)
@@ -100,6 +110,7 @@ class RealWorld(World):
     """The core of the box and the Chat engine as the box runs them, without its terminals. The command `claude` is the shim of an addon, as in a box."""
 
     def open(self):
+        self.McpHost = mcphost.McpHost       # the server in a process of its own, outside the walls of the agent
         d = self.dir
         self.blocks = {}
         bin_dir = os.path.join(d, "bin")
@@ -155,13 +166,27 @@ class RealWorld(World):
         with open(self.out) as f:
             return [json.loads(x) for x in f]
 
-    def holders(self):
-        """The processes that hold an agent (container/chat/holder.mjs), by what each wrote first in its log."""
+    def held(self):
+        """(holder, chat, agent) of each process that holds an agent (container/chat/holder.mjs), by what it wrote first in its log."""
         out = []
         for log in glob.glob(os.path.join(self.dir, "x", "swarmbox", "chat", "**", "log.jsonl"), recursive=True):
             with open(log) as f:
-                out += [json.loads(x)["v"]["holder"] for x in f if '"d":"start"' in x and '"holder"' in x]
+                began = [json.loads(x)["v"] for x in f if '"d":"start"' in x and '"holder"' in x]
+            out += [(v["holder"], os.path.basename(os.path.dirname(log)), v["pid"]) for v in began]
         return out
+
+    def holders(self):
+        return [h for h, _, _ in self.held()]
+
+    def kill_agent(self):
+        """The agent that heard the last goal dies, and the engine has seen it: a message sent between the two is lost, which no test here is about."""
+        pid = self.heard()["pid"]
+        holder, chat = next((h, c) for h, c, agent in self.held() if agent == pid)
+        os.kill(pid, signal.SIGKILL)
+        assert ss.wait_for(lambda: not alive(holder), 30), "the holder outlived its agent"
+        engine = model.corelib.Core(client="bots")
+        engine.path = os.path.join(self.e.env["SB_RUN_DIR"], self.MAIN["chat"][1])
+        assert ss.wait_for(lambda: engine.call("GET", "/chats/" + chat)["proc"] is False, 30), "the engine did not see the end of the agent"
 
     def close(self):
         pids = self.holders()      # before: a session that closes takes its log along

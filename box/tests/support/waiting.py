@@ -23,6 +23,12 @@ def wait_until(fn, seconds=10.0, step=0.02):
         time.sleep(step)
 
 
+def listening(path):
+    """Whether a process listens at the unix socket `path`: its file is there a moment before. Nobody connects, which would start what is behind it."""
+    with open("/proc/net/unix") as f:
+        return any(ln.endswith(" %s\n" % path) and ln.split()[3] == "00010000" for ln in f)
+
+
 def alive(pid):
     try:
         os.kill(pid, 0)

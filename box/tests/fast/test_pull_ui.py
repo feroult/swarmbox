@@ -42,7 +42,7 @@ case $1 in
         i=0
         while [ "$i" -lt "${FAKE_STEPS:-4}" ]; do
             dd if=/dev/zero bs=1024 count="${FAKE_KIB:-192}" >> "$FAKE_TMP/container_images_storage1/blob" 2> /dev/null
-            sleep "${FAKE_STEP_SLEEP:-0.05}"
+            sleep "${FAKE_STEP_SLEEP:-0.03}"
             i=$((i + 1))
         done
         [ -z "${FAKE_WRITE_MANIFEST:-}" ] || echo "Writing manifest to image destination" >&2
@@ -176,7 +176,7 @@ class Scenario:
 
     def run_pull(self, tty=True, until=None, head=None, **env):
         """pull_image of the whole flow, then the status and the message it set."""
-        env.setdefault("SWARMBOX_TEST_PULL_TICK", "0.03")
+        env.setdefault("SWARMBOX_TEST_PULL_TICK", "0.02")
         return self.sh('pull_image %s; rc=$?; echo "[rc=$rc msg=$PULL_MSG]"; exit $rc' % REF, tty=tty, until=until, head=head, **env)
 
     def draw(self, script, **env):
@@ -350,8 +350,9 @@ class LineLooks(PullUiCase):
             self.assertEqual("MB/s" in line, speed, cols)
 
     def test_indeterminate_bar_is_always_four_cells_and_label_keeps_bar_aligned(self):
-        for tick in range(1, 26):
-            bar = self.plain(self.draw("ui_tick=%d; ui_bar -1" % tick).encode())
+        bars = self.plain(self.draw("for ui_tick in %s; do ui_bar -1; echo; done" % " ".join(map(str, range(1, 26)))).encode()).splitlines()
+        self.assertEqual(len(bars), 25)
+        for tick, bar in enumerate(bars, 1):
             self.assertEqual(len(bar), 16, tick)
             self.assertEqual(bar.count("#"), 4, "tick %d: %r" % (tick, bar))
         pull_line = self.plain(self.draw("ui_draw_pull 40 3 10000000 2 7 pull").encode())

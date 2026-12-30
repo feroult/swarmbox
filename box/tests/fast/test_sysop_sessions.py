@@ -15,8 +15,9 @@ BOX_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file
 sys.path.insert(0, os.path.join(BOX_DIR, "container", "addons", "sysop", "lib"))
 sys.path.insert(0, os.path.join(BOX_DIR, "tests", "support"))
 
-from swarmbox_sysop import actions, automations, cli, config, history, ipc, paths, service, sessions
+from swarmbox_sysop import actions, automations, cli, config, history, ipc, model, paths, service, sessions
 import sysop_support as sup
+from sysop_inproc import known_agents
 from sysop_model import InProcess
 
 
@@ -115,7 +116,12 @@ class TestParallelSessionsExecution(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         cfg = self.e.cfg(autonomy="confirm-risky")
+        for where, name, value in ((model, "POLL", 0.002), (model, "SETTLED", 0.02), (actions, "STOP_POLL", 0.005)):       # the same code, sooner
+            self.addCleanup(setattr, where, name, getattr(where, name))
+            setattr(where, name, value)
+        known_agents(self.addCleanup)
         self.svc = service.Service(cfg, self.e.paths, log=lambda m: None, core=InProcess(self.tabs))
+        sup.fast_cond(self.svc)
         self.thr = threading.Thread(target=self.svc.run, daemon=True)
         self.thr.start()
         self.addCleanup(self._stop_svc)
@@ -150,8 +156,7 @@ class TestParallelSessionsExecution(unittest.TestCase):
 
         # Stop only `billing` (no-op since idle) must NOT stop `default`
         res = actions.stop(self.e.paths, session="billing", wait=2.0)
-        self.assertTrue(res.ok)
-        time.sleep(0.1)
+        self.assertTrue(res.ok)      # taken: had it stopped `default` too, that goal would end stopped, and not done as below
         st_a2 = ipc.read_json(os.path.join(self.e.paths.goal_dir(gid_a), "state.json"))
         self.assertEqual(st_a2["state"], "running")
 

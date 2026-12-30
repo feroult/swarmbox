@@ -4,13 +4,14 @@ import io
 import json
 import os
 import sys
+import time
 from unittest import mock
 
 from helpers import ROOT
 
 for _d in ("scripts", "cli"):
     sys.path.insert(0, os.path.join(ROOT, "container", _d))
-from swarmbox_cli import main  # noqa: E402
+from swarmbox_cli import bot, common, main  # noqa: E402
 
 
 def cli(*argv, env=None, stdin=""):
@@ -36,3 +37,37 @@ class Command:
         rc, out, err = self.cli(*argv, "--json", **kw)
         self.assertEqual([rc != 0, json.loads(out)["error"]["code"]], [True, code], out + err)
         return rc
+
+
+class OneBox(Command):
+    """The tests of a class ask one box, started once: `WORLD` is its test case (CoreWorld, BotsWorld), and `self.world` the box. A test leaves what it
+    finds: it closes what it opened, and looks for its own things by their names. The commands that look again after a pause do so at once."""
+    WORLD = None
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.world = cls.WORLD()
+        cls.addClassCleanup(cls.end)
+        cls.world.setUp()
+        cls.env = cls.world.env
+        for module in (common, bot):
+            quick = mock.patch.object(module, "time", Quick())
+            quick.start()
+            cls.addClassCleanup(quick.stop)
+
+    @classmethod
+    def end(cls):
+        if not cls.world.doCleanups():
+            raise AssertionError("the box did not end well")
+
+
+class Quick:
+    """The module `time`, whose sleep is short."""
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+    @staticmethod
+    def sleep(seconds):
+        time.sleep(min(seconds, 0.01))

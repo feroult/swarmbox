@@ -2,7 +2,7 @@
 # check.sh: the checks of .github/workflows/ci.yml that can run on this machine, before a push.
 #
 # Usage: sh dev/check.sh [--release] [--no-tests] [--no-shellcheck] [--print-shellcheck]
-#   (nothing)           shellcheck 0.9 on the files ci.yml lists, then the FAST tests (tests/run.sh fast) in a clean environment
+#   (nothing)           shellcheck 0.9 on the files ci.yml lists in parallel with the FAST tests (tests/run.sh fast) in a clean environment
 #   --release           also dev/release-check.sh (the tag is about to be pushed: it must print RELEASE CHECK OK)
 #   --no-tests          skip the unit tests
 #   --no-shellcheck     skip shellcheck
@@ -13,7 +13,7 @@
 #               exact version is used because another one reports other things; when none is installed, it is fetched with pip into
 #               ${XDG_CACHE_HOME:-~/.cache}/swarmbox-dev (set SWARMBOX_SHELLCHECK to use a binary of your own).
 #   Tests       a CI runner has no TERM, no COLORTERM, no STARSHIP_SHELL: a test that only passes with the variables of your terminal
-#               passes here and fails there. The tests run under `env -i` with PATH, HOME and a UTF-8 LANG only.
+#               passes here and fails there. The tests run under `env -i` with PATH, HOME, XDG_CACHE_HOME (when set) and a UTF-8 LANG only.
 # What it cannot cover: the slow tests (browser, real processes, image: dev/test-slow.sh runs them in Podman), the macOS job (bash 3.2), the
 # arm64 job and the image smoke test exist only in CI.
 # Exit: 0 when everything that ran passed, 1 otherwise.
@@ -69,6 +69,29 @@ find_shellcheck() {
     fi
 }
 
+run_fast_tests() {
+    if [ -n "${XDG_CACHE_HOME:-}" ]; then
+        env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 TMPDIR="${TMPDIR:-/tmp}" XDG_CACHE_HOME="$XDG_CACHE_HOME" sh tests/run.sh fast
+    else
+        env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 TMPDIR="${TMPDIR:-/tmp}" sh tests/run.sh fast
+    fi
+}
+
+out=
+test_pid=
+trap '[ -z "$test_pid" ] || kill "$test_pid" 2> /dev/null || true; [ -z "$out" ] || rm -f "$out"' EXIT HUP INT TERM
+
+if [ "$DO_TESTS" = 1 ]; then
+    out=$(mktemp "${TMPDIR:-/tmp}/swarmbox-check.XXXXXX") || exit 1
+    if [ "$DO_SC" = 1 ]; then
+        say "     running shellcheck and tests/run.sh fast in parallel ..."
+    else
+        say "     running tests/run.sh fast in a clean environment ..."
+    fi
+    run_fast_tests > "$out" 2>&1 &
+    test_pid=$!
+fi
+
 if [ "$DO_SC" = 1 ]; then
     find_shellcheck
     if [ -z "$SC" ]; then
@@ -85,7 +108,7 @@ if [ "$DO_SC" = 1 ]; then
                 # shellcheck disable=SC2086  # the line is words: the shell option and the file names
                 set -- $line
                 shift   # the word `shellcheck`
-                out=$("$SC" "$@" 2>&1) || { sc_bad=1; printf '%s\n' "$out" | head -n 30; }
+                sc_out=$("$SC" "$@" 2>&1) || { sc_bad=1; printf '%s\n' "$sc_out" | head -n 30; }
             done <<EOF
 $lines
 EOF
@@ -95,17 +118,22 @@ EOF
 fi
 
 if [ "$DO_TESTS" = 1 ]; then
-    out=$(mktemp "${TMPDIR:-/tmp}/swarmbox-check.XXXXXX") || exit 1
-    trap 'rm -f "$out"' EXIT HUP INT TERM
-    say "     running tests/run.sh fast in a clean environment ..."
-    if env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 TMPDIR="${TMPDIR:-/tmp}" sh tests/run.sh fast > "$out" 2>&1; then
+    if wait "$test_pid"; then
+        test_pid=
         total=$(grep '^TOTAL ' "$out" | tail -n 1)
-        skipped=$(sed -n 's/.* \([0-9][0-9]*\) skipped.*/\1/p' "$out" | awk '{s += $1} END {print s + 0}')
+        skipped=$(sed -n 's/^SKIPPED \([0-9][0-9]*\) of .*/\1/p' "$out" | tail -n 1)
+        [ -n "$skipped" ] || skipped=$(sed -n 's/.* \([0-9][0-9]*\) skipped.*/\1/p' "$out" | awk '{s += $1} END {print s + 0}')
         ok "tests: $total"
         [ "$skipped" = 0 ] || say "     note: $skipped test(s) were skipped here; CI installs dash and busybox and runs them (the slow tests: sh dev/test-slow.sh)"
     else
-        # each failed file with the tail the runner printed under it (the "    | " lines): the reason, not only the name
-        grep -E ' FAIL |^    \| |^TOTAL ' "$out" | head -n 80
+        test_pid=
+        # surface failed files with their actionable trace, rerun hints, over-budget lines and summary
+        shown=$(grep -E ' FAIL |^    \| |^    rerun: |^over budget|^ran nothing:|^TOTAL ' "$out" | head -n 120)
+        if [ -n "$shown" ]; then
+            printf '%s\n' "$shown"
+        else
+            tail -n 60 "$out"
+        fi
         fail "tests: see the files above (run: env -i PATH=\"\$PATH\" HOME=\"\$HOME\" LANG=C.UTF-8 sh tests/run.sh --only FILE)"
     fi
 fi

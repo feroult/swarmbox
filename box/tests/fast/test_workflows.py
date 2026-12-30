@@ -110,7 +110,7 @@ class Ci(unittest.TestCase):
             self.assertIn("github.event_name == 'schedule'", self.job(name), name)
         body = self.job("real-addons")
         self.assertIn('SWARMBOX_REAL_VOICE_INSTALL: "1"', body)
-        self.assertIn("python3 tests/fast/test_addon_voice.py", body)
+        self.assertIn("python3 tests/slow/test_voice_install_real.py", body)
         self.assertIn("grep -q 'skipped'", body, "a skipped real install is a failure")
         self.assertIn("SWARMBOX_TEST_REAL=1 sh tests/run.sh slow", self.job("browser"))
         for name in ("smoke", "arm64"):

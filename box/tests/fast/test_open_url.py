@@ -3,7 +3,10 @@
 Run: python3 -W error tests/fast/test_open_url.py
 """
 import base64
+import contextlib
 import http.server
+import importlib.util
+import io
 import json
 import os
 import shutil
@@ -13,12 +16,16 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import contract  # noqa: E402
 from helpers import ROOT, isolated_child_env  # noqa: E402
 
 OPEN_SCRIPT = os.path.join(ROOT, "container", "scripts", "swarmbox-open.py")
+_spec = importlib.util.spec_from_file_location("swarmbox_open", OPEN_SCRIPT)
+program = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(program)
 
 
 class _Core(http.server.BaseHTTPRequestHandler):
@@ -59,9 +66,15 @@ class Open(unittest.TestCase):
         threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         self.addCleanup(lambda: (srv.shutdown(), srv.server_close()))
 
+    def env(self):
+        return isolated_child_env(self.home, SWARMBOX_TEST_TTY=self.tty, SWARMBOX_TEST_CORE_SOCKET=self.socket)
+
     def run_open(self, *args):
-        env = isolated_child_env(self.home, SWARMBOX_TEST_TTY=self.tty, SWARMBOX_TEST_CORE_SOCKET=self.socket)
-        return subprocess.run([sys.executable, OPEN_SCRIPT] + list(args), env=env, capture_output=True, text=True, timeout=10)
+        """In this process; test_an_address_is_shown_to_who_has_the_box_open runs the program."""
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, self.env(), clear=True), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = program.main(list(args))
+        return subprocess.CompletedProcess(args, rc, out.getvalue(), err.getvalue())
 
     def test_what_is_no_web_address_and_no_file_is_refused(self):
         self.core(1)
@@ -74,7 +87,7 @@ class Open(unittest.TestCase):
     def test_an_address_is_shown_to_who_has_the_box_open(self):
         self.core(1)
         url = "https://example.com/artifact/EXDjozHoQwYhTXcFEpELaK?q=1#a"
-        r = self.run_open("--", url)
+        r = subprocess.run([sys.executable, OPEN_SCRIPT, "--", url], env=self.env(), capture_output=True, text=True, timeout=10)
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
         self.assertEqual(_Core.asked, [("/v1/show/actions", "url", url, [])])
         self.assertFalse(os.path.exists(self.tty))

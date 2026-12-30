@@ -2,6 +2,7 @@
 and, as its COMMAND, a small python service that speaks the LISTEN_FDS protocol on fd 3.
 Run with: python3 tests/fast/test_sockact.py
 """
+import importlib.util
 import os
 import shutil
 import signal
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import clean_env  # noqa: E402,F401
@@ -74,7 +76,7 @@ class SockAct(unittest.TestCase):
     def ask(self):
         c = socket.socket(socket.AF_UNIX)
         c.settimeout(10)
-        c.connect(self.sock)
+        wait_for(lambda: c.connect_ex(self.sock) == 0)      # the socket is there a moment before it listens
         try:
             return c.recv(100).decode()
         finally:
@@ -87,16 +89,20 @@ class SockAct(unittest.TestCase):
         except OSError:
             return []
 
-    def test_the_service_starts_at_the_first_client_with_the_socket_as_fd_3(self):
-        self.start()
-        time.sleep(0.2)
+    def test_the_service_starts_at_the_first_client_with_the_socket_as_fd_3_and_sigterm_ends_both(self):
+        p = self.start(idle="60")
+        time.sleep(0.05)
         self.assertEqual(self.started(), [], "nothing runs before a client comes")
         pid, listen_pid, fds = self.ask().split()
         self.assertEqual((listen_pid, fds), (pid, "1"))
         self.assertEqual(self.ask().split()[0], pid, "a running service answers the next client itself")
+        p.send_signal(signal.SIGTERM)
+        self.assertEqual(p.wait(10), 0)
+        self.assertFalse(os.path.exists(self.sock))
+        self.assertTrue(wait_for(lambda: not os.path.exists("/proc/%s" % pid)), "the service was ended with it")
 
     def test_an_idle_service_ends_and_the_next_client_starts_it_again(self):
-        self.start(idle="0.1")
+        self.start(idle="0.03")
         first = self.ask().split()[0]
         self.assertTrue(wait_for(lambda: not os.path.exists("/proc/%s" % first)), "the activator reaped it")
         second = self.ask().split()[0]
@@ -111,18 +117,28 @@ class SockAct(unittest.TestCase):
         self.assertIsNone(p.poll())
         self.assertTrue(os.path.exists(self.sock))
 
-    def test_sigterm_ends_the_service_removes_the_socket_and_exits_0(self):
-        p = self.start(idle="60")
-        pid = int(self.ask().split()[0])
-        p.send_signal(signal.SIGTERM)
-        self.assertEqual(p.wait(10), 0)
-        self.assertFalse(os.path.exists(self.sock))
-        self.assertTrue(wait_for(lambda: not os.path.exists("/proc/%d" % pid)), "the service was ended with it")
-
     def test_a_socket_that_cannot_be_made_is_exit_1_with_the_reason(self):
         r = subprocess.run([sys.executable, "-S", SOCKACT, os.path.join(self.dir, "no", "such", "x.sock"), "true"], capture_output=True, text=True, timeout=10)
         self.assertEqual(r.returncode, 1)
         self.assertIn("cannot listen on", r.stderr)
+
+    def test_each_failure_in_a_row_waits_longer_up_to_the_last_step_and_a_good_run_begins_again(self):
+        spec = importlib.util.spec_from_file_location("sockact", SOCKACT)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        codes = [3] * 7 + [0, 3]
+        waits = []
+
+        def wait_child(*_):
+            if not codes:
+                raise m.Stop()
+            return 0, codes.pop(0) << 8
+        with mock.patch.object(m, "listen"), mock.patch.object(m, "spawn", return_value=0), mock.patch.object(m, "drain"), \
+                mock.patch.object(m, "end_child"), mock.patch.object(m, "say"), mock.patch.object(m.signal, "signal"), \
+                mock.patch.object(m.select, "select"), mock.patch.object(m.os, "waitpid", wait_child), \
+                mock.patch.object(m.time, "sleep", waits.append):
+            m.main([self.sock, "service"])
+        self.assertEqual(waits, [1, 2, 4, 8, 16, 30, 30, 1])
 
 
 if __name__ == "__main__":

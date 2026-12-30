@@ -173,10 +173,12 @@ class Install(CacheBase):
             ("no sums", lambda: os.remove(os.path.join(e, "SHA256SUMS")), "incomplete"),
             ("no files", lambda: shutil.rmtree(os.path.join(e, "files")), "incomplete"),
         )
+        self.prefetch()
+        good = shutil.copytree(e, os.path.join(self.base, "good-entry"))
         for name, spoil, reason in cases:
             with self.subTest(name):
                 shutil.rmtree(e, ignore_errors=True)
-                self.prefetch()
+                shutil.copytree(good, e)
                 spoil()
                 self.assertDownloaded(*self.install(FAKE_OFFLINE=""), reason)
 

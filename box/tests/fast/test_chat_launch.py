@@ -3,6 +3,7 @@ of the agent gives the program in a tab (auto-approve, MCP servers, saved creden
 that has a Chat. The program is a fake that writes down what it got; HOME and the state are temporary."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,8 +36,9 @@ class Launch(unittest.TestCase):
         self.work = os.path.join(self.home, "work")
         for d in (self.bin, self.work):
             os.makedirs(d)
-        self.write("bin/swarmbox-agents", '#!/bin/sh\nexec python3 %s "$@"\n' % AGENTS_CLI)
-        os.symlink(os.path.join(ROOT, "container", "scripts", "swarmbox-context.py"), os.path.join(self.bin, "swarmbox-context"))
+        # the shell functions are what the real program writes, asked for once: every launch reads the same ones
+        self.write("bin/swarmbox-agents", '#!/bin/sh\nf=%s/functions.sh\n[ "$*" = sh ] || exec python3 %s "$@"\n[ -s "$f" ] || python3 %s sh > "$f" || exit\nexec cat "$f"\n'
+                   % (self.bin, AGENTS_CLI, AGENTS_CLI))
         self.write("notes.md", "the box's notes\n")
         subprocess.run(["git", "init", "-q", self.work], check=True)
         subprocess.run(["git", "-C", self.work, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], check=True)
@@ -44,6 +46,12 @@ class Launch(unittest.TestCase):
         self.write("digests/%s.md" % self.head, "the digest\n")
         bots = Contexts(os.path.join(self.home, "run"), lambda commit: os.path.join(self.home, "digests", commit + ".md"))
         self.addCleanup(bots.stop)
+        self.write("bin/swarmbox-context", '#!/bin/sh\necho "$HOME/digests/$2.md"\n')       # what the real one answers here (real_context)
+
+    def real_context(self):
+        """The real swarmbox-context from here on, which asks the bots; it is a python at each launch."""
+        os.unlink(os.path.join(self.bin, "swarmbox-context"))
+        os.symlink(os.path.join(ROOT, "container", "scripts", "swarmbox-context.py"), os.path.join(self.bin, "swarmbox-context"))
 
     def write(self, name, text):
         path = os.path.join(self.home, name)
@@ -68,46 +76,70 @@ class Launch(unittest.TestCase):
             env = dict(x.split("=", 1) for x in f.read().split("\0") if "=" in x)
         return argv, env
 
-    def in_a_chat(self, agent, yolo):
-        js = "import { launchOf } from %s; const [cmd, dir, cwd, yolo] = process.argv.slice(2); console.log(JSON.stringify(await launchOf({ cmd, dir }, { cwd, yolo: yolo === '1', chat: 'c1' })));" % json.dumps(LAUNCH)
-        p = subprocess.run(["node", "--input-type=module", "-", agent["cmd"], agent["dir"], self.work, yolo], input=js, env=self.env(yolo), stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, universal_newlines=True)
+    def in_a_chat(self, launches):
+        """[what launchOf says] for each (agent, yolo), one after the other in one node."""
+        js = """import { launchOf } from %s;
+const out = [];
+for (const [cmd, dir, yolo] of %s) out.push(await launchOf({ cmd, dir }, { cwd: %s, yolo, chat: 'c1' }));
+console.log(JSON.stringify(out));""" % (json.dumps(LAUNCH), json.dumps([[a["cmd"], a["dir"], yolo == "1"] for a, yolo in launches]), json.dumps(self.work))
+        p = subprocess.run(["node", "--input-type=module", "-"], input=js, env=self.env("1"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         self.assertEqual(p.returncode, 0, p.stderr)
         return json.loads(p.stdout)
 
     def test_the_same_words_and_variables(self):
         agents = chat_agents()
         self.assertGreaterEqual(len(agents), 2)
+        secret = "SAVED_KEY"
         for a in agents:
             self.write("bin/%s" % a["cmd"], FAKE)
-            secret = "SAVED_KEY"
             self.write("state/swarmbox/agent-auth/%s.env" % a["id"], "%s\nsaved-key\n" % secret)
-            for yolo in ("1", "0"):
-                with self.subTest(agent=a["id"], yolo=yolo):
-                    argv, env = self.in_a_tab(a, yolo)
-                    got = self.in_a_chat(a, yolo)
-                    self.assertEqual(got["cmd"], a["cmd"])
-                    if a["hooks"]["shell"]:
-                        for w in got["yolo"]:
-                            self.assertIn(w, argv)
-                    else:
-                        self.assertEqual(got["yolo"] + got["mcp"] + got["context"], argv)
-                        self.assertEqual(got["yolo"], a["yolo_args"] if yolo == "1" else [])
-                        if a["context_args"]:
-                            self.assertTrue(got["context"], "no context")
-                    self.assertEqual(got["env"].get(secret), "saved-key")
-                    self.assertEqual({k: env[k] for k in got["env"]}, got["env"])
+        launches = [(a, yolo) for a in agents for yolo in ("1", "0")]
+        chats = self.in_a_chat(launches)
+        self.compare(launches, chats, secret)
+        first = [next((a, "1") for a in agents if a["context_args"] and not a["hooks"]["shell"])]
+        self.real_context()
+        self.compare(first, self.in_a_chat(first), secret)
+
+    def read_by(self, words):
+        """The words an agent gets for its context, and what is in the files and folders they name."""
+        out = list(words)
+        for path in set(re.findall(r"/[\w./-]+", " ".join(words))):
+            inside = [os.path.join(d, n) for d, _, names in os.walk(path) for n in names] if path.startswith(self.home + "/") else []
+            for name in inside or [path]:
+                if os.path.isfile(name):
+                    with open(name) as f:
+                        out.append(f.read())
+        return "\n".join(out)
+
+    def compare(self, launches, chats, secret):
+        self.assertEqual(len(chats), len(launches))
+        for (a, yolo), got in zip(launches, chats):
+            with self.subTest(agent=a["id"], yolo=yolo):
+                argv, env = self.in_a_tab(a, yolo)
+                self.assertEqual(got["cmd"], a["cmd"])
+                if a["hooks"]["shell"]:
+                    for w in got["yolo"]:
+                        self.assertIn(w, argv)
+                else:
+                    self.assertEqual(got["yolo"] + got["mcp"] + got["context"], argv)
+                    self.assertEqual(got["yolo"], a["yolo_args"] if yolo == "1" else [])
+                    if a["context_args"]:
+                        self.assertIn("the digest", self.read_by(got["context"]), "the digest of the commit is not in the context")
+                self.assertEqual(got["env"].get(secret), "saved-key")
+                self.assertEqual({k: env[k] for k in got["env"]}, got["env"])
 
     def test_the_folder_is_trusted_as_in_a_tab(self):
-        for a in chat_agents():
-            if not a["hooks"]["trust"]:
-                continue
+        agents = [a for a in chat_agents() if a["hooks"]["trust"]]
+        self.assertTrue(agents)
+        for a in agents:
+            self.write("bin/%s" % a["cmd"], FAKE)
+        before = self.said_of_the_folder()
+        self.in_a_chat([(a, "0") for a in agents])
+        self.assertEqual(self.said_of_the_folder(), before, "trusted without auto-approve")
+        for a in agents:
             with self.subTest(agent=a["id"]):
-                self.write("bin/%s" % a["cmd"], FAKE)
                 before = self.said_of_the_folder()
-                self.in_a_chat(a, "0")
-                self.assertEqual(self.said_of_the_folder(), before, "trusted without auto-approve")
-                self.in_a_chat(a, "1")
+                self.in_a_chat([(a, "1")])
                 self.assertGreater(self.said_of_the_folder(), before)
 
     def said_of_the_folder(self):

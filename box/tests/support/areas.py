@@ -6,21 +6,25 @@ import os
 import re
 import subprocess
 
-WEB_TESTS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "web", "tests"))
+HERE = os.path.dirname(os.path.abspath(__file__))
+WEB_TESTS = os.path.normpath(os.path.join(HERE, "..", "..", "..", "web", "tests"))
 
 GUARDS = (
     "test_layout.py",
     "test_dockerfile.py",
     "test_guard_agents.py",
     "test_guard_blocks.py",
+    "test_guard_commands.py",
+    "test_guard_docs.py",
     "test_guard_mux.py",
+    "test_guard_names.py",
 )
 
 AREAS = {
     # every test of the pages (web/tests/fast)
     "web": tuple(sorted(f for f in os.listdir(os.path.join(WEB_TESTS, "fast")) if re.match(r"test_.*\.(py|mjs)$", f))),
     "guards": GUARDS,
-    "contracts": ("test_contracts.py",),
+    "contracts": ("test_contracts.py", "test_chat_page.py", "test_studio_feed.mjs"),      # and the pages that read the examples of one
     "herdr": (
         "test_herdr_backend.py",
         "test_follow_tab.py",
@@ -52,8 +56,10 @@ AREAS = {
         "test_ui_tour.py",
         "test_ui_models.py",
         "test_web_css.py",
+        "test_cli_errors.py",
     ),
     "sysop": (
+        "test_agent_auth.py",
         "test_sysop_addon.py",
         "test_sysop_automations.py",
         "test_sysop_autoname_worktree.py",
@@ -110,12 +116,18 @@ AREAS = {
         "test_voice_soak.py",
         "test_voice_prepare.py",
         "test_voice_web.py",
+        "test_voice_cli.py",
+        "test_voice_parakeet.py",
     ),
     "host": (
+        "test_box_cli.py",
+        "test_doctor.py",
         "test_host_addon_prefetch.py",
         "test_host_config.py",
         "test_host_connector.py",
         "test_host_create_flags.py",
+        "test_host_help.py",
+        "test_host_power.py",
         "test_host_remote.py",
         "test_host_remote_e2e_fake.py",
         "test_host_shells.py",
@@ -127,6 +139,7 @@ AREAS = {
         "test_install.py",
         "test_cloudflare_setup.py",
         "test_pull_ui.py",
+        "test_security_review.py",
         "test_swarmbox_command.py",
     ),
     "tabs": (
@@ -137,16 +150,29 @@ AREAS = {
         "test_stuck_detector.py",
     ),
     "start": (
+        "test_block_launcher.py",
+        "test_cli_help.py",
+        "test_containers.py",
+        "test_dirs.py",
+        "test_disk.py",
+        "test_entrypoint.py",
         "test_serve_logs.py",
         "test_serve_steps.py",
+        "test_sockact.py",
+        "test_ssh_key.py",
+        "test_starship.py",
+        "test_statusline.py",
     ),
     "worktree": (
         "test_worktree.py",
+        "test_worktree_edges.py",
         "test_studio_worktrees.mjs",
         "test_sysop_autoname_worktree.py",
     ),
     "models": (
         "test_addon_models.py",
+        "test_models_backends.py",
+        "test_models_cli.py",
         "test_models_service.py",
         "test_models_add.py",
         "test_models_plan.py",
@@ -166,9 +192,12 @@ AREAS = {
         "test_addon_npm_cache.py",
         "test_addon_opencode.py",
         "test_addon_prepare.py",
+        "test_addon_refresh.py",
         "test_addon_shim.py",
+        "test_addon_sync.py",
         "test_addon_use_remove.py",
         "test_addon_voice.py",
+        "test_agent_auth.py",
         "test_mcp_registry.py",
         "test_addon_codex.py",
         "test_addon_grok.py",
@@ -197,8 +226,8 @@ AREAS = {
     ),
     # The Chat (docs/chat-mode.md): the engine, the agents' adapters, how it starts them.
     "chat": (
-        "test_chat_engine.py",
-        "test_chat_adapters.py",
+        "test_chat_engine.mjs",
+        "test_chat_adapters.mjs",
         "test_chat_launch.py",
         "test_tabs_chat.py",
         "test_sysop_chat.py",
@@ -217,11 +246,16 @@ AREAS = {
         "test_core_fall.mjs",
         "test_core_moves.mjs",
         "test_core_jobs.mjs",
+        "test_core_group_rules.mjs",
         "test_core_groups.mjs",
+        "test_core_picture.mjs",
+        "test_core_power_edges.mjs",
         "test_core_settings.mjs",
         "test_core_repos.mjs",
         "test_core_worktrees.mjs",
         "test_core_service.py",
+        "test_block_launcher.py",
+        "test_session_title.py",
         "test_api_agents.mjs",
         "test_api_client.mjs",
         "test_api_http.mjs",
@@ -253,9 +287,12 @@ AREAS = {
     "bots": (
         "test_bots_api.mjs",
         "test_bots_fall.mjs",
+        "test_bots_live.mjs",
         "test_bots_panel.mjs",
         "test_bots_power.mjs",
+        "test_bots_record.mjs",
         "test_bots_service.py",
+        "test_bots_shape.mjs",
         "test_bots_view.mjs",
         "test_sysop_control.py",
         "test_contracts.py",
@@ -268,7 +305,8 @@ AREAS = {
         "test_gateway_notices.mjs",
         "test_gateway_previews.mjs",
         "test_gateway_service.py",
-        "test_previews.py",
+        "test_gateway_studio.mjs",
+        "test_previews.mjs",
         "test_settings_devices.py",
         "test_contracts.py",
     ),
@@ -285,6 +323,7 @@ AREAS = {
         "test_addon_t3.py",
     ),
     "release": (
+        "test_changelog_fragments.py",
         "test_dev_build.py",
         "test_dev_check.py",
         "test_gen_notices.py",
@@ -301,27 +340,28 @@ AREAS = {
         "test_bashrc_fragment.py",
     ),
     "runner": (
+        "test_clean_env.py",
+        "test_helpers.py",
         "test_runner.py",
         "test_layout.py",
     ),
 }
 
-# Changes to these paths trigger a safe fallback to the full fast suite in `loop`.
+# Changes to these paths make `loop` run the commit suite: everything stands on them.
 SHARED_INFRA_EXACT = (
     "Dockerfile",
     "container/scripts/swarmbox-agents.py",
     "container/scripts/swarmbox_agents.py",
     "container/entrypoint.sh",
+    "tests/support/clean_env.py",
+    "tests/support/helpers.py",
+    "tests/support/js_reporter.mjs",
+    "tests/support/reap_run.py",
+    "tests/support/runner.py",
 )
 
 SHARED_INFRA_PREFIXES = (
-    "tests/support/",
     "container/config/",
-)
-
-# Support files only tests/slow uses: no fast file imports them, so a change runs the guards (its PATH_RULES entry), not every fast file.
-SLOW_ONLY_SUPPORT = (
-    "tests/support/studio_support.py",
 )
 
 # Ordered path rules: more specific prefixes and exact files come before broader prefixes.
@@ -340,6 +380,9 @@ PATH_RULES = (
     ("container/addons/t3/", "areas", ("t3",)),
     ("container/addons/claude/agent/chat.mjs", "areas", ("chat",)),
     ("container/addons/antigravity/agent/chat.mjs", "areas", ("chat",)),
+    ("container/addons/codex/", "tests", ("test_addon_codex.py",)),
+    ("container/addons/grok/", "tests", ("test_addon_grok.py", "test_addon_agent_shell.py", "test_addon_npm_cache.py")),
+    ("container/addons/copilot/", "tests", ("test_addon_copilot.py", "test_addon_agent_shell.py", "test_addon_npm_cache.py")),
     ("container/addons/", "areas", ("addons",)),
     ("container/core/", "areas", ("core",)),
     ("container/cli/", "tests", ("test_command.py", "test_command_admin.py", "test_command_bot.py", "test_command_session.py", "test_gateway_service.py", "test_host_power.py")),
@@ -349,11 +392,6 @@ PATH_RULES = (
     ("container/speech/", "areas", ("voice",)),
     ("container/api/", "areas", ("core", "bots", "t3", "gateway")),
     ("container/scripts/swarmbox-block.sh", "areas", ("chat", "core", "bots", "t3", "gateway")),
-    ("tests/support/t3/", "areas", ("t3",)),
-    ("tests/support/gateway/", "areas", ("gateway",)),
-    ("tests/support/core/", "areas", ("core",)),
-    ("tests/support/bots/", "areas", ("bots", "sysop", "studio-sysop", "herdr")),
-    ("tests/support/api/", "areas", ("core", "bots")),
     ("container/chat/", "areas", ("chat", "core")),
     ("web/sysoplive.js", "areas", ("herdr", "studio-sysop")),
     ("web/app/sysop-*", "areas", ("herdr", "studio-sysop")),
@@ -364,7 +402,6 @@ PATH_RULES = (
     ("web/app/settings-browser.js", "areas", ("herdr", "browser")),
     ("web/app/settings-mcp.js", "areas", ("herdr", "mcp")),
     ("container/cockpit/", "areas", ("herdr",)),
-    ("tests/support/cockpit/", "areas", ("herdr",)),
     ("web/tests/", "areas", ("web",)),
     ("web/", "areas", ("web", "herdr", "gateway", "tabs")),
     ("container/host/", "areas", ("host",)),
@@ -381,11 +418,17 @@ PATH_RULES = (
     ("container/scripts/swarmbox-shim.sh", "areas", ("addons",)),
     ("container/scripts/swarmbox-install.sh", "areas", ("addons",)),
     ("container/scripts/swarmbox-mcp.py", "areas", ("mcp",)),
+    ("container/scripts/swarmbox-mcp-lazy.py", "areas", ("mcp",)),
     ("container/scripts/swarmbox_mcp.py", "areas", ("mcp",)),
     ("container/scripts/swarmbox_mcp_remote.py", "areas", ("mcp",)),
-    ("container/addons/codex/", "tests", ("test_addon_codex.py",)),
-    ("container/addons/grok/", "tests", ("test_addon_grok.py", "test_addon_agent_shell.py", "test_addon_npm_cache.py")),
-    ("container/addons/copilot/", "tests", ("test_addon_copilot.py", "test_addon_agent_shell.py", "test_addon_npm_cache.py")),
+    ("container/scripts/swarmbox-agent-auth.py", "tests", ("test_agent_auth.py", "test_sysop_connect.py")),
+    ("container/scripts/swarmbox_agent_auth.py", "tests", ("test_agent_auth.py", "test_sysop_connect.py")),
+    ("container/scripts/swarmbox-context.py", "areas", ("bots", "core")),
+    ("container/scripts/swarmbox-disk.py", "tests", ("test_disk.py", "test_storage_notice.py")),
+    ("container/scripts/swarmbox-sockact.py", "tests", ("test_sockact.py",)),
+    ("container/scripts/swarmbox_core.py", "areas", ("core", "bots", "tabs")),
+    ("container/scripts/swarmbox_enclose.py", "areas", ("chat", "core")),
+    ("container/scripts/swarmbox_settings.py", "areas", ("core", "herdr")),
     ("container/mcp/", "areas", ("mcp",)),
     ("container/scripts/swarmbox-attach.sh", "areas", ("herdr",)),
     ("container/scripts/swarmbox-box.py", "tests", ("test_box_cli.py", "test_core_groups.mjs")),
@@ -405,16 +448,28 @@ PATH_RULES = (
     ("dev/", "areas", ("release",)),
     (".github/workflows/", "areas", ("release",)),
     ("tests/run.sh", "areas", ("runner",)),
+    ("tests/regressions.md", "areas", ("guards",)),
     ("tests/slow/", "areas", ("guards",)),
-    ("tests/support/studio_support.py", "areas", ("guards",)),
     ("tests/e2e/", "areas", ("guards",)),
+    ("design/core/", "areas", ("guards",)),
     ("docs/security-review.md", "tests", ("test_security_review.py", "test_guard_docs.py", "test_guard_names.py")),
     ("docs/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
-    ("changelog.d/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
+    ("changelog.d/", "tests", ("test_changelog_fragments.py", "test_guard_docs.py", "test_guard_names.py")),
     ("README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
     ("site/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
     ("mobile/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
-    ("contracts/", "areas", ("contracts", "core", "bots")),
+    ("contracts/README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
+    ("contracts/bots-v1/README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
+    ("contracts/box-v1/README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
+    ("contracts/gateway-v1/README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
+    ("contracts/power-v1/README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
+    ("contracts/voice-v1/README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
+    ("contracts/bots-v1/", "areas", ("contracts", "bots")),
+    ("contracts/box-v1/", "areas", ("contracts", "core", "bots")),
+    ("contracts/gateway-v1/", "areas", ("contracts", "gateway")),
+    ("contracts/power-v1/", "tests", ("test_contracts.py", "test_core_power.mjs", "test_core_power_edges.mjs", "test_host_power.py")),
+    ("contracts/voice-v1/", "areas", ("contracts", "voice")),
+    ("contracts/", "areas", ("contracts", "core", "bots", "gateway", "voice")),
     (".swarmbox-check", "tests", ("test_worktree.py",)),
     (".gitignore", "areas", ("guards",)),
     ("CONTRIBUTING.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
@@ -427,11 +482,10 @@ PATH_RULES = (
     ("tests/README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
     (".github/pull_request_template.md", "areas", ("guards",)),
     (".github/dependabot.yml", "areas", ("guards",)),
-    (".gitignore", "areas", ("guards",)),
     (".grype.yaml", "areas", ("guards",)),
 )
 
-_FAST_TEST_RE = re.compile(r"^(?:web/)?tests/fast/(test_[^/]+\.py)$")
+_FAST_TEST_RE = re.compile(r"^(?:web/)?tests/fast/(test_[^/]+\.(?:py|mjs))$")
 
 
 def normalize_path(path):
@@ -451,10 +505,10 @@ def _matches(pattern, path):
 
 def is_shared_infra(path):
     p = normalize_path(path)
-    if p in SLOW_ONLY_SUPPORT:
-        return False
     if p in SHARED_INFRA_EXACT:
         return True
+    if any(_matches(pat, p) for pat, _, _ in PATH_RULES):
+        return False
     return any(p.startswith(prefix) for prefix in SHARED_INFRA_PREFIXES)
 
 
@@ -474,6 +528,56 @@ def tests_for_areas(area_names, available_fast):
     return _select_present(chosen, available_fast), []
 
 
+_sources = {}
+
+
+def _test_sources(tests):
+    """{path from the tests folder: text} of the fast files and of what is in support/ (web/fast/... for those of the pages)."""
+    if tests in _sources:
+        return _sources[tests]
+    out = _sources[tests] = {}
+    for base, prefix in ((os.path.join(tests, "fast"), "fast/"), (os.path.join(WEB_TESTS, "fast"), "web/fast/"), (os.path.join(tests, "support"), "support/")):
+        for folder, dirs, files in os.walk(base):
+            dirs[:] = [d for d in dirs if d not in ("fixtures", "__pycache__")]
+            for name in files:
+                if name.endswith((".py", ".mjs", ".sh")):
+                    with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
+                        out[prefix + os.path.relpath(os.path.join(folder, name), base).replace(os.sep, "/")] = f.read()
+    return out
+
+
+def _naming(rel):
+    """A function (source path, its text) -> whether it imports or names the support file `rel` (support/...). In a folder of support/ the same name is in
+    several (kit.mjs), so there it counts with its folder, or as ./name beside it. A fixture is named by its file or by its folder."""
+    parts = rel.split("/")
+    name = re.escape(parts[-1])
+    if parts[1] == "fixtures":
+        rx = re.compile(r"fixtures(?:/|['\"], *['\"])%s(?![\w-])|(?<![\w-])%s(?![\w-])" % (re.escape(parts[2]), name if "." in parts[-1] else "(?!)"))
+        return lambda src, text: rx.search(text)
+    if len(parts) == 2:
+        rx = re.compile(r"(?<![\w-])%s(?![\w-])" % name + (r"|(?m:^\s*(?:import|from)\s[\w, ]*\b%s\b)" % re.escape(parts[-1][:-3]) if rel.endswith(".py") else ""))
+        return lambda src, text: rx.search(text)
+    folder = "/".join(parts[:-1]) + "/"
+    far = re.compile(r"(?<![\w-])%s(?:/|['\"], *['\"])%s(?![\w-])" % (re.escape(parts[-2]), name))
+    near = re.compile(r"\./%s(?![\w-])|['\"]%s['\"]" % (name, name))
+    return lambda src, text: far.search(text) or (src.startswith(folder) and near.search(text))
+
+
+def users_of_support(path, tests=os.path.dirname(HERE)):
+    """The fast files that stand on `path` (tests/support/...), directly or through other support files. A word too many only runs a test too many."""
+    rel = path[len("tests/"):]
+    sources = _test_sources(tests)
+    found, left = set(), [rel]
+    while left:
+        names = _naming(left.pop())
+        for src, text in sources.items():
+            if src not in found and src != rel and names(src, text):
+                found.add(src)
+                if src.startswith("support/") and not src.endswith(("/areas.py", "/runner.py")):
+                    left.append(src)
+    return sorted(f for f in found if re.match(r"test_.*\.(py|mjs)$", os.path.basename(f)))
+
+
 def resolve_changed(changed_paths, available_fast):
     """Map changed repo-relative paths to fast test files.
 
@@ -485,8 +589,8 @@ def resolve_changed(changed_paths, available_fast):
 
     chosen = set(GUARDS)
     for p in paths:
-        if is_shared_infra(p):
-            return list(available_fast), "loop: shared infra changed (%s), running full fast suite" % p, True
+        if p in SHARED_INFRA_EXACT:
+            return list(available_fast), "loop: shared infra changed (%s), running the commit suite" % p, True
         m = _FAST_TEST_RE.match(p)
         if m:
             chosen.add(m.group(1))
@@ -501,8 +605,14 @@ def resolve_changed(changed_paths, available_fast):
                 else:
                     chosen.update(targets)
                 break
-        if not matched:
-            return list(available_fast), "loop: unmapped file changed (%s), running full fast suite" % p, True
+        if matched:
+            continue
+        if p.startswith("tests/support/"):
+            chosen.update(os.path.basename(f) for f in users_of_support(p))      # none: only tests/slow or tests/e2e stand on it
+            continue
+        if is_shared_infra(p):
+            return list(available_fast), "loop: shared infra changed (%s), running the commit suite" % p, True
+        return list(available_fast), "loop: unmapped file changed (%s), running the commit suite" % p, True
 
     selected = _select_present(chosen, available_fast)
     note = "loop: %d changed file(s) -> %d test files" % (len(paths), len(selected))

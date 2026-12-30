@@ -7,7 +7,7 @@ const ends = [];
 const dir = tempDir({ after: (f) => ends.push(f) });
 process.env.BOX_SECRET = 'of the box';
 const E = await engine(dir);
-const C = await serve({ after: (f) => ends.unshift(f) }, dir, { env: E.env, tabs: fakeTabs(), lingerMs: 50 });
+const C = await serve({ after: (f) => ends.unshift(f) }, dir, { env: E.env, tabs: fakeTabs() });
 const { api } = C;
 ends.unshift(E.end);
 after(async () => { for (const f of ends) await f(); });
@@ -88,13 +88,17 @@ test('who has no WebSocket reads the changes one page after the other, and ends 
   const where = `/v1/sessions/${s.id}/changes`;
   let page = await api.get(`${where}?after=none`);
   const told = [{ op: 'conversation', conversation: page.conversation }];
-  await api.act(s.id, 'messages', say('slow'));
-  for (let ended = false; !ended;) {
-    page = await api.get(`${where}?after=${encodeURIComponent(page.cursor)}&wait_s=5`);
-    assert.equal(page.conversation, null);
-    told.push({ op: 'changes', changes: page.changes });
-    ended = page.changes.some((c) => c.op === 'live' && !c.live.turn) && fold(told).items.some((i) => /the end/.test(i.text || ''));
-  }
+  E.hold();
+  try {
+    await api.act(s.id, 'messages', say('slow'));
+    for (let ended = false; !ended;) {
+      page = await api.get(`${where}?after=${encodeURIComponent(page.cursor)}&wait_s=5`);
+      assert.equal(page.conversation, null);
+      told.push({ op: 'changes', changes: page.changes });
+      if (fold(told).items.some((i) => /1 /.test(i.text || ''))) E.release();
+      ended = page.changes.some((c) => c.op === 'live' && !c.live.turn) && fold(told).items.some((i) => /the end/.test(i.text || ''));
+    }
+  } finally { E.release(); }
   const { n, cursor, ...mine } = fold(told);
   const { cursor: _, ...whole } = await api.get(`/v1/sessions/${s.id}/conversation`);
   assert.deepEqual({ ...mine, live: whole.live }, whole);

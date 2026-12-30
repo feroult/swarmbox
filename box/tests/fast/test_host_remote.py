@@ -1,8 +1,7 @@
 """`swarmbox-host remote setup|status|off|token`.
 
-The wrapper runs as a real program (copied into a mktemp folder next to a STUB cloudflare-setup.py that records its argv, the
-names (never the values) of the environment variables it sees, the XDG_CONFIG_HOME it got and its working directory into a JSON
-file, then exits with the code the test asks for). No Cloudflare account, no network, no Podman is involved: the wrapper
+The wrapper runs as a real program (copied into a mktemp folder next to an empty cloudflare-setup.py), and `python3` is a STUB that
+records what it was started with (the script, its arguments, its environment), then exits with the code the test asks for. No Cloudflare account, no network, no Podman is involved: the wrapper
 itself never calls Podman (the script does, and the real script is covered by tests/fast/test_cloudflare_setup.py).
 HOME, XDG_* and the workspace are mktemp folders.
 Run: python3 tests/fast/test_host_remote.py
@@ -18,7 +17,6 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from host_support import HELPER_PROGRAMS  # noqa: E402
 from helpers import ROOT, DEFAULT_CONNECTOR, DEFAULT_NAME, pty_answer  # noqa: E402
 
 HELPER_SRC = os.path.join(ROOT, "container", "host", "swarmbox-host")
@@ -30,21 +28,17 @@ HELPER_PROGRAMS = ["sh", "dash", "bash", "cat", "rm", "mkdir", "rmdir", "sed", "
                 "mv", "chmod", "printf", "cut", "readlink", "env", "id", "test", "wc", "basename", "dirname", "mktemp", "touch",
                 "ls", "true", "false", "expr", "awk", "sort"]
 
-STUB = r'''#!/usr/bin/env python3
-import json, os, sys
-rec = {"argv": sys.argv[1:], "env_names": sorted(os.environ), "xdg": os.environ.get("XDG_CONFIG_HOME"),
-       "cwd": os.getcwd(), "script": sys.argv[0]}
-with open(os.environ["STUB_OUT"], "w") as f:
-    json.dump(rec, f)
-if os.environ.get("STUB_WRITE_CFG"):
-    d = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "swarmbox")
-    os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, "cloudflare.json"), "w") as f:
-        json.dump({"domain": "example.org", "emails": ["a@example.org"], "tunnel": "t"}, f, indent=2)
-if sys.argv[1:2] == ["token"] and os.environ.get("STUB_TOKEN"):
-    print(os.environ["STUB_TOKEN"])
-    print("(info line: the tunnel's own token)", file=sys.stderr)
-sys.exit(int(os.environ.get("STUB_EXIT", "0")))
+# what `python3` is for these tests: the stub in place of cloudflare-setup.py records its call and answers, and a Python for each of the
+# thirty calls would be most of the time of this file. (The script itself run by the real python3: test_host_remote_e2e_fake.py.)
+STUB = r'''#!/bin/sh
+echo "$1" > "$STUB_OUT.script"; shift
+: > "$STUB_OUT.argv"; for a in "$@"; do printf '%s\n' "$a" >> "$STUB_OUT.argv"; done
+env > "$STUB_OUT.env"
+if [ "$1" = token ] && [ -n "${STUB_TOKEN-}" ]; then
+    echo "$STUB_TOKEN"
+    echo "(info line: the tunnel's own token)" >&2
+fi
+exit "${STUB_EXIT:-0}"
 '''
 
 
@@ -66,9 +60,10 @@ class Base(unittest.TestCase):
         shutil.copy(VERSION_SRC, os.path.join(self.hdir, "VERSION"))
         shutil.copy(os.path.join(ROOT, "container", "host", "DEFAULTS"), os.path.join(self.hdir, "DEFAULTS"))
         self.stub = os.path.join(self.hdir, "cloudflare-setup.py")
-        with open(self.stub, "w") as f:
+        open(self.stub, "w").close()
+        with open(os.path.join(fp.dir, "python3"), "w") as f:
             f.write(STUB)
-        os.chmod(self.stub, 0o755)
+        os.chmod(os.path.join(fp.dir, "python3"), 0o755)
         self.out = os.path.join(self.tmp, "stub-out.json")
 
     def env(self, **extra):
@@ -82,8 +77,12 @@ class Base(unittest.TestCase):
                               capture_output=True, text=True, input="", cwd=self.tmp, timeout=60)
 
     def rec(self):
-        with open(self.out) as f:
-            return json.load(f)
+        """The last call of the script: its arguments and the names of its environment."""
+        def lines(what):
+            with open(self.out + what) as f:
+                return f.read().splitlines()
+        self.assertEqual(lines(".script"), [self.stub])
+        return {"argv": lines(".argv"), "env_names": [ln.split("=", 1)[0] for ln in lines(".env")]}
 
 
 class MappingTest(Base):
@@ -248,20 +247,6 @@ class TunnelTokenTest(Base):
         os.chmod(f, 0o644)
         rc, out, err = self.get({"SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN": "env-token-2"})
         self.assertEqual((rc, out), (0, "env-token-2\n"))
-
-    def shims(self, variant):
-        d = os.path.join(self.tmp, "shims-" + variant)
-        os.mkdir(d)
-        real = shutil.which("stat")
-        if variant == "bsd":   # BSD stat: no -c, and -f %Lp answers (translated to GNU stat on this host)
-            body = ('if [ "$1" = -f ] && [ "$2" = %%Lp ]; then exec %s -c %%a "$3"; fi\n'
-                    'echo "stat: illegal option" >&2\nexit 1\n' % real)
-        else:                  # no stat at all: the find -perm form must answer
-            body = 'echo "stat: not available" >&2\nexit 1\n'
-        with open(os.path.join(d, "stat"), "w") as fh:
-            fh.write("#!/bin/sh\n" + body)
-        os.chmod(os.path.join(d, "stat"), 0o755)
-        return d + os.pathsep + os.environ["PATH"]
 
     def test_remote_token_prints_only_the_token_on_stdout_and_info_on_stderr(self):
         r = self.run_h("token", env=self.env(STUB_TOKEN=TUNNEL_SECRET))

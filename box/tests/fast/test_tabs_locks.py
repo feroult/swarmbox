@@ -10,16 +10,13 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from tabs_support import FakeHc, load_module  # noqa: E402
+from test_tabs import Base, mod  # noqa: E402
 from waiting import wait_until  # noqa: E402
 
-mod = load_module()
 
-
-class Locks(unittest.TestCase):
+class Locks(Base):
     def setUp(self):
-        self.ft = FakeHc()
-        self.addCleanup(self.ft.close)
+        super().setUp()
         self.ft.term("t1", "one")
         self.ft.term("t2", "two")
         self.ft.save()

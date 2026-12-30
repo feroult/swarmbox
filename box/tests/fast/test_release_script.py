@@ -6,7 +6,6 @@ tested on their own (test_dev_check.py, test_release_check.py). `curl` is a fake
 text, so nothing touches the network. The script never runs against this repository.
 Run with: python3 tests/fast/test_release_script.py
 """
-import concurrent.futures
 import hashlib
 import os
 import shutil
@@ -187,6 +186,8 @@ def _remove_template():
 
 
 class ReleaseCase(unittest.TestCase):
+    READONLY_ORIGIN = False
+
     @classmethod
     def setUpClass(cls):
         _build_template()
@@ -194,17 +195,22 @@ class ReleaseCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-release.")
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.origin = os.path.join(self.tmp, "origin.git")
         self.repo = os.path.join(self.tmp, "work")
         self.work = os.path.join(self.repo, "box")   # the box's folder of the repository: where release.sh runs
         self.fake = os.path.join(self.tmp, "fake")
         self.genv = dict(_GENV)
-        shutil.copytree(_TEMPLATE_DIR, self.tmp, dirs_exist_ok=True)
-        cfg = os.path.join(self.repo, ".git", "config")
-        with open(cfg) as f:
-            text = f.read()
-        with open(cfg, "w") as f:
-            f.write(text.replace(_TEMPLATE_DIR, self.tmp))
+        if self.READONLY_ORIGIN:
+            self.origin = os.path.join(_TEMPLATE_DIR, "origin.git")
+            shutil.copytree(os.path.join(_TEMPLATE_DIR, "work"), self.repo)
+            shutil.copytree(os.path.join(_TEMPLATE_DIR, "fake"), self.fake)
+        else:
+            self.origin = os.path.join(self.tmp, "origin.git")
+            shutil.copytree(_TEMPLATE_DIR, self.tmp, dirs_exist_ok=True)
+            cfg = os.path.join(self.repo, ".git", "config")
+            with open(cfg) as f:
+                text = f.read()
+            with open(cfg, "w") as f:
+                f.write(text.replace(_TEMPLATE_DIR, self.tmp))
 
     # -- helpers ---------------------------------------------------------------------------------------------------
     def g(self, *args, cwd=None):
@@ -244,6 +250,7 @@ class ReleaseCase(unittest.TestCase):
 
 
 class ChangelogGate(ReleaseCase):
+    READONLY_ORIGIN = True
     def assert_not_ready(self, r, problem):
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("is not ready for 2.0.7", r.stderr)
@@ -260,23 +267,17 @@ class ChangelogGate(ReleaseCase):
         self.assertIn("sh dev/release.sh", r.stderr, "how to run it again")
         self.assertIn("Do not touch CHANGELOG.md, version numbers or dates", r.stderr)
 
-    def test_a_fragment_without_bullets_is_refused(self):
-        self.write_items("just some prose with no bullet\n")
-        self.assert_not_ready(self.run_release("--dry-run"), 'have no "- " items')
-
-    def test_a_placeholder_is_refused(self):
-        # one run: the gate lists every placeholder line (up to three), so each of the three forms must be named
-        texts = ("- TODO: write this one properly later on", "- Changed: something about the thing, to be written...", "- TBD what changed in this release")
-        self.write_items("".join(t + "\n" for t in texts))
-        r = self.run_release("--dry-run")
-        self.assert_not_ready(r, "looks like a placeholder")
-        problem = r.stderr.split("looks like a placeholder:", 1)[1].split("What to do", 1)[0]
-        for t in texts:
-            self.assertIn(t, problem)
-
-    def test_an_item_too_short_to_say_anything_is_refused(self):
-        self.write_items("- fix\n")
-        self.assert_not_ready(self.run_release("--dry-run"), "too short")
+    def test_a_fragment_that_says_nothing_yet_is_refused_and_the_problem_is_named(self):
+        # one run for the placeholders: the gate lists every such line (up to three), so each of the three forms must be named
+        unwritten = ("- TODO: write this one properly later on", "- Changed: something about the thing, to be written...", "- TBD what changed in this release")
+        for problem, items in (('have no "- " items', ("just some prose with no bullet",)), ("too short", ("- fix",)), ("looks like a placeholder", unwritten)):
+            with self.subTest(problem):
+                self.write_items("".join(t + "\n" for t in items))
+                r = self.run_release("--dry-run")
+                self.assert_not_ready(r, problem)
+        named = r.stderr.split("looks like a placeholder:", 1)[1].split("What to do", 1)[0]
+        for t in unwritten:
+            self.assertIn(t, named)
 
     def test_an_entry_for_the_new_version_that_already_exists_is_refused(self):
         self.put("CHANGELOG.md", CHANGELOG.replace("## [2.0.6]", "## [2.0.7] - 2026-11-12\n\n- early entry that should not be here yet\n\n## [2.0.6]", 1))
@@ -298,38 +299,26 @@ class ChangelogGate(ReleaseCase):
 
 
 class Versions(ReleaseCase):
-    def planned(self, *args):
-        self.write_items()
-        r = self.run_release("--dry-run", *args)
-        return r
+    READONLY_ORIGIN = True
 
     def test_the_default_is_the_next_patch_and_minor_and_major_work(self):
         self.write_items()
-        cases = (((), "2.0.7"), (("patch",), "2.0.7"), (("minor",), "2.1.0"), (("major",), "3.0.0"), (("2.0.9",), "2.0.9"))
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            results = [(c[0], c[1], self.run_release("--dry-run", *c[0])) for c in cases]
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
-                results = list(pool.map(lambda c: (c[0], c[1], self.run_release("--dry-run", *c[0])), cases))
-        for args, want, r in results:
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("release: 2.0.6 -> %s" % want, r.stdout, args)
+        self.g("tag", "-a", "v2.1.0-beta.1", "-m", "beta")   # a prerelease tag is not taken for the last release
+        for args, want in (((), "2.0.7"), (("patch",), "2.0.7"), (("minor",), "2.1.0"), (("major",), "3.0.0"), (("2.0.10",), "2.0.10")):
+            with self.subTest(args):
+                r = self.run_release("--dry-run", *args)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("release: 2.0.6 -> %s (from the tag v2.0.6)" % want, r.stdout)
 
     def test_a_version_that_is_not_newer_or_not_a_version_is_refused(self):
         self.write_items()
-        bads = ("2.0.6", "2.0.5", "1.9.0", "v2.0.7", "2.0", "two", "2.0.7-beta.1")
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            results = [(b, self.run_release("--dry-run", b)) for b in bads]
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
-                results = list(pool.map(lambda b: (b, self.run_release("--dry-run", b)), bads))
-        for bad, r in results:
-            self.assertEqual(r.returncode, 1, (bad, r.stdout, r.stderr))
-
-    def test_prerelease_tags_are_not_taken_for_the_last_release(self):
-        self.g("tag", "-a", "v2.1.0-beta.1", "-m", "beta")
-        r = self.planned()
-        self.assertIn("release: 2.0.6 -> 2.0.7", r.stdout)
+        not_newer, not_a_version = "is not newer than the last release (2.0.6)", "the version must look like"
+        for bad, why in (("2.0.6", not_newer), ("1.9.0", not_newer), ("v2.0.7", not_a_version), ("2.0", not_a_version),
+                         ("2.0.7-beta.1", not_a_version)):
+            with self.subTest(bad):
+                r = self.run_release("--dry-run", bad)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(why, r.stderr)
 
 
 class Preconditions(ReleaseCase):
@@ -343,14 +332,11 @@ class Preconditions(ReleaseCase):
     def test_changes_to_anything_but_the_changelog_stop_it(self):
         self.write_items()
         self.put("tweak.txt", "changed")
+        self.put("new.txt", "x")   # not tracked: it stops it too
         r = self.run_release("--dry-run")
         self.assertEqual(r.returncode, 1)
         self.assertIn("tweak.txt", r.stderr)
-
-    def test_an_untracked_file_stops_it_too(self):
-        self.write_items()
-        self.put("new.txt", "x")
-        self.assertEqual(self.run_release("--dry-run").returncode, 1)
+        self.assertIn("new.txt", r.stderr)
 
     def test_a_main_behind_origin_stops_it(self):
         self.write_items()
@@ -367,6 +353,7 @@ class Preconditions(ReleaseCase):
 
 
 class Bump(ReleaseCase):
+    READONLY_ORIGIN = True
     def test_bump_only_rewrites_the_three_files_and_commits_nothing(self):
         self.write_items("- Added: a second fragment committed on a branch to prove ordering and merging.\n", name="20261111-first.md")
         self.g("add", "changelog.d/20261111-first.md")
@@ -439,18 +426,13 @@ class FullRelease(ReleaseCase):
         self.assertIn("- Fixed: the mouse wheel", self.g("show", "HEAD:./CHANGELOG.md"), "the author's text is in the release commit")
         self.assertEqual(self.g("status", "--porcelain"), "")
 
-    def test_no_wait_stops_after_the_tag(self):
+    def test_no_wait_stops_after_the_tag_and_the_branch_site_of_the_website_moves_to_the_release(self):
         self.write_items()
         r = self.run_release("--no-wait")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("tag v2.0.7 pushed", r.stdout)
         self.assertNotIn("RELEASED", r.stdout)
         self.assertEqual(self.g("rev-parse", "v2.0.7^{commit}", cwd=self.origin), self.head())
-
-    def test_the_branch_site_of_the_website_moves_to_the_release(self):
-        self.write_items()
-        r = self.run_release("--no-wait")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.g("rev-parse", "site", cwd=self.origin), self.head())
 
     def test_a_branch_site_that_cannot_move_does_not_fail_the_release(self):
@@ -478,7 +460,7 @@ class FullRelease(ReleaseCase):
 
 
 class FailedRelease(ReleaseCase):
-    """A gate or a release check that fails leaves the repository as it was."""
+    """A gate or a release check that fails leaves the repository as it was, and the one it would push to (its own, not the shared one)."""
 
     def test_a_gate_that_fails_puts_the_files_back_and_keeps_the_authors_text(self):
         self.write_items()
@@ -507,52 +489,55 @@ class FailedRelease(ReleaseCase):
         self.assertEqual(self.g("rev-parse", "main", cwd=self.origin), head, "nothing was pushed")
 
 
-class PublishedScript(ReleaseCase):
+class VerifyCase(ReleaseCase):
+    """The last part of the script alone (from the wait for the published files on), after a tag that is taken for pushed: a whole release for
+    each way the verification can fail would do the same commit, push and tag every time. That a whole release gets there, and passes, is
+    FullRelease.test_the_whole_flow_commits_pushes_waits_for_the_ci_tags_and_verifies."""
+    READONLY_ORIGIN = True
+    VERSIONS, WAIT = "# ---------------------------------------------------------------- preconditions\n", \
+        "# ---------------------------------------------------------------- wait for the release and verify it\n"
+
+    def setUp(self):
+        super().setUp()
+        with open(RELEASE) as f:
+            text = f.read()
+        for mark in (self.VERSIONS, self.WAIT):
+            self.assertEqual(text.count(mark), 1, "release.sh has other sections now")
+        self.put("dev/release.sh", text.split(self.VERSIONS)[0] + "slug=example/proj new=2.0.7\n" + text.split(self.WAIT)[1])
+
+    def verify(self, problem, **env):
+        r = self.run_release(**env)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(problem, r.stderr)
+        self.assertNotIn("RELEASED", r.stdout)
+
+
+class PublishedScript(VerifyCase):
     """The published script is verified after the tag: its checksum and the version it reports."""
 
     def test_a_published_script_whose_checksum_does_not_match_is_a_failure(self):
-        self.write_items()
         self.set_sha("0" * 64)
-        r = self.run_release()
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("checksum", r.stderr)
+        self.verify("checksum")
 
     def test_a_published_script_that_reports_another_version_is_a_failure(self):
-        self.write_items()
         script = "#!/bin/sh\n[ \"$1\" = version ] && echo 2.0.6\n"
         with open(os.path.join(self.fake, "swarmbox"), "w") as f:
             f.write(script)
         self.set_sha(hashlib.sha256(script.encode()).hexdigest())
-        r = self.run_release()
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("says '2.0.6', not 2.0.7", r.stderr)
+        self.verify("says '2.0.6', not 2.0.7")
 
 
-class ImageVerification(ReleaseCase):
+class ImageVerification(VerifyCase):
     """After the tag the script checks that the image tags of the release (2.0.7, 2.0 and latest) are one manifest list with at least two architectures.
     The tags that agree are verified in FullRelease.test_the_whole_flow_commits_pushes_waits_for_the_ci_tags_and_verifies."""
 
-    def setUp(self):
-        super().setUp()
+    def test_a_tag_that_is_another_image_or_a_single_architecture_is_a_failure(self):
         write_fake_podman(self.fake)
-        self.write_items()
-
-    def release(self, **kwargs):
-        write_manifests(self.fake, **kwargs)
-        return self.run_release(SWARMBOX_RELEASE_NO_IMAGE_CHECK="")
-
-    def assert_disagree(self, r):
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("the image tags do not agree", r.stderr)
-
-    def test_a_series_tag_that_is_another_image_is_a_failure(self):
-        self.assert_disagree(self.release(series_digest="b"))
-
-    def test_a_latest_tag_that_is_another_image_is_a_failure(self):
-        self.assert_disagree(self.release(latest_digest="b"))
-
-    def test_a_single_architecture_is_a_failure(self):
-        self.assert_disagree(self.release(new=1, series=1, latest=1))
+        for label, manifests in (("the series tag is another image", {"series_digest": "b"}), ("latest is another image", {"latest_digest": "b"}),
+                                 ("one architecture", {"new": 1, "series": 1, "latest": 1})):
+            with self.subTest(label):
+                write_manifests(self.fake, **manifests)
+                self.verify("the image tags do not agree", SWARMBOX_RELEASE_NO_IMAGE_CHECK="")
 
 
 class NoTagMode(ReleaseCase):

@@ -1,4 +1,6 @@
 """Shared bits of the sysop tests: the library path, private folders for a service, and the fake claude. Nothing here needs herdr-core, a network or a model."""
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -7,6 +9,7 @@ import sys
 import tempfile
 import threading
 import time
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import ROOT, close_listener  # noqa: E402
@@ -52,6 +55,19 @@ def _load_state_mod():
 
 def wait_for(fn, seconds=10.0, step=0.005):
     return wait_until(fn, seconds, step)
+
+
+def run_cli(env, *args, stdin=""):
+    """`swarmbox-sysop ARGS` (cli.main) in this process, in the environment `env`: (status, standard output, standard error)."""
+    from swarmbox_sysop import cli
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "stdin", io.StringIO(stdin)), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = cli.main(list(args))
+        except SystemExit as e:
+            code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+    return code, out.getvalue(), err.getvalue()
 
 
 def fast_cond(svc, cap=0.02):
@@ -122,7 +138,8 @@ class FakeTabs:
     send_extra  fields added to the answer of an accepted send (e.g. {"verified": False})
     """
 
-    def __init__(self, path, tabs=None):
+    def __init__(self, path, tabs=None, listen=True):
+        """`listen` False: nothing asks over the socket, so there is none."""
         self.path = path
         self.tabs = tabs if tabs is not None else {
             "@1": dict(tab="@1", label="0:shell", index=0, name="shell", dir="/work", cmd="bash", active=True, pane="%1", panes=1),
@@ -135,7 +152,10 @@ class FakeTabs:
         self.model = FakeModel()
         self.up = False
         self.srv = None
-        self.start()
+        if listen:
+            self.start()
+        else:
+            self.up = self.model.up = True
 
     @property
     def cmd_env(self):
@@ -192,7 +212,8 @@ class FakeTabs:
             return did([body["action"], target])
         if at.startswith("overview"):
             mod = _load_state_mod()
-            env = dict(os.environ, **self.state_env)
+            env = dict(os.environ, PATH=FAKE_BIN + ":" + os.environ.get("PATH", "/usr/bin:/bin"))      # its podman is a fake, also in a test with no Env
+            env.update(self.state_env)
             if at.endswith("system"):
                 return 200, state(mod.build_system(env=env))
             rows, rc = self.call(["list"], "")

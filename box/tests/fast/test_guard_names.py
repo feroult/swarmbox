@@ -32,9 +32,9 @@ import repo_scan  # noqa: E402
 from helpers import DEFAULT_NAME, DEFAULT_IMAGE_REPO, REPO, read_defaults  # noqa: E402
 
 SELF = "box/tests/fast/test_guard_names.py"
-# The vocabulary of this guard is the box's (an addon, never a tool or a plugin). The app's code speaks Flutter's, where a plugin and a tool
-# are real things (GeneratedPluginRegistrant, .flutter-plugins, xmlns:tools, flutter_tools): it is not scanned. What describes SwarmBox in
-# mobile/ (its docs and its AGENTS.md) still is.
+# The vocabulary of this guard is the box's (an addon, never a tool or a plugin). The phone app (`mobile/`) speaks Expo / React Native /
+# TypeScript, where config plugins, Metro/Babel/ESLint plugins and native build tools are third-party names: its code is not scanned. What
+# describes SwarmBox in mobile/ (its docs and its AGENTS.md) still is.
 OTHER_VOCABULARY = ("mobile/",)
 OTHER_VOCABULARY_SCANNED = ("mobile/docs/", "mobile/AGENTS.md")
 CHANGELOG = "box/CHANGELOG.md"
@@ -174,7 +174,7 @@ LEGIT_FILES = [
     ("contracts/bots-v1/README.md", "which tools a bot has is not decided there"),
     ("contracts/box-v1/**", "the contract of the box: an agent's tool calls are items of a conversation"),
     ("box/docs/chat-mode.md", "the design of the Chat: the items of a conversation are messages and tool calls"),
-    ("box/tests/fast/test_chat_*.py", "tests of the Chat: the tool calls of an agent"),
+    ("box/tests/fast/test_chat_*", "tests of the Chat: the tool calls of an agent"),
     ("box/tests/support/chat/**", "support of the Chat's tests: scripted models that call tools"),
     ("box/tests/support/fixtures/chat/**", "recordings of the agents' own messages, tool calls included"),
     ("box/docs/sysop.md", "the tools of the sysop's brain, their table, budget and errors"),
@@ -330,12 +330,13 @@ def default_patterns(name, repo):
 def scan_defaults(files, name, repo):
     """["path:line: text"] for every use of a default name or image repository, outside the DEFAULTS file, the fixtures and this file."""
     pats = default_patterns(name, repo)
+    near = (":-", "--name ", "ghcr.io/", "default: ", repo, name + "-c", "swarmbox-c")      # every pattern has one of them in it, and few files do
     out = []
     for rel, text in sorted(files.items()):
         if (text is None or not rel.startswith(PRODUCT_ROOTS) or rel in (DEFAULTS, SELF)
                 or rel.startswith(FIXTURES) or "__pycache__" in rel):
             continue
-        if name not in text and repo not in text and "swarmbox" not in text:
+        if (name not in text and repo not in text and "swarmbox" not in text) or not any(x in text for x in near):
             continue
         active = [p for p in pats if p.search(text)]
         if not active:
@@ -421,9 +422,9 @@ class TheOldNamesScanner(unittest.TestCase):
         skipped_places = {rel: "swarmbox-tool and tools\n" for rel in (".git/config", "x/__pycache__/c.py", SELF)}
         self.assertEqual(scan_old_names(skipped_places), [])
 
-    def test_the_app_code_speaks_flutter_but_its_docs_speak_swarmbox(self):
-        files = {"mobile/app/android/app/src/main/java/GeneratedPluginRegistrant.java": "the flutter plugin registrant and its tools\n",
-                 "mobile/app/.flutter-plugins-dependencies": "plugins\n", "mobile/docs/design.md": "the plugin system\n",
+    def test_the_app_code_speaks_its_own_ecosystem_but_its_docs_speak_swarmbox(self):
+        files = {"mobile/app.config.ts": "plugins: ['expo-router', 'expo-secure-store']\n",
+                 "mobile/scripts/check.mjs": "// check build tools and plugins\n", "mobile/docs/design.md": "the plugin system\n",
                  "mobile/AGENTS.md": "a swarmbox-tool\n"}
         found = {h[0] for h in scan_old_names(files)}
         self.assertEqual(found, {"mobile/docs/design.md", "mobile/AGENTS.md"})

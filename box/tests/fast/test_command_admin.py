@@ -9,7 +9,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from command_support import Command  # noqa: E402
+from command_support import OneBox  # noqa: E402
 from core_support import CoreWorld  # noqa: E402
 
 
@@ -39,12 +39,15 @@ esac
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
-class Administration(CoreWorld, Command):
-    def setUp(self):
-        super().setUp()
-        self.bin = self.env["PATH"].split(":")[0]
-        for name in ("disk", "stack", "worktree", "mcp", "usage", "state", "addon"):
-            write_exec(os.path.join(self.bin, "swarmbox-" + name), STAND_IN)
+class Administration(OneBox, unittest.TestCase):
+    WORLD = CoreWorld
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.bin = cls.env["PATH"].split(":")[0]
+        for name in ("disk", "stack", "worktree", "mcp", "usage", "state", "addon", "box"):
+            write_exec(os.path.join(cls.bin, "swarmbox-" + name), STAND_IN)
 
     def calls(self, name):
         with open(os.path.join(self.bin, "swarmbox-%s.calls" % name)) as f:
@@ -86,7 +89,6 @@ class Administration(CoreWorld, Command):
         self.assertNotIn("s3cret", "\n".join(self.calls("mcp")))
 
     def test_what_cannot_be_taken_back_is_asked_first(self):
-        write_exec(os.path.join(self.bin, "swarmbox-box"), STAND_IN)
         self.assertEqual(self.cli("box", "restart")[0], 2)
         self.assertFalse(os.path.exists(os.path.join(self.bin, "swarmbox-box.calls")))
 

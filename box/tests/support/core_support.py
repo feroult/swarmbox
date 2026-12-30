@@ -3,7 +3,6 @@ engine with the fake agent."""
 import json
 import os
 import subprocess
-import sys
 import time
 import unittest
 
@@ -13,6 +12,7 @@ from chat_support import chat_world
 from helpers import ROOT
 from tabs_support import FakeHc
 from waiting import wait_until
+from warm import Warm
 
 
 class CoreWorld(unittest.TestCase):
@@ -25,10 +25,9 @@ class CoreWorld(unittest.TestCase):
         self.ft.save()
         bin_dir = os.path.join(self.ft.dir, "bin")
         os.mkdir(bin_dir)
-        for name in ("swarmbox-tabs", "swarmbox-agents", "swarmbox-state"):
-            with open(os.path.join(bin_dir, name), "w") as f:
-                f.write('#!/bin/sh\nexec %s -S %s "$@"\n' % (sys.executable, os.path.join(ROOT, "container", "scripts", name + ".py")))
-            os.chmod(os.path.join(bin_dir, name), 0o755)
+        warm = Warm(bin_dir, dict({n: os.path.join(ROOT, "container", "scripts", n + ".py") for n in ("swarmbox-tabs", "swarmbox-agents", "swarmbox-state")}, hc=self.ft.bin))
+        self.addCleanup(warm.close)
+        self.ft.bin = os.path.join(bin_dir, "hc")
         more = {k: v for k, v in self.ft.env().items() if k in ("FAKE_HC_STATE", "SB_TABS_BIN")}
         self.dir, self.env = chat_world(self, REAL_TABS="1", SWARMBOX_CHAT_TABS_CMD=os.path.join(bin_dir, "swarmbox-tabs"), **more)
         self.env["PATH"] = bin_dir + ":" + self.env["PATH"]

@@ -5,12 +5,13 @@ variables the case sets, nothing else (so a SWARMBOX_* variable of the live box 
 real home: a module-level guard compares a listing of the real SwarmBox folders before and after the run.
 Run: python3 tests/fast/test_host_config.py
 """
-import concurrent.futures
 import os
 import pty
 import select
+import shlex
 import shutil
 import stat
+import string
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT, DEFAULT_NAME, DEFAULT_IMAGE_REPO, pty_answer  # noqa: E402
+from host_support import CreateFlagsBase, run_many  # noqa: E402
 
 HELPER = os.path.join(ROOT, "container", "host", "swarmbox-host")
 with open(os.path.join(ROOT, "container", "host", "VERSION")) as _f:
@@ -196,6 +198,10 @@ class Base(unittest.TestCase):
         return subprocess.run([helper or HELPER, *args], env=self.env(env, path), capture_output=True, text=True,
                               input=stdin if stdin is not None else "", cwd=cwd or self.tmp, timeout=60)
 
+    def many(self, *jobs, helper=None):
+        """run_many (host_support.py) with the environment of this test: each job is (ARGS, ENV), or a line of shell."""
+        return run_many(helper or HELPER, jobs, self.env(), self.tmp)
+
     def write_cfg(self, text, mode=0o600, file=None):
         f = file or self.cfg_file
         os.makedirs(os.path.dirname(f), exist_ok=True)
@@ -211,13 +217,6 @@ class Base(unittest.TestCase):
     def get(self, key, env=None):
         p = self.run_h("config", "get", key, env=env)
         return p.returncode, p.stdout, p.stderr
-
-    def _par(self, fn, items, max_workers=12):
-        items = list(items)
-        if len(items) <= 1 or os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            return [fn(x) for x in items]
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(max_workers, len(items))) as pool:
-            return list(pool.map(fn, items))
 
     def _iso_home(self, tag):
         h = os.path.join(self.tmp, "h-" + tag)
@@ -269,13 +268,13 @@ class VersionTest(Base):
         """Flipping the two lines of DEFAULTS flips the box name, the hostname key and the image of a copied helper."""
         h = self.copied_helper("SWARMBOX_DEFAULT_NAME=flipped\nSWARMBOX_DEFAULT_IMAGE_REPO='ghcr.io/<org>/flipped'\n")
         cases = (("NAME", "flipped"), ("HOSTNAME", "flipped"), ("IMAGE", "ghcr.io/<org>/flipped:" + VERSION))
-        ps = self._par(lambda kw: self.run_h("config", "get", kw[0], helper=h), cases)
+        ps = self.many(*((["config", "get", key], {}) for key, _ in cases), helper=h)
         for (key, want), p in zip(cases, ps):
             self.assertEqual((p.returncode, p.stdout.strip()), (0, want), (key, p.stderr))
 
 class KeyLifecycleTest(Base):
-    """Every key, each in its own home, through one life: default, set, file value, environment override (an empty value does
-    not override), set again, unset (the notes and other keys stay, the mode stays 600, the default comes back)."""
+    """Every key, each in its own home: default, set, environment override (an empty variable is none), set to another value, and unset (the notes
+    and other keys stay, the mode stays 600, the default comes back)."""
 
     def default(self, key):
         if key == "WORKSPACE":
@@ -288,45 +287,35 @@ class KeyLifecycleTest(Base):
         return os.path.join(self.tmp, "h-%d" % list(KEYS).index(key))
 
     def test_every_key_default_set_override_and_unset(self):
-        def check_one(key):
-            _d, good, other, _b = KEYS[key]
-            h, cf = self._iso_home(str(list(KEYS).index(key)))
-            e = {"HOME": h}
-            r = {"default": self.get(key, env=e)}                       # no file: the default
-            r["set1"] = self.run_h("config", "set", key, good, env=e)
-            r["get1"] = self.get(key, env=e)[:2]                        # the file value
-            r["mode1"] = self.mode(cf)
-            r["env"] = self.get(key, env={"HOME": h, ENVNAME(key): other})[:2]
-            r["set2"] = self.run_h("config", "set", key, other, env=e)
-            r["mode_set2"] = self.mode(cf)
-            r["empty"] = self.get(key, env={"HOME": h, ENVNAME(key): ""})[:2]
-            self.write_cfg("# my notes\nWEB=0\n%s=%s\n" % (key, good) if key != "WEB" else "# my notes\nYOLO=0\nWEB=0\n", file=cf)
-            r["unset"] = self.run_h("config", "unset", key, env=e)
-            r["text"] = slurp(cf)
-            r["mode2"] = self.mode(cf)
-            r["after"] = self.get(key, env=e)[:2]
-            return key, good, other, r
-        for key, good, other, r in self._par(check_one, KEYS):
-            rc, out, err = r["default"]
+        jobs, files = [], {}
+        for i, (key, (_d, good, other, _b)) in enumerate(KEYS.items()):
+            h, cf = self._iso_home(str(i))
+            files[key] = cf
+            e, get, name = {"HOME": h}, ["config", "get", key], ENVNAME(key)
+            left = "# my notes\nWEB=0\n%s=%s\n" % (key, good) if key != "WEB" else "# my notes\nYOLO=0\nWEB=0\n"
+            jobs += [(get, e), (["config", "set", key, good], e), (get, dict(e, **{name: other})), "cp %s %s.first" % (cf, cf),
+                     (["config", "set", key, other], e), "cp -p %s %s.set" % (cf, cf), (get, e),
+                     (get, dict(e, **{name: ""})), "printf %%s %s > %s" % (shlex.quote(left), cf), (["config", "unset", key], e), (get, e)]
+        answers = iter(self.many(*jobs))
+        for key, (_d, good, other, _b) in KEYS.items():
+            default, set1, env, set2, get2, empty, unset, after = [next(answers) for _ in range(8)]
             want = self.default(key)
-            self.assertEqual((rc, out), (1, "") if want is None else (0, want + "\n"), key)
-            self.assertEqual(err, "", key)
-            p1 = r["set1"]
-            self.assertEqual((p1.returncode, p1.stdout, p1.stderr), (0, "", ""), (key, p1.stderr))
-            self.assertEqual(r["get1"], (0, good + "\n"), key)
-            self.assertEqual(r["mode1"], 0o600, key)
-            self.assertEqual(r["env"], (0, other + "\n"), key)
-            self.assertEqual(r["set2"].returncode, 0, key)
-            self.assertEqual(r["mode_set2"], 0o600, key)
-            self.assertEqual(r["empty"], (0, other + "\n"), key)        # the second set replaced the value; "" does not override
-            p = r["unset"]
-            self.assertEqual((p.returncode, p.stdout), (0, ""), (key, p.stderr))
-            self.assertIn("removed %s" % key, p.stderr)
-            self.assertNotRegex(r["text"], r"(?m)^%s=" % key.replace(".", r"\."), key)
-            self.assertIn("# my notes\n", r["text"], key)
-            self.assertIn("YOLO=0\n" if key == "WEB" else "WEB=0\n", r["text"], key)
-            self.assertEqual(r["mode2"], 0o600, key)
-            self.assertEqual(r["after"], r["default"][:2], key)
+            self.assertEqual((default.returncode, default.stdout, default.stderr), (1, "", "") if want is None else (0, want + "\n", ""), key)
+            self.assertEqual((set1.returncode, set1.stdout, set1.stderr), (0, "", ""), key)
+            self.assertIn("%s=%s\n" % (key, good), slurp(files[key] + ".first"))
+            self.assertEqual((env.returncode, env.stdout), (0, other + "\n"), key)
+            self.assertEqual(set2.returncode, 0, key)
+            self.assertEqual(self.mode(files[key] + ".set"), 0o600, key)
+            self.assertEqual((get2.returncode, get2.stdout), (0, other + "\n"), key)      # the file value: the second set replaced the first
+            self.assertEqual((empty.returncode, empty.stdout), (0, other + "\n"), key)
+            self.assertEqual((unset.returncode, unset.stdout), (0, ""), (key, unset.stderr))
+            self.assertIn("removed %s" % key, unset.stderr)
+            text = slurp(files[key])
+            self.assertNotRegex(text, r"(?m)^%s=" % key.replace(".", r"\."), key)
+            self.assertIn("# my notes\n", text, key)
+            self.assertIn("YOLO=0\n" if key == "WEB" else "WEB=0\n", text, key)
+            self.assertEqual(self.mode(files[key]), 0o600, key)
+            self.assertEqual((after.returncode, after.stdout), (default.returncode, default.stdout), key)
 
     def test_name_and_token_defaults(self):
         self.assertEqual(self.get("NAME")[:2], (0, DEFAULT_NAME + "\n"))
@@ -334,7 +323,7 @@ class KeyLifecycleTest(Base):
 
 
 class EnvNameTest(unittest.TestCase):
-    """env_of (the variable of a key) maps exactly as `tr 'a-z.' 'A-Z_'` does, under every POSIX shell here: lower case and dots
+    """env_of (the variable of a key) maps a-z and the dot to A-Z and _, as `tr 'a-z.' 'A-Z_'` would, under every POSIX shell here: lower case and dots
     change, digits, underscores, upper case and every other character stay (the end-to-end check per key is above)."""
 
     def test_env_of_is_the_mapping_of_tr_under_each_shell(self):
@@ -343,7 +332,8 @@ class EnvNameTest(unittest.TestCase):
         func = src[start:src.index("\n}\n", start) + 3]
         words = list(KEYS) + ["NAME", "CLOUDFLARE_TUNNEL_TOKEN", "sysop.max_steps", "a1.b2_c3", "x", ".", "..a..", "Ab.cD",
                               "0123456789", "a-b+c", "a*b?[c]", "a b", "tr\\x", "voice.stt.model"]
-        prog = func + 'for w in "$@"; do env_of "$w"; printf "%s|%s\\n" "$ENV_OF" "SWARMBOX_$(printf "%s" "$w" | tr "a-z." "A-Z_")"; done\n'
+        prog = func + 'for w in "$@"; do env_of "$w"; printf "%s\\n" "$ENV_OF"; done\n'
+        table = str.maketrans(string.ascii_lowercase + ".", string.ascii_uppercase + "_")
         shells = [[shutil.which("dash")]] if shutil.which("dash") else []
         if shutil.which("bash"):
             shells.append([shutil.which("bash"), "--posix"])
@@ -357,9 +347,8 @@ class EnvNameTest(unittest.TestCase):
                 self.assertEqual(p.returncode, 0, p.stderr)
                 rows = p.stdout.split("\n")[:-1]
                 self.assertEqual(len(rows), len(words))
-                for w, row in zip(words, rows):
-                    got, want = row.split("|")
-                    self.assertEqual(got, want, w)
+                for w, got in zip(words, rows):
+                    self.assertEqual(got, "SWARMBOX_" + w.translate(table), w)
                     if w in KEYS:
                         self.assertEqual(got, ENVNAME(w), w)
 
@@ -367,11 +356,9 @@ class EnvNameTest(unittest.TestCase):
 class GrammarTest(Base):
     def test_values_are_literal(self):
         self.write_cfg("WORKSPACE=/srv/my work dir\nIMAGE=a=b\nHOSTNAME=  padded \t \nTZ=Europe/Lisbon\r\n")
-        r_ws, r_im, r_hn, r_tz = self._par(self.get, ("WORKSPACE", "IMAGE", "HOSTNAME", "TZ"))
-        self.assertEqual(r_ws[:2], (0, "/srv/my work dir\n"))
-        self.assertEqual(r_im[:2], (0, "a=b\n"))          # '=' inside the value
-        self.assertEqual(r_hn[:2], (0, "padded\n"))    # blanks trimmed
-        self.assertEqual(r_tz[:2], (0, "Europe/Lisbon\n"))   # CRLF file
+        ps = self.many(*((["config", "get", k], {}) for k in ("WORKSPACE", "IMAGE", "HOSTNAME", "TZ")))
+        self.assertEqual([(p.returncode, p.stdout) for p in ps],     # spaces stay, '=' inside the value, blanks trimmed, a CRLF file
+                         [(0, "/srv/my work dir\n"), (0, "a=b\n"), (0, "padded\n"), (0, "Europe/Lisbon\n")])
         self.write_cfg("WORKSPACE=$HOME/x \"q\" 'r' \\n ${A}\n")
         self.assertEqual(self.get("WORKSPACE")[:2], (0, "$HOME/x \"q\" 'r' \\n ${A}\n"))
 
@@ -384,7 +371,7 @@ class GrammarTest(Base):
 
     def test_help_prints_the_user_commands_on_stdout_and_exits_0(self):
         words = ("help", "--help", "-h", "config")
-        ps = self._par(self.run_h, words)
+        ps = self.many(*(([w], {}) for w in words))
         for word, p in zip(words[:3], ps[:3]):
             self.assertEqual(p.returncode, 0, word)
             self.assertIn("usage: swarmbox [--plain]", p.stdout)
@@ -393,7 +380,7 @@ class GrammarTest(Base):
 
     def test_invalid_box_names_exit_2(self):
         names = ("../x", "a/b", ".hidden", "a b", "config", "-x", "x;y")
-        ps = self._par(lambda n: self.run_h("config", "get", "WITH", env={"SWARMBOX_NAME": n}), names)
+        ps = self.many(*((["config", "get", "WITH"], {"SWARMBOX_NAME": n}) for n in names))
         for n, p in zip(names, ps):
             self.assertEqual(p.returncode, 2, n)
             self.assertIn("SWARMBOX_NAME", p.stderr)
@@ -402,21 +389,23 @@ class GrammarTest(Base):
 
 class SetRejectionTest(Base):
     def test_rejections_name_the_key_and_the_rule_and_write_nothing(self):
-        # one home per key: its bad values are tried one after the other, and after each the file must be exactly what it was
-        def run_key(item):
-            i, (key, (_, good, _o, bad)) = item
+        # one home per key; a bad value that was written would still be in the file after the others are refused
+        jobs, files = [], []
+        for i, (key, (_, good, _o, bad)) in enumerate(KEYS.items()):
             h, cf = self._iso_home("rej-%d" % i)
-            self.write_cfg("# keep\n%s=%s\n" % (key, good), file=cf)
-            before = slurp(cf)
-            return [(key, v, self.run_h("config", "set", key, v, env={"HOME": h}), before, slurp(cf)) for v in bad]
-
-        for rows in self._par(run_key, enumerate(KEYS.items())):
-            for key, v, p, before, after in rows:
-                self.assertEqual(p.returncode, 2, (key, v))
-                self.assertEqual(p.stdout, "")
-                self.assertIn(key, p.stderr)
-                self.assertRegex(p.stderr, r"must|cannot", (key, v))
-                self.assertEqual(after, before, (key, v))
+            text = "# keep\n%s=%s\n" % (key, good)
+            self.write_cfg(text, file=cf)
+            files.append((key, cf, text))
+            jobs += [(["config", "set", key, v], {"HOME": h}) for v in bad]
+        for (args, _env), p in zip(jobs, self.many(*jobs)):
+            self.assertEqual((p.returncode, p.stdout), (2, ""), args)
+            self.assertIn(args[2], p.stderr)
+            self.assertRegex(p.stderr, r"must|cannot", args)
+        for key, cf, text in files:
+            self.assertEqual(slurp(cf), text, key)
+        # the whole program says no the same way
+        p = self.run_h("config", "set", "WEB_PORT", "99999")
+        self.assertEqual((p.returncode, p.stdout), (2, ""))
 
 
 class UnsetAndPathTest(Base):
@@ -441,16 +430,14 @@ class UnsetAndPathTest(Base):
 
     def test_unset_cleans_stale_and_unknown_keys_of_the_file(self):
         self.write_cfg("OLD_KEY=tmux\nsysop.gone=off\nTYPO_KEY=1\nWEB=0\n")
-        for key in ("OLD_KEY", "sysop.gone", "TYPO_KEY"):
-            p = self.run_h("config", "unset", key)
-            self.assertEqual(p.returncode, 0, (key, p.stderr))
+        *unset, p = self.many(*((["config", "unset", key], {}) for key in ("OLD_KEY", "sysop.gone", "TYPO_KEY")), (["config", "list"], {}))
+        self.assertEqual([u.returncode for u in unset], [0, 0, 0], [u.stderr for u in unset])
         self.assertEqual(slurp(self.cfg_file), "WEB=0\n")
-        p = self.run_h("config", "list")
         self.assertNotIn("ignoring", p.stderr)
 
     def test_unset_refuses_name_and_unknown_keys(self):
         argss = (("unset", "NAME"), ("unset", "NOPE"), ("unset", "web_port"), ("unset",), ("unset", "WEB", "PORT"))
-        ps = self._par(lambda a: self.run_h("config", *a), argss)
+        ps = self.many(*((["config", *a], {}) for a in argss))
         for a, p in zip(argss[:3], ps[:3]):
             self.assertEqual(p.returncode, 2, a[-1])
             self.assertEqual(p.stdout, "")
@@ -493,19 +480,19 @@ class SeedTest(Base):
 
 class EnvTest(Base):
     def test_add_list_rm_and_idempotence(self):
-        self.assertEqual(self.run_h("env", "list").stdout, "")
-        self.assertEqual(self.run_h("env", "add", "ANTHROPIC_API_KEY").returncode, 0)
-        self.assertEqual(self.run_h("env", "add", "GEMINI_API_KEY").returncode, 0)
-        self.assertEqual(self.run_h("env", "add", "ANTHROPIC_API_KEY").returncode, 0)
-        self.assertEqual(self.get("ENV_KEYS")[1], "ANTHROPIC_API_KEY,GEMINI_API_KEY\n")
+        keys, add, rm, ls = (["config", "get", "ENV_KEYS"], {}), ["env", "add"], ["env", "rm"], ["env", "list"]
+        a, g = "ANTHROPIC_API_KEY", "GEMINI_API_KEY"
+        none, a1, g1, a2, both, seen, r1, one, r2, r3, end = self.many(
+            (ls, {}), (add + [a], {}), (add + [g], {}), (add + [a], {}), keys, (ls, {g: CANARY}),
+            (rm + [a], {}), keys, (rm + [a], {}), (rm + [g], {}), (ls, {}))
+        self.assertEqual([p.returncode for p in (a1, g1, a2, r1, r2, r3)], [0] * 6, "adding or removing twice is no error")
+        self.assertEqual(none.stdout, "")
+        self.assertEqual(both.stdout, "ANTHROPIC_API_KEY,GEMINI_API_KEY\n")
         self.assertEqual(self.mode(), 0o600)
-        p = self.run_h("env", "list", env={"GEMINI_API_KEY": CANARY})
-        self.assertEqual(p.stdout, "ANTHROPIC_API_KEY\tnot set\nGEMINI_API_KEY\tset\n")
-        self.assertEqual(self.run_h("env", "rm", "ANTHROPIC_API_KEY").returncode, 0)
-        self.assertEqual(self.get("ENV_KEYS")[1], "GEMINI_API_KEY\n")
-        self.assertEqual(self.run_h("env", "rm", "ANTHROPIC_API_KEY").returncode, 0)   # idempotent
-        self.assertEqual(self.run_h("env", "rm", "GEMINI_API_KEY").returncode, 0)
-        self.assertEqual(self.run_h("env", "list").stdout, "")
+        self.assertEqual(seen.stdout, "ANTHROPIC_API_KEY\tnot set\nGEMINI_API_KEY\tset\n")
+        self.assertEqual(one.stdout, "GEMINI_API_KEY\n")
+        self.assertEqual(end.stdout, "")
+
 
 class TokenTest(Base):
     def set_token(self, token=TOKEN, extra_env=None, path=None):
@@ -640,9 +627,6 @@ class ModeCheckTest(Base):
         return p.returncode, p.stdout, p.stderr
 
 
-from host_support import CreateFlagsBase, DEFAULTS_SRC, HELPER_SRC, PLAIN_VERSION, VERSION_SRC  # noqa: E402
-
-
 class SysopFlagsTest(CreateFlagsBase):
     """The sysop.* keys reach the box as SWARMBOX_SYSOP_* only when they differ from the default (a box that never set one keeps its fingerprint)."""
 
@@ -650,19 +634,6 @@ class SysopFlagsTest(CreateFlagsBase):
     def setUpClass(cls):
         super().setUpClass()
         cls._before = listing_before()
-        cls._shared_dir = os.path.realpath(tempfile.mkdtemp(prefix="swarmbox-test-sysopf-sh."))
-        cls.addClassCleanup(shutil.rmtree, cls._shared_dir, True)
-        hdir = os.path.join(cls._shared_dir, "helper")
-        os.makedirs(hdir)
-        shutil.copy(HELPER_SRC, os.path.join(hdir, "swarmbox-host"))
-        os.chmod(os.path.join(hdir, "swarmbox-host"), 0o755)
-        shutil.copy(VERSION_SRC, os.path.join(hdir, "VERSION"))
-        shutil.copy(DEFAULTS_SRC, os.path.join(hdir, "DEFAULTS"))
-        with open(os.path.join(hdir, "addon-ports"), "w") as f:
-            f.write("")
-        open(os.path.join(cls._shared_dir, "localtime"), "w").close()
-        with open(os.path.join(cls._shared_dir, "proc-version"), "w") as f:
-            f.write(PLAIN_VERSION + "\n")
 
     @classmethod
     def tearDownClass(cls):
@@ -671,68 +642,38 @@ class SysopFlagsTest(CreateFlagsBase):
         finally:
             super().tearDownClass()
 
-    def setUp(self):
-        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="swarmbox-test-cflags."))
-        self.addCleanup(self._cleanup)
-        self.home = os.path.join(self.tmp, "home")
-        os.mkdir(self.home)
-        self.assertNotEqual(os.path.realpath(self.home), self.real_home)
-        self.ws = os.path.join(self.tmp, "ws")
-        self.hdir = os.path.join(self._shared_dir, "helper")
-        self.localtime = os.path.join(self._shared_dir, "localtime")
-        self.procversion = os.path.join(self._shared_dir, "proc-version")
-        self.cfgroot = os.path.join(self.home, ".config", "swarmbox")
-
     def sysop(self, flags):
         return [flags[i + 1] for i, f in enumerate(flags) if f == "-e" and flags[i + 1].startswith("SWARMBOX_SYSOP_")]
 
-    def test_defaults_and_explicit_defaults_pass_nothing(self):
+    def with_config(self, *cfgs):
+        """(the SWARMBOX_SYSOP_* of the box, its fingerprint) for each configuration; None is no file."""
         os.makedirs(self.ws, exist_ok=True)
-        cfg = "sysop.brain=auto\nsysop.model=auto\nsysop.autonomy=full-auto\nsysop.countdown=4\nsysop.max_steps=0\nsysop.max_seconds=0\n"
-        h2 = os.path.join(self.tmp, "h-exp")
-        cf2 = os.path.join(h2, ".config", "swarmbox", "config")
-        os.makedirs(os.path.dirname(cf2), exist_ok=True)
-        with open(cf2, "w") as fh:
-            fh.write(cfg)
-        os.chmod(cf2, 0o600)
-        fns = (self.fp, self.flags, lambda: self.flags(env={"HOME": h2}), lambda: self.fp(env={"HOME": h2}))
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            base, dflags, eflags, efp = [fn() for fn in fns]
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-                base, dflags, eflags, efp = list(pool.map(lambda fn: fn(), fns))
-        self.assertEqual(self.sysop(dflags), [])
-        self.assertEqual(self.sysop(eflags), [])
-        self.assertEqual(efp, base)
+        envs = []
+        for i, cfg in enumerate(cfgs):
+            home = os.path.join(self.tmp, "h%d" % i)
+            os.makedirs(os.path.join(home, ".config", "swarmbox"))
+            if cfg is not None:
+                write_file(os.path.join(home, ".config", "swarmbox", "config"), cfg)
+                os.chmod(os.path.join(home, ".config", "swarmbox", "config"), 0o600)
+            envs.append({"HOME": home})
+        return [(self.sysop(flags), next(f for f in flags if f.startswith("swarmbox.fingerprint="))) for flags in self.many_flags(*envs)]
 
-    def test_the_old_defaults_claude_and_sonnet_are_now_choices_that_are_passed(self):
-        # auto is the brain and the model an agent of the box declares (Claude Code's: claude, sonnet); naming them chooses them
-        self.assertEqual(self.sysop(self.flags(cfg="sysop.brain=claude\nsysop.model=sonnet\n")),
-                         ["SWARMBOX_SYSOP_BRAIN=claude", "SWARMBOX_SYSOP_MODEL=sonnet"])
-
-    def test_the_old_default_auto_is_now_a_choice_that_is_passed(self):
-        self.assertEqual(self.sysop(self.flags(cfg="sysop.autonomy=auto\n")), ["SWARMBOX_SYSOP_AUTONOMY=auto"])
-
-    def test_other_values_pass_and_change_the_fingerprint(self):
-        os.makedirs(self.ws, exist_ok=True)
-        cfg = ("sysop.brain=antigravity\nsysop.model=haiku\nsysop.autonomy=confirm-risky\nsysop.countdown=0\n"
-               "sysop.max_steps=5\nsysop.max_seconds=60\n")
-        h2 = os.path.join(self.tmp, "h-oth")
-        cf2 = os.path.join(h2, ".config", "swarmbox", "config")
-        os.makedirs(os.path.dirname(cf2), exist_ok=True)
-        with open(cf2, "w") as fh:
-            fh.write(cfg)
-        os.chmod(cf2, 0o600)
-        fns = (self.fp, lambda: self.flags(env={"HOME": h2}), lambda: self.fp(env={"HOME": h2}))
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            base, oflags, ofp = [fn() for fn in fns]
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-                base, oflags, ofp = list(pool.map(lambda fn: fn(), fns))
-        self.assertEqual(self.sysop(oflags), [
-            "SWARMBOX_SYSOP_BRAIN=antigravity", "SWARMBOX_SYSOP_MODEL=haiku", "SWARMBOX_SYSOP_AUTONOMY=confirm-risky",
-            "SWARMBOX_SYSOP_COUNTDOWN=0", "SWARMBOX_SYSOP_MAX_STEPS=5", "SWARMBOX_SYSOP_MAX_SECONDS=60"])
-        self.assertNotEqual(ofp, base)
+    def test_only_a_value_that_is_not_the_default_is_passed_and_changes_the_fingerprint(self):
+        cases = ((None, []),
+                 ("sysop.brain=auto\nsysop.model=auto\nsysop.autonomy=full-auto\nsysop.countdown=4\nsysop.max_steps=0\nsysop.max_seconds=0\n", []),
+                 # auto is the brain and the model an agent of the box declares (Claude Code's: claude, sonnet); naming them chooses them.
+                 # auto was the default autonomy once: now it is a choice
+                 ("sysop.brain=claude\nsysop.model=sonnet\nsysop.autonomy=auto\n",
+                  ["SWARMBOX_SYSOP_BRAIN=claude", "SWARMBOX_SYSOP_MODEL=sonnet", "SWARMBOX_SYSOP_AUTONOMY=auto"]),
+                 ("sysop.brain=antigravity\nsysop.model=haiku\nsysop.autonomy=confirm-risky\nsysop.countdown=0\nsysop.max_steps=5\nsysop.max_seconds=60\n",
+                  ["SWARMBOX_SYSOP_BRAIN=antigravity", "SWARMBOX_SYSOP_MODEL=haiku", "SWARMBOX_SYSOP_AUTONOMY=confirm-risky",
+                   "SWARMBOX_SYSOP_COUNTDOWN=0", "SWARMBOX_SYSOP_MAX_STEPS=5", "SWARMBOX_SYSOP_MAX_SECONDS=60"]))
+        got = self.with_config(*(cfg for cfg, _ in cases))
+        for (cfg, want), (flags, _) in zip(cases, got):
+            self.assertEqual(flags, want, cfg)
+        fps = [fp for _, fp in got]
+        self.assertEqual(fps[1], fps[0], "the defaults written down are the same box")
+        self.assertEqual(len(set(fps)), 3)
 
     def test_an_invalid_value_in_the_file_stops_create_flags(self):
         self.assertEqual(self.cf(cfg="sysop.autonomy=yolo\n").returncode, 2)

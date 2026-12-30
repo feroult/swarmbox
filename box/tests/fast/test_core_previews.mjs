@@ -113,6 +113,8 @@ test('stopping one, those nobody listens on, or all; one that was not shared is 
 });
 
 test('the list asks every server, and says whose it is', async (t) => {
+  const { setTimeout: later } = globalThis;
+  t.mock.method(globalThis, 'setTimeout', (f, ms, ...a) => later(f, ms === 1500 ? 250 : ms, ...a)); // how long a server that says nothing is waited for
   const dir = tempDir(t);
   const shop = repository(dir, 'shop', 'new-till');
   const [html, text, quiet, gone] = [await page(t, ' My &amp;\n App '), await page(t, 'no', 'text/plain'), await mute(t), await free()];
@@ -120,7 +122,7 @@ test('the list asks every server, and says whose it is', async (t) => {
   for (const p of [html, gone]) await w.share(p);
   const { previews } = await w.api.group('previews');
   assert.deepEqual(previews.map((p) => p.port), [html, text, quiet, gone].sort((a, b) => a - b), 'port 9 is of no repository');
-  const of = (port) => { const { latency_ms: ms, shared_at: at, urls, ...p } = previews.find((x) => x.port === port); return { ...p, urls: urls.local.length, at: Boolean(at), slow: ms >= 1000 }; };
+  const of = (port) => { const { latency_ms: ms, shared_at: at, urls, ...p } = previews.find((x) => x.port === port); return { ...p, urls: urls.local.length, at: Boolean(at), slow: ms >= 200 }; };
   const repository_ = { name: 'shop', path: shop, branch: 'new-till', worktree: false };
   assert.deepEqual(of(html), { port: html, name: null, shared: true, at: true, status: 'up', http_status: 200, title: 'My & App', repository: repository_, command: 'node server.js --port', urls: 1, slow: false });
   assert.deepEqual(of(text), { port: text, name: null, shared: false, at: false, status: 'up', http_status: 200, title: '', repository: repository_, command: 'vite', urls: 0, slow: false });

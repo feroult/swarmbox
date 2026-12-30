@@ -71,7 +71,7 @@ class Contexts:
         if self.do in ("behind", "behindforever"):
             self.write(body["commit"], "carried for %s\n" % body["commit"])
         if self.do in ("wait", "behind"):
-            self.done = time.monotonic() + 0.08
+            self.done = time.monotonic() + 0.04
         return self.context(body["commit"]), "context"
 
     def context(self, commit):

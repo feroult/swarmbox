@@ -10,7 +10,6 @@ import os
 import re
 import shutil
 import signal
-import socket
 import stat
 import subprocess
 import sys
@@ -23,169 +22,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
 
+from sysop_inproc import InProcessTabs as _InProcessTabs, known_agents, mcp_host as _make_inprocess_mcphost  # noqa: E402
 from sysop_model import InProcess  # noqa: E402
-from swarmbox_sysop import actions, audit, automations, cli, control, events, ipc, mcphost, mcpserver, model, paths, service, tabsclient  # noqa: E402
+from swarmbox_sysop import actions, audit, automations, cli, control, events, ipc, mcphost, model, paths, service, tabsclient  # noqa: E402
 
 DONE = [{"tool": "say", "args": {"text": "working"}}, {"tool": "done", "args": {"summary": "finished it"}}]
 # for a goal of the real fake claude () when the test only needs a goal that ends well
 DONE_ONLY = DONE[1:]
 TERMINAL = ("done", "stopped", "failed")
-_REAL_SLEEP = time.sleep
 
 
-def _wait_for(fn, seconds=10.0, step=0.002):
+def _wait_for(fn, seconds=10.0, step=0.001):
     return ss.wait_for(fn, seconds, step)
-
-
-class _InProcessTabs:
-    """Fast in-process Tabs client backed directly by FakeTabs (no swarmbox-tabs/swarmbox-state subprocesses)."""
-
-    def __init__(self, fake):
-        self.fake = fake
-
-    def _call(self, argv, stdin=""):
-        out, rc = self.fake.call(argv, stdin)
-        if isinstance(out, dict) and "err" in out:
-            raise tabsclient.TabsError(str(out["err"]), str(out.get("msg", "")))
-        if rc != 0:
-            raise tabsclient.TabsError("tabs_protocol", "fake tabs exited %d" % rc)
-        return out
-
-    def box_state(self, section="workspace"):
-        tabs = self.list_tabs()
-        active = next((t["tab"] for t in tabs if t.get("active")), tabs[0]["tab"] if tabs else None)
-        return {"schema": 2, "active": active, "folders": [], "shells": tabs, "parked": [], "installed_agents": []}
-
-    def list_tabs(self):
-        return self._call(["list"])
-
-    def screen(self, tab, lines=None):
-        args = ["screen", tab] + (["--lines", str(int(lines))] if lines else [])
-        return self._call(args)
-
-    def send(self, tab, run=None, input=None):
-        text = run if run is not None else input
-        args = ["send", tab, "--run" if run is not None else "--input", "-"] + (["--queue"] if run is not None else [])
-        return self._call(args, stdin=text + "\n")
-
-    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None):
-        args = ["open"]
-        if name:
-            args += ["--name", str(name)]
-        if cwd:
-            args += ["--cwd", str(cwd)]
-        if agent:
-            args += ["--agent", str(agent)]
-        if title:
-            args += ["--title", str(title)]
-        if worktree:
-            args += ["--worktree"]
-        return self._call(args)
-
-    def focus_tab(self, tab):
-        return self._call(["focus", str(tab)])
-
-    def close_tab(self, tab):
-        return self._call(["close", str(tab)])
-
-
-def _make_inprocess_mcphost(fake_tabs):
-    class InProcessMcpHost:
-        """Runs the real mcpserver.Server over its real Unix socket in a thread (no Python subprocess spawn, fast settle)."""
-
-        def __init__(self, socket_path, env, ev_log=None, log=None, popen=None):
-            self.socket_path, self.env, self.events = socket_path, env, ev_log
-            self.log = log or (lambda m: None)
-            self.srv = None
-            self.conn = None
-            self.thread = None
-
-        def start(self, timeout=10.0):
-            if len(self.socket_path.encode()) > 100:
-                raise mcphost.McpHostError("the socket path is too long for a unix socket")
-            # not mcpserver.listen: it sets the umask of the process (0177) around its bind, which is right in the mcp process of its own but
-            # here a thread of the test process; a folder made at that instant by another thread (mkdtemp in the setUp of a test, a goal
-            # folder) would come out 0600, with no x, and nothing could be made inside it. The same socket, private by a chmod
-            try:
-                os.unlink(self.socket_path)
-            except OSError:
-                pass
-            self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            self.srv.bind(self.socket_path)
-            os.chmod(self.socket_path, 0o600)
-            self.srv.listen(1)
-            self.thread = threading.Thread(target=self._serve, name="mcp-inproc", daemon=True)
-            self.thread.start()
-
-        def _serve(self):
-            cpath = self.env.get("SWARMBOX_SYSOP_CONTEXT")
-            try:
-                conn, _ = self.srv.accept()
-            except OSError:
-                return
-            finally:
-                try:
-                    self.srv.close()
-                except OSError:
-                    pass
-                try:
-                    os.unlink(self.socket_path)
-                except OSError:
-                    pass
-            self.conn = conn
-            ctx = mcpserver.Context.load(cpath)
-            logf = open(os.path.join(ctx.goal_dir, "mcp.log"), "a", encoding="utf-8")
-            os.chmod(os.path.join(ctx.goal_dir, "mcp.log"), 0o600)
-
-            def emit(type_, **fields):
-                if self.events is not None:
-                    self.events.emit(type_, **fields)
-
-            rf = conn.makefile("r", encoding="utf-8", errors="replace")
-            wf = conn.makefile("w", encoding="utf-8")
-            try:
-                server = mcpserver.Server(
-                    ctx,
-                    tabs=_InProcessTabs(fake_tabs),
-                    clock=mcpserver.steady_clock(),
-                    sleep=lambda dt: _REAL_SLEEP(min(dt, 0.005)),
-                    log=lambda m: (logf.write(m + "\n"), logf.flush()),
-                    emit=emit,
-                )
-                server.settle_args = {"quiet": 0.005, "cap": 0.1, "step": 0.002}
-                server.serve(rf, wf)
-            except (OSError, ValueError):
-                pass
-            finally:
-                for f in (rf, wf, logf):
-                    try:
-                        f.close()
-                    except OSError:
-                        pass
-                try:
-                    conn.close()
-                except OSError:
-                    pass
-
-        def stop(self):
-            for s in (self.srv, self.conn):
-                if s is not None:
-                    try:
-                        s.shutdown(socket.SHUT_RDWR)
-                    except OSError:
-                        pass
-                    try:
-                        s.close()
-                    except OSError:
-                        pass
-            if self.thread is not None:
-                self.thread.join(2)
-            try:
-                os.unlink(self.socket_path)
-            except OSError:
-                pass
-
-    return InProcessMcpHost
 
 
 def alive(pid):
@@ -211,6 +59,7 @@ def read(path):
 class Base(unittest.TestCase):
     cfg_over = {}
     fast_loop = True           # cut main loop waits (ss.fast_cond) so tests don't sit idle in next_goal(0.2)
+    needs_tabs_socket = False  # True only when a child process connects to FakeTabs over SWARMBOX_TEST_CORE_SOCKET
     read = staticmethod(read)
 
     def setUp(self):
@@ -218,12 +67,13 @@ class Base(unittest.TestCase):
         self.addCleanup(self.e.cleanup)
         self.saved = dict(os.environ)
         self.addCleanup(self.restore_env)
-        self.tabs = ss.FakeTabs(os.path.join(self.e.dir, "tabs.sock"))
-        self.addCleanup(self.tabs.stop)
+        self.tabs = ss.FakeTabs(os.path.join(self.e.dir, "tabs.sock"), listen=self.needs_tabs_socket)
+        self.addCleanup(self.tabs.stop if self.needs_tabs_socket else self.tabs.model.stop)
         self.out = os.path.join(self.e.dir, "out.jsonl")
         self.logf = os.path.join(self.e.dir, "claude.log")
         os.environ.update(self.e.env)
         os.environ.update(self.tabs.cmd_env)
+        known_agents(self.addCleanup)
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_OUT"] = self.out
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_LOG"] = self.logf
         os.environ.pop("SWARMBOX_TEST_FAKE_CLAUDE_MODE", None)
@@ -231,8 +81,19 @@ class Base(unittest.TestCase):
         self.svc = None
         self.thread = None
         fake_tabs = self.tabs
-        for where, name, value in ((mcphost, "McpHost", _make_inprocess_mcphost(fake_tabs)), (model, "POLL", 0.005), (model, "SETTLED", 0.02),
-                                   (tabsclient.Tabs, "box_state", lambda _self, section="workspace": _InProcessTabs(fake_tabs).box_state(section))):
+        patches = [(mcphost, "McpHost", _make_inprocess_mcphost(fake_tabs)), (model, "POLL", 0.001), (model, "SETTLED", 0.002),
+                   (os, "fsync", lambda fd: None), (ipc, "sync_dir", lambda d: None),
+                   (tabsclient.Tabs, "box_state", lambda _self, section="workspace": _InProcessTabs(fake_tabs).box_state(section))]
+        if not self.needs_tabs_socket:
+            def _inproc_ask(_self, method, where, body=None, timeout=None):
+                if not fake_tabs.up:
+                    raise tabsclient.TabsError("tabs_unavailable", "fake core: nobody listens")
+                status, o = fake_tabs.answer(method, "/v1" + where, body)
+                if status >= 300:
+                    raise tabsclient.TabsError(tabsclient.WORDS.get(o["error"]["code"], o["error"]["code"]), o["error"]["message"])
+                return o
+            patches.append((tabsclient.Tabs, "ask", _inproc_ask))
+        for where, name, value in patches:
             self.addCleanup(setattr, where, name, getattr(where, name))        # the same code, sooner
             setattr(where, name, value)
 
@@ -257,7 +118,7 @@ class Base(unittest.TestCase):
         self.svc = service.Service(self.e.cfg(**kw)._replace(**replace), self.e.paths, clock=clock,
                                    log=(lambda m: print("sysop:", m, file=sys.stderr)) if os.environ.get("SBDBG") else (lambda m: None), core=core or InProcess(self.tabs))
         if self.fast_loop:
-            ss.fast_cond(self.svc, cap=0.005)
+            ss.fast_cond(self.svc, cap=0.002)
         self.thread = threading.Thread(target=self.svc.run, daemon=True)
         self.thread.start()
         self.assertTrue(self.svc.wait_ready(10))
@@ -310,12 +171,38 @@ class Automations(Base):
         self.A = automations
         self.e.paths.make()
         orig = service.TRIGGER_EVERY
-        service.TRIGGER_EVERY = 0.02
+        service.TRIGGER_EVERY = 0.005
         self.addCleanup(setattr, service, "TRIGGER_EVERY", orig)
         from unittest import mock
         grace = mock.patch.dict(os.environ, {"SWARMBOX_SYSOP_START_GRACE": "0"})     # the start grace has its own test
         grace.start()
         self.addCleanup(grace.stop)
+
+    def start(self, *a, **kw):
+        svc = super().start(*a, **kw)
+        self._watch_turns = 0
+        self._watch_cond = threading.Condition()
+        orig_run = svc.run_schedules
+
+        def counted_run():
+            try:
+                return orig_run()
+            finally:
+                with self._watch_cond:
+                    self._watch_turns += 1
+                    self._watch_cond.notify_all()
+        svc.run_schedules = counted_run
+        return svc
+
+    def wait_watch_turns(self, n=3, timeout=10.0):
+        with self._watch_cond:
+            target = self._watch_turns + n
+            end = time.monotonic() + timeout
+            while self._watch_turns < target:
+                rem = end - time.monotonic()
+                if rem <= 0:
+                    self.fail("the automations' thread stopped turning: %d of %d turns" % (self._watch_turns - target + n, n))
+                self._watch_cond.wait(rem)
 
     def add(self, fn):
         return self.A.update(self.e.paths, fn)
@@ -345,7 +232,7 @@ class Automations(Base):
         x = self.add(make)
         self.start()
         self.assertTrue(_wait_for(lambda: self.auto_goals("schedule") and self.auto_goals("schedule")[0]["state"] in TERMINAL, 10))
-        time.sleep(0.3)                                  # many turns of the automations' thread
+        self.wait_watch_turns(3)                         # many turns of the automations' thread
         runs = self.auto_goals("schedule")
         self.assertEqual(len(runs), 1, "one late run, not one per missed time")
         self.assertRegex(runs[0]["reason"], r"^late: due (\d\d:\d\d|\d{4}-\d\d-\d\d \d\d:\d\d), the sysop was down 3 h$")
@@ -364,7 +251,7 @@ class Automations(Base):
         x = self.add(make)
         self.start()
         self.assertTrue(_wait_for(lambda: [e for e in self.sysevents() if e.get("phase") == "ended"], 10))
-        time.sleep(0.3)
+        self.wait_watch_turns(3)
         ended = [e for e in self.sysevents() if e.get("phase") == "ended"]
         self.assertEqual([(e["auto"], e["why_code"]) for e in ended], [(x["id"], "missed")])
         self.assertEqual(self.auto_goals("schedule"), [])
@@ -381,7 +268,7 @@ class Automations(Base):
             return x
         x = self.add(make)
         self.start()
-        time.sleep(0.5)                                   # many turns of the automations' thread
+        self.wait_watch_turns(4)                         # many turns of the automations' thread
         self.assertEqual(self.auto_goals("schedule"), [])
         rec = [y for y in self.A.load(self.e.paths)["items"] if y["id"] == x["id"]][0]
         self.assertEqual((rec.get("runs", 0), rec["state"]), (0, "active"))
@@ -499,7 +386,7 @@ class Automations(Base):
     def test_a_schedule_run_queued_when_the_sysop_died_is_replaced_by_one_late_run_and_the_next_is_a_minute_on(self):
         """G77: killed while a goal ran and a 1-minute schedule's run waited behind it, the sysop came back and ran that schedule twice, 19 s
         apart. The waiting run is now lost to the history and the schedule fires once after the grace, said late, its next time a period on."""
-        os.environ["SWARMBOX_SYSOP_START_GRACE"] = "0.5"      # undone by the patch of setUp
+        os.environ["SWARMBOX_SYSOP_START_GRACE"] = "0.06"     # undone by the patch of setUp
 
         def make(d):
             x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
@@ -516,7 +403,7 @@ class Automations(Base):
         self.start()
         self.assertEqual((self.state(gid)["state"], self.state(gid)["error_code"]), ("failed", "lost"), "not queued again")
         self.assertTrue(_wait_for(lambda: [g for g in self.auto_goals("schedule") if g["id"] != gid and g["state"] in TERMINAL], 10))
-        time.sleep(1.5)                                  # many turns of the automations' thread, well past the grace
+        self.wait_watch_turns(5)                         # many turns of the automations' thread, well past the grace
         runs = [g for g in self.auto_goals("schedule") if g["id"] != gid]
         self.assertEqual(len(runs), 1, "one run of the schedule, not the waiting one and the late one")
         self.assertEqual(runs[0]["run"], 4)
@@ -575,7 +462,7 @@ class Automations(Base):
         self.assertEqual(self.sysevents()[-1]["ids"], [x["id"]], "the one a person paused is not the breaker's")
         self.assertEqual(len(self.sysevents("notify")), 1)
         self.add(due)
-        time.sleep(0.3)
+        self.wait_watch_turns(3)
         self.assertEqual(len(self.auto_goals("schedule")), 3, "no run while paused")
 
         os.environ.pop("SWARMBOX_TEST_FAKE_CLAUDE_MODE")
@@ -650,7 +537,7 @@ class Automations(Base):
             return x
         x = self.add(make)
         self.assertTrue(_wait_for(lambda: self.A.find(self.A.load(self.e.paths), x["id"]).get("history"), 10))
-        time.sleep(0.3)                                   # a turn of the automations' thread, which ends what made its runs
+        self.wait_watch_turns(3)                         # a turn of the automations' thread, which ends what made its runs
         rec = self.A.find(self.A.load(self.e.paths), x["id"])
         self.assertEqual((rec["state"], rec["runs"], rec["counted"], rec["ok_runs"], rec["failed_runs"]), ("active", 1, 0, 0, 1))
 
@@ -1014,9 +901,22 @@ class Flow(Base):
         self.assertEqual(self.wait_state(gid)["state"], "done")
         self.assertEqual(self.tabs.sent, [("@1", {"run": "rm -rf build"})])
 
+    def _run_cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        old_in = sys.stdin
+        sys.stdin = io.StringIO("")
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                try:
+                    rc = cli.main(list(args))
+                except SystemExit as e:
+                    rc = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+        finally:
+            sys.stdin = old_in
+        return subprocess.CompletedProcess(list(args), rc, out.getvalue(), err.getvalue())
+
     def test_atomic_approve_and_veto_with_id_and_by(self):
         from swarmbox_sysop import actions
-        env = dict(self.e.env, PYTHONPATH=os.path.dirname(os.path.dirname(cli.__file__)))
         self.script([{"tool": "run", "args": {"tab": "@1", "command": "rm -rf build"}}, {"tool": "done", "args": {"summary": "done"}}])
         self.start(approval_timeout=20, autonomy="auto")
         gid = self.goal("clean")
@@ -1027,16 +927,14 @@ class Flow(Base):
         dec = os.path.join(gdir, "decision.json")
         # Mismatched --id on approve & veto: exit 8, approval_expired, no decision.json, running goal not stopped
         for cmd in ("approve", "veto"):
-            p = subprocess.run([sys.executable, "-m", "swarmbox_sysop", cmd, "--id", "wrong:p9", "--by", "web"],
-                               env=env, capture_output=True, text=True, timeout=10)
+            p = self._run_cli(cmd, "--id", "wrong:p9", "--by", "web")
             self.assertEqual(p.returncode, actions.EXIT_APPROVAL_EXPIRED, p.stderr)
             self.assertIn("approval_expired", p.stderr)
             self.assertFalse(os.path.exists(dec))
         # Goal is still waiting for the real approval
         self.assertEqual(ipc.read_json(os.path.join(gdir, "pending_action.json"))["id"], aid)
         # Matching --id and --by approves cleanly and records decided_by + outcome
-        p = subprocess.run([sys.executable, "-m", "swarmbox_sysop", "approve", "--id", aid, "--by", "d_12345678"],
-                           env=env, capture_output=True, text=True, timeout=10)
+        p = self._run_cli("approve", "--id", aid, "--by", "d_12345678")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(self.wait_state(gid)["state"], "done")
         recs = ipc.read_jsonl(os.path.join(gdir, "approvals.jsonl"))
@@ -1056,19 +954,16 @@ class Flow(Base):
         self.assertEqual(self.wait_state(a)["state"], "done")
 
     def test_goal_client_id_persisted_in_state_json(self):
-        env = dict(self.e.env, PYTHONPATH=os.path.dirname(os.path.dirname(cli.__file__)))
         self.script([{"tool": "done", "args": {"summary": "ok"}}])
         self.start()
         cid = "01941234-5678-7abc-8def-0123456789ab"
-        p = subprocess.run([sys.executable, "-m", "swarmbox_sysop", "goal", "--source", "app", "--client-id", cid, "hi"],
-                           env=env, capture_output=True, text=True, timeout=10)
+        p = self._run_cli("goal", "--source", "app", "--client-id", cid, "hi")
         self.assertEqual(p.returncode, 0, p.stderr)
         gid = p.stdout.strip().splitlines()[-1]
         st = self.wait_state(gid)
         self.assertEqual(st["client_id"], cid)
         # Invalid --client-id rejected with exit 2
-        bad = subprocess.run([sys.executable, "-m", "swarmbox_sysop", "goal", "--client-id", "bad id!", "hi"],
-                             env=env, capture_output=True, text=True, timeout=10)
+        bad = self._run_cli("goal", "--client-id", "bad id!", "hi")
         self.assertEqual(bad.returncode, 2)
 
 
@@ -1411,6 +1306,7 @@ class Stopping(Base):
         self.assertEqual(self.tabs.sent, [])
 
     def test_the_deadline_ends_a_goal(self):
+        self.short_stop_wait()
         self.script([{"sleep": 60}])
         offset = [0.0]
         self.start(max_seconds=0.3, clock=lambda: time.time() + offset[0])  # below what the setting allows (5): the budget is the same code
@@ -1475,6 +1371,7 @@ class Folders(Base):
 
 class _ServiceProcess(Base):
     """the service as a real process (OwnProcess, OwnProcessEnd: two classes, so that the runner can run them side by side)"""
+    needs_tabs_socket = True
 
     def spawn(self, extra_env=None, log=True, lock_wait=None, stop_wait=None):
         env = dict(dict(os.environ, PYTHONPATH=ss.LIB, SWARMBOX_SYSOP_COUNTDOWN="0", SWARMBOX_SYSOP_PRESEED="0"), **(extra_env or {}))
@@ -1936,12 +1833,14 @@ class StopDuringAdmission(Base):
     def stop_in_the_middle(self):
         """while the reader writes the queued state.json of the next goal, a stop-all is requested and the main loop reaches poll_stop"""
         main, real_write, real_poll = self.thread, self.svc.write_goal, self.svc.poll_stop
-        polled = threading.Event()
+        polled, looked = threading.Event(), threading.Event()
         armed = []
 
         def poll_stop():
-            if os.path.exists(self.e.paths.stop_request):
-                polled.set()
+            looked.set()
+            if not os.path.exists(self.e.paths.stop_request):
+                return self.svc._default_slot.stop_current     # as the real one, which would look again and might find what came since
+            polled.set()
             return real_poll()
 
         def write_goal(goal):
@@ -1953,6 +1852,7 @@ class StopDuringAdmission(Base):
                 _wait_for(lambda: not os.path.exists(self.e.paths.stop_request), 0.05)
             real_write(goal)
         self.svc.poll_stop, self.svc.write_goal = poll_stop, write_goal
+        self.assertTrue(looked.wait(10))      # a look that had begun before is over: it would take the stop, and this one never see it
         return armed
 
     def test_a_queued_goal_whose_admission_a_stop_all_meets_is_stopped_and_never_runs(self):

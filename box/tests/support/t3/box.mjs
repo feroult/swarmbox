@@ -6,16 +6,16 @@ import { fakeTabs, opening, serve as coreOn } from '../core/kit.mjs';
 import { serve, tempDir } from './kit.mjs';
 
 /** `before(api)`: what happens in the box before T3 is there. */
-export async function boxAndT3(before = async () => {}) {
+export async function boxAndT3(before = async () => {}, { times, direct = false } = {}) {
   const ends = [];
   const dir = tempDir({ after: (f) => ends.push(f) });
   after(async () => { for (const f of ends) await f(); });
   const E = await engine(dir);
   ends.unshift(E.end);
-  const C = await coreOn({ after: (f) => ends.unshift(f) }, dir, { env: E.env, tabs: fakeTabs(), lingerMs: 50 });
+  const C = await coreOn({ after: (f) => ends.unshift(f) }, dir, { env: E.env, tabs: fakeTabs() });
   const { api } = C;
   await before(api);
-  const W = await serve({ after: (f) => ends.unshift(f) }, dir, { core: C.sock, home: C.home });
+  const W = await serve({ after: (f) => ends.unshift(f) }, dir, { core: C.sock, home: C.home, times, direct });
   return {
     C, E, W, api, t3: W.t3,
     open: async (text, more) => (await api.post('/v1/sessions', opening({ mode: 'default', message: { text, images: [] }, ...more }))).session,

@@ -63,7 +63,7 @@ out.redirect = (await httpRequest(`${base}/moved`)).json().ok;
 out.missing = (await httpRequest(`${base}/nope`)).ok;
 const fails = async (url, opts) => { try { await httpRequest(url, opts); return 'answered'; } catch (e) { return `${e.name}: ${e.message}`; } };
 out.big = await fails(`${base}/big`, { maxBytes: 1024 });
-out.slow = await fails(`${base}/slow`, { timeoutMs: 300 });
+out.slow = await fails(`${base}/slow`, { timeoutMs: 100 });
 out.file = await fails('file:///etc/passwd');
 out.wasm = typeof WebAssembly;
 console.log(JSON.stringify(out));
@@ -90,7 +90,7 @@ class LiteMode(unittest.TestCase):
         self.assertTrue(got["redirect"], "a GET follows a redirect, as fetch did")
         self.assertFalse(got["missing"])
         self.assertEqual(got["big"], "Error: the answer is too large")
-        self.assertRegex(got["slow"], r"^TimeoutError: no answer from 127\.0\.0\.1:\d+ in 300 ms$")
+        self.assertRegex(got["slow"], r"^TimeoutError: no answer from 127\.0\.0\.1:\d+ in 100 ms$")
         self.assertEqual(got["file"], "Error: cannot request file: addresses")
 
 

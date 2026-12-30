@@ -2,7 +2,7 @@
 // were missed, and what of its settings a person sees. With a real core it is in test_gateway_service.py.
 import { spawn } from 'node:child_process';
 import http from 'node:http';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { block } from '../support/fake_block.mjs';
 import { BOX, GATEWAY, assert, fs, path, send, tempDir, until } from '../support/gateway/kit.mjs';
 
@@ -42,6 +42,7 @@ async function world(t, { env = {}, kept = {}, core = {} } = {}) {
 }
 const phone = { id: 'dev_0123456789', name: 'P', platform: 'ios', public_key: 'k', permissions: ['see'], paired_at: 1, seen_at: null, notices: { token: 'T', about: ['needs', 'ended', 'said'], language: 'en' } };
 
+describe('the gateway as a process', { concurrency: 6 }, () => {
 test('it goes on after the last event it dealt with, and looks at what is there when it never heard one or lost its place', async (t) => {
   const w = await world(t, { kept: { 'devices.json': { devices: [phone] }, 'notices.json': { cursors: { box: 'a:7' } } } });
   const [first] = [await w.core.listens(1), await w.bots.listens(1)];
@@ -92,4 +93,5 @@ test('the port of the box is no preview by the number its host gives it either, 
   const w = await world(t, { env: { SWARMBOX_WEB_PORT: '9000', SWARMBOX_WEB: '0' } });
   assert.deepEqual([(await w.get('9000.localhost')).status, (await w.get('7681.localhost')).status, (await w.get(`${w.port}.localhost`)).status], [403, 403, 403]);
   assert.match((await w.get('localhost', HTML)).body, /Studio is off/);
+});
 });

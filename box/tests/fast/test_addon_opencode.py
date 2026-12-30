@@ -149,7 +149,7 @@ class InstallTest(unittest.TestCase):
         # the real manifest, the real install.sh, the fake npm: a complete managed install with the version folder and link
         image = os.path.join(self.base, "image")
         shutil.copytree(ADDONDIR, os.path.join(image, "opencode"))
-        env = {"PATH": self.fakebin + ":/usr/bin:/bin", "HOME": self.home, "SWARMBOX_TEST_LIB": LIB,
+        env = {"PATH": self.fakebin + ":/usr/bin:/bin", "HOME": self.home, "SWARMBOX_BIN_DIR": "/nonexistent", "SWARMBOX_TEST_LIB": LIB,
                "SWARMBOX_TEST_IMAGE_ADDONS": image, "SWARMBOX_TEST_USER_ADDONS": os.path.join(self.base, "user"),
                "SWARMBOX_TEST_HOST_DIR": os.path.join(self.base, "host"), "SWARMBOX_TEST_ARCH": "amd64",
                "SWARMBOX_TEST_LOCK": os.path.join(self.base, "lock"),
@@ -181,7 +181,7 @@ class PrepareRenderTest(unittest.TestCase):
         self.src = os.path.join(self.home, ".local", "share", "swarmbox", "mcp-servers.json")
 
     def prepare(self, **env):
-        e = {"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_TEST_LIB": LIB, "SWARMBOX_TEST_RUN_DIR": self.run_dir,
+        e = {"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_BIN_DIR": "/nonexistent", "SWARMBOX_TEST_LIB": LIB, "SWARMBOX_TEST_RUN_DIR": self.run_dir,
              "LANG": "C.UTF-8"}
         e.update(env)
         return subprocess.run(["bash", os.path.join(ADDONDIR, "prepare.sh")], env=e, capture_output=True, text=True, timeout=30,
@@ -260,7 +260,7 @@ class PrepareRenderTest(unittest.TestCase):
         # the configuration can hold LOCAL_LLM_KEY: the file that is moved into place (the mirror step writes a second one) is mode 600
         write(self.src, json.dumps({"mcpServers": {"srv": {"command": "x"}}}))
         r = subprocess.run(["bash", "-c", "umask 022; exec bash %s" % os.path.join(ADDONDIR, "prepare.sh")],
-                           env={"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_TEST_LIB": LIB, "SWARMBOX_TEST_RUN_DIR": self.run_dir,
+                           env={"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_BIN_DIR": "/nonexistent", "SWARMBOX_TEST_LIB": LIB, "SWARMBOX_TEST_RUN_DIR": self.run_dir,
                                 "LOCAL_LLM_URL": "http://h/v1", "LOCAL_LLM_MODEL": "m", "LOCAL_LLM_KEY": "sekret", "LANG": "C.UTF-8"},
                            capture_output=True, text=True, timeout=30, cwd=self.home)
         self.assertEqual(r.returncode, 0, r.stderr)

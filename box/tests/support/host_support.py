@@ -14,6 +14,7 @@ loops, seconds), READY_TRIES, LOCK_TRIES, LOCK_PIDWAIT (the counts of those loop
 """
 import hashlib
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -69,6 +70,53 @@ def pairs_of(args):
 
 def values(args, flag):
     return [v for f, v in pairs_of(args) if f == flag]
+
+
+_DISPATCH = "\ncase ${1-} in\n    version|config|"      # where the script stops defining and starts to act on its arguments
+_batch_lib = None
+
+
+def run_many(helper, jobs, env, cwd, shell=("sh",)):
+    """The answers of `helper ARGS` for each job (ARGS, ENV), in order, from one shell: most of the time of a short call of the script is
+    the reading of its 4800 lines, so they are read once, and each job is a subshell that acts on its arguments with its environment (ENV
+    changes `env`; None takes a variable out). The functions, `$0` and the exit are the script's own; SHELL reads it. A job that is a string is a line of
+    shell between two others (to keep a copy of a file, say) and answers nothing. That the script works as a program is for the tests
+    that start it."""
+    global _batch_lib
+    if _batch_lib is None:
+        with open(HELPER_SRC) as f:
+            src = f.read()
+        assert src.count(_DISPATCH) == 1, "the script starts to act somewhere else now"
+        head, tail = src.split(_DISPATCH)
+        _batch_lib = head + "\nsb_test_dispatch() {" + _DISPATCH + tail + "\n}\n"
+    d = tempfile.mkdtemp(prefix="swarmbox-test-many.")
+    try:
+        q, lines, argvs = shlex.quote, [_batch_lib], []
+        for job in jobs:
+            if isinstance(job, str):
+                lines.append(job)
+                continue
+            args, extra = job
+            at = os.path.join(d, str(len(argvs)))
+            argvs.append([helper, *args])
+            lines.append("( exec > %s.out 2> %s.err < /dev/null" % (at, at))
+            for k, v in (extra or {}).items():
+                lines.append("unset %s" % k if v is None else "export %s=%s" % (k, q(v)))
+            lines.append("sb_test_dispatch %s )\necho $? > %s.rc" % (" ".join(q(a) for a in args), at))
+        script = os.path.join(d, "many.sh")
+        with open(script, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        r = subprocess.run([*shell, "-c", '. "$1"', helper, script], env=env, cwd=cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                           timeout=120)
+        assert (r.returncode, r.stdout, r.stderr) == (0, "", ""), r
+
+        def slurp(path):
+            with open(path) as f:
+                return f.read()
+        return [subprocess.CompletedProcess(argv, int(slurp("%s/%d.rc" % (d, i))), slurp("%s/%d.out" % (d, i)), slurp("%s/%d.err" % (d, i)))
+                for i, argv in enumerate(argvs)]
+    finally:
+        shutil.rmtree(d, True)
 
 
 class CreateFlagsBase(unittest.TestCase):
@@ -144,6 +192,17 @@ class CreateFlagsBase(unittest.TestCase):
             os.chmod(f, 0o600)
         argv = (shell or []) + [self.helper, *args]
         return subprocess.run(argv, env=e, capture_output=True, text=True, input="", cwd=cwd or self.tmp, timeout=60)
+
+    def many(self, *jobs):
+        """run_many with the world of this test: each job is (ARGS, ENV)."""
+        return run_many(self.helper, jobs, self.base_env(), self.tmp)
+
+    def many_flags(self, *envs):
+        """The flags of `create-flags` for each environment."""
+        ps = self.many(*((["create-flags"], e) for e in envs))
+        for p in ps:
+            self.assertEqual(p.returncode, 0, p.stderr)
+        return [p.stdout.split("\n")[:-1] for p in ps]
 
     def cf(self, env=None, cfg=None, args=(), **kw):
         return self.run_h("create-flags", *args, env=env, cfg=cfg, **kw)
@@ -253,6 +312,10 @@ class UpBase(unittest.TestCase):
     def run_h(self, *args, env=None, timeout=60):
         return subprocess.run([self.helper, *args], env=env if env is not None else self.env(), capture_output=True,
                               text=True, input="", cwd=self.tmp, timeout=timeout)
+
+    def many(self, *jobs):
+        """run_many with the world of this test: each job is (ARGS, ENV)."""
+        return run_many(self.helper, jobs, self.env(), self.tmp)
 
     def up(self, **extra):
         return self.run_h("up", env=self.env(**extra))

@@ -16,8 +16,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from helpers import ROOT, DEFAULT_NAME  # noqa: E402  (first: it cleans the environment, CLOUDFLARE_* too)
 import cloudflare_support as tcs  # noqa: E402  (starts the fake server on 127.0.0.1, sets CLOUDFLARE_API_BASE)
-from helpers import ROOT, DEFAULT_NAME  # noqa: E402
 
 HELPER_SRC = os.path.join(ROOT, "container", "host", "swarmbox-host")
 VERSION_SRC = os.path.join(ROOT, "container", "host", "VERSION")

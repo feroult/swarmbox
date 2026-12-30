@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -17,8 +18,9 @@ from api_support import launcher  # noqa: E402
 from helpers import ROOT  # noqa: E402
 from waiting import wait_until  # noqa: E402
 
-from command_support import cli  # noqa: E402
-from swarmbox_cli import common, power  # noqa: E402
+from command_support import OneBox, Quick, cli  # noqa: E402
+from swarmbox_cli import bot, common, power  # noqa: E402
+import swarmbox_core  # noqa: E402
 
 
 class Shared(unittest.TestCase):
@@ -64,6 +66,63 @@ class Shared(unittest.TestCase):
             self.assertRaises(common.argparse.ArgumentTypeError, common.moment, bad)
 
 
+class Scripted(unittest.TestCase):
+    """The answers a real core gives at a bad time, or that no test can wait for: here each is a line."""
+    S = {"id": "s1", "title": "one", "view": "chat", "state": "working", "waits_for": None, "agent": "demo"}
+
+    def run_with(self, answers, *argv):
+        """`answers`: {(method, the beginning of the path): the answers in order, the last one for ever}. Gives rc, out, err and what was asked."""
+        asked = []
+
+        def call(core, method, where, body=None, timeout=None):
+            asked.append((method, where, body))
+            self.assertLess(len(asked), 500, "it asks for ever")
+            time.sleep(0.001)
+            said = max((k for k in answers if k[0] == method and where.startswith(k[1])), key=lambda k: len(k[1]))
+            o = answers[said].pop(0) if len(answers[said]) > 1 else answers[said][0]
+            if isinstance(o, Exception):
+                raise o
+            return o
+        with mock.patch.object(swarmbox_core.Core, "call", call), mock.patch.object(swarmbox_core.Core, "sessions", lambda core: [self.S]), \
+                mock.patch.object(common, "time", Quick()), mock.patch.object(bot, "time", Quick()):
+            rc, out, err = cli(*argv, "--json")
+        return rc, json.loads(out) if out else None, err, asked
+
+    def test_a_wait_that_is_too_long_ends_and_says_so(self):
+        events = {"events": [], "cursor": "c", "reset": False}
+        rc, out, _, asked = self.run_with({("GET", "/sessions"): [{"cursor": "c"}], ("GET", "/sessions/s1"): [self.S], ("GET", "/events"): [events]}, "session", "wait", "s1", "--max", "0.02")
+        self.assertEqual((rc, out["error"]["code"], out["error"]["message"]), (5, "timeout", "one is still working"))
+        self.assertIn("wait_s=1", asked[-1][1], "the core is not asked to hold it longer than what is left")
+
+    def test_a_change_of_nothing_is_a_wrong_line_and_nothing_is_asked(self):
+        rc, out, _, asked = self.run_with({}, "session", "set", "s1")
+        self.assertEqual((rc, out["error"]["code"], asked), (2, "usage", []))
+
+    def test_an_answer_is_chosen_by_its_number_its_id_or_its_words_and_a_wrong_one_lists_them(self):
+        options = [{"id": "yes", "label": "Allow"}, {"id": "no", "label": "Deny"}]
+        conv = {"asks": [{"id": "a1", "questions": [], "options": options}]}
+        for word, option in (("2", "no"), ("YES", "yes"), ("deny", "no")):
+            _, _, _, asked = self.run_with({("GET", "/sessions/s1/conv"): [conv], ("POST", "/sessions/s1/answers"): [{"session": self.S}]}, "session", "answer", "s1", word)
+            self.assertEqual((asked[-1][0], asked[-1][2]["option"]), ("POST", option), word)
+        rc, out, _, _ = self.run_with({("GET", "/sessions/s1/conv"): [conv]}, "session", "answer", "s1", "3")
+        self.assertEqual((rc, out["error"]["message"]), (2, "one of: 1 Allow, 2 Deny"))
+
+    def test_a_turn_of_a_bot_that_failed_is_a_failure_in_its_words(self):
+        turn = {"id": "u1", "state": "failed", "problem": {"code": "quota", "message": "no quota left"}, "reply": None}
+        view = {"threads": [{"id": "t1", "name": "main", "asks": []}], "turns": [turn], "cursor": "c"}
+        rc, out, _, _ = self.run_with({("GET", "/bots/b"): [view], ("POST", "/bots/b/threads/t1/messages"): [{"turn_id": "u1", "cursor": "c"}]}, "bot", "ask", "--bot", "b", "--wait", "hello")
+        self.assertEqual((rc, out["error"]["code"], out["error"]["message"]), (1, "quota", "no quota left"))
+
+    def test_a_job_is_followed_over_a_core_that_starts_again_and_not_over_a_refusal(self):
+        away, refused = swarmbox_core.CoreError("unavailable", "away"), swarmbox_core.CoreError("not_found", "no such job")
+        job = {"id": "j1", "state": "running", "progress": None, "message": None, "problem": None}
+        begun = {("POST", "/storage/actions"): [{"job": job, "result": None}]}
+        rc, out, err, _ = self.run_with({**begun, ("GET", "/jobs/j1"): [away, away, dict(job, progress="half"), dict(job, state="done", message="freed")]}, "storage", "clean", "caches")
+        self.assertEqual((rc, out["message"], err), (0, "freed", "half\n"))
+        rc, out, _, asked = self.run_with({**begun, ("GET", "/jobs/j1"): [refused]}, "storage", "clean", "caches")
+        self.assertEqual((rc, out["error"]["code"], len(asked)), (1, "not_found", 2))
+
+
 class Hook(unittest.TestCase):
     def test_an_agent_s_event_goes_to_the_core_in_its_words(self):
         self.assertEqual(power.said({"session": "s1", "monitor": ("m1", 600.0), "wakeup": 1796800000.5}), {"own": "s1", "monitor": {"id": "m1", "lasts_ms": 600000}, "wakeup": 1796800000500})
@@ -85,8 +144,7 @@ class Hook(unittest.TestCase):
         self.assertEqual([rc, out, "does not answer" in err], [0, "", True])
 
 
-@unittest.skipUnless(shutil.which("node"), "node not on PATH")
-class Box(unittest.TestCase):
+class BoxWorld(unittest.TestCase):
     """The real core, of a box with no agent."""
     def setUp(self):
         d = tempfile.mkdtemp(prefix="swarmbox-test-command-")
@@ -106,18 +164,19 @@ class Box(unittest.TestCase):
             p = subprocess.Popen(["bash", launcher(self, "core"), "run"], env=self.env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
         self.addCleanup(p.wait)
         self.addCleanup(p.terminate)
-        self.assertTrue(wait_until(lambda: self.cli("power")[0] == 0, 10), "the core did not start")
+        self.assertTrue(wait_until(lambda: cli("power", env=self.env)[0] == 0, 10), "the core did not start")
 
-    def cli(self, *argv):
-        return cli(*argv, env=self.env)
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class Box(OneBox, unittest.TestCase):
+    """One core for all of them. Each looks for what it asked itself."""
+    WORLD = BoxWorld
 
     def ok(self, *argv):
         rc, out, err = self.cli(*argv)
         self.assertEqual([rc, err], [0, ""], out)
         return json.loads(out) if "--json" in argv else out
 
-
-class Preview(Box):
     def test_sharing_a_port_gives_the_address_and_stopping_takes_it_back(self):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), type("Quiet", (http.server.BaseHTTPRequestHandler,), {"log_message": lambda *_: None}))
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -143,9 +202,6 @@ class Preview(Box):
             self.assertEqual([rc, json.loads(out)["error"]["code"]], [1, code])
         for argv in (("stop",), ("stop", "3030", "--all"), ("share",)):
             self.assertEqual(self.cli("preview", *argv)[0], 2, argv)
-
-
-class Power(Box):
 
     def test_what_a_person_or_an_agent_asks(self):
         h = self.ok("power", "hold", "10m", "the", "demo", "--json")

@@ -4,6 +4,8 @@ The generator's compatibility with the image registry is tests/fast/test_mcp_reg
 Everything runs in a mktemp HOME with a copy of the image registry; sync uses a fake swarmbox-addon that records its arguments.
 Run with: python3 -W error tests/fast/test_mcp_cli.py
 """
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -15,14 +17,23 @@ import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 from mcp_fake import FakeRemote  # noqa: E402
 
+sys.path.insert(0, os.path.join(ROOT, "container", "scripts"))
+import swarmbox_mcp  # noqa: E402
+
 MCP = os.path.join(ROOT, "container", "scripts", "swarmbox-mcp.py")
 IMAGE_REG = os.path.join(ROOT, "container", "mcp")
+_ORIG_SERVE_FOREVER = ThreadingHTTPServer.serve_forever
+
+
+def _fast_serve_forever(server, poll_interval=0.005):
+    return _ORIG_SERVE_FOREVER(server, poll_interval=min(poll_interval, 0.005))
 
 # a stdio MCP server: its one tool's description is the FAKE_TOKEN it was started with
 FAKE_STDIO = r'''import json, os, sys
@@ -43,6 +54,9 @@ for line in sys.stdin:
 
 class Base(unittest.TestCase):
     def setUp(self):
+        patcher = mock.patch.object(ThreadingHTTPServer, "serve_forever", _fast_serve_forever)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.base = tempfile.mkdtemp(prefix="mcp-cli-")
         self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
         self.home = os.path.join(self.base, "home")
@@ -66,9 +80,19 @@ class Base(unittest.TestCase):
         e.update(extra)
         return e
 
-    def mcp(self, *args, stdin="", **extra):
-        return subprocess.run([sys.executable, MCP, *args], env=self.env(**extra), input=stdin, capture_output=True, text=True,
-                              timeout=60)
+    def mcp(self, *args, stdin="", subprocess_mode=False, **extra):
+        env = self.env(**extra)
+        if subprocess_mode or args[:1] == ("run",):
+            return subprocess.run([sys.executable, MCP, *args], env=env, input=stdin, capture_output=True, text=True,
+                                  timeout=60)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "stdin", io.StringIO(stdin)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                rc = swarmbox_mcp.main(list(args), self_path=MCP)
+            except SystemExit as e:
+                rc = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+        return subprocess.CompletedProcess([sys.executable, MCP, *args], rc, out.getvalue(), err.getvalue())
 
     def ok(self, *args, stdin=""):
         r = self.mcp(*args, stdin=stdin)

@@ -38,6 +38,35 @@ export function tempDir(t, name = 'sbk-') {
   return dir;
 }
 
+/**
+ * A block that falls and comes back in this process. What is on its disk at the moment it falls is copied for the next one, so whatever the one that fell
+ * still does reaches nobody: `at()` is where the one that runs keeps its state, `start({ crash })` starts one, `where` is the place it dies at by itself (begun,
+ * done, ended). -> what `start` gives, with `kill()`, and `gone`, resolved once it fell.
+ */
+export function lives(dir) {
+  let n = 0;
+  const at = () => path.join(dir, `life${n}`);
+  return {
+    at,
+    async next(where, start) {
+      let one = null;
+      let fell;
+      const gone = new Promise((ok) => { fell = ok; });
+      const kill = () => {
+        if (!fell) return;
+        const was = at();
+        n += 1;
+        fs.cpSync(was, at(), { recursive: true });
+        one.kill();
+        fell();
+        fell = null;
+      };
+      one = await start({ crash: (place) => { if (place !== where) return; kill(); throw new Error(`it fell: ${place}`); } });
+      return { ...one, kill, gone };
+    },
+  };
+}
+
 export const AUTHOR = { client: 'cli', device: null, actor: null };
 export const ask = (more = {}) => ({ request: { id: newId('req'), author: AUTHOR }, ...more });
 

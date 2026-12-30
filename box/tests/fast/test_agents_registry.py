@@ -228,7 +228,7 @@ class CheckAndCommand(unittest.TestCase):
     def test_swarmbox_addon_validate_fails_an_addon_with_a_bad_agent_conf(self):
         d = self.addon("CMD=bot\n")
         p = subprocess.run(["bash", os.path.join(SCRIPTS, "swarmbox-addon.sh"), "validate", os.path.dirname(d)],
-                           capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "HOME": self.tmp, "SWARMBOX_TEST_LIB": "/nonexistent"},
+                           capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "HOME": self.tmp, "SWARMBOX_BIN_DIR": "/nonexistent", "SWARMBOX_TEST_LIB": "/nonexistent"},
                            timeout=60)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
         self.assertIn("agent.conf: ID is missing", p.stdout)

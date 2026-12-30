@@ -5,6 +5,9 @@ recording fake installers: managed, self-updating, sha256), ShimBase (the same w
 Nothing here touches the real home, the real addons folder or the real lock: they are moved with the SWARMBOX_TEST_* variables.
 """
 import hashlib
+import importlib.machinery
+import importlib.util
+import marshal
 import os
 import shutil
 import subprocess
@@ -61,6 +64,23 @@ def tree_hash(root):
                 with open(p, "rb") as f:
                     h.update(b"F" + f.read())
     return h.hexdigest()
+
+
+def compiled(source, installed):
+    """The bytecode of the python package `source` beside its copy `installed`: the launchers of the addons run python3 -B, which reads bytecode but
+    never writes it, so each of the many short processes of a test of prepare.sh (it polls `status -q`) would compile the library again. prepare.sh
+    compares the folders without __pycache__. The code is what this process compiles or has compiled already; unchecked: a copy has another time."""
+    for folder, _, names in os.walk(source):
+        if folder.endswith("__pycache__"):
+            continue
+        cache = os.path.join(installed, os.path.relpath(folder, source), "__pycache__")
+        for name in names:
+            if name.endswith(".py"):
+                os.makedirs(cache, exist_ok=True)
+                path = os.path.join(folder, name)
+                code = importlib.machinery.SourceFileLoader(name[:-3], path).get_code(name[:-3])
+                with open(os.path.join(cache, os.path.basename(importlib.util.cache_from_source(path))), "wb") as f:
+                    f.write(importlib.util.MAGIC_NUMBER + (1).to_bytes(4, "little") + bytes(8) + marshal.dumps(code))       # PEP 552: by hash, not checked
 
 
 ADDON = os.path.join(ROOT, "container", "scripts", "swarmbox-addon.sh")
@@ -131,6 +151,7 @@ class Base(unittest.TestCase):
 
     def env(self, **extra):
         e = {"PATH": "/usr/bin:/bin", "HOME": self.home, "TMPDIR": self.tmp, "SWARMBOX_TEST_LIB": LIB,
+             "SWARMBOX_BIN_DIR": "/nonexistent",   # never the programs of the box that runs these tests: its swarmbox-agents writes its own /tmp/swarmbox/agents.json
              "SWARMBOX_TEST_IMAGE_ADDONS": self.image, "SWARMBOX_TEST_USER_ADDONS": self.user,
              "SWARMBOX_TEST_HOST_DIR": os.path.join(self.base, "host"),
              "SWARMBOX_TEST_LOCK": self.lock, "SWARMBOX_TEST_ARCH": "amd64",

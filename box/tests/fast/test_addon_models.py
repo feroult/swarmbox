@@ -3,8 +3,10 @@ against its pin) and prepare.sh (the library refreshed from the image, the endpo
 
 No GPU, no Nix, no network. Run with: python3 -W error tests/fast/test_addon_models.py
 """
+import contextlib
 import hashlib
 import http.server
+import io
 import json
 import os
 import re
@@ -16,15 +18,16 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import models_support  # noqa: E402
-from models_support import ADDON, ROOT, SCRIPTS  # noqa: E402
+from models_support import ADDON, SCRIPTS  # noqa: E402
+from addon_support import compiled  # noqa: E402
 from helpers import reserve_port  # noqa: E402
 
-from swarmbox_models import catalogue, engine  # noqa: E402
+from swarmbox_models import __main__ as cli, catalogue, engine  # noqa: E402
 
-ADDON_SH = os.path.join(SCRIPTS, "swarmbox-addon.sh")
 GGUF = b"fake gguf model"
 
 # A nix: records its arguments, then makes the out-link ($3) like nix does, a link to a folder with bin/llama-server; FAKE_NIX_FAIL fails.
@@ -47,11 +50,8 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 class Manifest(unittest.TestCase):
-    def test_manifest_passes_the_real_validator_and_names_its_command(self):
-        p = subprocess.run(["bash", ADDON_SH, "validate", os.path.join(ROOT, "container", "addons")], capture_output=True, text=True,
-                           env={"PATH": os.environ["PATH"], "HOME": tempfile.gettempdir(), "SWARMBOX_TEST_LIB": SCRIPTS}, timeout=60)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertIn("image/local-models  (VERSION=", p.stdout)
+    def test_the_manifest_names_its_command_and_no_port(self):
+        # (the real validator over every addon of the image: test_addon_manifest.py::RealClaudeManifest)
         with open(os.path.join(ADDON, "addon.conf")) as f:
             text = f.read()
         self.assertIn('COMMANDS="swarmbox-models"', text.splitlines())
@@ -101,6 +101,20 @@ class Install(unittest.TestCase):
         return subprocess.run(["bash", os.path.join(self.addon, "install.sh")], env=env, capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=120)
 
+    def models_install(self, *args, **extra):
+        """The step of install.sh that fetches (`swarmbox-models install`), or `args`, in this process: the install folder has only its launcher"""
+        os.makedirs(os.path.join(self.prefix, "bin"), exist_ok=True)
+        write_exec(os.path.join(self.prefix, "bin", "swarmbox-models"), "#!/bin/sh\nexit 1\n")
+        env = {"PATH": os.environ["PATH"], "HOME": self.tmp, "TMPDIR": self.tmp, "SWARMBOX_TEST_MODELS_PREFIX": self.prefix,
+               "SWARMBOX_TEST_GPU_NIX": self.nix, "SWARMBOX_TEST_HF_URL": self.hf_url, "SWARMBOX_TEST_RAM_MB": "65536",
+               "FAKE_DIR": self.tmp, "FAKE_LLAMA": models_support.write_fake(self.tmp), **extra}
+        pinned = {name: dict(m, size=len(GGUF), sha256=hashlib.sha256(GGUF).hexdigest()) for name, m in catalogue.MODELS.items()}
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.dict(catalogue.MODELS, pinned), \
+                mock.patch.object(cli.config, "PORT", int(held_port(self))), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = cli.main(list(args) or ["install"])
+        return subprocess.CompletedProcess(args, rc, out.getvalue(), err.getvalue())
+
     def nix_calls(self):
         with open(os.path.join(self.tmp, "nix.log")) as f:
             return f.read().splitlines()
@@ -116,13 +130,12 @@ class Install(unittest.TestCase):
         self.assertNotIn("--extra-substituters", call)
         self.assertIn("--max-jobs 0", call, "nothing is compiled in the box")
         self.assertEqual(self.models(), [catalogue.MODELS[catalogue.CPU_MODEL]["file"]])
-        r = subprocess.run([os.path.join(self.prefix, "bin", "swarmbox-models"), "--self-test"], capture_output=True, text=True,
-                           env={"PATH": "/usr/bin:/bin", "HOME": self.tmp, "SWARMBOX_TEST_LIB": SCRIPTS})
-        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("swarmbox-models: ok (", p.stderr, "install.sh runs the self-test")
         self.assertFalse([d for d, _, _ in os.walk(self.prefix) if d.endswith("__pycache__")], "no bytecode in the install")
 
     def test_with_a_gpu_it_installs_the_cuda_engine_from_the_cuda_cache_and_the_model_that_fits(self):
-        p = self.install(SWARMBOX_TEST_GPU_FREE_MB="14000", SWARMBOX_TEST_GPU_TOTAL_MB="16303", SWARMBOX_TEST_ARCH="x86_64")
+        gpu = {"SWARMBOX_TEST_GPU_FREE_MB": "14000", "SWARMBOX_TEST_GPU_TOTAL_MB": "16303", "SWARMBOX_TEST_ARCH": "x86_64"}
+        p = self.models_install(**gpu)
         self.assertEqual(p.returncode, 0, p.stderr)
         [call] = self.nix_calls()
         self.assertIn(engine.STORE["gpu"], call)
@@ -130,9 +143,7 @@ class Install(unittest.TestCase):
         self.assertEqual(self.models(), [catalogue.MODELS["qwen3-8b"]["file"]])
         self.assertIn("qwen3-8b on the GPU", p.stderr)
         # what Settings > Local models reads: the GPU, the engine, the catalogue with what is downloaded, no service (a free port)
-        r = subprocess.run([os.path.join(self.prefix, "bin", "swarmbox-models"), "status", "--json"], capture_output=True, text=True,
-                           env={"PATH": "/usr/bin:/bin", "HOME": self.tmp, "SWARMBOX_TEST_LIB": SCRIPTS, "SWARMBOX_TEST_GPU_FREE_MB": "14000",
-                                "SWARMBOX_TEST_GPU_TOTAL_MB": "16303", "SWARMBOX_TEST_ARCH": "x86_64", "SWARMBOX_TEST_MODELS_PORT": held_port(self)})
+        r = self.models_install("status", "--json", **gpu)
         self.assertEqual(r.returncode, 0, r.stderr)
         st = json.loads(r.stdout)
         self.assertEqual((st["device"], st["model"], st["auto"], st["gpu"]["total_mb"]), ("gpu", "qwen3-8b", "qwen3-8b", 16303))
@@ -141,11 +152,11 @@ class Install(unittest.TestCase):
 
     def test_a_gpu_engine_that_cannot_be_fetched_falls_back_to_the_cpu_under_auto_and_fails_under_gpu(self):
         gpu = {"SWARMBOX_TEST_GPU_FREE_MB": "14000", "SWARMBOX_TEST_ARCH": "x86_64"}
-        p = self.install(FAKE_NIX_FAIL="1", **gpu)
+        p = self.models_install(FAKE_NIX_FAIL="1", **gpu)
         self.assertNotEqual(p.returncode, 0)
         self.assertEqual(len(self.nix_calls()), 2, "the GPU engine, then the CPU one")
         self.assertIn("the CPU engine is used instead", p.stderr)
-        p = self.install(FAKE_NIX_FAIL="1", SWARMBOX_MODELS_DEVICE="gpu", **gpu)
+        p = self.models_install(FAKE_NIX_FAIL="1", SWARMBOX_MODELS_DEVICE="gpu", **gpu)
         self.assertNotEqual(p.returncode, 0)
         self.assertEqual(len(self.nix_calls()), 3, "gpu: no CPU try")
 
@@ -153,7 +164,7 @@ class Install(unittest.TestCase):
         m = catalogue.MODELS[catalogue.CPU_MODEL]
         with open(os.path.join(self.hf, m["repo"], "resolve", m["revision"], m["file"]), "wb") as f:
             f.write(b"X" * len(GGUF))   # the size is right, the bytes are not
-        p = self.install()
+        p = self.install()      # the whole install.sh: a fetch that fails is an install that fails
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("not the pinned file", p.stderr)
         self.assertEqual(self.models(), [], "no model and no .part")
@@ -178,6 +189,7 @@ class Prepare(unittest.TestCase):
         with open(os.path.join(ADDON, "install.sh")) as f:
             launcher = f.read().split("<< 'LAUNCHER'\n")[1].split("LAUNCHER\n")[0]
         write_exec(os.path.join(self.prefix, "bin", "swarmbox-models"), launcher)
+        write_exec(os.path.join(self.fake, "sleep"), "#!/bin/sh\nexec /bin/sleep 0.02\n")      # between two looks at the new service: 0.1 s
         write_exec(os.path.join(self.fake, "swarmbox-addon"), '#!/bin/sh\n[ "$1 $2" = "where local-models" ] && echo "%s/bin/swarmbox-models"\n'
                    % self.prefix)
         self.port = held_port(self)
@@ -209,15 +221,11 @@ class Prepare(unittest.TestCase):
         env.update(extra)
         return subprocess.run(["bash", os.path.join(ADDON, "prepare.sh")], env=env, capture_output=True, text=True, timeout=60)
 
-    def test_it_refreshes_the_library_writes_the_endpoint_and_starts_the_service_once(self):
-        with open(os.path.join(self.prefix, "lib", "swarmbox_models", "server.py"), "a") as f:
-            f.write("# old\n")
+    def test_it_writes_the_endpoint_and_starts_the_service_once(self):
+        package = os.path.join("lib", "swarmbox_models")
+        compiled(os.path.join(ADDON, package), os.path.join(self.prefix, package))
         r = self.prepare()
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("refreshed lib", r.stderr)
-        same = subprocess.run(["diff", "-rq", "-x", "__pycache__", os.path.join(ADDON, "lib"), os.path.join(self.prefix, "lib")],
-                              capture_output=True, text=True)
-        self.assertEqual(same.stdout, "")
+        self.assertEqual((r.returncode, "refreshed" in r.stderr), (0, False), r.stderr)
         with open(os.path.join(self.run_dir, "local-llm.json")) as f:
             ep = json.load(f)
         self.assertEqual(ep["url"], "http://127.0.0.1:%s/v1" % self.port)
@@ -228,11 +236,17 @@ class Prepare(unittest.TestCase):
         with open(os.path.join(self.run_dir, "local-models", "serve.pid")) as f:
             self.assertEqual(int(f.read()), first, "a running service is left alone")
 
-    def test_a_refused_setting_leaves_no_endpoint_and_says_so(self):
+    def test_it_refreshes_the_library_and_a_refused_setting_leaves_no_endpoint_and_says_so(self):
+        with open(os.path.join(self.prefix, "lib", "swarmbox_models", "server.py"), "a") as f:
+            f.write("# old\n")
         r = self.prepare(SWARMBOX_MODELS_DEVICE="tpu")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("no endpoint file", r.stderr)
         self.assertFalse(os.path.exists(os.path.join(self.run_dir, "local-llm.json")))
+        self.assertIn("refreshed lib", r.stderr)
+        same = subprocess.run(["diff", "-rq", "-x", "__pycache__", os.path.join(ADDON, "lib"), os.path.join(self.prefix, "lib")],
+                              capture_output=True, text=True)
+        self.assertEqual(same.stdout, "")
 
     def test_not_installed_means_nothing_happens(self):
         write_exec(os.path.join(self.fake, "swarmbox-addon"), "#!/bin/sh\nexit 1\n")

@@ -168,8 +168,7 @@ class Add(unittest.TestCase):
                     "SWARMBOX_TEST_GPU_FREE_MB": "none", "SWARMBOX_TEST_MODELS_PORT": str(free_port()), "SB_RUN_DIR": os.path.join(self.tmp, "run")}
 
     def cli(self, *args, **env):
-        return subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", *args], env=dict(self.env, **env), capture_output=True,
-                              text=True, timeout=60, cwd=self.tmp)
+        return models_support.run(args, dict(self.env, **env))
 
     def left(self):
         return sorted(os.listdir(os.path.join(self.prefix, "models")))

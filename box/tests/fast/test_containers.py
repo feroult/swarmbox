@@ -17,13 +17,13 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import clean_env  # noqa: E402,F401
+from run_program import run_program  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPT = os.path.join(ROOT, "container", "scripts", "swarmbox-podman.py")
 
 # The fake podman: state.json holds images, containers and volumes; df sums them. Each call is one line of log.
-FAKE = r'''#!/usr/bin/env python3
-import json, os, sys
+FAKE = '#!%s -IS\n' % sys.executable + r'''import json, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 args = sys.argv[1:]
 with open(os.path.join(here, "log"), "a") as f:
@@ -123,7 +123,7 @@ class ContainersCli(unittest.TestCase):
                     "SWARMBOX_PODMAN_PROGRAM": self.fake}
 
     def run_cli(self, *args, **extra):
-        return subprocess.run([sys.executable, SCRIPT, *args], env=dict(self.env, **extra), capture_output=True, text=True, timeout=30)
+        return run_program(SCRIPT, *args, env=dict(self.env, **extra))
 
     def calls(self):
         path = os.path.join(self.tmp, "log")
@@ -229,7 +229,7 @@ class ApiMode(unittest.TestCase):
                     "SWARMBOX_TEST_RUN_DIR": self.run_dir, "SWARMBOX_TEST_PROC": self.proc}
 
     def run_cli(self, *args):
-        return subprocess.run([sys.executable, SCRIPT, "api", *args], env=self.env, capture_output=True, text=True, timeout=30)
+        return run_program(SCRIPT, "api", *args, env=self.env)
 
     def status(self):
         r = self.run_cli("--json")
@@ -258,13 +258,14 @@ class ApiMode(unittest.TestCase):
 
     def test_a_choice_is_saved_and_the_supervisor_restarts_the_service(self):
         got = self.supervisor()
-        r = self.run_cli("always")
+        # the program as a process of its own, once; the other tests run it in this one
+        r = subprocess.run([sys.executable, SCRIPT, "api", "always"], env=self.env, capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         with open(os.path.join(self.tmp, ".config", "swarmbox", "podman.json")) as f:
             self.assertEqual(json.load(f), {"api": "always"})
         self.assertEqual(self.status()["mode"], "always")
         deadline = time.monotonic() + 10
-        while not os.path.exists(got) and time.monotonic() < deadline:
+        while not (os.path.exists(got) and os.path.getsize(got)) and time.monotonic() < deadline:
             time.sleep(0.02)
         with open(got) as f:
             self.assertEqual(f.read(), "usr1\n")

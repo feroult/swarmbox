@@ -92,24 +92,6 @@ class Base(UpBase):
         d.update(kw)
         return line(**d)
 
-    def _par(self, fn, items, max_workers=10):
-        items = list(items)
-        if len(items) <= 1 or os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            return [fn(x) for x in items]
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(max_workers, len(items))) as pool:
-            return list(pool.map(fn, items))
-
-    def _make_fp(self, conf):
-        fp = FakePodman(conf)
-        fp.__enter__()
-        self.addCleanup(fp.__exit__)
-        return fp
-
-    def _env_for_fp(self, fp, **extra):
-        e = self.env(**extra)
-        e["PATH"] = fp.env()["PATH"]
-        return e
-
     def exec_calls(self, fp=None):
         calls = (fp or self.fp).calls()
         return [c for c in calls if c[:1] == ["exec"] and {ENTRY, "swarmbox"} & set(c)]
@@ -126,27 +108,16 @@ NAME = DEFAULT_NAME
 
 class RoutingTest(Base):
     def test_every_other_word_goes_to_the_box_after_up(self):
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            for args, words in ROUTING:
-                with self.subTest(args=args):
-                    open(self.fp.log_path, "w").close()
-                    r = self.swarmbox(*args)
-                    self.assertEqual(r.returncode, 0, r.stderr)
-                    self.assertEqual((r.stdout, r.stderr), ("", ""))
-                    self.assertEqual(self.exec_calls(), [self.entry(*words)])
-                    # up came first: the lookup of the box is before the exec
-                    names = [c[0] + " " + c[1] if len(c) > 1 else c[0] for c in self.calls()]
-                    self.assertLess(names.index("container inspect"), names.index("exec -i"))
-            return
-        conf = self.conf(lookup={"stdout": self.matching_line()}, exec={})
-        items = [(args, words, self._make_fp(conf)) for args, words in ROUTING]
-        results = self._par(lambda it: (it[0], it[1], it[2], self.swarmbox(*it[0], env=self._env_for_fp(it[2]))), items)
-        for args, words, fp, r in results:
+        log, jobs = self.fp.log_path, []
+        for i, (args, _) in enumerate(ROUTING):
+            jobs += [(args, {}), "cp '%s' '%s.%d'; : > '%s'" % (log, log, i, log)]     # the calls of each, apart
+        for i, ((args, words), r) in enumerate(zip(ROUTING, self.many(*jobs))):
             with self.subTest(args=args):
-                self.assertEqual(r.returncode, 0, r.stderr)
-                self.assertEqual((r.stdout, r.stderr), ("", ""))
-                self.assertEqual(self.exec_calls(fp), [self.entry(*words)])
-                names = [c[0] + " " + c[1] if len(c) > 1 else c[0] for c in fp.calls()]
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+                self.fp.log_path = "%s.%d" % (log, i)
+                self.assertEqual(self.exec_calls(), [self.entry(*words)])
+                # up came first: the lookup of the box is before the exec
+                names = [" ".join(c[:2]) for c in self.calls()]
                 self.assertLess(names.index("container inspect"), names.index("exec -i"))
 
     def test_arguments_with_awkward_characters_reach_podman_exec_as_single_words(self):
@@ -161,19 +132,10 @@ class RoutingTest(Base):
         self.assertEqual(self.exec_calls(), [self.entry("attach", "ls", name="other")])
 
     def test_the_exit_code_of_the_box_command_is_the_exit_code_of_swarmbox(self):
-        cases = ((2, ["sh", "-c", "exit 2"]), (137, ["session"]), (130, []))
-        ml = self.matching_line()
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            for rc, args in cases:
-                with self.subTest(rc=rc):
-                    self.fp.configure(self.conf(lookup={"stdout": ml}, exec={"exit": rc}))
-                    self.assertEqual(self.swarmbox(*args).returncode, rc)
-            return
-        items = [(rc, args, self._make_fp(self.conf(lookup={"stdout": ml}, exec={"exit": rc}))) for rc, args in cases]
-        results = self._par(lambda it: (it[0], self.swarmbox(*it[1], env=self._env_for_fp(it[2])).returncode), items, max_workers=3)
-        for rc, got in results:
+        for rc, args in ((2, ["sh", "-c", "exit 2"]), (137, ["session"]), (130, [])):
             with self.subTest(rc=rc):
-                self.assertEqual(got, rc)
+                self.fp.configure(self.conf(lookup={"stdout": self.matching_line()}, exec={"exit": rc}))
+                self.assertEqual(self.swarmbox(*args).returncode, rc)
 
     def test_a_failing_up_stops_before_podman_exec(self):
         self.fp.configure(self.conf(lookup={"exit": 1, "stderr": "Error: boom\n"}))
@@ -194,8 +156,7 @@ class HostWordsTest(Base):
 
     def test_help_words_print_the_list_with_no_podman_call(self):
         words = ("help", "--help", "-h")
-        results = self._par(lambda w: (w, self.swarmbox(w)), words, max_workers=3)
-        for word, r in results:
+        for word, r in zip(words, self.many(*(([w], {}) for w in words))):
             with self.subTest(word=word):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertTrue(r.stdout.startswith("usage: swarmbox"), r.stdout)
@@ -204,8 +165,7 @@ class HostWordsTest(Base):
 
     def test_version_and_config_never_reach_the_box(self):
         argss = (["version"], ["config", "get", "NAME"], ["config", "list"], ["env", "list"], ["url"])
-        results = self._par(lambda a: (a, self.swarmbox(*a)), argss, max_workers=5)
-        for args, r in results:
+        for args, r in zip(argss, self.many(*((a, {}) for a in argss))):
             with self.subTest(args=args):
                 self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.calls(), [])
@@ -243,13 +203,16 @@ class TerminalTest(Base):
 
 
 class ShellTest(Base):
-    def test_it_runs_under_other_posix_shells_with_no_rc_file(self):
-        shells = [s for s in (shutil.which("dash"), shutil.which("bash")) if s]
-        for sh in shells:
+    def test_it_brings_the_box_up_and_enters_it_under_the_other_posix_shell_too(self):
+        # the shell that is not /bin/sh here (what does not need a box, under every shell: test_host_shells.py)
+        others = [sh for sh in map(shutil.which, ("dash", "bash")) if sh and os.path.realpath(sh) != os.path.realpath("/bin/sh")]
+        if not others:
+            self.skipTest("only one of dash and bash is here")
+        for sh in others:
             with self.subTest(sh=sh):
                 open(self.fp.log_path, "w").close()
-                args = [sh] + (["--posix"] if sh.endswith("bash") else []) + [self.helper, "ls"]
-                r = subprocess.run(args, env=self.env(), capture_output=True, text=True, input="", cwd=self.tmp)
+                r = subprocess.run([sh, *(["--posix"] if sh.endswith("bash") else []), self.helper, "ls"], env=self.env(), capture_output=True, text=True,
+                                   input="", cwd=self.tmp)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual(self.exec_calls(), [self.entry("attach", "ls")])
 

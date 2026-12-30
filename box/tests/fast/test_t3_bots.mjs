@@ -1,6 +1,6 @@
 // The threads of the bots in T3 Code: the bridge between the real bots service, over the files of an engine written by hand, and a T3 that behaves as
 // the real one (tests/support/t3).
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { definition, world } from '../support/bots/kit.mjs';
 import { assert, serve, sleep, tempDir, texts, tools, until } from '../support/t3/kit.mjs';
 
@@ -8,11 +8,12 @@ const S = () => Date.now() / 1000;
 async function begin(t, make, options) {
   const dir = tempDir(t);
   const B = await world(t, make, dir, options);
-  const W = await serve(t, dir, { bots: B.sock, home: `${dir}/home` });
+  const W = await serve(t, dir, { bots: B.sock, home: `${dir}/home`, direct: true });
   return { ...B, ...W, t3: W.t3, W };
 }
 const desk = (w) => w.t3.thread({ model: 'bot-sysop', cwd: `${w.t3.dir}/bots/Sysop` });
 
+describe('bots in T3', { concurrency: 6 }, () => {
 test('what somebody said to the bot elsewhere is in its thread, and grows as it is written', async (t) => {
   const { E, api, t3 } = await begin(t);
   const { turn_id: id } = await api.says('what runs?');
@@ -111,7 +112,7 @@ test('Stop and /clear in T3 are those of the bot', async (t) => {
 test('T3 hears of every agent in every thread; another agent chosen in a thread that is begun changes nothing, and it says so', async (t) => {
   const dir = tempDir(t);
   const B = await world(t, null, dir, { definitions: [definition('sysop', 'Zelador'), definition('other', 'Outro', { service: 'sysop' })] });
-  const { t3, bridge } = await serve(t, dir, { bots: B.sock, home: `${dir}/home` });
+  const { t3, bridge } = await serve(t, dir, { bots: B.sock, home: `${dir}/home`, direct: true });
   await until(() => bridge.models().length === 2, 'both');
   const { turn_id: id } = await B.api.says('try');
   await t3.of('try');
@@ -134,7 +135,7 @@ test('T3 hears of every agent in every thread; another agent chosen in a thread 
 test('every bot is an agent of T3 under its own name; one that fails says why', async (t) => {
   const dir = tempDir(t);
   const B = await world(t, null, dir, { definitions: [definition('sysop', 'Zelador')] });
-  const { t3, bridge } = await serve(t, dir, { bots: B.sock, home: `${dir}/home` });
+  const { t3, bridge } = await serve(t, dir, { bots: B.sock, home: `${dir}/home`, direct: true });
   assert.deepEqual(bridge.models(), [{ id: 'bot-sysop', name: 'Zelador' }]);
   const { turn_id: id } = await B.api.says('try');
   B.E.begin(id);
@@ -143,4 +144,5 @@ test('every bot is an agent of T3 under its own name; one that fails says why', 
   B.E.end(id, { state: 'failed', summary: '', error: 'no login', error_code: 'login' });
   await th.over();
   assert.match(th.reply, /It failed/);
+});
 });

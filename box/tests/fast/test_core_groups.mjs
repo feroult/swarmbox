@@ -1,7 +1,7 @@
 // The administration of the box over its API (container/core/groups): what each group reads, which program does each action and with what, and what is
 // refused before any program runs. The programs are stand-ins; the real ones have tests of their own.
 import http from 'node:http';
-import test from 'node:test';
+import { describe, test } from 'node:test';
 import { agentsBody, ask, assert, fakeTabs, fs, opening, path, programs, serve, tempDir } from '../support/core/kit.mjs';
 
 const say = (o) => `echo '${JSON.stringify(o)}'`;
@@ -22,6 +22,7 @@ async function refused(w, group, program, list) {
   assert.equal(w.p.calls(program).length, before);
 }
 
+describe('groups', { concurrency: 6 }, () => {
 test('a box without a program says so, and does not fail', async (t) => {
   const { api } = await world(t, {}, { env: { PATH: '/nowhere' } });
   for (const g of ['stacks', 'packages', 'containers', 'storage', 'models']) assert.deepEqual(await api.group(g), { available: false }, g);
@@ -367,4 +368,5 @@ test('stacks: the environment of a project from nothing: what there is, a recipe
   assert.deepEqual(w.p.calls('swarmbox-stack').slice(-3), [`init node ${at}`, 'add jq gtk+3 --no-build', 'remove jq']);
   await refused(w, 'stacks', 'swarmbox-stack', [['bad_request', 'init', '/nowhere/at/all'], ['bad_request', 'init', 'shop'], ['bad_request', 'init', at, { recipe: '--help' }],
     ['bad_request', 'add_packages', at], ['bad_request', 'add_packages', at, { packages: ['--no-build'] }], ['bad_request', 'add_packages', at, { packages: ['a b'] }]]);
+});
 });

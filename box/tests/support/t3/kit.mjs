@@ -136,9 +136,9 @@ export class FakeT3 {
 }
 
 /** The bridge between a core, a bots service (their sockets), or a side of the test, and a fake T3. `again()`: it died and another one is there. */
-export async function serve(t, dir, { core, bots, side, home, times }) {
+export async function serve(t, dir, { core, bots, side, home, times, direct = Boolean(side) }) {
   const t3 = new FakeT3(dir);
-  t3.direct = Boolean(side);
+  t3.direct = direct; // no process for the agent of each thread: test_t3_box.mjs and test_t3_fall.mjs have some with one
   const W = { t3, lines: [] };
   const log = (l) => { W.lines.push(l); if (process.env.T3_LOG) console.log("LOG", l); };
   let n = 0;

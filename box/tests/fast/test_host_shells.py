@@ -1,13 +1,11 @@
 """The `swarmbox` script under several `sh` implementations and shellcheck.
 
 The same scenario (version, config set/get/list/seed, env add/list/rm, the tunnel-token mode rule, a second box, an
-error exit) runs with each interpreter named explicitly: dash, `bash --posix`, busybox sh, bash started under the name
-`sh` (a symlink: POSIX mode, the closest thing to macOS /bin/sh available here), the system /bin/sh, and zsh in sh
-emulation. macOS /bin/sh itself and bash 3.2 are not here: those cases are reported as skipped with a tag and stay
+error exit) runs with each interpreter named explicitly: dash, `bash --posix` (what bash does under the name `sh`, the closest
+thing to macOS /bin/sh available here), busybox sh, the system /bin/sh, and zsh in sh emulation. macOS /bin/sh itself and bash 3.2 are not here: those cases are reported as skipped with a tag and stay
 [unverified]. shellcheck -s sh runs as a test and skips with a tag when it is missing.
 Run: python3 tests/fast/test_host_shells.py
 """
-import concurrent.futures
 import os
 import shutil
 import subprocess
@@ -18,13 +16,14 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
+from host_support import run_many  # noqa: E402
 
 HELPER = os.path.join(ROOT, "container", "host", "swarmbox-host")
 CANARY = "CANARY-shells-9d1e"
 
 
 def interpreters():
-    """name -> argv prefix, for each interpreter that exists here; the symlink one is created by the test."""
+    """name -> argv prefix, for each interpreter that exists here."""
     out = {}
     if shutil.which("dash"):
         out["dash"] = [shutil.which("dash")]
@@ -46,107 +45,85 @@ class Scenario(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
     def world(self, tag):
-        """A folder of its own for one interpreter (its HOME inside), so interpreters can run side by side."""
+        """A folder of its own for one interpreter (its HOME inside)."""
         d = os.path.join(self.tmp, tag)
         os.makedirs(os.path.join(d, "home"))
         return d
 
-    def runner(self, prefix, tmp):
-        env = {"PATH": os.environ["PATH"], "HOME": os.path.join(tmp, "home")}
-
-        def run(*args, extra=None, cwd=None):
-            e = dict(env)
-            e.update(extra or {})
-            return subprocess.run(prefix + [HELPER, *args], env=e, capture_output=True, text=True, input="", cwd=cwd or tmp, timeout=60)
-        return run
-
     def scenario(self, name, prefix, tmp):
-        run = self.runner(prefix, tmp)
+        env = {"PATH": os.environ["PATH"], "HOME": os.path.join(tmp, "home")}
         cfg = os.path.join(tmp, "home", ".config", "swarmbox")
-
-        def ok(p, out=None, code=0):
-            self.assertEqual(p.returncode, code, (name, p.stderr))
-            if out is not None:
-                self.assertEqual(p.stdout, out, name)
-
+        conf = os.path.join(cfg, "config")
+        other = {"SWARMBOX_NAME": "other"}
         with open(os.path.join(ROOT, "container", "host", "VERSION")) as f:
-            ok(run("version"), f.read().strip() + "\n")
-        # remote: no cloudflare-setup.py sits in the support folder (the repository folder here) (exit 3); an unknown subcommand is exit 2
-        ok(run("remote", "nope"), "", 2)
-        p = run("remote", "status")
-        ok(p, "", 3)
-        self.assertIn("the support files are missing", p.stderr)
-        ok(run("config", "get", "WEB_PORT"), "7681\n")
-        ok(run("config", "get", "WITH"), "", 1)
-        ok(run("config", "get", "NOPE"), "", 2)
-        ok(run("config", "set", "WITH", "claude,voice"))
-        ok(run("config", "set", "WORKSPACE", "/srv/a b=c"))
-        ok(run("config", "get", "WITH"), "claude,voice\n")
-        ok(run("config", "get", "WORKSPACE"), "/srv/a b=c\n")
-        ok(run("config", "get", "WITH", extra={"SWARMBOX_WITH": "x"}), "x\n")
-        p = run("config", "list")
-        ok(p)
-        self.assertIn("WITH=claude,voice\tfile\n", p.stdout)
-        self.assertEqual(len(p.stdout.splitlines()), 42)
-        ok(run("config", "set", "PORTS", "99999"), "", 2)
-        ok(run("config", "set", "PORTS", "3000,127.0.0.1:8080:80"))
-        ok(run("env", "add", "ANTHROPIC_API_KEY"))
-        ok(run("env", "add", "ANTHROPIC_API_KEY"))
-        ok(run("env", "add", "SWARMBOX_CLOUDFLARE_X"), "", 2)
-        ok(run("env", "list", extra={"ANTHROPIC_API_KEY": CANARY}), "ANTHROPIC_API_KEY\tset\n")
-        ok(run("env", "rm", "ANTHROPIC_API_KEY"))
-        ok(run("env", "list"), "")
-        # file mode and the token rule
-        self.assertEqual(oct(os.stat(os.path.join(cfg, "config")).st_mode & 0o777), "0o600")
-        with open(os.path.join(cfg, "config"), "a") as f:
-            f.write("CLOUDFLARE_TUNNEL_TOKEN=tok123\n")
-        ok(run("config", "get", "CLOUDFLARE_TUNNEL_TOKEN"), "tok123\n")
-        os.chmod(os.path.join(cfg, "config"), 0o644)
-        p = run("config", "get", "CLOUDFLARE_TUNNEL_TOKEN")
-        ok(p, "", 1)
-        self.assertIn("mode is 644", p.stderr)
-        os.chmod(os.path.join(cfg, "config"), 0o600)
-        # seed on an existing file: one notice
-        p = run("config", "seed", "--with", "other")
-        ok(p, "")
-        self.assertEqual(p.stderr.count("the installer asked for"), 1)
-        ok(run("config", "seed", "--with", "other"), "")
-        self.assertEqual(run("config", "seed", "--with", "other").stderr, "")
-        # a second box in its own folder, and a fresh seed there
-        p = run("config", "seed", "--with", "a", "--workspace", "rel", extra={"SWARMBOX_NAME": "other"}, cwd=tmp)
-        ok(p)
-        ok(run("config", "get", "WORKSPACE", extra={"SWARMBOX_NAME": "other"}), tmp + "/rel\n")
+            version = f.read().strip() + "\n"
+        # the program as it is started, once
+        p = subprocess.run([*prefix, HELPER, "version"], env=env, capture_output=True, text=True, input="", cwd=tmp, timeout=60)
+        self.assertEqual((p.returncode, p.stdout), (0, version), p.stderr)
+        # ... and the rest from one reading of it by the same shell: (arguments, environment, exit code, output, None for any), or a line of shell
+        steps = (
+            # remote: no cloudflare-setup.py sits in the support folder (the repository folder here) (exit 3); an unknown subcommand is exit 2
+            (["remote", "nope"], {}, 2, ""),
+            (["remote", "status"], {}, 3, ""),
+            (["config", "get", "WEB_PORT"], {}, 0, "7681\n"),
+            (["config", "get", "WITH"], {}, 1, ""),
+            (["config", "get", "NOPE"], {}, 2, ""),
+            (["config", "set", "WITH", "claude,voice"], {}, 0, None),
+            (["config", "set", "WORKSPACE", "/srv/a b=c"], {}, 0, None),
+            (["config", "get", "WITH"], {}, 0, "claude,voice\n"),
+            (["config", "get", "WORKSPACE"], {}, 0, "/srv/a b=c\n"),
+            (["config", "get", "WITH"], {"SWARMBOX_WITH": "x"}, 0, "x\n"),
+            (["config", "list"], {}, 0, None),
+            (["config", "set", "PORTS", "99999"], {}, 2, ""),
+            (["config", "set", "PORTS", "3000,127.0.0.1:8080:80"], {}, 0, None),
+            (["env", "add", "ANTHROPIC_API_KEY"], {}, 0, None),
+            (["env", "add", "ANTHROPIC_API_KEY"], {}, 0, None),
+            (["env", "add", "SWARMBOX_CLOUDFLARE_X"], {}, 2, ""),
+            (["env", "list"], {"ANTHROPIC_API_KEY": CANARY}, 0, "ANTHROPIC_API_KEY\tset\n"),
+            (["env", "rm", "ANTHROPIC_API_KEY"], {}, 0, None),
+            (["env", "list"], {}, 0, ""),
+            # the file mode and the token rule
+            "cp -p '%s' '%s.kept'; echo CLOUDFLARE_TUNNEL_TOKEN=tok123 >> '%s'" % (conf, conf, conf),
+            (["config", "get", "CLOUDFLARE_TUNNEL_TOKEN"], {}, 0, "tok123\n"),
+            "chmod 644 '%s'" % conf,
+            (["config", "get", "CLOUDFLARE_TUNNEL_TOKEN"], {}, 1, ""),
+            "chmod 600 '%s'" % conf,
+            # seed on an existing file: one notice
+            (["config", "seed", "--with", "other"], {}, 0, ""),
+            (["config", "seed", "--with", "other"], {}, 0, ""),
+            # a second box in its own folder, and a fresh seed there
+            (["config", "seed", "--with", "a", "--workspace", "rel"], other, 0, None),
+            (["config", "get", "WORKSPACE"], other, 0, tmp + "/rel\n"),
+        )
+        calls = [s for s in steps if not isinstance(s, str)]
+        done = run_many(HELPER, [s if isinstance(s, str) else s[:2] for s in steps], env, tmp, shell=prefix)
+        said = {}
+        for (args, extra, code, out), p in zip(calls, done):
+            self.assertEqual(p.returncode, code, (name, args, p.stderr))
+            if out is not None:
+                self.assertEqual(p.stdout, out, (name, args))
+            self.assertNotIn(CANARY, p.stdout + p.stderr)
+            said.setdefault(" ".join(args), []).append(p)
+        self.assertIn("the support files are missing", said["remote status"][0].stderr)
+        listed = said["config list"][0].stdout
+        self.assertIn("WITH=claude,voice\tfile\n", listed)
+        self.assertEqual(len(listed.splitlines()), 42)
+        self.assertEqual(oct(os.stat(conf + ".kept").st_mode & 0o777), "0o600")
+        self.assertIn("mode is 644", said["config get CLOUDFLARE_TUNNEL_TOKEN"][1].stderr)
+        first, second = said["config seed --with other"]
+        self.assertEqual((first.stderr.count("the installer asked for"), second.stderr), (1, ""))
         self.assertTrue(os.path.isfile(os.path.join(cfg, "other", "config")))
-        self.assertNotIn(CANARY, p.stdout + p.stderr)
-
 
 
 class ShellMatrix(Scenario):
     def test_matrix(self):
-        # each interpreter in its own world, all at once; a failure is reported under the subTest of its interpreter
-        shells = list(interpreters().items())
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(shells)) as pool:
-            futures = [(name, pool.submit(self.scenario, name, prefix, self.world("w%d" % i)))
-                       for i, (name, prefix) in enumerate(shells)]
         ran = []
-        for name, fut in futures:
+        for i, (name, prefix) in enumerate(interpreters().items()):
             with self.subTest(shell=name):
-                fut.result()
+                self.scenario(name, prefix, self.world("w%d" % i))
                 ran.append(name)
         for must in ("dash", "bash --posix"):
             self.assertIn(must, ran)
-
-
-class BashAsShTest(Scenario):
-    def test_bash_under_the_name_sh(self):
-        """A symlink named `sh` to bash: bash then runs in POSIX mode, as macOS's /bin/sh does (bash 3.2 there)."""
-        bash = shutil.which("bash")
-        if not bash:
-            self.skipTest("bash is not installed")
-        d = os.path.join(self.tmp, "bin")
-        os.mkdir(d)
-        os.symlink(bash, os.path.join(d, "sh"))
-        self.scenario("bash as sh", [os.path.join(d, "sh")], self.world("w"))
 
 
 class ShellcheckTest(unittest.TestCase):

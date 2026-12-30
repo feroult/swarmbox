@@ -16,6 +16,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT, WEB  # noqa: E402
+sys.path.insert(0, os.path.join(WEB, "tests", "fast"))
+from _node_runner import LEAVE, run_node_script  # noqa: E402
 from test_worktree import WorktreeCase, git, run_wt, wt  # noqa: E402
 
 HERDR = os.path.join(ROOT, "container", "web", "herdr")
@@ -344,12 +346,7 @@ const button = (text) => made.find((n) => n.tag === 'button' && n.textContent ==
 
 
 def run_node(test, body, cwd=APP):
-    home = tempfile.mkdtemp(prefix="swarmbox-test-wt-node.")
-    test.addCleanup(shutil.rmtree, home, True)
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home, "XDG_CONFIG_HOME": os.path.join(home, ".config"),
-           "XDG_DATA_HOME": os.path.join(home, ".local", "share"), "SB_RUN_DIR": home}
-    r = subprocess.run(["node", "--input-type=module", "-e", body + "\nprocess.exit(0);\n"], cwd=cwd, env=env,
-                       capture_output=True, text=True, timeout=30)
+    r = run_node_script(body + LEAVE, cwd=cwd, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 

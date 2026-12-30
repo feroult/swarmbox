@@ -2,6 +2,7 @@
 on a private path) that answers the commands HerdrBackend uses (ls, get, read, keys, run, kill, rm, connect) from a JSON state file, keeps a log of
 every call and of every text and key typed with its time, and can play a Claude Code screen (input box, busy, dialog, an Enter that is swallowed).
 No herdr-core, no network, no model: these tests run on any host."""
+import contextlib
 import fcntl
 import importlib.util
 import io
@@ -47,8 +48,9 @@ cmd = args[0] if args else ""
 
 
 def save():
-    with open(ST, "w") as f:
+    with open(ST + ".new", "w") as f:       # whole or not at all: `events` and a test read it without the lock
         json.dump(st, f)
+    os.replace(f.name, ST)
 
 
 def answer(obj, rc=0):
@@ -310,9 +312,18 @@ class FakeHc:
         return self
 
     def save(self):
-        with open(self.state_path, "w") as f:
+        with open(self.state_path + ".set", "w") as f:
             json.dump(self.state, f)
+        os.replace(f.name, self.state_path)
         return self
+
+    @contextlib.contextmanager
+    def change(self):
+        """The state, to change it while programs use this fake: what they write meanwhile is neither lost nor written over."""
+        with open(self.state_path + ".lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield self.load()
+            self.save()
 
     def load(self):
         with open(self.state_path) as f:

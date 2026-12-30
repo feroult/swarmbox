@@ -96,6 +96,26 @@ def reap_orphans(me=None):
     return len(killed), list(killed.values())
 
 
+def supervise(pid):
+    """Wait for child `pid` and collect every orphan that ends meanwhile, as PID 1 does in a box; returns its wait status. A dead orphan nobody
+    collects is still a member of its group: a program that waits for the group to be gone would wait for its whole limit."""
+    while True:
+        try:
+            got, status = os.waitpid(-1, 0)
+        except InterruptedError:
+            continue
+        if got == pid:
+            return status
+
+
+def exit_code(status):
+    if os.WIFEXITED(status):
+        return os.WEXITSTATUS(status)
+    if os.WIFSIGNALED(status):
+        return 128 + os.WTERMSIG(status)
+    return 1
+
+
 def main(argv):
     if not argv:
         print(__doc__, file=sys.stderr)
@@ -108,10 +128,11 @@ def main(argv):
     started = time.time()
     p = subprocess.Popen(argv)
     try:
-        rc = p.wait()
+        status = supervise(p.pid)
     except KeyboardInterrupt:
-        p.send_signal(signal.SIGINT)
-        rc = p.wait()
+        os.kill(p.pid, signal.SIGINT)
+        status = supervise(p.pid)
+    rc = p.returncode = exit_code(status)
     reaped, left = reap_orphans() if subreaper else (0, [])
     print("reap_run: seconds %.1f" % (time.time() - started), file=sys.stderr)
     if reaped:

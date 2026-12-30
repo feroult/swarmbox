@@ -16,6 +16,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
+sys.path.insert(0, os.path.join(ROOT, "container", "scripts"))
+import swarmbox_agents  # noqa: E402
 
 ADDON = os.path.join(ROOT, "container", "addons", "antigravity")
 INSTALL = os.path.join(ADDON, "install.sh")
@@ -228,16 +230,20 @@ class PrepareTest(unittest.TestCase):
         """what serve's step 7 runs for the addon: `swarmbox-addon prepare` (its agent/mcp.sh, then its agent/settings.json seeded)"""
         state = os.path.join(self.base, "image-state")
         os.makedirs(state, exist_ok=True)
-        e = {"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_TEST_LIB": LIB, "TMPDIR": self.base, "SWARMBOX_WITH": "antigravity",
+        e = {"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_BIN_DIR": "/nonexistent", "SWARMBOX_TEST_LIB": LIB, "TMPDIR": self.base, "SWARMBOX_WITH": "antigravity",
              "SWARMBOX_TEST_IMAGE_ADDONS": os.path.dirname(ADDON), "SWARMBOX_TEST_USER_ADDONS": os.path.join(self.base, "no-user-addons"),
              "SWARMBOX_TEST_IMAGE_STATE": state, "SWARMBOX_TEST_LOCK": os.path.join(self.base, "lock")}
         return subprocess.run(["bash", ADDON_SH, "prepare"], env=e, capture_output=True, text=True, timeout=60, cwd=self.home)
+
+    def seed(self):
+        """the step of a prepare that seeds the settings, in this process: (exit code, message). The real prepare is in test_seeds_default_settings..."""
+        return swarmbox_agents.seed_settings(ADDON, {"HOME": self.home})
 
     def read_settings(self):
         with open(self.settings, encoding="utf-8") as f:
             return json.load(f)
 
-    def test_seeds_default_settings_isolated_to_antigravity_with_mode_600(self):
+    def test_seeds_default_settings_once_with_mode_600_so_a_reset_to_agys_default_is_respected(self):
         r = self.run_prepare()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "")
@@ -251,6 +257,16 @@ class PrepareTest(unittest.TestCase):
         self.assertIs(cfg["allowNonWorkspaceAccess"], True)
         # Never touches Claude Code's folder
         self.assertFalse(os.path.exists(os.path.join(self.home, ".claude")))
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".gemini", "config", "plugins")), "no list of MCP servers: no plugin")
+        # Simulate user running `/statusline delete` or resetting colorScheme to terminal (agy removes keys matching its defaults)
+        with open(self.settings, "w", encoding="utf-8") as f:
+            json.dump({"model": "Gemini 4 Neon (High)"}, f)
+        self.assertEqual(self.seed()[0], 0)
+        self.assertEqual(self.read_settings(), {"model": "Gemini 4 Neon (High)"})
+        # Deleting the file completely re-seeds SwarmBox defaults
+        os.unlink(self.settings)
+        self.assertEqual(self.seed()[0], 0)
+        self.assertEqual(self.read_settings()["statusLine"]["command"], "/usr/local/lib/swarmbox/bin/swarmbox-statusline")
 
     def test_merges_missing_defaults_without_overwriting_existing_user_keys(self):
         os.makedirs(os.path.dirname(self.settings), exist_ok=True)
@@ -262,8 +278,7 @@ class PrepareTest(unittest.TestCase):
         }
         with open(self.settings, "w", encoding="utf-8") as f:
             json.dump(existing, f)
-        r = self.run_prepare()
-        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.seed()[0], 0)
         cfg = self.read_settings()
         self.assertEqual(cfg["colorScheme"], "dark")
         self.assertEqual(cfg["model"], "Gemini 4 Neon (High)")
@@ -272,25 +287,13 @@ class PrepareTest(unittest.TestCase):
         self.assertIs(cfg["showFeedbackSurvey"], False)
         self.assertIs(cfg["allowNonWorkspaceAccess"], True)
 
-    def test_seeds_only_once_so_user_reset_to_agy_default_is_respected(self):
-        self.assertEqual(self.run_prepare().returncode, 0)
-        # Simulate user running `/statusline delete` or resetting colorScheme to terminal (agy removes keys matching its defaults)
-        with open(self.settings, "w", encoding="utf-8") as f:
-            json.dump({"model": "Gemini 4 Neon (High)"}, f)
-        self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertEqual(self.read_settings(), {"model": "Gemini 4 Neon (High)"})
-        # Deleting the file completely re-seeds SwarmBox defaults
-        os.unlink(self.settings)
-        self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertEqual(self.read_settings()["statusLine"]["command"], "/usr/local/lib/swarmbox/bin/swarmbox-statusline")
-
     def test_broken_settings_json_is_left_untouched_and_reports_error(self):
         os.makedirs(os.path.dirname(self.settings), exist_ok=True)
         with open(self.settings, "w", encoding="utf-8") as f:
             f.write("{not valid json")
-        r = self.run_prepare()
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("not a JSON object", r.stderr)
+        rc, message = self.seed()      # what a prepare makes of it: the same test of test_addon_claude.py
+        self.assertEqual(rc, 1)
+        self.assertIn("not a JSON object", message)
         with open(self.settings, encoding="utf-8") as f:
             self.assertEqual(f.read(), "{not valid json")
 
@@ -310,6 +313,10 @@ class PrepareMcpTest(unittest.TestCase):
         with open(self.src, "w", encoding="utf-8") as f:
             f.write(text)
 
+    def run_mcp(self):
+        """agent/mcp.sh as a prepare runs it"""
+        return subprocess.run(["bash", MCP_SH], env={"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_MCP_FILE": self.src}, capture_output=True, text=True, timeout=30)
+
     def servers(self):
         with open(os.path.join(self.plugin, "mcp_config.json"), encoding="utf-8") as f:
             return json.load(f)["mcpServers"]
@@ -325,16 +332,14 @@ class PrepareMcpTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.home, ".gemini", "config", "mcp_config.json")), "the user's own file is not touched")
         # Settings are seeded once, but the servers follow the box at every start
         self.write_src(json.dumps({"mcpServers": {}}))
-        self.assertEqual(self.run_prepare().returncode, 0)
+        self.assertEqual(self.run_mcp().returncode, 0)
         self.assertEqual(self.servers(), {})
 
-    def test_no_source_writes_nothing_and_a_broken_one_keeps_the_plugin(self):
-        self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertFalse(os.path.exists(self.plugin))
+    def test_a_broken_source_keeps_the_plugin(self):
         self.write_src(json.dumps({"mcpServers": {"a": {"command": "a"}}}))
-        self.assertEqual(self.run_prepare().returncode, 0)
+        self.assertEqual(self.run_mcp().returncode, 0)
         self.write_src("{broken")
-        r = self.run_prepare()
+        r = self.run_mcp()
         self.assertEqual(r.returncode, 1)
         self.assertIn("not a usable MCP file", r.stderr)
         self.assertEqual(self.servers(), {"a": {"command": "a"}})

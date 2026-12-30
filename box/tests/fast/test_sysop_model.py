@@ -4,14 +4,18 @@ what one says, the other says.
 Run with: python3 -W error tests/fast/test_sysop_model.py"""
 import json
 import os
+import shutil
 import sys
+import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
 from sysop_world import World  # noqa: E402
 from swarmbox_sysop import mcphost, model  # noqa: E402
+from swarmbox_sysop.model import corelib  # noqa: E402
 
 DONE = {"tool": "done", "args": {"summary": "ready"}}
 SAY = {"tool": "say", "args": {"text": "looking at the tabs"}}
@@ -26,9 +30,6 @@ class Scenarios:
 
     def setUp(self):
         self.w = self.make(self.addCleanup)
-        for name, value in (("POLL", 0.005), ("SETTLED", 0.05), ("STOP_WAIT", 0.3)):       # the same code, sooner
-            self.addCleanup(setattr, model, name, getattr(model, name))
-            setattr(model, name, value)
 
     def test_a_goal_is_told_as_it_happens_and_the_next_one_goes_on_in_the_session(self):
         w = self.w
@@ -53,8 +54,22 @@ class Scenarios:
         self.assertEqual(w.sessions(), [w.model.session])
 
     def test_done_ends_the_turn_at_once_and_what_follows_it_is_counted_and_not_told(self):
-        w = self.w
-        res, evs = w.goal({"text": "I look first."}, DONE, {"text": "To sum up: all is well"}, {"sleep": 30})
+        w, turns = self.w, []
+        self.assertLess(model.AFTER_DONE, 1, "the time its answer has to reach the model")
+        self.addCleanup(setattr, model, "AFTER_DONE", model.AFTER_DONE)
+        model.AFTER_DONE = 20           # over as soon as what follows was read: the test waits for that, not for a time
+
+        class Turn(model._Turn):
+            def __init__(self, *a):
+                super().__init__(*a)
+                turns.append(self)
+        self.addCleanup(setattr, model, "_Turn", model._Turn)
+        model._Turn = Turn
+
+        def meanwhile():
+            if turns[0].chars > 10:
+                model.AFTER_DONE = 0
+        res, evs = w.goal({"text": "I look first."}, DONE, {"text": "To sum up: all is well"}, {"sleep": 30}, meanwhile=meanwhile)
         self.assertEqual((res.outcome, res.summary), ("done", "ready"), res.error)
         self.assertEqual([e["text"] for e in of(evs, "text")], ["I look first."])
         self.assertGreater(res.after_done, 10)
@@ -74,16 +89,6 @@ class Scenarios:
         session = w.model.session
         self.assertEqual(w.goal(DONE)[0].outcome, "done")
         self.assertEqual((w.model.session, w.sessions()), (session, [session]))
-
-    def test_the_time_of_a_goal_is_up(self):
-        late = [0.0]
-        started = os.path.join(self.w.dir, "started")
-
-        def meanwhile():
-            late[0] = 100.0 if os.path.exists(started) else 0.0
-        res, _ = self.w.goal({"text": "I begin."}, {"touch": started}, {"sleep": 60}, clock=lambda: time.time() + late[0], meanwhile=meanwhile)
-        self.assertEqual((res.outcome, model.error_fields(res.error)), ("failed", {"code": "brain_timeout"}))
-        self.assertEqual(res.summary, "I begin.")
 
     def test_each_way_to_fail_has_its_words_and_the_goal_after_it_runs(self):
         w = self.w
@@ -141,7 +146,61 @@ class Scenarios:
 
 
 class OnTheFake(Scenarios, unittest.TestCase):
-    pass
+    def test_the_time_of_a_goal_is_up(self):
+        # on the fake alone: the engine is asked to stop the turn as in the scenario of a stop
+        late = [0.0]
+        started = os.path.join(self.w.dir, "started")
+
+        def meanwhile():
+            late[0] = 100.0 if os.path.exists(started) else 0.0
+        res, _ = self.w.goal({"text": "I begin."}, {"touch": started}, {"sleep": 60}, clock=lambda: time.time() + late[0], meanwhile=meanwhile)
+        self.assertEqual((res.outcome, model.error_fields(res.error)), ("failed", {"code": "brain_timeout"}))
+        self.assertEqual(res.summary, "I begin.")
+
+
+class WhenTheCoreIsAway(unittest.TestCase):
+    """What a goal does with each answer of the core, one step at a time: no process, no wait."""
+
+    def setUp(self):
+        self.asked = []
+        self.m = model.Model(os.path.join(tempfile.mkdtemp(), "kept.json"), "main", core=self)
+        self.addCleanup(shutil.rmtree, os.path.dirname(self.m.kept))
+        self.turn = model._Turn(mock.Mock(), os.path.join(os.path.dirname(self.m.kept), "done.json"))
+        self.over = mock.Mock(is_set=lambda: False)
+
+    def call(self, method, where, body=None, timeout=None):
+        self.asked.append((method, where))
+        self.assertLess(len(self.asked), 100, "it asks for ever")
+        o = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(o, Exception):
+            raise o
+        return o
+
+    def test_a_message_is_sent_again_while_the_core_is_away_and_not_for_ever(self):
+        away = corelib.CoreError("unavailable", "away")
+        self.answers = [away, away, {}]
+        self.m._send("s1", self.turn, {}, self.over)
+        self.assertEqual((len(self.asked), self.turn.error), (3, ""))
+        self.answers, self.asked = [away], []
+        with mock.patch.object(model, "GIVE_UP", 0):
+            self.m._send("s1", self.turn, {}, self.over)
+        self.assertEqual((len(self.asked), self.turn.error), (1, "away"))
+
+    def test_a_turn_is_not_over_before_its_message_is_sent(self):
+        self.answers, self.turn.news, self.turn.error = [{"state": "idle"}], 0.0, "an old one"
+        self.assertIsNone(self.m._over("s1", self.turn, None))
+        self.assertEqual(self.asked, [])
+        self.assertEqual(self.m._over("s1", self.turn, "stopped"), {"state": "idle"}, "one that was stopped is")
+        self.turn.sent = True
+        self.assertEqual(self.m._over("s1", self.turn, None), {"state": "idle"})
+
+    def test_only_a_conversation_that_cannot_go_on_is_closed_by_an_error(self):
+        self.turn.taken = True
+        for words, kept in (("API Error: 500", True), ("No conversation found with session ID x", False)):
+            self.m.keep({"session": "s1"})
+            self.m.core = mock.Mock()
+            r = self.m._result({"cmd": "claude"}, self.turn, {"state": "idle", "problem": {"message": words}}, None, None, 60)
+            self.assertEqual((r.outcome, self.m.session is not None), ("failed", kept), words)
 
 
 class Words(unittest.TestCase):

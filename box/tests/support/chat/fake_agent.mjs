@@ -8,6 +8,14 @@ import path from 'node:path';
 
 const dir = process.env.FAKE_AGENT_DIR;
 if (fs.existsSync(path.join(dir, 'broken'))) { console.error('it is broken today'); process.exit(3); }
+const holdFile = process.env.SWARMBOX_TEST_FAKE_HOLD_FILE || path.join(dir, 'hold');
+const msOf = (keys, def) => {
+  for (const k of keys) if (process.env[k] !== undefined && process.env[k] !== '') return Number(process.env[k]);
+  return def;
+};
+const slowMs = msOf(['SWARMBOX_TEST_FAKE_SLOW_MS', 'SWARMBOX_FAKE_SLOW_MS'], 25);
+const tourStepMs = msOf(['SWARMBOX_TEST_FAKE_TOUR_MS', 'SWARMBOX_FAKE_TOUR_MS'], 30);
+const tourWordMs = msOf(['SWARMBOX_TEST_FAKE_TOUR_WORD_MS', 'SWARMBOX_FAKE_TOUR_WORD_MS', 'SWARMBOX_TEST_FAKE_TOUR_MS', 'SWARMBOX_FAKE_TOUR_MS'], 8);
 const say = (o) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...o })}\n`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let sid = '';
@@ -84,7 +92,13 @@ async function prompt(id, p) {
   let stopReason = 'end_turn';
   const from = stops;
   if (/^slow/.test(said)) {
-    for (let i = 1; i <= (/^slower/.test(said) ? 1200 : 40) && stops === from; i++) { text(`${i} `, m); await sleep(25); }
+    const isSlower = /^slower/.test(said);
+    for (let i = 1; i <= (isSlower ? 1200 : 40) && stops === from; i++) {
+      text(`${i} `, m);
+      if (i === 3) while (stops === from && fs.existsSync(holdFile)) await sleep(5);
+      const wait = isSlower ? (i < 3 ? 0 : Math.min(slowMs || 10, 10)) : slowMs;
+      if (wait > 0) await sleep(wait);
+    }
     if (stops !== from) stopReason = 'cancelled'; else text('the end', m);
   } else if (/^ask/.test(said)) {
     const toolCall = { toolCallId: `t${m}`, name: 'run', kind: 'execute', title: 'make it', status: 'pending' };
@@ -109,7 +123,8 @@ async function prompt(id, p) {
     const step = async (o, out) => {
       const id = `s${k += 1}-${m}`;
       update({ sessionUpdate: 'tool_call', toolCallId: id, status: 'in_progress', ...o });
-      await sleep(/^work/.test(said) ? 5 : 30);
+      const wait = /^work/.test(said) ? 5 : tourStepMs;
+      if (wait > 0) await sleep(wait);
       update({ sessionUpdate: 'tool_call_update', toolCallId: id, status: o.bad ? 'failed' : 'completed', content: [].concat(out) });
     };
     const said1 = (t) => ({ type: 'content', content: { type: 'text', text: t } });
@@ -122,7 +137,7 @@ async function prompt(id, p) {
     await step({ name: 'edit', kind: 'edit', title: 'src/api.py' }, { type: 'diff', path: `${process.cwd()}/src/api.py`, oldText: 'def get(self, key):\n    return self.rows[key]\n', newText: 'def get(self, key):\n    row = self.rows.get(key)\n    if row is None:\n        raise NotFound(key)\n    return row\n' });
     await step({ name: 'run', kind: 'execute', title: 'python3 -m pytest -q', rawInput: { command: 'python3 -m pytest -q' } }, said1('14 passed in 0.42s'));
     update({ sessionUpdate: 'plan', entries: [{ content: 'Fix the lookup', status: 'completed', priority: 'high' }, { content: 'Update the changelog', status: 'in_progress', priority: 'low' }] });
-    for (const w of 'The endpoint now answers **404** for a key that is not there.\n\n- `src/api.py` raises `NotFound`\n- the handler turns it into a response\n  - with the key in the message\n\n```python\ndef get(self, key):\n    return self.rows.get(key)\n```\n\n| case | before | after |\n| --- | --- | --- |\n| known key | 200 | 200 |\n| unknown key | 500 | 404 |\n\nAll **14 tests** pass.'.match(/\S+\s*/g)) { text(w, m); await sleep(8); }
+    for (const w of 'The endpoint now answers **404** for a key that is not there.\n\n- `src/api.py` raises `NotFound`\n- the handler turns it into a response\n  - with the key in the message\n\n```python\ndef get(self, key):\n    return self.rows.get(key)\n```\n\n| case | before | after |\n| --- | --- | --- |\n| known key | 200 | 200 |\n| unknown key | 500 | 404 |\n\nAll **14 tests** pass.'.match(/\S+\s*/g)) { text(w, m); if (tourWordMs > 0) await sleep(tourWordMs); }
     }
   } else if (/^many/.test(said)) {
     for (let i = 1; i <= Number(said.slice(5)); i++) text(`Answer ${i}: ${'some words of it '.repeat(6)}`, `${m}-${i}`);

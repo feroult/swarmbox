@@ -14,6 +14,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -184,13 +185,13 @@ class Base(unittest.TestCase):
 
 
 class Usage(Base):
-    def stack(self, *args):   # the real entry point, as a child process
+    def process(self, *args):   # the real entry point, as a child process
         return subprocess.run([sys.executable, SCRIPT] + list(args), cwd=self.proj, env=self.env(), capture_output=True, text=True,
                               timeout=TIMEOUT, stdin=subprocess.DEVNULL)
 
     def test_no_command_and_an_unknown_one_are_usage_errors(self):
         self.assertEqual(self.stack().returncode, 2)
-        r = self.stack("frobnicate")
+        r = self.process("frobnicate")
         self.assertEqual(r.returncode, 2)
         self.assertIn("unknown command", r.stderr)
 
@@ -768,51 +769,63 @@ class Gc(Base):
         self.assertEqual(self.stack("gc").returncode, 3)
 
 
-# A nix for `global`: the profile is a JSON file beside the profile link (FAKE_PKGS says which package has which version at which
-# revision; a package it does not name does not build), and every call is logged.
-FAKE_GLOBAL_NIX = r'''#!PYTHON
-import json, os, re, sys
-a = sys.argv[1:]
-open(os.environ["FAKE_LOG"], "a").write("nix " + " ".join(a) + "\n")
-pkgs = json.loads(os.environ["FAKE_PKGS"])
-def parse(args):
-    """[(rev, attr, comps)] of the installables of a build or an add"""
-    if "--expr" in args:
-        e = args[args.index("--expr") + 1]
-        rev, attr = re.search(r'nixpkgs/([0-9a-f]{40})".*?in p\.(\S+)\.withExtraComponents', e).groups()
-        return [(rev, attr, re.findall(r'"([^"]+)"', e.split("[", 1)[1]))]
-    return [(re.match(r"github:NixOS/nixpkgs/([0-9a-f]{40})#(.+)$", x).groups() + ([],)) for x in args if x.startswith("github:")]
-def prof():
+def global_nix(a, env):
+    """A nix for `global`, in this process ((exit code, what it prints)): the profile is a JSON file beside the profile link (FAKE_PKGS says which package
+    has which version at which revision; a package it does not name does not build), and every call is logged."""
+    with open(env["FAKE_LOG"], "a") as f:
+        f.write("nix " + " ".join(a) + "\n")
+    pkgs = json.loads(env["FAKE_PKGS"])
+
+    def parse():
+        """[(rev, attr, comps)] of the installables of a build or an add"""
+        if "--expr" in a:
+            e = a[a.index("--expr") + 1]
+            rev, attr = re.search(r'nixpkgs/([0-9a-f]{40})".*?in p\.(\S+)\.withExtraComponents', e).groups()
+            return [(rev, attr, re.findall(r'"([^"]+)"', e.split("[", 1)[1]))]
+        return [(re.match(r"github:NixOS/nixpkgs/([0-9a-f]{40})#(.+)$", x).groups() + ([],)) for x in a if x.startswith("github:")]
+    if a[0] == "build":
+        return (0 if all(attr in pkgs.get(rev, {}) for rev, attr, _ in parse()) else 1), ""
     p = a[a.index("--profile") + 1]
-    try:
-        return p, json.load(open(p + ".fake.json"))
-    except OSError:
-        return p, {}
-def save(p, elems):
-    json.dump(elems, open(p + ".fake.json", "w"))
+    elems = {}
+    if os.path.exists(p + ".fake.json"):
+        with open(p + ".fake.json") as f:
+            elems = json.load(f)
+    if a[:2] == ["profile", "list"]:
+        return 0, json.dumps({"version": 3, "elements": elems})
+    if a[:2] == ["profile", "wipe-history"]:
+        return 0, ""
+    if a[:2] == ["profile", "add"]:
+        for rev, attr, comps in parse():
+            e = {"storePaths": ["/nix/store/%s-%s-%s" % ("a" * 32, attr.split(".")[-1], pkgs[rev][attr])]}
+            if not comps:
+                e.update(attrPath="legacyPackages.x86_64-linux." + attr, originalUrl="github:NixOS/nixpkgs/" + rev)
+            elems[attr.split(".")[-1]] = e
+    elif a[:2] == ["profile", "remove"]:
+        for n in a[4:]:
+            elems.pop(n)
+    else:
+        raise AssertionError("a nix call this fake does not know: %r" % (a,))
+    with open(p + ".fake.json", "w") as f:
+        json.dump(elems, f)
     n = len([f for f in os.listdir(os.path.dirname(p)) if f.endswith("-link")]) + 1
     os.makedirs("%s-%d-link" % (p, n))
     if os.path.lexists(p):
         os.unlink(p)
     os.symlink(os.path.basename(p) + "-%d-link" % n, p)
-if a[0] == "build":
-    sys.exit(0 if all(attr in pkgs.get(rev, {}) for rev, attr, _ in parse(a)) else 1)
-if a[:2] == ["profile", "list"]:
-    print(json.dumps({"version": 3, "elements": prof()[1]}))
-elif a[:2] == ["profile", "add"]:
-    p, elems = prof()
-    for rev, attr, comps in parse(a):
-        e = {"storePaths": ["/nix/store/%s-%s-%s" % ("a" * 32, attr.split(".")[-1], pkgs[rev][attr])]}
-        if not comps:
-            e.update(attrPath="legacyPackages.x86_64-linux." + attr, originalUrl="github:NixOS/nixpkgs/" + rev)
-        elems[attr.split(".")[-1]] = e
-    save(p, elems)
-elif a[:2] == ["profile", "remove"]:
-    p, elems = prof()
-    for n in a[4:]:
-        elems.pop(n)
-    save(p, elems)
-'''
+    return 0, ""
+
+
+REAL_RUN = subprocess.run
+
+
+def run_with_global_nix(argv, *args, **kw):
+    """subprocess.run whose `nix` is global_nix (that the script starts a real program of its profile is seen by the Init, AddRemove and Gc tests)"""
+    if argv[0] != "nix":
+        return REAL_RUN(argv, *args, **kw)
+    rc, out = global_nix(list(argv[1:]), kw["env"])
+    return subprocess.CompletedProcess(argv, rc, out if kw.get("stdout") else None, "" if kw.get("stderr") else None)
+
+
 REV1, REV2 = "1" * 40, "2" * 40
 
 
@@ -826,7 +839,6 @@ class Global(Base):
     def setUp(self):
         super().setUp()
         self.set_up_fakes()
-        write(os.path.join(self.profile, "bin", "nix"), FAKE_GLOBAL_NIX.replace("PYTHON", sys.executable), 0o755)
         self.channel = os.path.join(self.tmp, "channel")
         self.glob = os.path.join(self.nix, "var", "swarmbox", "global")
         self.pkgs = {REV1: {"hello": "2.12", "google-cloud-sdk": "594.0.0", "jq": "1.8.2"},
@@ -854,8 +866,9 @@ class Global(Base):
             f.write(BROTLI[text])
 
     def g(self, *args):
-        return self.stack("global", *args, SWARMBOX_STACK_CHANNEL="file://" + self.channel, FAKE_PKGS=json.dumps(self.pkgs),
-                          PATH="%s:/usr/bin:/bin" % os.path.dirname(shutil.which("node")))
+        with mock.patch.object(subprocess, "run", run_with_global_nix):
+            return self.stack("global", *args, SWARMBOX_STACK_CHANNEL="file://" + self.channel, FAKE_PKGS=json.dumps(self.pkgs),
+                              PATH="%s:/usr/bin:/bin" % os.path.dirname(shutil.which("node")))
 
     def listed(self):
         r = self.g("list", "--json")

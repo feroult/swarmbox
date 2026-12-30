@@ -1,7 +1,7 @@
 // The screens as they change (box-v1, channel `screens`; container/core/screens.mjs) and what a list draws beside a session: what was asked and answered,
 // its repository, a shell that loads its programs, who put it in front; how an agent is allowed or denied; the agents of the box. The terminals are in memory.
 import { execFileSync } from 'node:child_process';
-import test from 'node:test';
+import { describe, test } from 'node:test';
 import { AUTHOR, agentsIn, ask, assert, fakeTabs, fs, opening, path, say, serve, sleep, tempDir, until } from '../support/core/kit.mjs';
 import { uuidOf } from '../../container/api/ids.mjs';
 import { Screens } from '../../container/core/screens.mjs';
@@ -16,8 +16,7 @@ const PLAIN = { id: 'plain', label: 'Plain', installed: false, addon: 'plain', h
 async function world(t, { agents = [DEMO, PLAIN], ...more } = {}) {
   const dir = fs.realpathSync(tempDir(t));
   const tabs = fakeTabs();
-  for (const a of agents) a.dir = path.join(dir, 'addons', a.id, 'agent');
-  const bin = agentsIn(dir, agents);
+  const bin = agentsIn(dir, agents.map((a) => ({ ...a, dir: path.join(dir, 'addons', a.id, 'agent') })));
   const start = () => serve(t, dir, { tabs, env: { SWARMBOX_AGENTS_CMD: bin }, ...more });
   const s = await start();
   return { ...s, dir, tabs, start, open: async (o = {}) => (await s.api.post('/v1/sessions', opening({ view: 'terminal', ...o }))).session };
@@ -43,6 +42,7 @@ async function follow(t, w) {
   return l;
 }
 
+describe('screens', { concurrency: 6 }, () => {
 test('who follows gets all of them once, then only what changed and what is gone', async (t) => {
   const w = await world(t);
   const [a, b] = [await w.open({ title: 'Till' }), await w.open({ agent: null })];
@@ -158,8 +158,9 @@ test('an agent is allowed or denied with the keys it names, and one that names n
 
 test('the agents of the box, with what the start still brings and only an icon that is a drawing', async (t) => {
   const w = await world(t);
-  fs.mkdirSync(DEMO.dir, { recursive: true });
-  fs.writeFileSync(path.join(DEMO.dir, 'icon.svg'), '<svg viewBox="0 0 1 1"></svg>\n');
+  const demoDir = path.join(w.dir, 'addons/demo/agent');
+  fs.mkdirSync(demoDir, { recursive: true });
+  fs.writeFileSync(path.join(demoDir, 'icon.svg'), '<svg viewBox="0 0 1 1"></svg>\n');
   const read = () => w.api.group('agents');
   const [demo, plain] = (await read()).agents;
   assert.deepEqual(demo, {
@@ -168,7 +169,7 @@ test('the agents of the box, with what the start still brings and only an icon t
   });
   assert.deepEqual([plain.offered, plain.coming, plain.answers, (await read()).default, (await read()).shells], [false, null, false, 'demo', ['bash', 'sh']]);
   fs.writeFileSync(path.join(w.dir, 'run/addons.json'), JSON.stringify({ addons: [{ name: 'plain', state: 'installing' }, { name: 'demo', state: 'failed' }] }));
-  fs.writeFileSync(path.join(DEMO.dir, 'icon.svg'), '<svg onload="x()"></svg>');
+  fs.writeFileSync(path.join(demoDir, 'icon.svg'), '<svg onload="x()"></svg>');
   const after = (await read()).agents;
   assert.deepEqual(after.map((a) => [a.coming, a.offered, a.icon_svg]), [[null, true, ''], ['installing', true, '']]);
 });
@@ -326,4 +327,5 @@ test('who comes back is told what changed and what went since, once each, or all
   const last = await see([a]);
   await see([]);
   assert.deepEqual(brief(s.since(last)), [false, false, [], ['t0']]);
+});
 });

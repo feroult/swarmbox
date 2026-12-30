@@ -36,7 +36,7 @@ class Base(unittest.TestCase):
         os.makedirs(self.user)
 
     def env(self, **extra):
-        e = {"PATH": "/usr/bin:/bin", "HOME": self.base, "SWARMBOX_TEST_LIB": LIB,
+        e = {"PATH": "/usr/bin:/bin", "HOME": self.base, "SWARMBOX_BIN_DIR": "/nonexistent", "SWARMBOX_TEST_LIB": LIB,
              "SWARMBOX_TEST_IMAGE_ADDONS": self.image, "SWARMBOX_TEST_IMAGE_SHIMS": self.ishims,
              "SWARMBOX_TEST_USER_ADDONS": self.user, "SWARMBOX_TEST_USER_SHIMS": self.ushims,
              "SWARMBOX_TEST_HOST_DIR": self.host}

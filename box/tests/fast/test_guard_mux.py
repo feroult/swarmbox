@@ -45,7 +45,7 @@ def scan_container(files):
     for rel, text in sorted(files.items()):
         if text is None or not rel.startswith(("container/", "web/")):
             continue
-        if rel.endswith(".md") or rel.startswith("container/host/"):
+        if rel.endswith(".md") or rel.startswith("container/host/") or not ("tmux" in text or "ttyd" in text):      # every pattern has one of the two
             continue
         for n, code in _code_lines(rel, text):
             for why, rx in PATTERNS:

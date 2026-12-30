@@ -9,7 +9,10 @@ fake HerdrClient and SWARMBOX_TEST_USAGE_BIN pointing at the real script. Nothin
 
 Run: python3 tests/fast/test_usage.py
 """
+import contextlib
 import http.server
+import importlib.util
+import io
 import json
 import os
 import shutil
@@ -21,6 +24,7 @@ import threading
 import unittest
 import urllib.parse
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT, WEB  # noqa: E402
@@ -97,9 +101,33 @@ class UsageCli(unittest.TestCase):
         with open(path, "w") as f:
             f.write("\n".join(lines) + "\n")
 
-    def run_cli(self, *args, code=0, env=None):
+    _program = None
+
+    @classmethod
+    def program(cls):
+        if UsageCli._program is None:
+            spec = importlib.util.spec_from_file_location("swarmbox_usage_program", CLI)
+            UsageCli._program = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(UsageCli._program)
+        return UsageCli._program
+
+    def run_cli(self, *args, code=0, env=None, process=False):
+        """swarmbox-usage ARGS: its main in this process, or the program itself."""
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.home, "SWARMBOX_USAGE_CATALOG": "off", **(env or {})}
-        p = subprocess.run([sys.executable, CLI, *args], env=env, capture_output=True, text=True, timeout=30)
+        if process:
+            p = subprocess.run([sys.executable, CLI, *args], env=env, capture_output=True, text=True, timeout=30)
+        else:
+            m, out, err, opened = self.program(), io.StringIO(), io.StringIO(), []
+            real = m.open_ledger
+            with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                    mock.patch.object(m, "open_ledger", lambda path: opened.append(real(path)) or opened[-1]):
+                try:
+                    rc = m.main(list(args))
+                except SystemExit as e:
+                    rc = e.code
+            for con in opened:          # the program leaves it to its end
+                con.close()
+            p = subprocess.CompletedProcess(args, rc, out.getvalue(), err.getvalue())
         self.assertEqual(p.returncode, code, p.stderr)
         return json.loads(p.stdout) if "--json" in args else p
 
@@ -158,7 +186,7 @@ class UsageCli(unittest.TestCase):
             def log_message(self, *_a):
                 pass
         srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         t.start()
         self.addCleanup(t.join, 5)
         self.addCleanup(srv.server_close)
@@ -300,7 +328,7 @@ class UsageCli(unittest.TestCase):
         recent = self.run_cli("--json", "--since", "7d")["rows"]
         self.assertEqual([r["worktree"] for r in recent], ["shop/sb-wt-aaaa"])
         self.assertIn("TOTAL", self.run_cli("--since", "2019-06-01").stdout)
-        self.assertIn("--since", self.run_cli("--since", "yesterday", code=2).stderr)
+        self.assertIn("--since", self.run_cli("--since", "yesterday", code=2, process=True).stderr)
 
     def test_the_timeline_sums_each_utc_hour_per_group_and_leaves_out_what_has_no_time(self):
         self.write(".claude/projects/p/s1.jsonl", [
@@ -319,7 +347,7 @@ class UsageCli(unittest.TestCase):
         self.assertNotIn("timeline", self.run_cli("--json"))
 
     def test_nothing_to_read(self):
-        self.assertIn("No agent usage found", self.run_cli().stdout)
+        self.assertIn("No agent usage found", self.run_cli(process=True).stdout)
         self.assertEqual(self.run_cli("--json")["rows"], [])
 
     def test_the_ledger_keeps_what_an_agent_deleted_and_reads_a_transcript_again_only_when_it_changed(self):
@@ -423,16 +451,45 @@ class UsageCli(unittest.TestCase):
 PUBLIC = WEB
 
 
+class Page:
+    """web/usage.js in one node for all its tests: each line it reads is the body of a test, which says one JSON with console.log."""
+    MAIN = """const m = await import('./usage.js'), th = await import('./app/themes.js');
+const Body = (async () => {}).constructor;
+for await (const line of (await import('node:readline')).createInterface({ input: process.stdin })) {
+  let said = null;
+  try { await new Body('m', 'th', 'console', JSON.parse(line))(m, th, { log: (x) => { said = x; } }); console.log(JSON.stringify({ said })); }
+  catch (e) { console.log(JSON.stringify({ error: String(e.stack) })); }
+}"""
+
+    def __init__(self):
+        self.p = subprocess.Popen(["node", "--input-type=module", "-e", self.MAIN], cwd=PUBLIC, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                  env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "TZ": "UTC"})
+
+    def run(self, body):
+        self.p.stdin.write(json.dumps(body) + "\n")
+        self.p.stdin.flush()
+        return json.loads(self.p.stdout.readline() or '{"error": "node ended"}')
+
+    def close(self):
+        self.p.stdin.close()
+        self.p.wait(10)
+        self.p.stdout.close()
+
+
 def page_js(test, body):
-    p = subprocess.run(["node", "--input-type=module", "-e", "const m = await import('./usage.js');\n" + body], cwd=PUBLIC,
-                       capture_output=True, text=True, timeout=30, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "TZ": "UTC"})
-    test.assertEqual(p.returncode, 0, p.stderr)
-    return json.loads(p.stdout)
+    got = test.page.run(body)
+    test.assertNotIn("error", got)
+    return json.loads(got["said"])
 
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class UsagePage(unittest.TestCase):
     """web/usage.js: the numbers it shows and how it reshapes the report (the page itself is not drawn here)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.page = Page()
+        cls.addClassCleanup(cls.page.close)
 
     def test_tokens_dollars_and_changes_read_short_and_a_cost_without_a_price_is_a_dash(self):
         got = page_js(self, "console.log(JSON.stringify([m.formatTokens(5.51e9), m.formatTokens(516679), m.formatTokens(312), "
@@ -525,7 +582,7 @@ console.log(JSON.stringify(['24h', '7d', '30d', ''].map((s) => m.emptyHint(data,
                          [("30d", "swarmbox usage --since 7d"), ("", "swarmbox usage --since 30d"), (None, "swarmbox usage")])
 
     def test_the_page_takes_the_studio_s_theme_and_an_unknown_one_is_the_default(self):
-        got = page_js(self, "const th = await import('./app/themes.js'); console.log(JSON.stringify([m.themeOf('nord').css['--bg'] === th.THEMES.nord.css['--bg'],"
+        got = page_js(self, "console.log(JSON.stringify([m.themeOf('nord').css['--bg'] === th.THEMES.nord.css['--bg'],"
                             " m.themeOf('nord').key, m.themeOf('nope').key]))")
         self.assertEqual(got, [True, "nord", "catppuccin"])
 

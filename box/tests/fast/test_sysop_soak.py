@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import unittest
 import warnings
 from unittest import mock
@@ -285,10 +286,20 @@ class GoalClock(tss.Base):
     def test_the_time_budget_of_a_goal_is_not_stretched_by_a_wall_clock_that_jumps_back(self):
         self.script([{"sleep": 30}])
         real, offset = time.time, [0.0]
-        self.start(max_seconds=0.5, clock=lambda: real() + offset[0])
+        ahead = [0.0]
+        mono = types.SimpleNamespace(**{k: getattr(time, k) for k in dir(time) if not k.startswith("_")})
+        mono.monotonic = lambda: time.monotonic() + ahead[0]
+        self.addCleanup(setattr, model, "time", model.time)
+        model.time = mono              # the monotonic clock of the goal, which the test puts forward
+        self.start(max_seconds=60, clock=lambda: real() + offset[0])
         gid = self.goal("long")
         self.assertTrue(ss.wait_for(lambda: os.path.exists(self.logf), 10))
+        looked, poll = threading.Event(), self.svc.poll_stop
+        self.svc.poll_stop = lambda *a, **k: (looked.set(), poll(*a, **k))[1]
+        self.assertTrue(looked.wait(10))      # the goal has read both clocks: the model may hear it before that
         offset[0] = -3600.0
+        self.assertFalse(ss.wait_for(lambda: self.state(gid)["state"] in tss.TERMINAL, 0.02), "its budget is not spent")
+        ahead[0] = 62.0
         t0 = time.monotonic()
         self.assertIn("time budget", self.wait_state(gid)["error"])
         self.assertLess(time.monotonic() - t0, 8, "it ran on after its budget because the clock went back")
@@ -308,9 +319,7 @@ class Words(unittest.TestCase):
 
 class StatusWords(unittest.TestCase):
     def status(self, e):
-        env = dict(os.environ, **e.env)
-        env["PYTHONPATH"] = ss.LIB
-        return subprocess.run([sys.executable, "-B", "-m", "swarmbox_sysop", "status"], env=env, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+        return subprocess.CompletedProcess("status", *ss.run_cli(dict(os.environ, **e.env), "status"))
 
     def test_status_says_what_to_do_when_the_service_is_down_and_when_the_watcher_gave_up(self):
         e = ss.Env()

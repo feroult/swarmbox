@@ -21,6 +21,7 @@ DOC = os.path.join(ROOT, "docs", "sysop.md")
 sys.path.insert(0, LIB)
 
 from swarmbox_sysop import config  # noqa: E402
+from sysop_support import run_cli  # noqa: E402
 
 WORDS = ("--help", "-h", "help", "--bogus")
 
@@ -33,8 +34,11 @@ class Help(unittest.TestCase):
                "XDG_STATE_HOME": os.path.join(tmp, "state"), "SB_RUN_DIR": os.path.join(tmp, "run"),
                "SB_STATE_DIR": os.path.join(tmp, "state")}
         for word in WORDS:
-            r = subprocess.run([sys.executable, "-B", "-m", "swarmbox_sysop", word], env=env, cwd=tmp, capture_output=True, text=True,
-                               stdin=subprocess.DEVNULL, timeout=30)
+            if word == "--help":       # one of them as the program itself
+                r = subprocess.run([sys.executable, "-B", "-m", "swarmbox_sysop", word], env=env, cwd=tmp, capture_output=True, text=True,
+                                   stdin=subprocess.DEVNULL, timeout=30)
+            else:
+                r = subprocess.CompletedProcess(word, *run_cli(env, word))
             with self.subTest(word=word):
                 if word != "--bogus":
                     self.assertEqual((r.returncode, r.stderr), (0, ""))

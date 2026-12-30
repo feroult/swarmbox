@@ -18,6 +18,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import clean_env  # noqa: E402,F401
+from run_program import run_program  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPT = os.path.join(ROOT, "container", "scripts", "swarmbox-disk.py")
@@ -69,92 +70,22 @@ class DiskBase(unittest.TestCase):
         ])
 
     def _write_fakes(self):
-        write_exec(self.podman_bin, r'''#!/usr/bin/env python3
-import json, os, sys
-log = os.environ["FAKE_CALLS_LOG"]
-with open(log, "a") as f:
-    f.write("podman " + " ".join(sys.argv[1:]) + "\n")
-st_path = os.environ["FAKE_PODMAN_STATE"]
-st = json.load(open(st_path))
-if sys.argv[1:] == ["status", "--json"]:
-    print(json.dumps(st))
-    sys.exit(0)
-if sys.argv[1:2] == ["prune"]:
-    what = sys.argv[2]
-    if what == "all":
-        sp = st["space"]
-        sp["images"]["size"] -= sp["images"]["reclaimable"]
-        sp["images"]["reclaimable"] = 0
-        sp["containers"]["size"] -= sp["containers"]["reclaimable"]
-        sp["containers"]["reclaimable"] = 0
-        json.dump(st, open(st_path, "w"))
-        print("swarmbox-podman: pruned all", file=sys.stderr)
-        sys.exit(0)
-    if what == "dangling":
-        dangling = st.pop("dangling_bytes", 0)
-        st["space"]["images"]["size"] = max(0, st["space"]["images"]["size"] - dangling)
-        st["space"]["images"]["reclaimable"] = max(0, st["space"]["images"]["reclaimable"] - dangling)
-        json.dump(st, open(st_path, "w"))
-        print("swarmbox-podman: pruned dangling", file=sys.stderr)
-        sys.exit(0)
-sys.exit(2)
-''')
-        write_exec(self.nix_bin, r'''#!/usr/bin/env python3
-import json, os, sys
-with open(os.environ["FAKE_CALLS_LOG"], "a") as f:
-    f.write("nix " + " ".join(sys.argv[1:]) + "\n")
-if sys.argv[1:] == ["path-info", "--all", "--json"]:
-    print(open(os.environ["FAKE_NIX_STATE"]).read())
-    sys.exit(0)
-sys.exit(2)
-''')
-        write_exec(self.stack_bin, r'''#!/usr/bin/env python3
-import json, os, sys
-with open(os.environ["FAKE_CALLS_LOG"], "a") as f:
-    f.write("stack " + " ".join(sys.argv[1:]) + "\n")
-if sys.argv[1:] == ["gc"]:
-    p = os.environ["FAKE_NIX_STATE"]
-    data = json.load(open(p))
-    # drop first store path to simulate GC freeing space
-    if isinstance(data, dict) and data:
-        first = next(iter(data))
-        del data[first]
-        json.dump(data, open(p, "w"))
-    print("swarmbox-stack: freed 0.1 GB", file=sys.stderr)
-    sys.exit(0)
-sys.exit(2)
-''')
-        write_exec(self.wt_bin, r'''#!/usr/bin/env python3
-import json, os, sys
-with open(os.environ["FAKE_CALLS_LOG"], "a") as f:
-    f.write("worktree " + " ".join(sys.argv[1:]) + "\n")
-p = os.environ["FAKE_WT_STATE"]
-st = json.load(open(p))
-if sys.argv[1:] == ["cleanup"]:
-    print(json.dumps(st))
-    sys.exit(0)
-if sys.argv[1:] == ["cleanup", "--yes"]:
-    st["items"] = [it for it in st.get("items", []) if not it.get("candidate")]
-    st["candidates"] = 0
-    st["reclaimable"] = 0
-    st["dry_run"] = False
-    json.dump(st, open(p, "w"))
-    print(json.dumps(st))
-    sys.exit(0)
-sys.exit(2)
-''')
-        write_exec(self.pnpm_bin, r'''#!/usr/bin/env python3
-import os, shutil, sys
-with open(os.environ["FAKE_CALLS_LOG"], "a") as f:
-    f.write("pnpm " + " ".join(sys.argv[1:]) + "\n")
-if sys.argv[1:] == ["store", "prune"]:
-    store = os.path.join(os.environ["HOME"], ".local", "share", "pnpm", "store")
-    unreferenced = os.path.join(store, "unref.bin")
-    if os.path.exists(unreferenced):
-        os.unlink(unreferenced)
-    sys.exit(0)
-sys.exit(2)
-''')
+        # each fake logs its call and answers with the state file; a clean puts the state that the set_* below wrote for after it
+        log = '#!/bin/sh\necho "%s $*" >> "$FAKE_CALLS_LOG"\ncase "$*" in\n%s*) exit 2 ;;\nesac\n'
+        write_exec(self.podman_bin, log % ("podman", '''"status --json") cat "$FAKE_PODMAN_STATE" ;;
+"prune all") cp "$FAKE_PODMAN_STATE.all" "$FAKE_PODMAN_STATE"; echo "swarmbox-podman: pruned all" >&2 ;;
+"prune dangling"*) cp "$FAKE_PODMAN_STATE.dangling" "$FAKE_PODMAN_STATE"; echo "swarmbox-podman: pruned dangling" >&2 ;;
+'''))
+        write_exec(self.nix_bin, log % ("nix", '"path-info --all --json") cat "$FAKE_NIX_STATE" ;;\n'))
+        write_exec(self.stack_bin, log % ("stack", 'gc) cp "$FAKE_NIX_STATE.gc" "$FAKE_NIX_STATE"; echo "swarmbox-stack: freed 0.1 GB" >&2 ;;\n'))
+        write_exec(self.wt_bin, log % ("worktree", '''cleanup) cat "$FAKE_WT_STATE" ;;
+"cleanup --yes") cp "$FAKE_WT_STATE.yes" "$FAKE_WT_STATE"; cat "$FAKE_WT_STATE" ;;
+'''))
+        write_exec(self.pnpm_bin, log % ("pnpm", '"store prune") rm -f "$HOME/.local/share/pnpm/store/unref.bin" ;;\n'))
+
+    def write_state(self, path, doc):
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(doc, f)
 
     def set_podman_state(self, img_size=0, img_rec=0, cnt_size=0, cnt_rec=0, vol_size=0, vol_rec=0,
                          img_total=0, cnt_total=0, vol_total=0, dangling_bytes=0, available=True):
@@ -170,18 +101,25 @@ sys.exit(2)
                     "volumes": {"total": vol_total, "active": 0, "size": vol_size, "reclaimable": vol_rec},
                 },
             }
-        with open(self.podman_state, "w", encoding="utf-8") as f:
-            json.dump(doc, f)
+        self.write_state(self.podman_state, doc)
+        if available:
+            sp = doc["space"]
+            im, cn = sp["images"], sp["containers"]
+            self.write_state(self.podman_state + ".all", dict(doc, space=dict(
+                sp, images=dict(im, size=img_size - img_rec, reclaimable=0), containers=dict(cn, size=cnt_size - cnt_rec, reclaimable=0))))
+            self.write_state(self.podman_state + ".dangling", dict(doc, dangling_bytes=0, space=dict(
+                sp, images=dict(im, size=img_size - dangling_bytes, reclaimable=img_rec - dangling_bytes))))
 
     def set_nix_state(self, sizes):
         doc = {"/nix/store/%d-pkg" % i: {"narSize": s} for i, s in enumerate(sizes)}
-        with open(self.nix_state, "w", encoding="utf-8") as f:
-            json.dump(doc, f)
+        self.write_state(self.nix_state, doc)
+        self.write_state(self.nix_state + ".gc", dict(list(doc.items())[1:]))   # the gc frees the first store path
 
     def set_wt_state(self, candidates=0, reclaimable=0, items=None):
         doc = {"ok": True, "dry_run": True, "candidates": candidates, "reclaimable": reclaimable, "items": items or []}
-        with open(self.wt_state, "w", encoding="utf-8") as f:
-            json.dump(doc, f)
+        self.write_state(self.wt_state, doc)
+        self.write_state(self.wt_state + ".yes", dict(doc, dry_run=False, candidates=0, reclaimable=0,
+                                                      items=[it for it in doc["items"] if not it["candidate"]]))
 
     def env(self, statvfs=None, **extra):
         sv = statvfs if statvfs is not None else {"total": 60 * GIB, "used": 30 * GIB, "free": 30 * GIB}
@@ -205,8 +143,7 @@ sys.exit(2)
         return e
 
     def run_disk(self, *args, statvfs=None, **extra):
-        return subprocess.run([sys.executable, SCRIPT, *args], env=self.env(statvfs=statvfs, **extra),
-                              capture_output=True, text=True, timeout=30)
+        return run_program(SCRIPT, *args, env=self.env(statvfs=statvfs, **extra))
 
     def calls(self):
         if not os.path.exists(self.calls_log):
@@ -395,6 +332,11 @@ class CleanTest(DiskBase):
 
 
 class CliTest(DiskBase):
+    def test_the_program_runs_as_a_process(self):
+        r = subprocess.run([SCRIPT, "status", "--json"], env=self.env(), capture_output=True, text=True, timeout=30)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertEqual(json.loads(r.stdout)["buckets"]["nix"], {"size": 3500, "available": True})
+
     def test_help_and_usage_errors(self):
         for word in ("-h", "--help", "help"):
             r = self.run_disk(word)

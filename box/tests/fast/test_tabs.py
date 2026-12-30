@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import unittest
 from unittest import mock
 
@@ -20,13 +21,59 @@ from tabs_support import FakeHc, InProcessHc, claude_term, load_module  # noqa: 
 from helpers import ROOT, WEB  # noqa: E402
 
 mod = load_module()
+_ORIG_FRAMED_WRITE = mod.HerdrBackend._framed_write
 KEY = "sk-" + "a1B2c3D4e5F6g7H8i9J0"
+
+
+class Clock:
+    """The module `time` for the driver, whose sleep moves the clock on and waits for nothing."""
+
+    def __init__(self):
+        self.on = 0.0
+
+    def time(self):
+        return time.time() + self.on
+
+    def monotonic(self):
+        return time.monotonic() + self.on
+
+    def sleep(self, seconds):
+        self.on += seconds
 
 
 class Base(unittest.TestCase):
     def setUp(self):
         self.ft = FakeHc()
         self.addCleanup(self.ft.close)
+        if os.environ.get("SB_TEST_HC_PROCESS") != "1":
+            shim = InProcessHc(self.ft.bin)
+            fake_sub = type("subprocess", (), {
+                "run": staticmethod(shim.run),
+                "Popen": subprocess.Popen,
+                "TimeoutExpired": subprocess.TimeoutExpired,
+                "DEVNULL": subprocess.DEVNULL,
+                "PIPE": subprocess.PIPE,
+            })
+            orig_sub = mod.subprocess
+            mod.subprocess = fake_sub
+            self.addCleanup(setattr, mod, "subprocess", orig_sub)
+            orig_fw = mod.HerdrBackend._framed_write
+            mod.HerdrBackend._framed_write = lambda backend, tid, data, paste=False: backend.hc("__data", tid, data.decode("utf-8"))
+            self.addCleanup(setattr, mod.HerdrBackend, "_framed_write", orig_fw)
+
+            def fast_driver(**kw):
+                os.environ["FAKE_HC_STATE"] = self.ft.state_path
+                d = mod.Tabs(binary=self.ft.bin, **dict({"pause": 0.02, "verify_timeout": 0.6, "run_dir": self.ft.dir}, **kw))
+                d.Err = mod.TabsError
+                return d
+            self.ft.driver = fast_driver
+
+    def clock(self):
+        clock = Clock()
+        patch = mock.patch.object(mod, "time", clock)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return clock
 
     def code(self, fn, *a):
         with self.assertRaises(Exception) as cm:
@@ -79,13 +126,13 @@ class TestTabs(Base):
         looks = iter(["logo", "a menu", "the box"])
         seen = []
         d._plain_rows = lambda tab: seen.append(next(looks, "the box")) or [seen[-1]]
-        with mock.patch.dict(type(d)._settle.__globals__, SETTLE_S=0.3):
-            began = time.monotonic()
-            d._settle(d.resolve("t1"))
-            self.assertGreater(time.monotonic() - began, 0.4)
-            self.assertGreater(seen.count("the box"), 2)
-            seen.clear()
-            d._settle(d.resolve("t2"))
+        clock = self.clock()
+        d._settle(d.resolve("t1"))
+        self.assertGreater(clock.on, mod.SETTLE_S)     # from the last change, not from the first look
+        self.assertLess(clock.on, mod.SETTLE_MAX_S)
+        self.assertGreater(seen.count("the box"), 2)
+        seen.clear()
+        d._settle(d.resolve("t2"))
         self.assertEqual(seen, [], "one that has been open for long is typed into at once")
 
     def test_two_opened_at_once_take_two_names(self):
@@ -95,7 +142,7 @@ class TestTabs(Base):
         def opens():
             d = ft.driver()
             real = d.backend.open_tab
-            d.backend.open_tab = lambda **kw: time.sleep(0.05) or real(**kw)     # another one looks for a name meanwhile
+            d.backend.open_tab = lambda **kw: time.sleep(0.02) or real(**kw)     # another one looks for a name meanwhile
             names.append(d.open_tab(agent="claude")["name"])
         both = [threading.Thread(target=opens) for _ in range(2)]
         for t in both:
@@ -252,16 +299,18 @@ class TestSend(Base):
 
     def test_the_text_is_sent_as_automatic_input_not_as_the_user_s_keys(self):
         """herdr-core holds an Enter for about 3 s after the user's own keys: as DATA, our text counted as theirs"""
-        self.assertEqual(self.ft.cli("send", "t1", "--run", "ls")[0], 0)
+        with mock.patch.object(mod.HerdrBackend, "_framed_write", _ORIG_FRAMED_WRITE):
+            self.ft.driver(pause=0).send("t1", run="ls")
+        self.assertEqual(self.typed("t1"), ["ls", "<enter>"])
         with open(self.ft.state_path) as f:
             self.assertEqual(json.load(f)["kinds"], [6])
 
     def test_run_is_text_then_a_separate_enter_after_the_pause(self):
-        d = self.ft.driver(pause=0.04)
+        d = self.ft.driver(pause=0.01)
         d.send_body("t1", {"run": "ls -la"})
         sent = self.ft.sent()
         self.assertEqual([e[1:] for e in sent], [("t1", "text", "ls -la"), ("t1", "key", "enter")])
-        self.assertGreaterEqual(sent[1][0] - sent[0][0], 0.04)
+        self.assertGreaterEqual(sent[1][0] - sent[0][0], 0.01)
         self.assertEqual(self.ft.calls("keys")[-1][1], ["keys", "--json", "t1", "enter"])
 
     def test_run_is_literal_text_and_braces_in_it_are_not_keys(self):
@@ -280,12 +329,12 @@ class TestSend(Base):
         self.assertEqual(mod.parse_keys("{PgUp}{PgDn}{Delete}{BTab}"), [("key", "PageUp"), ("key", "PageDown"), ("key", "DC"), ("key", "BTab")])
 
     def test_each_key_is_its_own_call_with_the_pause_between(self):
-        d = self.ft.driver(pause=0.04)
+        d = self.ft.driver(pause=0.01)
         d.send_body("t1", {"input": "{Esc}{Esc}"})
         s = self.ft.sent()
         self.assertEqual([e[3] for e in s], ["esc", "esc"])
         self.assertEqual(len(self.ft.calls("keys")), 2)
-        self.assertGreaterEqual(s[1][0] - s[0][0], 0.04)
+        self.assertGreaterEqual(s[1][0] - s[0][0], 0.01)
 
     def test_multi_line_text_is_one_literal_write(self):
         d = self.ft.driver(pause=0)
@@ -373,7 +422,7 @@ class TestSend(Base):
         shell = {"labels": {"swarmbox.agent": "claude"}, "argv": ["/bin/bash", "-lic", "claude; exec /bin/bash -l"], "foreground": {"name": "bash", "argv": ["/bin/bash", "-l"]}}
         self.add("t3", "left", **shell)
         self.add("t4", "there", **dict(shell, foreground={"name": "claude", "argv": ["claude"]}))
-        d = self.ft.driver(pause=0)
+        d = self.ft.driver(pause=0, verify_timeout=0)
         self.assertEqual(self.code(d.send_body, "t3", {"run": "go on", "agent": True})[0], "no_agent_here")
         self.assertEqual(self.ft.sent(), [])
         d.send_body("t4", {"run": "go on", "agent": True})
@@ -797,11 +846,12 @@ class TestApi(Base):
 
             def send_key(self, tab, key):
                 self.at_enter = self.drawn
-        with mock.patch.multiple(mod, DRAWN_S=0.12, DRAWN_MAX_S=0.4):
-            for looks, want in ((4, lambda n: n == 4), (1000, lambda n: 0 < n < 1000)):    # one that works never stands still: not for ever
-                be = Slow(looks)
-                mod.Tabs(backend=be, pause=0.001, verify_timeout=0, run_dir=self.ft.dir).send_body("codex", {"run": "fix the build"})
-                self.assertTrue(want(be.at_enter), be.at_enter)
+        clock = self.clock()
+        for looks, want in ((4, lambda n: n == 4), (1000, lambda n: 0 < n < 1000)):    # one that works never stands still: not for ever
+            be = Slow(looks)
+            mod.Tabs(backend=be, pause=0.001, verify_timeout=0, run_dir=self.ft.dir).send_body("codex", {"run": "fix the build"})
+            self.assertTrue(want(be.at_enter), be.at_enter)
+        self.assertLess(clock.on, 2 * mod.DRAWN_MAX_S)
 
     def test_enter_is_not_pressed_when_something_over_the_box_took_the_text(self):
         """OpenCode's "What's new" took the message, its Enter closed the notice, and the message was told as sent"""
@@ -830,15 +880,15 @@ class TestApi(Base):
             def send_key(self, tab, key):
                 self.keys.append(key)
                 self.box = ""
-        with mock.patch.multiple(mod, DRAWN_S=0.01, DRAWN_MAX_S=0.05):
-            for notice in (True, False):    # a text the box breaks in the middle of a word is still found there
-                be = Covered(notice)
-                d = mod.Tabs(backend=be, pause=0.001, verify_timeout=0, run_dir=self.ft.dir)
-                if notice:
-                    self.assertEqual(self.code(d.send_body, "opencode", {"run": "fix the build now"})[0], "dialog_open")
-                else:
-                    self.assertIs(d.send_body("opencode", {"run": "fix the build now"})["verified"], True)
-                self.assertEqual(be.keys, [] if notice else ["Enter"])
+        self.clock()
+        for notice in (True, False):    # a text the box breaks in the middle of a word is still found there
+            be = Covered(notice)
+            d = mod.Tabs(backend=be, pause=0.001, verify_timeout=0, run_dir=self.ft.dir)
+            if notice:
+                self.assertEqual(self.code(d.send_body, "opencode", {"run": "fix the build now"})[0], "dialog_open")
+            else:
+                self.assertIs(d.send_body("opencode", {"run": "fix the build now"})["verified"], True)
+            self.assertEqual(be.keys, [] if notice else ["Enter"])
 
     def test_a_message_waits_until_the_agent_has_a_model(self):
         """the first Enter in an OpenCode that still loaded its models opened the list of providers, and the message was told as sent"""
@@ -866,15 +916,15 @@ class TestApi(Base):
 
             def send_key(self, tab, key):
                 self.typed.append(key)
-        with mock.patch.multiple(mod, DRAWN_S=0.01, DRAWN_MAX_S=0.05, READY_MAX_S=0.4):
-            for looks, text, typed in ((3, "hello", ["hello", "Enter"]), (10 ** 6, "hello", []), (10 ** 6, "/connect", ["/connect", "Enter"])):
-                be = Loading(looks)
-                d = mod.Tabs(backend=be, pause=0.001, verify_timeout=0, run_dir=self.ft.dir)
-                if typed:
-                    d.send_body("opencode", {"run": text, "slash": True})
-                else:
-                    self.assertEqual(self.code(d.send_body, "opencode", {"run": text, "slash": True})[0], "busy_tab")
-                self.assertEqual(be.typed, typed)
+        self.clock()
+        for looks, text, typed in ((3, "hello", ["hello", "Enter"]), (10 ** 6, "hello", []), (10 ** 6, "/connect", ["/connect", "Enter"])):
+            be = Loading(looks)
+            d = mod.Tabs(backend=be, pause=0.001, verify_timeout=0, run_dir=self.ft.dir)
+            if typed:
+                d.send_body("opencode", {"run": text, "slash": True})
+            else:
+                self.assertEqual(self.code(d.send_body, "opencode", {"run": text, "slash": True})[0], "busy_tab")
+            self.assertEqual(be.typed, typed)
 
     def test_any_tabs_backend_can_be_given(self):
         """Tabs(backend=...) is the contract between the facade and the multiplexer: a backend in memory gets the same rules"""
@@ -966,16 +1016,16 @@ class TestLock(Base):
 
     def test_a_held_lock_makes_the_send_wait_and_then_time_out_with_nothing_typed(self):
         import fcntl
-        d = self.ft.driver(pause=0, lock_timeout=0.05)
+        clock = self.clock()
+        d = self.ft.driver(pause=0, lock_timeout=5)
         d.send("t1", run="warm")
         before = len(self.ft.sent())
         fd = os.open(os.path.join(self.ft.dir, "tabs", "tab-t1.lock"), os.O_RDWR)
         fcntl.flock(fd, fcntl.LOCK_EX)
         try:
-            t = time.time()
             code, msg = self.code(lambda: d.send("t1", run="late"))
             self.assertEqual(code, "timeout")
-            self.assertGreaterEqual(time.time() - t, 0.045)
+            self.assertGreaterEqual(clock.on, 4.9)
             self.assertIn("nothing was typed", msg)
             d.send("t2", run="other tab is free")        # another tab is not blocked
         finally:
@@ -986,25 +1036,24 @@ class TestLock(Base):
         self.assertEqual(self.ft.typed("t1")[-2:], ["after", "<enter>"])
 
     def test_two_processes_sending_to_one_tab_never_interleave(self):
-        import subprocess
-        support_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support")
-        worker = (
-            "import os, subprocess, sys; sys.path.insert(0, %r); "
-            "from tabs_support import InProcessHc, load_module; "
-            "m = load_module(); shim = InProcessHc(os.environ['SB_TABS_BIN']); "
-            "m.subprocess = type('subprocess', (), {'run': staticmethod(shim.run), 'Popen': subprocess.Popen, "
-            "'TimeoutExpired': subprocess.TimeoutExpired, 'DEVNULL': subprocess.DEVNULL, 'PIPE': subprocess.PIPE}); "
-            "d = m.Tabs(binary=os.environ['SB_TABS_BIN'], run_dir=os.environ['SB_RUN_DIR'], pause=0.01); "
-            "d.backend._framed_write = lambda tid, data: d.backend.hc('__data', tid, data.decode('utf-8')); "
-            "d.send('t1', run=sys.argv[1])"
-        ) % support_dir
-        procs = []
+        go, ready = os.pipe()
+        pids = []
         for i in range(2):
-            procs.append(subprocess.Popen([sys.executable, "-c", worker, "msg%d one two three" % i],
-                                          env=self.ft.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE))
-        for p in procs:
-            out, err = p.communicate(timeout=60)
-            self.assertEqual(p.returncode, 0, (out, err))
+            pid = os.fork()
+            if not pid:
+                try:
+                    d = self.ft.driver(pause=0.01)
+                    os.close(ready)
+                    os.read(go, 1)              # both start when the pipe closes
+                    d.send("t1", run="msg%d one two three" % i)
+                    os._exit(0)
+                except BaseException:
+                    traceback.print_exc()
+                    os._exit(1)
+            pids.append(pid)
+        os.close(go)
+        os.close(ready)
+        self.assertEqual([os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) for pid in pids], [0, 0])
         typed = self.ft.typed("t1")
         self.assertEqual(len(typed), 4)
         for i in range(0, 4, 2):
@@ -1026,27 +1075,26 @@ class TestCommand(Base):
         self.ft.term("t2", "agent", **claude_term())
         self.ft.save().active("t2")
 
-    def cli_inproc(self, *args, stdin=None, real_hc=False, **extra):
-        """Run mod.main(args) in-process with the fake hc shimmed (unless real_hc=True), returning (rc, parsed_json, stderr)."""
+    def cli_inproc(self, *args, stdin=None, **extra):
+        """Run mod.main(args) in-process with the fake hc shimmed, returning (rc, parsed_json, stderr)."""
         out, err = io.StringIO(), io.StringIO()
         orig_tabs = mod.Tabs
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, self.ft.env(**extra), clear=True))
             stack.enter_context(mock.patch.object(mod, "Tabs", lambda *a, **kw: orig_tabs(*a, **dict({"pause": 0}, **kw))))
-            if not real_hc:
-                shim = InProcessHc(self.ft.bin)
-                fake_sub = type("subprocess", (), {
-                    "run": staticmethod(shim.run),
-                    "Popen": mod.subprocess.Popen,
-                    "TimeoutExpired": mod.subprocess.TimeoutExpired,
-                    "DEVNULL": mod.subprocess.DEVNULL,
-                    "PIPE": mod.subprocess.PIPE,
-                })
-                stack.enter_context(mock.patch.object(mod, "subprocess", fake_sub))
-                stack.enter_context(mock.patch.object(
-                    mod.HerdrBackend, "_framed_write",
-                    lambda backend, tid, data: backend.hc("__data", tid, data.decode("utf-8")),
-                ))
+            shim = InProcessHc(self.ft.bin)
+            fake_sub = type("subprocess", (), {
+                "run": staticmethod(shim.run),
+                "Popen": mod.subprocess.Popen,
+                "TimeoutExpired": mod.subprocess.TimeoutExpired,
+                "DEVNULL": mod.subprocess.DEVNULL,
+                "PIPE": mod.subprocess.PIPE,
+            })
+            stack.enter_context(mock.patch.object(mod, "subprocess", fake_sub))
+            stack.enter_context(mock.patch.object(
+                mod.HerdrBackend, "_framed_write",
+                lambda backend, tid, data, paste=False: backend.hc("__data", tid, data.decode("utf-8")),
+            ))
             if stdin is not None:
                 fake_stdin = type("_Stdin", (), {"buffer": io.BytesIO(stdin)})()
                 stack.enter_context(mock.patch.object(sys, "stdin", fake_stdin))
@@ -1076,7 +1124,7 @@ class TestCommand(Base):
             []])
 
     def test_list_active_screen(self):
-        rc, out, err = self.ft.cli("list")
+        rc, out, err = self.cli_inproc("list")
         self.assertEqual((rc, err), (0, ""))
         self.assertEqual([t["tab"] for t in out], ["t1", "t2"])
         self.assertEqual([t["active"] for t in out], [False, True])
@@ -1134,8 +1182,8 @@ class TestCommand(Base):
 
     def test_a_long_text_goes_in_small_frames_and_is_typed_whole(self):
         text = "echo " + "é" * 2600 + "\n" + "a" * 3000
-        rc, out, err = self.cli_inproc("send", "t1", "--run", text, real_hc=True)
-        self.assertEqual(rc, 0, (out, err))
+        with mock.patch.object(mod.HerdrBackend, "_framed_write", _ORIG_FRAMED_WRITE):
+            self.ft.driver(pause=0).send("t1", run=text)
         frames = self.ft.load()["frames"]
         self.assertGreater(len(frames), 4)
         self.assertLessEqual(max(frames), mod.CHUNK)
@@ -1237,13 +1285,11 @@ class TestCommand(Base):
                 self.assertEqual(json.loads(out.getvalue()), {"err": code, "msg": "m"})
 
     def test_help(self):
-        import subprocess
-        import tabs_support
-        r = subprocess.run([sys.executable, "-S", tabs_support.TABS_PATH, "--help"], capture_output=True, env=self.ft.env())
-        self.assertEqual(r.returncode, 0)
-        for word in (b"swarmbox-tabs list", b"swarmbox-tabs open", b"swarmbox-tabs focus", b"swarmbox-tabs close"):
-            self.assertIn(word, r.stdout)
-        self.assertNotIn(b"tmux", r.stdout)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(mod.main(["--help"]), 0)
+        for word in ("swarmbox-tabs list", "swarmbox-tabs open", "swarmbox-tabs focus", "swarmbox-tabs close"):
+            self.assertIn(word, out.getvalue())
+        self.assertNotIn("tmux", out.getvalue())
 
 
 # The Studio's session lists (web/app/tabs.js renderTabs) under Node, on a small DOM of plain objects: enough for the rows, their

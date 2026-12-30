@@ -134,7 +134,7 @@ class WhereAndRun(Base):
 
     def test_two_recordings_at_once_run_parakeet_one_after_the_other(self):
         import threading
-        os.environ["SWARMBOX_TEST_PARAKEET_SLEEP"] = "0.3"
+        os.environ["SWARMBOX_TEST_PARAKEET_SLEEP"] = "0.08"
         out = []
         ts = [threading.Thread(target=lambda: out.append(stt.transcribe(self.wav, "auto", "parakeet-v3"))) for _ in range(2)]
         for t in ts:

@@ -1,6 +1,6 @@
 // Whose size a terminal has when several clients show it, what each is shown while its program draws again, and what a slow or an early client gets
 // (container/core/terminals/rooms.mjs, picture.mjs). herdr-core is in memory, with its own rule for sizes.
-import test from 'node:test';
+import { describe, test } from 'node:test';
 import { checker } from '../../container/api/schema.mjs';
 import { Rooms } from '../../container/core/terminals/rooms.mjs';
 import { CONTRACT, assert, path, sleep, until, valid } from '../support/core/kit.mjs';
@@ -30,6 +30,7 @@ function world(t, { sizes, app = 'demo', term = QUICK, ...more } = {}) {
 }
 const last = (ws, type) => ws.told.filter((m) => m.type === type).at(-1);
 
+describe('rooms', { concurrency: 6 }, () => {
 test('a window that has not the size changes nothing by what its terminal answers by itself; it takes it when the person types', async (t) => {
   const w = world(t, { sizes: { t1: [200, 120], t8: [90, 30] } });
   await w.shows('m', '90x30', { tab: 't8' });
@@ -232,4 +233,5 @@ test('a client that says nothing for too long is let go; one that is there is as
   there.ping = () => { pings += 1; there.heard = Date.now(); };
   await until(() => !quiet.open && pings > 2);
   assert.equal(there.open, true);
+});
 });

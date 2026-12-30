@@ -1,12 +1,11 @@
 """swarmbox-t3 as the box runs it: the launcher, main.mjs and a program that stands for T3 Code. The bridge itself is in test_t3_box.mjs and
-test_t3_bots.mjs; this is that it starts when T3 is installed, keeps T3 running and lets go of it.
+test_t3_bots.mjs; this is that it starts when T3 is installed, and lets go of it. That a T3 which falls is started again is in test_t3_rules.mjs.
 
 Run: python3 tests/fast/test_t3_service.py
 """
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -86,25 +85,23 @@ class Service(unittest.TestCase):
     def wait(self, test):
         self.assertTrue(wait_until(test, 10), self.read("log") + self.read("t3.txt"))
 
-    def test_t3_runs_beside_the_bridge_and_is_started_again_when_it_falls(self):
+    def test_t3_runs_beside_the_bridge_and_the_next_bridge_ends_the_one_left_behind(self):
         p = self.start(["bash", self.cmd, "run"])
         self.wait(lambda: self.servers())
         home = os.path.join(self.dir, "state", "swarmbox", "t3", "home")
         self.assertEqual(self.servers()[0][1:], [home, "serve", "--host", "127.0.0.1", "--port", "3773"])
         with open(os.path.join(home, "userdata", "settings.json")) as f:
             self.assertIn("swarmbox", json.load(f)["providerInstances"])
-        os.kill(int(self.servers()[0][0]), signal.SIGKILL)
-        self.wait(lambda: len(self.servers()) == 2)
         other = subprocess.run(["bash", self.cmd, "run"], env=self.env, stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
         self.assertEqual(other.returncode, 3, other.stderr)
 
         # the bridge is killed: the next one ends the T3 that was left behind, and has its own
-        left = int(self.servers()[1][0])
+        left = int(self.servers()[0][0])
         p.kill()
         p.wait()
         p = self.start(["bash", self.cmd, "run"])
-        self.wait(lambda: len(self.servers()) == 3 and not self.lives(left))
-        last = int(self.servers()[2][0])
+        self.wait(lambda: len(self.servers()) == 2 and not self.lives(left))
+        last = int(self.servers()[1][0])
         p.terminate()
         self.assertEqual(p.wait(10), 0)
         self.assertFalse(self.lives(last))

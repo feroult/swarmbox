@@ -5,8 +5,9 @@
 
 Selectors (see tests/README.md):
     fast    tests/fast/test_*      (.py, and .mjs run by node:test) no real multiplexer, browser, podman or network; run in parallel; the default
-    commit  alias for fast (the full local suite)
-    loop    tests mapped from git changes + static guards; implies --fail-fast unless --no-fail-fast is given
+    commit  fast without what waits for the push (support/push.list: the files and classes that start chains of real processes): for each commit
+    loop    the tests of the changed areas (support/areas.py) and the static guards, or commit when everything's infrastructure changed; implies
+            --fail-fast unless --no-fail-fast is given
     slow    tests/slow/test_*.py   pty, Chromium, Podman, the image; they skip with a message when a program they need is missing
     smoke   alias for slow
     all     fast, then slow
@@ -15,25 +16,24 @@ Selectors (see tests/README.md):
 Options:
     -j N          files in parallel (default: fast, loop and macos the CPUs up to 8, slow 3, e2e 1; more may be given)
     --area NAME   run tests for named area(s) + guards (repeatable or comma-separated)
-    --since REF   (with loop) diff changed files against git REF instead of working tree only (alias: --ref REF)
+    --since REF   (with loop) what differs from git REF, not only what is uncommitted (alias: --ref REF)
     --fail-fast   stop scheduling new jobs and terminate running jobs on the first failing file
     --no-fail-fast disable --fail-fast (e.g. to override loop's default)
-    --only LIST   comma-separated file names (a.py,b.py); they are searched in the folders of the selector (every folder when no
+    --only LIST   comma-separated file names (a.py,b.py or web/fast/a.mjs); they are searched in the folders of the selector (every folder when no
                   selector is given); a name that does not exist is an error
     --list        print the selected files and stop
     --repeat N    run each selected file N times
     --werror      run each file as `python3 -W error`
     --timeout S   seconds one file may run (default: fast 300, slow 900, e2e none); a file over it is killed and reported as FAIL
-    --timing N    print the N slowest files at the end (default 10)
+    -v, --verbose print every passing file line and per-file skip reasons (default: compact; or set SWARMBOX_TEST_VERBOSE=1)
+    --timing N    print the N slowest files at the end (alias: --timings [N], default 10 when given; compact mode prints top 5 when slow)
     --durations N pass `--durations N` to every file (per-test seconds; Python 3.12 or newer)
     --shuffle [N] run the files in a random order (the seed is printed; N repeats an order)
     --github      for a failed file also print a GitHub `::error` annotation (CI)
-Output: one line per finished file "<file> OK|FAIL <n> tests, <k> skipped, <s> s[, reaped <r>]", under it "    skipped <k>: <reason>"
-for each distinct reason a test was skipped for (Linux; a file run as a subprocess reports its count only), the tail of every failed
-file, then "TOTAL <f> files, <n> tests, <x> failed files, <s> s (wall <w> s)", "SKIPPED <k> of <n> tests" when any was, a line
-"ran nothing: <file> (...)" for every passing file none of whose tests ran (all skipped), "ran nothing: the whole run (...)" with
-the skip reasons seen when no test of the run ran (still exit 0), and the slowest files. Every file runs under a child
-subreaper (in-process forked child on Linux, tests/support/reap_run.py otherwise): when it ends, the processes it left behind are
+Output: compact by default (failures with actionable trace and `rerun: sh tests/run.sh --only <relpath>`, reaped-orphan warnings,
+over-budget warnings, and the `TOTAL` / `SKIPPED` summary; with `-v`/`--verbose` or `SWARMBOX_TEST_VERBOSE=1`, one line per finished
+file "<relpath> OK|FAIL <n> tests, <k> skipped, <s> s[, reaped <r>]"). Every file runs under a child subreaper (in-process forked
+child on Linux for both `.py` and `.mjs`, tests/support/reap_run.py otherwise): when it ends, the processes it left behind are
 killed by PID and counted as `reaped`.
 Exit status: 0 when every run passed, 1 when one failed, 2 on a usage error. Env: SWARMBOX_TESTS_DIR points at another tests folder
 (the tests of this runner use it); SWARMBOX_TEST_TIMINGS is the timing cache that plans the units, longest first (default
@@ -66,14 +66,14 @@ import reap_run  # noqa: E402
 TESTS = os.environ.get("SWARMBOX_TESTS_DIR") or os.path.dirname(HERE)
 REAP = os.path.join(HERE, "reap_run.py")
 JS_REPORTER = os.path.join(HERE, "js_reporter.mjs")
-# A fast file has this long. Over it is said at the end; over OVER_BUDGET times it, which no loaded machine explains, the run fails. The files that
-# were slow when the budget came are in support/slow_fast.list, which may only get shorter.
+# A fast file has this long. Over it is said at the end; over OVER_BUDGET times it (more on a machine with more to do than processors), the run
+# fails. What takes longer by its nature is in support/push.list, and is not part of `commit`.
 BUDGET_S = float(os.environ.get("SWARMBOX_TEST_BUDGET") or 2)
 OVER_BUDGET = 4
-BUDGET_LIST = os.path.join(HERE, "slow_fast.list")
+PUSH_LIST = os.path.join(HERE, "push.list")
 LAYERS = ("fast", "slow", "e2e")
 SELECTORS = ("fast", "commit", "loop", "slow", "smoke", "all", "e2e", "macos")
-SELECTOR_ALIASES = {"commit": "fast", "smoke": "slow"}
+SELECTOR_ALIASES = {"smoke": "slow"}
 MAX_DEFAULT_JOBS = 8   # the default -j of fast, loop, macos and all: the CPUs up to this (an explicit -j may go higher)
 USE_FORK = (
     sys.platform.startswith("linux")
@@ -123,8 +123,10 @@ def usage(msg):
 
 
 def parse(argv):
+    env_verbose = os.environ.get("SWARMBOX_TEST_VERBOSE", "") not in ("", "0")
     o = {"sel": None, "j": None, "only": None, "area": [], "since": None, "fail_fast": None, "list": False, "repeat": 1,
-         "werror": False, "timeout": None, "timing": 10, "durations": None, "github": False, "_note": None}
+         "werror": False, "timeout": None, "timing": None, "timing_set": False, "durations": None, "github": False,
+         "verbose": env_verbose, "_note": None}
     i = 0
 
     def val():
@@ -173,8 +175,18 @@ def parse(argv):
             o["werror"] = True
         elif a == "--timeout":
             o["timeout"] = pos_float("--timeout", val())
+        elif a in ("-v", "--verbose"):
+            o["verbose"] = True
         elif a == "--timing":
             o["timing"] = num("--timing", val(), 0)
+            o["timing_set"] = True
+        elif a == "--timings":
+            if i + 1 < len(argv) and re.match(r"^[0-9]+$", argv[i + 1]):
+                i += 1
+                o["timing"] = int(argv[i])
+            else:
+                o["timing"] = 10
+            o["timing_set"] = True
         elif a == "--durations":
             o["durations"] = num("--durations", val(), 0)
         elif a == "--github":
@@ -215,16 +227,54 @@ def folder_files(layer):
     return out
 
 
+def push_tier():
+    """What `commit` leaves to the push, from push.list: ({file}, {file: {class}}), by file name."""
+    files, classes = set(), {}
+    with open(PUSH_LIST, encoding="utf-8") as f:
+        for ln in f:
+            name, _, cls = ln.split("#", 1)[0].strip().partition("::")
+            if cls:
+                classes.setdefault(name, set()).add(cls)
+            elif name:
+                files.add(name)
+    return files, classes
+
+
+def commit_files(o):
+    """The fast files of a commit; the classes of them that wait for the push go to o["skip"]."""
+    files, classes = push_tier()
+    o["skip"] = classes
+    return [f for f in folder_files("fast") if os.path.basename(f) not in files]
+
+
 def over_budget(results):
-    """[(file, seconds)] of the fast files that took longer than they may, the slowest first."""
-    with open(BUDGET_LIST) as f:
-        known = {ln.strip() for ln in f if ln.strip() and not ln.startswith("#")}
+    """[(file, max_secs, work_secs, shards)] of the fast files over budget, slowest first.
+
+    A file is over budget when its longest active shard exceeds BUDGET_S, or (when sharded) its total active shard work exceeds
+    2 * BUDGET_S. Hard failure triggers when max_secs > BUDGET_S * OVER_BUDGET or total active shard work > 2 * BUDGET_S * OVER_BUDGET,
+    so queue gaps between shards never falsely fail a healthy sharded file while a 20s file cannot hide behind sharding."""
+    files, classes = push_tier()
+    known = files | set(classes)
     slow = {}
     for r in results:
         name = os.path.basename(r["file"])
-        if layer_of(r["file"]) == "fast" and name not in known and r["secs"] > BUDGET_S:
-            slow[name] = min(r["secs"], slow.get(name, r["secs"]))
-    return sorted(slow.items(), key=lambda x: -x[1])
+        if layer_of(r["file"]) != "fast" or name in known:
+            continue
+        max_s = r.get("shard_max", r["secs"])
+        work_s = r.get("work_secs", r["secs"])
+        shards = r.get("shards", 1)
+        if max_s > BUDGET_S or (shards > 1 and work_s > BUDGET_S * 2):
+            prev = slow.get(name)
+            if prev is None or (max_s, work_s) < (prev[0], prev[1]):
+                slow[name] = (max_s, work_s, shards)
+    return sorted(((n, v[0], v[1], v[2]) for n, v in slow.items()), key=lambda x: (-x[2], -x[1]))
+
+
+def _far(slow, busy):
+    """Whether a row of over_budget() fails the run."""
+    _, max_s, work_s, shards = slow
+    most = BUDGET_S * OVER_BUDGET * busy
+    return max_s > most or (shards > 1 and work_s > most * 2)
 
 
 def macos_names():
@@ -241,11 +291,11 @@ def macos_names():
 def select(o):
     sel = SELECTOR_ALIASES.get(o["sel"], o["sel"])
     if o["only"]:
-        layers = LAYERS if sel is None else {"all": ("fast", "slow"), "macos": ("fast",), "loop": ("fast",)}.get(sel, (sel,))
+        layers = LAYERS if sel is None else {"all": ("fast", "slow"), "macos": ("fast",), "loop": ("fast",), "commit": ("fast",)}.get(sel, (sel,))
         pool = [f for layer in layers for f in folder_files(layer)]
         chosen = []
         for name in o["only"]:
-            hit = [f for f in pool if os.path.basename(f) == os.path.basename(name)]
+            hit = [f for f in pool if f == name] or [f for f in pool if os.path.basename(f) == os.path.basename(name)]
             if not hit:
                 usage("no such test file: %s" % name)
             chosen.append(hit[0])
@@ -256,6 +306,8 @@ def select(o):
             usage("unknown area %s (available: %s)" % (", ".join(unknown), ", ".join(sorted(areas.AREAS))))
         return chosen
     sel = sel or "fast"
+    if sel == "commit":
+        return commit_files(o)
     if sel == "loop":
         fast_files = folder_files("fast")
         repo_root = os.path.dirname(os.path.abspath(TESTS))
@@ -263,11 +315,11 @@ def select(o):
         if err is not None:
             if o["since"] is not None:
                 usage("git diff --since %s failed: %s" % (o["since"], err))
-            o["_note"] = "loop: git status unavailable (%s), running full fast suite" % err
-            return fast_files
-        chosen, note, _ = areas.resolve_changed(changed, fast_files)
+            o["_note"] = "loop: git status unavailable (%s), running the commit suite" % err
+            return commit_files(o)
+        chosen, note, everything = areas.resolve_changed(changed, fast_files)
         o["_note"] = note
-        return chosen
+        return commit_files(o) if everything else chosen
     if sel == "all":
         return folder_files("fast") + folder_files("slow")
     if sel == "macos":
@@ -413,6 +465,9 @@ def _parse_output(rel, rc, timed_out, t0, raw):
     k = re.findall(r"^(?:OK|FAILED).*skipped=(\d+)", text, re.M)
     secs = re.findall(r"^reap_run: seconds ([0-9.]+)$", text, re.M)
     reaped = re.findall(r"^reap_run: reaped (\d+)$", text, re.M)
+    end = time.monotonic()
+    if timings is None and not timed_out and rel.endswith(".mjs"):
+        timings = {"total": round(max(0.001, end - t0), 3)}
     return {
         "file": rel,
         "rc": 1 if timed_out else rc,
@@ -420,11 +475,11 @@ def _parse_output(rel, rc, timed_out, t0, raw):
         "ran": int(n[-1]) if n else 0,
         "skipped": int(k[-1]) if k else 0,
         "skips": skips,
-        "secs": float(secs[-1]) if secs else round(time.monotonic() - t0, 1),
+        "secs": float(secs[-1]) if secs else round(end - t0, 1),
         "reaped": int(reaped[-1]) if reaped else 0,
         "text": text,
         "start": t0,
-        "end": time.monotonic(),
+        "end": end,
         "timings": None if timed_out else timings,
     }
 
@@ -513,12 +568,19 @@ def _install_skip_hook():
     return reasons
 
 
-def _exit_code(status):
-    if os.WIFEXITED(status):
-        return os.WEXITSTATUS(status)
-    if os.WIFSIGNALED(status):
-        return 128 + os.WTERMSIG(status)
-    return 1
+def _finish_unit(pid, started, subreaper):
+    """Wait for the process that runs the tests of a unit, end what it left behind, say both and exit with its status."""
+    rc = reap_run.exit_code(reap_run.supervise(pid))
+    reaped, left = reap_run.reap_orphans() if subreaper else (0, [])
+    said = "\nreap_run: seconds %.1f\n" % (time.monotonic() - started)
+    if reaped:
+        said += "reap_run: reaped %d\nreap_run: left behind: %s\n" % (reaped, " | ".join(left))
+    try:
+        sys.stderr.write(said)
+        sys.stderr.flush()
+    except OSError:
+        pass
+    os._exit(rc)
 
 
 def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
@@ -551,6 +613,8 @@ def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
     os.chdir(os.path.dirname(TESTS))
     subreaper = reap_run.set_subreaper()
     reap_run.restore_signals()
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
     if o["werror"]:
         warnings.simplefilter("error")
     argv = [abs_path]
@@ -563,7 +627,11 @@ def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
         sys.path[0] = os.path.dirname(abs_path)
     else:
         sys.path.insert(0, os.path.dirname(abs_path))
-    started = time.time()
+    # two processes: this one collects what the tests leave, all the time and once more at the end; its child runs them
+    started = time.monotonic()
+    pid = os.fork()
+    if pid:
+        _finish_unit(pid, started, subreaper)
     finish_timings = None
     try:
         finish_timings = _install_timing_hooks(time.monotonic())
@@ -592,7 +660,6 @@ def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
     except BaseException:
         traceback.print_exc()
         rc = 1
-    reaped, left = reap_run.reap_orphans() if subreaper else (0, [])
     if finish_timings is not None:
         try:
             sys.stderr.write("\nreap_run: timings %s\n" % json.dumps(finish_timings(), separators=(",", ":")))
@@ -600,10 +667,6 @@ def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
             pass
     if skips:
         sys.stderr.write("\nreap_run: skips %s\n" % json.dumps(skips, separators=(",", ":")))
-    sys.stderr.write("reap_run: seconds %.1f\n" % (time.time() - started))
-    if reaped:
-        sys.stderr.write("reap_run: reaped %d\n" % reaped)
-        sys.stderr.write("reap_run: left behind: %s\n" % " | ".join(left))
     try:
         sys.stdout.flush()
     except OSError:
@@ -615,18 +678,76 @@ def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
     os._exit(rc)
 
 
+def _exec_mjs_in_child(abs_path, o, close_fds, w_fd):
+    """Run one JavaScript (node:test) file inside a freshly forked subreaper child without spawning Python reap_run.py."""
+    for fd in close_fds:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    if o.get("parallel"):
+        os.environ["SWARMBOX_RUNNER_PARALLEL"] = "1"
+    else:
+        os.environ.pop("SWARMBOX_RUNNER_PARALLEL", None)
+    if clean_env.is_fast(abs_path):
+        o["place"].enter()
+    try:
+        os.setsid()
+    except OSError:
+        pass
+    devnull = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(devnull, 0)
+    os.close(devnull)
+    os.dup2(w_fd, 1)
+    os.dup2(w_fd, 2)
+    os.close(w_fd)
+    sys.stdout = sys.__stdout__
+    sys.stderr = sys.__stderr__
+    os.chdir(os.path.dirname(TESTS))
+    subreaper = reap_run.set_subreaper()
+    reap_run.restore_signals()
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
+    node_bin = shutil.which("node")
+    if not node_bin:
+        sys.stdout.write("Ran 1 test in 0s\n\nOK (skipped=1)\n")
+        sys.stderr.write('reap_run: skips {"needs node":1}\n')
+        sys.stderr.write("reap_run: seconds 0.0\n")
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(0)
+    started = time.monotonic()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    argv = [node_bin, "--test-reporter=" + JS_REPORTER, "--test-reporter-destination=stdout", abs_path]
+    child_pid = os.fork()
+    if child_pid == 0:
+        try:
+            os.execvp(node_bin, argv)
+        except OSError as e:
+            try:
+                os.write(2, ("exec %s: %s\n" % (node_bin, e)).encode("utf-8", "replace"))
+            except OSError:
+                pass
+            os._exit(127)
+    _finish_unit(child_pid, started, subreaper)
+
+
 def _start_task(unit, o, timeout, open_fds):
     rel = unit["file"]
     abs_path = path_of(rel)
     t0 = time.monotonic()
     deadline = (t0 + timeout) if timeout is not None else None
-    if USE_FORK and rel.endswith(".py"):
+    if USE_FORK and rel.endswith((".py", ".mjs")):
         sys.stdout.flush()
         sys.stderr.flush()
         r_fd, w_fd = os.pipe()
         pid = os.fork()
         if pid == 0:
-            _exec_in_child(abs_path, unit["classes"], o, list(open_fds) + [r_fd], w_fd)
+            if rel.endswith(".py"):
+                _exec_in_child(abs_path, unit["classes"], o, list(open_fds) + [r_fd], w_fd)
+            else:
+                _exec_mjs_in_child(abs_path, o, list(open_fds) + [r_fd], w_fd)
         os.close(w_fd)
         os.set_blocking(r_fd, False)
         return {"unit": unit, "pid": pid, "popen": None, "r_fd": r_fd, "chunks": [], "t0": t0, "deadline": deadline, "timed_out": False}
@@ -683,7 +804,7 @@ def _finish_task(task):
     else:
         os.close(task["r_fd"])
         _, status = os.waitpid(task["pid"], 0)
-        rc = _exit_code(status)
+        rc = reap_run.exit_code(status)
     return _parse_output(task["unit"]["file"], rc, task["timed_out"], task["t0"], b"".join(task["chunks"]))
 
 
@@ -693,7 +814,8 @@ def _aggregate_shards(rel, shards):
     bad = [s for s in shards if s["rc"] != 0]
     timed_out = any(s["timeout"] for s in shards)
     rc = bad[0]["rc"] if bad else 0
-    wall = round(max(s["end"] for s in shards) - min(s["start"] for s in shards), 1)
+    work_s = round(sum(s["secs"] for s in shards), 1)
+    max_s = round(max(s["secs"] for s in shards), 1)
     skips = {}
     for s in shards:
         for why, count in (s.get("skips") or {}).items():
@@ -709,7 +831,10 @@ def _aggregate_shards(rel, shards):
         "ran": sum(s["ran"] for s in shards),
         "skipped": sum(s["skipped"] for s in shards),
         "skips": skips,
-        "secs": wall,
+        "secs": max_s,
+        "shard_max": max_s,
+        "work_secs": work_s,
+        "shards": len(shards),
         "reaped": sum(s["reaped"] for s in shards),
         "text": text,
     }
@@ -747,14 +872,20 @@ def load_timings(path):
 
 
 def merge_timings(files, results):
-    """Fold the timings of the units of one run into the cache: per file the import, per class its setup and each of its tests.
+    """Fold the timings of the units of one run into the cache: per .py file the import, per class its setup and each of its tests;
+    per .mjs file its total duration.
 
     The parts of one file (or of one class split by method) are put together first; a class measured in this run replaces its old
     entry, and a file that ran whole replaces the whole entry (a class that is gone leaves the cache)."""
     seen = {}
     for r in results:
         t = r.get("timings")
-        if not isinstance(t, dict) or not isinstance(t.get("classes"), dict):
+        if not isinstance(t, dict):
+            continue
+        if isinstance(t.get("total"), (int, float)) and not isinstance(t.get("classes"), dict):
+            files[r["file"]] = {"total": round(float(t["total"]), 3)}
+            continue
+        if not isinstance(t.get("classes"), dict):
             continue
         obs = seen.setdefault(r["file"], {"import": None, "classes": {}, "whole": False})
         obs["whole"] = obs["whole"] or not r.get("classes")
@@ -814,7 +945,7 @@ def _lpt(items, k):
     return [b for b in bins if b[1]]
 
 
-def _plan_file(rel, table, hist, est, cap):
+def _plan_file(rel, table, hist, est, cap, max_shards=None):
     """Split one file into units of about `cap` seconds from its history: [(classes or None, est)]."""
     imp = float(hist.get("import") or 0.05)
     known = dict((c, v) for c, v in (hist.get("classes") or {}).items() if isinstance(v, dict))
@@ -829,11 +960,15 @@ def _plan_file(rel, table, hist, est, cap):
         if h and secs > cap and len(methods) > 1 and set(tests) == set(methods):
             setup = float(h.get("setup") or 0.0)
             k = min(len(methods), int(math.ceil(secs / cap)))
+            if max_shards is not None:
+                k = min(k, max_shards)
             for load, names in _lpt([(m, float(tests[m])) for m in methods], k):
                 pieces.append((["%s.%s" % (cls, m) for m in names], setup + load))
         else:
             pieces.append(([cls], secs))
     k = min(len(pieces), int(math.ceil(est / cap)))
+    if max_shards is not None:
+        k = min(k, max_shards)
     if k < 2:
         return [(None, est)]
     out = []
@@ -842,21 +977,34 @@ def _plan_file(rel, table, hist, est, cap):
     return out
 
 
-def _plan_units(work, jobs, allow_shard, timings):
-    """The units to run, longest first. A file with a history is estimated (and split) by the durations of its classes and tests; a
-    file without one by its size (the old rule)."""
+def _plan_units(work, jobs, allow_shard, timings, skip=None):
+    """The units to run, longest first. A file with a history is estimated (and split) by the durations of its classes and tests
+    (or its recorded total for .mjs); a file without one by its size (the old rule). `skip` ({file name: {class}}): classes that do not run."""
     sizes = dict((rel, os.path.getsize(path_of(rel))) for rel in set(work))
-    est = {}
+    est, tables = {}, {}
+    timings = dict(timings)
     for rel in sizes:
+        out = (skip or {}).get(os.path.basename(rel))
+        if out:
+            tables[rel] = [(c, m) for c, m in class_table(path_of(rel)) or () if c not in out]
+            if not tables[rel]:
+                usage("%s: support/push.list names classes of it, and it cannot be run class by class, or has no other" % rel)
+            h = timings.get(rel)
+            if isinstance(h, dict) and isinstance(h.get("classes"), dict):
+                timings[rel] = dict(h, classes=dict((c, v) for c, v in h["classes"].items() if c not in out))
         h = timings.get(rel)
-        if isinstance(h, dict) and isinstance(h.get("classes"), dict) and h["classes"]:
-            est[rel] = float(h.get("import") or 0.0) + sum(_class_secs(c) for c in h["classes"].values() if isinstance(c, dict))
+        if isinstance(h, dict):
+            if isinstance(h.get("classes"), dict) and h["classes"]:
+                est[rel] = float(h.get("import") or 0.0) + sum(_class_secs(c) for c in h["classes"].values() if isinstance(c, dict))
+            elif isinstance(h.get("total"), (int, float)):
+                est[rel] = float(h["total"])
     known = [rel for rel in est if sizes[rel] > 0]
     rate = (sum(est[r] for r in known) / sum(sizes[r] for r in known)) if known else 1e-4
     for rel in sizes:
         est.setdefault(rel, sizes[rel] * rate)
     total = sum(est[rel] for rel in work)
-    cap = max(UNIT_FLOOR_S, total / max(1, jobs) * UNIT_CAP_SHARE)
+    cap = max(UNIT_FLOOR_S, min(total / max(1, jobs) * UNIT_CAP_SHARE, BUDGET_S))
+    max_shards = max(2, jobs)
     plans = {}
     units = []
     for run_id, rel in enumerate(work):
@@ -868,11 +1016,15 @@ def _plan_units(work, jobs, allow_shard, timings):
                     if est[rel] > cap:
                         table = class_table(path_of(rel))
                         if table:
-                            plan = _plan_file(rel, table, h, est[rel], cap)
+                            plan = _plan_file(rel, table, h, est[rel], cap, max_shards=max_shards)
                 else:
                     buckets = _build_units([rel], len(work), jobs, True)
                     if len(buckets) > 1:
                         plan = [(u["classes"], est[rel] / len(buckets)) for u in buckets]
+            if rel in tables:
+                whole = [c for c, _ in tables[rel]]
+                plan = _plan_file(rel, tables[rel], timings.get(rel) or {}, est[rel], cap, max_shards=max_shards) if allow_shard else plan
+                plan = [(classes or whole, secs) for classes, secs in plan]
             plans[rel] = plan
         plan = plans[rel]
         for classes, secs in plan:
@@ -908,6 +1060,34 @@ def _build_units(work, files_count, jobs, allow_shard):
     return units
 
 
+_FAIL_START_RE = re.compile(
+    r"^(?:={10,}|FAIL:|ERROR:|not ok\b|Traceback \(most recent call last\):|"
+    r"(?:Assertion|Syntax|Import|ModuleNotFound|Type|Reference|Range|Runtime)?Error:)"
+)
+
+
+def _failure_lines(text, timed_out, max_lines=60):
+    """Extract the actionable failure block (from the first FAIL/ERROR/traceback marker) bounded to max_lines."""
+    lines = [ln for ln in text.splitlines() if not ln.startswith("reap_run: seconds ")]
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if timed_out:
+        lines.append("run: the file was killed after its time limit")
+    idx = None
+    for i, ln in enumerate(lines):
+        if _FAIL_START_RE.match(ln):
+            idx = i
+            break
+    block = lines[idx:] if idx is not None else lines[-max_lines:]
+    if len(block) > max_lines:
+        head = max_lines - 15
+        tail = 14
+        block = block[:head] + ["... (%d lines omitted)" % (len(block) - head - tail)] + block[-tail:]
+    return block
+
+
 def main(argv):
     o = parse(argv)
     files = select(o)
@@ -919,7 +1099,7 @@ def main(argv):
         sys.stdout.write("%s\n" % o["_note"])
         sys.stdout.flush()
     eff_sel = SELECTOR_ALIASES.get(o["sel"], o["sel"])
-    if eff_sel == "loop":
+    if eff_sel in ("loop", "commit"):
         eff_sel = "fast"
     sel = eff_sel or ("all" if o["only"] else "fast")
     fail_fast = o["fail_fast"] if o["fail_fast"] is not None else (o["sel"] == "loop")
@@ -936,7 +1116,7 @@ def main(argv):
     for f in files:
         for _ in range(o["repeat"]):
             work.append(f)
-    tpath = timings_path() if USE_FORK else None
+    tpath = timings_path()
     allow_shard = USE_FORK and jobs > 1 and o.get("shuffle") is None
     if o.get("shuffle") is not None:
         work.sort(key=lambda f: -os.path.getsize(path_of(f)))
@@ -944,9 +1124,13 @@ def main(argv):
         sys.stdout.write("shuffle seed %d (repeat with --shuffle %d)\n" % (seed, seed))
         random.Random(seed).shuffle(work)
         todo = _build_units(work, len(work), jobs, False)
+        for u in todo:
+            out = o.get("skip", {}).get(os.path.basename(u["file"]))
+            if out:
+                u["classes"] = [c for c, _ in class_table(path_of(u["file"])) if c not in out]
     else:
         # the longest units first (by the durations of the last runs, else by the size of the file) keep the pool busy to the end
-        todo = _plan_units(work, jobs, allow_shard, load_timings(tpath))
+        todo = _plan_units(work, jobs, allow_shard, load_timings(tpath), o.get("skip"))
     o["place"] = clean_env.Place(os.environ)
     wall0 = time.time()
     if USE_FORK and any(u["file"].endswith(".py") for u in todo):
@@ -992,20 +1176,22 @@ def main(argv):
 
     def report_file(r):
         results.append(r)
-        name = os.path.basename(r["file"])
+        rel = r["file"]
         extra = ", reaped %d" % r["reaped"] if r["reaped"] else ""
-        sys.stdout.write("%s %s %d tests, %d skipped, %.1f s%s\n" % (name, "OK" if r["rc"] == 0 else "FAIL", r["ran"], r["skipped"], r["secs"], extra))
-        for why, count in sorted((r.get("skips") or {}).items(), key=lambda x: (-x[1], x[0])):
-            sys.stdout.write("    skipped %d: %s\n" % (count, why))
+        if o["verbose"] or r["rc"] != 0 or r["reaped"]:
+            sys.stdout.write("%s %s %d tests, %d skipped, %.1f s%s\n" % (
+                rel, "OK" if r["rc"] == 0 else "FAIL", r["ran"], r["skipped"], r["secs"], extra))
+            if o["verbose"]:
+                for why, count in sorted((r.get("skips") or {}).items(), key=lambda x: (-x[1], x[0])):
+                    sys.stdout.write("    skipped %d: %s\n" % (count, why))
         if r["rc"] != 0:
-            lines = r["text"].splitlines()
-            if r["timeout"]:
-                lines.append("run: the file was killed after its time limit")
-            for ln in lines[-15:]:
+            flines = _failure_lines(r["text"], r["timeout"])
+            for ln in flines:
                 sys.stdout.write("    | %s\n" % ln)
+            sys.stdout.write("    rerun: sh tests/run.sh --only %s\n" % rel)
             if o["github"]:
-                msg = "%0A".join(x.replace("%", "%25").replace("\r", "%0D") for x in r["text"].splitlines()[-40:])
-                sys.stdout.write("::error title=%s failed::%s\n" % (name, msg[-6000:]))
+                msg = "%0A".join(x.replace("%", "%25").replace("\r", "%0D") for x in flines)
+                sys.stdout.write("::error title=%s failed::%s\n" % (rel, msg[-6000:]))
         sys.stdout.flush()
 
     def on_unit_done(unit, r):
@@ -1088,25 +1274,41 @@ def main(argv):
         if active:
             abort_running()
         selector.close()
+        reached = o["place"].reached()
+        busy = max(1.0, os.getloadavg()[0] * 2 / cpus)      # several suites at once: each file takes longer, and none is slow (two processors are often one)
+        slow = [x + (_far(x, busy),) for x in over_budget(results)]
         o["place"].remove()
     save_timings(tpath, unit_results)
 
-    bad =[r for r in results if r["rc"] != 0]
-    total_s = sum(r["secs"] for r in results)
+    bad = [r for r in results if r["rc"] != 0]
+    total_s = sum(r.get("work_secs", r["secs"]) for r in results)
+    wall = time.time() - wall0
     if o["repeat"] > 1:
         sys.stdout.write("TOTAL %d runs\n" % len(results))
     sys.stdout.write("TOTAL %d files, %d tests, %d failed files, %.1f s (wall %.1f s, -j %d)\n" % (
-        len(files), sum(r["ran"] for r in results), len(bad), total_s, time.time() - wall0, jobs))
+        len(files), sum(r["ran"] for r in results), len(bad), total_s, wall, jobs))
     all_skipped = sum(r["skipped"] for r in results)
+    whole_ran_nothing = not bad and all(r["ran"] - r["skipped"] <= 0 for r in results)
+    if "skip" in o:
+        files_out, classes_out = push_tier()
+        sys.stdout.write("commit: %d files and %d classes wait for the push (support/push.list; sh tests/run.sh fast runs them too)\n" % (
+            len(files_out), sum(len(c) for c in classes_out.values())))
     if all_skipped:
         sys.stdout.write("SKIPPED %d of %d tests\n" % (all_skipped, sum(r["ran"] for r in results)))
+        if not o["verbose"] and not whole_ran_nothing:
+            seen = {}
+            for r in results:
+                for why, count in (r.get("skips") or {}).items():
+                    seen[why] = seen.get(why, 0) + count
+            for why, count in sorted(seen.items(), key=lambda x: (-x[1], x[0])):
+                sys.stdout.write("    skipped %d: %s\n" % (count, why))
     # a file that passed without running a single test: green, and it proved nothing
     for r in results:
-        if r["rc"] == 0 and r["file"].endswith(".py") and r["ran"] - r["skipped"] <= 0:
+        if r["rc"] == 0 and r["file"].endswith((".py", ".mjs")) and r["ran"] - r["skipped"] <= 0:
             sys.stdout.write("ran nothing: %s (%s)\n" % (os.path.basename(r["file"]), "%d skipped" % r["skipped"] if r["skipped"] else "no tests"))
     # a whole run that collected or ran nothing is green too (the exit status stays 0 here; CI greps this line): say why, from the
     # skip reasons of every file together
-    if not bad and all(r["ran"] - r["skipped"] <= 0 for r in results):
+    if whole_ran_nothing:
         seen = {}
         for r in results:
             for why, count in (r.get("skips") or {}).items():
@@ -1116,19 +1318,34 @@ def main(argv):
             "the skip reasons seen:" if seen else "no skip reason was seen"))
         for why, count in sorted(seen.items(), key=lambda x: (-x[1], x[0])):
             sys.stdout.write("    skipped %d: %s\n" % (count, why))
-    skipped =sum(r["skipped"] for r in results if layer_of(r["file"]) == "slow")
+    skipped = sum(r["skipped"] for r in results if layer_of(r["file"]) == "slow")
     if skipped and not os.environ.get("SWARMBOX_TEST_REAL"):
         sys.stdout.write("note: %d slow tests were skipped here (a program they need is missing, or SWARMBOX_TEST_REAL=1 is not set): "
                          "sh dev/test-slow.sh runs them in Podman, where the programs are\n" % skipped)
-    for name, secs in over_budget(results):
-        far = secs > BUDGET_S * OVER_BUDGET
+    for call in reached:   # the file that did it may well be green: it met a program that failed, as its fake may
+        bad.append(call)
+        sys.stdout.write("REACHED (FAIL): a fast test called the real program of the machine, not its fake: %s\n" % call)
+    for name, max_s, work_s, shards, far in slow:
         if far:
             bad.append(name)
-        sys.stdout.write("over budget%s: %s took %.1f s, a fast file has %g s\n" % (" (FAIL)" if far else "", name, secs, BUDGET_S))
-    if o["timing"] and results:
+        if shards > 1:
+            sys.stdout.write("over budget%s: %s took %.1f s max / %.1f s total (%d shards), a fast file has %g s\n" % (
+                " (FAIL)" if far else "", name, max_s, work_s, shards, BUDGET_S))
+        else:
+            sys.stdout.write("over budget%s: %s took %.1f s, a fast file has %g s\n" % (" (FAIL)" if far else "", name, max_s, BUDGET_S))
+    if o["timing_set"]:
+        show_timing = o["timing"]
+    elif o["verbose"]:
+        show_timing = 10
+    else:
+        show_timing = 5 if (wall >= 5.0 or any(r.get("shard_max", r["secs"]) > BUDGET_S for r in results)) else 0
+    if show_timing and results:
         sys.stdout.write("slowest files:\n")
-        for r in sorted(results, key=lambda r: -r["secs"])[:o["timing"]]:
-            sys.stdout.write("  %6.1f s  %s\n" % (r["secs"], r["file"]))
+        for r in sorted(results, key=lambda r: -r.get("work_secs", r["secs"]))[:show_timing]:
+            if r.get("shards", 1) > 1:
+                sys.stdout.write("  %6.1f s  %s (%d shards, max %.1f s)\n" % (r.get("work_secs", r["secs"]), r["file"], r["shards"], r["shard_max"]))
+            else:
+                sys.stdout.write("  %6.1f s  %s\n" % (r["secs"], r["file"]))
     if o["durations"] is not None:
         for r in results:
             blocks = re.findall(r"Slowest test durations\n-+\n(.*?)\n\n", r["text"], re.S)
@@ -1138,8 +1355,18 @@ def main(argv):
     return 1 if bad else 0
 
 
+def _leave(sig, _):
+    signal.signal(sig, signal.SIG_IGN)
+    sys.exit(128 + sig)
+
+
 def main_keeping_the_terminal(argv):
     """The terminal the runner was started in comes back as it was, whatever a test did to it (belt and braces: the files get no terminal at all)."""
+    # A unit that is killed (fail-fast, its time limit) cannot end what its tests started in a session of their own: that comes to this process, which
+    # ends it before it leaves. A red loop once left 50 processes behind, each time.
+    here = USE_FORK and reap_run.set_subreaper()
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _leave)
     saved = None
     try:
         import termios
@@ -1149,6 +1376,8 @@ def main_keeping_the_terminal(argv):
     try:
         return main(argv)
     finally:
+        if here:
+            reap_run.reap_orphans()
         if saved is not None:
             try:
                 termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, saved)

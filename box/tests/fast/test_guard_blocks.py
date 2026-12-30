@@ -46,6 +46,9 @@ HC = re.compile(r"""\bHC_BIN\b|\b(?:spawn|execFile|run|Popen|check_output)\w*\(\
 # <state or run folder>/<block>: what a block keeps on disk. Its socket is its API. A page has no disk to open
 KEPT = {b: re.compile(r"""(?i)(?:state|run)_?(?:dir|root)?\w*\b[^\n;]{0,40}['"`/]%s['"/](?![^\n;]{0,20}\.sock)""" % names)
         for b, names in (("bots", "(?:sysop|bots)"), ("chat", "chat"), ("core", "core"))}
+# what every match of the two above has in it, quick to look for: few files do
+HC_NEAR = re.compile(r"""HC_BIN|['"]hc['"]""")
+KEPT_NEAR = re.compile(r"""(?i)/(?:sysop|bots|chat|core)['"/]|['"`](?:sysop|bots|chat|core)['"/]""")
 
 # the bytes of the terminals, which the core gives to its clients: the only part of another block that speaks to the multiplexer
 STREAMS = "container/core/terminals/"
@@ -89,10 +92,10 @@ def crossings(files):
                 other = modules.get(a or b)
                 if other and other != mine:
                     found.add((rel, "imports " + other))
-        if mine != "terminals" and not rel.startswith(STREAMS) and HC.search(body):
+        if mine != "terminals" and not rel.startswith(STREAMS) and HC_NEAR.search(body) and HC.search(body):
             found.add((rel, "speaks to the multiplexer"))
         for other, rx in KEPT.items():
-            if other != mine and mine != "studio" and rx.search(body):
+            if other != mine and mine != "studio" and KEPT_NEAR.search(body) and rx.search(body):
                 found.add((rel, "opens the files of " + other))
     return found
 

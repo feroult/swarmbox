@@ -96,7 +96,7 @@ def no_yaml_bin(parent):
 
 def run(repo, yaml=False, **extra):
     """yaml=False runs the check with no PyYAML (the reduced workflow check), sparing a python3 start per run (~20 ms): the PyYAML
-    path is ReadOnly.test_passes_on_a_good_fixture_and_prints_one_line_per_condition and RealRepository, where python3 has yaml."""
+    path is ReadOnly.test_passes_on_a_good_fixture_prints_one_line_per_condition_and_changes_nothing and RealRepository, where python3 has yaml."""
     env = dict(os.environ, SWARMBOX_RELEASE_REPO=repo, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
     if not yaml and _NO_YAML_BIN:
         env["PATH"] = _NO_YAML_BIN + os.pathsep + env["PATH"]
@@ -136,22 +136,16 @@ class Base(unittest.TestCase):
 class ReadOnly(Base):
     """A good fixture passes, and no run changes the fixture."""
 
-    def test_passes_on_a_good_fixture_and_prints_one_line_per_condition(self):
+    def test_passes_on_a_good_fixture_prints_one_line_per_condition_and_changes_nothing(self):
         repo = self.fresh()
+        before = tree_hash(repo)
         r = run(repo, yaml=True)
+        self.assertEqual(tree_hash(repo), before, "the check changed the repository")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("RELEASE CHECK OK", r.stdout)
         for name in ("tree", "branch", "version", "changelog", "notices", "security-review", "files", "workflows", "tag", "owner-todo"):
             self.assertRegex(r.stdout, r"(?m)^OK %s " % name, name)
         self.assertNotRegex(r.stdout, r"(?m)^FAIL")
-
-    def test_never_modifies_anything(self):
-        for mutate in (lambda repo: None, lambda repo: write(repo, "dirty.txt", "x")):
-            repo = self.fresh()
-            mutate(repo)
-            before = tree_hash(repo)
-            run(repo)
-            self.assertEqual(tree_hash(repo), before)
 
 
 class TreeAndBranch(Base):
@@ -160,10 +154,7 @@ class TreeAndBranch(Base):
     def test_dirty_tree(self):
         repo = self.fresh()
         write(repo, "README.md", "changed\n")
-        self.assertFails(run(repo), "tree")
-        repo = self.fresh()
-        write(repo, "untracked.txt", "x")
-        self.assertFails(run(repo), "tree")
+        self.assertFails(run(repo), "tree")   # (an untracked file: the test of several failures)
 
     def test_wrong_branch(self):
         repo = self.fresh()
@@ -180,7 +171,9 @@ class TreeAndBranch(Base):
         write(repo, "later.txt", "x")
         self.commit(repo)
         write(repo, "x.txt", "x")
+        before = tree_hash(repo)
         r = run(repo)
+        self.assertEqual(tree_hash(repo), before, "the check changed the repository")
         self.assertEqual(r.returncode, 1)
         for name in ("tree", "branch", "tag"):
             self.assertRegex(r.stdout, r"(?m)^FAIL %s " % name)
@@ -220,22 +213,6 @@ class VersionAndTag(Base):
         write(repo, "box/docs/design.md", "# Design\n\n- The first public version is `2.1.0`.\n")
         self.commit(repo)
         self.assertFails(run(repo), "version")
-
-    def test_a_tag_on_another_commit_than_head_fails(self):
-        repo = self.fresh()
-        git(repo, "tag", "v2.0.0")
-        write(repo, "later.txt", "x")
-        self.commit(repo)
-        r = run(repo)
-        self.assertFails(r, "tag")
-        self.assertIn("v2.0.0", r.stdout)
-
-    def test_a_tag_on_head_is_the_state_just_before_a_push_and_passes(self):
-        repo = self.fresh()
-        git(repo, "tag", "v2.0.0")
-        r = run(repo)
-        self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn("v2.0.0 exists and points at HEAD", r.stdout)
 
 
 class ReducedWorkflowCheck(Base):

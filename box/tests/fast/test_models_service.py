@@ -202,24 +202,32 @@ class Service(Base):
         self.assertFalse(backend.loaded())
 
     def test_a_running_request_keeps_the_model_loaded(self):
-        backend = self.start(idle=1)
+        backend, gate = self.start(idle=1), os.path.join(self.tmp, "gate")
+        self.addCleanup(lambda: open(gate, "w").close())
         self.call("POST", "/v1/chat/completions", {})
-        t = threading.Thread(target=self.call, args=("POST", "/v1/chat/completions", {"sleep": 0.5}))
+        t = threading.Thread(target=self.call, args=("POST", "/v1/chat/completions", {"until": gate}))
         t.start()
         deadline = time.monotonic() + 10
         while backend.active == 0 and time.monotonic() < deadline:
-            time.sleep(0.01)
+            time.sleep(0.002)
+        self.assertEqual(backend.active, 1)
         self.assertFalse(backend.reap(now=time.monotonic() + 100), "a request is running")
+        open(gate, "w").close()
         t.join(10)
+        self.assertFalse(t.is_alive())
 
     def test_a_stream_comes_back_as_it_is_written(self):
         self.start()
+        gate = os.path.join(self.tmp, "gate")       # the fake writes the rest once the first event was read here
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
-        c.request("POST", "/v1/chat/completions", body=json.dumps({"stream": True}),
+        c.request("POST", "/v1/chat/completions", body=json.dumps({"stream": True, "until": gate}),
                   headers={"Host": "127.0.0.1:%d" % self.port, "Content-Type": "application/json"})
         r = c.getresponse()
         self.assertEqual(r.getheader("Content-Type"), "text/event-stream")
-        events = [line for line in r.read().decode().splitlines() if line]
+        began, first = time.monotonic(), r.readline()
+        self.assertLess(time.monotonic() - began, 15, "it waited for the whole answer")
+        open(gate, "w").close()
+        events = [line for line in (first + r.read()).decode().splitlines() if line]
         c.close()
         self.assertEqual(events, ['data: {"delta": "hel"}', 'data: {"delta": "lo"}', "data: [DONE]"])
 
@@ -243,12 +251,12 @@ class ServeProcess(Base):
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait(), p.stderr.close()))
         self.port = port
-        for _ in range(100):
+        for _ in range(1000):
             try:
                 if self.call("GET", "/health")[0] == 200:
                     break
             except OSError:
-                time.sleep(0.05)
+                time.sleep(0.01)
         second = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "serve", "--listen", "127.0.0.1:%d" % port], env=env,
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual((second.returncode, "a service runs already" in second.stderr), (0, True), second.stderr)
@@ -258,7 +266,7 @@ class ServeProcess(Base):
             child = int(f.read())
         p.send_signal(signal.SIGTERM)
         p.wait(15)
-        for _ in range(100):
+        for _ in range(1000):
             try:
                 os.kill(child, 0)
                 with open("/proc/%d/stat" % child) as f:
@@ -266,19 +274,18 @@ class ServeProcess(Base):
                         break
             except OSError:
                 break
-            time.sleep(0.05)
+            time.sleep(0.01)
         else:
             self.fail("llama-server still runs after the service stopped")
         with open(os.path.join(self.tmp, "state", "local-models", "serve.log")) as f:
             self.assertIn("unloaded", f.read())
 
     def test_the_endpoint_command_says_the_url_model_context_and_output(self):
-        env = dict(os.environ, PYTHONPATH=models_support.LIB, SWARMBOX_MODELS_CONTEXT="16384", SWARMBOX_TEST_LIB=models_support.SCRIPTS)
-        p = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "endpoint"], env=env, capture_output=True, text=True, timeout=30)
+        env = dict(os.environ, SWARMBOX_MODELS_CONTEXT="16384")
+        p = models_support.run(["endpoint"], env)
         self.assertEqual(json.loads(p.stdout), {"url": "http://127.0.0.1:%d/v1" % config.PORT, "model": catalogue.CPU_MODEL,
                                                 "context": 16384, "output": catalogue.OUTPUT, "engine": "llama.cpp"})
-        p = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "status"], env=dict(env, SWARMBOX_MODELS_DEVICE="tpu"),
-                           capture_output=True, text=True, timeout=30)
+        p = models_support.run(["status"], dict(env, SWARMBOX_MODELS_DEVICE="tpu"))
         self.assertEqual(p.returncode, 2)
         self.assertIn("models.device must be", p.stderr)
 

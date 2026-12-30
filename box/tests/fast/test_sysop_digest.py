@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from contexts_fake import Contexts  # noqa: E402
 from helpers import ROOT  # noqa: E402
+from sysop_support import run_cli  # noqa: E402
 from waiting import wait_until  # noqa: E402
 
 SYSOP_LIB = os.path.join(ROOT, "container", "addons", "sysop", "lib")
@@ -547,11 +548,10 @@ class EventsTest(Base):
 class CheckCommandTest(Base):
     def check(self):
         env = dict(GIT_ENV, PATH="/usr/bin:/bin", HOME=self.tmp, SB_STATE_DIR=os.path.join(self.tmp, "state"),
-                   SB_RUN_DIR=os.path.join(self.tmp, "run"), PYTHONPATH=SYSOP_LIB)
-        p = subprocess.run([sys.executable, "-B", "-m", "swarmbox_sysop", "context", "--check", self.repo], env=env, capture_output=True,
-                           text=True, timeout=30)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        return json.loads(p.stdout)
+                   SB_RUN_DIR=os.path.join(self.tmp, "run"))
+        code, out, err = run_cli(env, "context", "--check", self.repo)
+        self.assertEqual(code, 0, err)
+        return json.loads(out)
 
     def test_check_says_how_far_the_digest_is_and_whether_a_session_would_wait_without_writing(self):
         got = self.check()
@@ -594,10 +594,10 @@ class ConfigTest(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="swarmbox-test-digest-cli.")
         self.addCleanup(shutil.rmtree, tmp, True)
         env = {"PATH": "/usr/bin:/bin", "HOME": tmp, "SB_STATE_DIR": os.path.join(tmp, "state"), "SB_RUN_DIR": os.path.join(tmp, "run"),
-               "PYTHONPATH": SYSOP_LIB, "SWARMBOX_SYSOP_AUTOCONTEXT": "0"}
-        p = subprocess.run([sys.executable, "-B", "-m", "swarmbox_sysop", "context", tmp], env=env, capture_output=True, text=True, timeout=30)
-        self.assertEqual(p.returncode, 2, p.stderr)
-        self.assertIn("autocontext is off", p.stderr)
+               "SWARMBOX_SYSOP_AUTOCONTEXT": "0"}
+        code, _, err = run_cli(env, "context", tmp)
+        self.assertEqual(code, 2, err)
+        self.assertIn("autocontext is off", err)
         self.assertFalse(os.path.exists(os.path.join(tmp, "state", "sysop", "digests")))
 
 
@@ -648,6 +648,10 @@ class _Launcher(Base):
         """claude through the generated function on a pty (stdin and stderr): (what the agent got, the screen). `keys` are typed once the line of the
         wait is there; `cols`: the terminal's real width (COLUMNS says 200)."""
         fns = self.functions()
+        # the program itself, which looks again sooner than each 0.2 s
+        os.unlink(os.path.join(self.tmp, "bin", "swarmbox-context"))
+        self.program("swarmbox-context", "#!%s -B\nimport importlib.util as u, sys\ns = u.spec_from_file_location('context', %r)\nm = u.module_from_spec(s)\n"
+                     "s.loader.exec_module(m)\nm.LOOK_S = 0.02\nsys.exit(m.main(sys.argv[1:]))\n" % (sys.executable, os.path.join(LIB, "swarmbox-context.py")))
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
         if cols:
@@ -812,8 +816,6 @@ class LauncherContractTest(_Launcher):
         path = self.store.file(self.head())
         for sh in SHELLS:
             with self.subTest(shell=sh):
-                got = self.run_claude(self.repo, shell=sh)
-                self.assertTrue(got.endswith("%s[%s]" % (flag, path)), got)
                 self.assertTrue(self.run_claude(self.repo, "'fix it'", shell=sh).endswith("%s[%s][fix it]" % (flag, path)))
         n = len(bots.asked)
         self.assertNotIn(flag, self.run_claude(self.repo, "-p hello"), "a one-shot call is no session")

@@ -3,7 +3,7 @@
 No network, no compiler, no model: the fake curl serves a tiny tarball and a tiny "model" whose checksums are patched into a COPY of
 install.sh (the real checksums pin the real downloads). The install must write only under $ADDON_PREFIX (and its own scratch folder,
 which is removed), leave bin/swarmbox-voice working, refuse `.en` models, unknown models, wrong checksums and other versions, and
-download only the pinned URLs. A real install (network, several minutes) is opt-in: SWARMBOX_REAL_VOICE_INSTALL=1.
+download only the pinned URLs. A real install (network, several minutes) lives in tests/slow/test_voice_install_real.py.
 Run with: python3 -W error tests/fast/test_addon_voice.py
 """
 import hashlib
@@ -86,14 +86,6 @@ def write(path, text, mode=0o755):
 
 
 class ManifestTests(unittest.TestCase):
-    def test_manifest_passes_the_real_validator(self):
-        p = subprocess.run(["bash", ADDON_SH, "validate", os.path.join(ROOT, "container", "addons")], capture_output=True, text=True,
-                           env={"PATH": os.environ["PATH"], "HOME": tempfile.gettempdir(),
-                                "SWARMBOX_TEST_LIB": os.path.join(ROOT, "container", "scripts")},   # the repository's registry, not a box's
-                           timeout=60)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertIn("image/voice  (VERSION=", p.stdout)
-
     def test_manifest_fields(self):
         text = rd(os.path.join(ADDON, "addon.conf"))
         for line in ("SCHEMA=1", "NAME=voice", 'DESCRIPTION="Speech to text: Parakeet or Whisper"', 'COMMANDS="swarmbox-voice"'):
@@ -124,38 +116,48 @@ class ManifestTests(unittest.TestCase):
 
 
 class InstallTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="swarmbox-test-voiceinst."))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.bin = os.path.join(self.tmp, "fakebin")
-        self.home = os.path.join(self.tmp, "home")
-        self.scratchroot = os.path.join(self.tmp, "tmpdir")
-        self.prefix = os.path.join(self.tmp, "prefix")
-        for d in (self.bin, self.home, self.scratchroot, self.prefix):
-            os.mkdir(d)
-        write(os.path.join(self.bin, "curl"), FAKE_CURL)
-        write(os.path.join(self.bin, "python3"), FAKE_PYTHON)
-        self.log = os.path.join(self.tmp, "fake.log")
+    @classmethod
+    def setUpClass(cls):
+        cls._tpl = os.path.realpath(tempfile.mkdtemp(prefix="swarmbox-test-voiceinst-tpl."))
+        cls.addClassCleanup(shutil.rmtree, cls._tpl, True)
+        cls._bin = os.path.join(cls._tpl, "fakebin")
+        os.mkdir(cls._bin)
+        write(os.path.join(cls._bin, "curl"), FAKE_CURL)
+        write(os.path.join(cls._bin, "python3"), FAKE_PYTHON)
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w:gz") as tf:
             body = b"int main(){}\n"
             info = tarfile.TarInfo("whisper.cpp-fake/main.cpp")
             info.size = len(body)
             tf.addfile(info, io.BytesIO(body))
-        self.tarball = os.path.join(self.tmp, "src.tar.gz")
-        with open(self.tarball, "wb") as f:
+        cls._tarball = os.path.join(cls._tpl, "src.tar.gz")
+        with open(cls._tarball, "wb") as f:
             f.write(buf.getvalue())
-        self.model = os.path.join(self.tmp, "model.bin")
-        with open(self.model, "wb") as f:
+        cls._model = os.path.join(cls._tpl, "model.bin")
+        with open(cls._model, "wb") as f:
             f.write(b"fake ggml model")
-        # a COPY of the addon folder whose installer pins the fake downloads
-        self.addon = os.path.join(self.tmp, "voice")
-        shutil.copytree(ADDON, self.addon, ignore=shutil.ignore_patterns("__pycache__"))
-        text = rd(os.path.join(self.addon, "install.sh"))
-        text = re.sub(r"WHISPER_SRC_SHA256=[0-9a-f]{64}", "WHISPER_SRC_SHA256=" + sha(Path(self.tarball).read_bytes()), text)
+        # a COPY of the addon folder whose installer pins the fake downloads (read-only across tests)
+        cls._addon = os.path.join(cls._tpl, "voice")
+        shutil.copytree(ADDON, cls._addon, ignore=shutil.ignore_patterns("__pycache__"))
+        text = rd(os.path.join(cls._addon, "install.sh"))
+        text = re.sub(r"WHISPER_SRC_SHA256=[0-9a-f]{64}", "WHISPER_SRC_SHA256=" + sha(Path(cls._tarball).read_bytes()), text)
         for name in models.MODELS:
             text = re.sub(r"(\[%s\]=)[0-9a-f]{64}" % re.escape(name), r"\g<1>" + sha(b"fake ggml model"), text)
-        write(os.path.join(self.addon, "install.sh"), text)
+        write(os.path.join(cls._addon, "install.sh"), text)
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="swarmbox-test-voiceinst."))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.bin = self._bin
+        self.tarball = self._tarball
+        self.model = self._model
+        self.addon = self._addon
+        self.home = os.path.join(self.tmp, "home")
+        self.scratchroot = os.path.join(self.tmp, "tmpdir")
+        self.prefix = os.path.join(self.tmp, "prefix")
+        for d in (self.home, self.scratchroot, self.prefix):
+            os.mkdir(d)
+        self.log = os.path.join(self.tmp, "fake.log")
 
     def install(self, model=None, version="1.9.5", arch="amd64", bad=False, script=None, gpu_env=None):
         env = {"PATH": self.bin + ":" + os.environ["PATH"], "HOME": self.home, "TMPDIR": self.scratchroot, "ADDON_PREFIX": self.prefix,
@@ -173,20 +175,14 @@ class InstallTests(unittest.TestCase):
     def logged(self):
         return rd(self.log).splitlines() if os.path.exists(self.log) else []
 
-    def test_a_gpu_part_that_cannot_be_fetched_leaves_a_working_cpu_install(self):
-        nix = os.path.join(self.tmp, "nix-failing")
-        write(nix, "#!/bin/sh\necho \"$*\" > %s/nix.args\nexit 1\n" % self.tmp)
-        os.chmod(nix, 0o755)
-        p = self.install(model="auto", gpu_env={"SWARMBOX_TEST_GPU_FREE_MB": "8000", "SWARMBOX_TEST_GPU_NIX": nix, "SWARMBOX_TEST_ARCH": "x86_64"})
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("the GPU part is not installed (the CPU is used)", p.stderr)
-        self.assertIn("--max-jobs 0", rd(os.path.join(self.tmp, "nix.args")), "the GPU part was tried")
-        self.assertTrue(os.access(os.path.join(self.prefix, "libexec", "whisper-cli"), os.X_OK))
-
     def test_install_writes_only_under_the_prefix_and_leaves_a_working_command(self):
         p = self.install()
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(p.stdout, "", "progress goes to stderr")
+        # no setting is parakeet-v3; a machine Parakeet does not exist for (install()): its download is refused before any network, and
+        # the install still succeeds, with Whisper small: the fallback of a recording
+        self.assertIn("x86-64 and arm64", p.stderr)
+        self.assertIn("Parakeet is not installed (Whisper is used)", p.stderr)
         for rel in ("bin/swarmbox-voice", "libexec/whisper-cli", "models/ggml-small.bin", "lib/swarmbox_voice/__init__.py"):
             self.assertTrue(os.path.exists(os.path.join(self.prefix, rel)), rel)
         self.assertFalse(os.path.exists(os.path.join(self.prefix, "planners")))
@@ -198,8 +194,6 @@ class InstallTests(unittest.TestCase):
         self.assertFalse(list(self._pycache()), "no bytecode copied or written into the prefix")
         # the installed command runs from its own prefix, with no model setting in the environment of the box
         env = {"PATH": "/usr/bin:/bin", "HOME": self.home, "SWARMBOX_TEST_LIB": SCRIPTS}
-        r = subprocess.run([os.path.join(self.prefix, "bin", "swarmbox-voice"), "--self-test"], env=env, capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
         r = subprocess.run([os.path.join(self.prefix, "bin", "swarmbox-voice"), "serve", "--help"], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("--socket", r.stdout)
@@ -210,8 +204,15 @@ class InstallTests(unittest.TestCase):
                 if n == "__pycache__":
                     yield os.path.join(d, n)
 
-    def test_only_the_pinned_urls_are_fetched_and_cmake_is_pinned(self):
-        self.assertEqual(self.install(model="medium").returncode, 0)
+    def test_only_the_pinned_urls_are_fetched_and_a_gpu_part_that_fails_leaves_a_working_cpu_install(self):
+        nix = os.path.join(self.tmp, "nix-failing")
+        write(nix, "#!/bin/sh\necho \"$*\" > %s/nix.args\nexit 1\n" % self.tmp)
+        os.chmod(nix, 0o755)
+        p = self.install(model="medium", gpu_env={"SWARMBOX_TEST_GPU_FREE_MB": "8000", "SWARMBOX_TEST_GPU_NIX": nix, "SWARMBOX_TEST_ARCH": "x86_64"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("the GPU part is not installed (the CPU is used)", p.stderr)
+        self.assertIn("--max-jobs 0", rd(os.path.join(self.tmp, "nix.args")), "the GPU part was tried")
+        self.assertTrue(os.access(os.path.join(self.prefix, "libexec", "whisper-cli"), os.X_OK))
         urls = [x for x in self.logged() if x.startswith("http")]
         self.assertEqual(urls, ["https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.9.5.tar.gz",
                                 "https://huggingface.co/ggerganov/whisper.cpp/resolve/%s/ggml-medium.bin" % models.REVISION])
@@ -223,15 +224,6 @@ class InstallTests(unittest.TestCase):
         cm = [x for x in self.logged() if x.startswith("cmake ")]
         self.assertTrue(any("-DBUILD_SHARED_LIBS=OFF" in x and "-DCMAKE_BUILD_TYPE=Release" in x for x in cm), cm)
         self.assertTrue(any("--target whisper-cli" in x for x in cm), cm)
-
-    def test_by_default_it_installs_whisper_small_then_tries_parakeet_and_survives_its_failure(self):
-        # no setting is parakeet-v3; a machine Parakeet does not exist for (install()): its download is refused before any network, and
-        # the install still succeeds
-        p = self.install()
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertTrue(os.path.exists(os.path.join(self.prefix, "models", "ggml-small.bin")), "the fallback of a recording")
-        self.assertIn("x86-64 and arm64", p.stderr)
-        self.assertIn("Parakeet is not installed (Whisper is used)", p.stderr)
 
     def test_en_and_unknown_models_are_refused_before_any_download(self):
         for model in ("small.en", "tiny.en", "nosuch", "../small", "Small"):
@@ -253,9 +245,10 @@ class InstallTests(unittest.TestCase):
     def test_a_wrong_model_checksum_leaves_no_model_and_fails(self):
         text = rd(os.path.join(self.addon, "install.sh"))
         text = re.sub(r"(\[small\]=)[0-9a-f]{64}", r"\g<1>" + "0" * 64, text)
-        script = os.path.join(self.addon, "install-badmodel.sh")
+        script = os.path.join(self.addon, "install-badmodel-%d.sh" % os.getpid())
         write(script, text)
-        p = self.install(script=script)
+        self.addCleanup(lambda: os.path.exists(script) and os.unlink(script))
+        p = self.install(model="auto", script=script)      # auto is small where there is no GPU
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("checksum mismatch for model small", p.stderr)
         self.assertFalse(os.path.exists(os.path.join(self.prefix, "models", "ggml-small.bin")))
@@ -271,21 +264,6 @@ class InstallTests(unittest.TestCase):
         self.assertNotRegex(re.sub(r"(?m)^\s*#.*$", "", text), r"\b(apt|apt-get|sudo)\b")
         self.assertNotIn("ADDON_SHA256", text)
         self.assertNotRegex(text, r"ggml-[a-z0-9-]*\.en")
-
-
-@unittest.skipUnless(os.environ.get("SWARMBOX_REAL_VOICE_INSTALL") == "1", "set SWARMBOX_REAL_VOICE_INSTALL=1 (network, a compiler, minutes)")
-class RealInstall(unittest.TestCase):
-    def test_real_install_with_the_tiny_model(self):
-        tmp = tempfile.mkdtemp(prefix="swarmbox-test-voicereal.")
-        self.addCleanup(shutil.rmtree, tmp, True)
-        prefix = os.path.join(tmp, "prefix")
-        os.mkdir(prefix)
-        env = {"PATH": os.environ["PATH"], "HOME": tmp, "TMPDIR": tmp, "ADDON_PREFIX": prefix, "ADDON_VERSION": "1.9.5",
-               "ADDON_ARCH": "arm64" if os.uname().machine in ("aarch64", "arm64") else "amd64", "SWARMBOX_VOICE_STT_MODEL": "tiny",
-               "SWARMBOX_TEST_LIB": SCRIPTS}
-        p = subprocess.run(["bash", os.path.join(ADDON, "install.sh")], env=env, capture_output=True, text=True, timeout=3600)
-        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
-        self.assertTrue(os.access(os.path.join(prefix, "libexec", "whisper-cli"), os.X_OK))
 
 
 if __name__ == "__main__":

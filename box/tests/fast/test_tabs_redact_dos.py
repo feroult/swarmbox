@@ -14,8 +14,8 @@ from tabs_support import load_module  # noqa: E402
 
 context = load_module()          # the tabs module: .redact and .REDACTED
 
-MB = 1 << 16      # 64 KB: the quadratic version needed minutes for 100000 characters (~47 s at 64 KB), so even this size tells it from a linear one by orders of magnitude
-LIMIT = 2.0  # seconds for it: the measured cost is about 0.01 s. Loose on purpose, a loaded CI runner is slow.
+MB = 1 << 15      # 32 KB: the quadratic version needed minutes for 100000 characters (~12 s at 32 KB), so even this size tells it from a linear one by orders of magnitude
+LIMIT = 0.5       # seconds of processor for it, which a loaded machine changes little: the measured cost is about 0.005
 
 
 def _fill(unit, size=MB):
@@ -63,9 +63,9 @@ class RedactTimeTest(unittest.TestCase):
     def test_adversarial_inputs_are_fast(self):
         for name, text in ADVERSARIAL.items():
             with self.subTest(name):
-                t = time.monotonic()
+                t = time.process_time()
                 context.redact(text)
-                dt = time.monotonic() - t
+                dt = time.process_time() - t
                 self.assertLess(dt, LIMIT, "%s: %.2f s for %d chars" % (name, dt, len(text)))
 
     def test_long_inputs_still_redact_what_they_must(self):
