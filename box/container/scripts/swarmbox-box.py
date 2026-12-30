@@ -789,6 +789,15 @@ def cmd_rebuild(a):
     if not ctx:
         say("%s is not a SwarmBox checkout (no box/Dockerfile with box/container/host/VERSION)." % path)
         return USAGE_EXIT
+    # a checkout knows how it is built, the image that runs may be older: its own script does the rebuild
+    own = os.path.join(ctx, "container", "scripts", "swarmbox-box.py")
+    if os.path.isfile(own) and os.path.realpath(own) != os.path.realpath(__file__):
+        sys.stdout.flush()
+        try:
+            os.execv(sys.executable, [sys.executable, "-S", own, "rebuild", "--from", path] + (["--no-cache"] if no_cache else []))
+        except OSError as e:
+            say("cannot run %s: %s" % (own, e))
+            return FAILED
     # before minutes of building: is there a warden, and is it free?
     if not os.path.exists(sock_path()):
         return no_warden("load")

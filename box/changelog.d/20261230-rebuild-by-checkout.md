@@ -1,0 +1,1 @@
+- Fixed: `swarmbox box rebuild --from <checkout>` runs the rebuild script of the checkout, not the one of the running image, so a checkout that is built in a new way no longer fails on an older box.

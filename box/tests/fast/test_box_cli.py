@@ -299,6 +299,17 @@ class Rebuild(Base):
         self.assertEqual(self.run_cli("rebuild", "--from", repo, env=self.fake_env()).returncode, 0)
         self.assertIn("--build-context web=%s " % os.path.join(repo, "web"), read(self.log).splitlines()[0])
 
+    def test_the_script_of_the_checkout_does_the_rebuild(self):
+        repo = self.checkout()
+        own = os.path.join(repo, "box", "container", "scripts", "swarmbox-box.py")
+        os.makedirs(os.path.dirname(own))
+        with open(own, "w") as f:
+            f.write("import sys\nprint(sys.argv[1:])\nsys.exit(7)\n")
+        r = self.run_cli("rebuild", "--no-cache", "--from", repo, env=self.fake_env(), real=True)
+        self.assertEqual(r.returncode, 7, r.stderr)
+        self.assertEqual(r.stdout.strip(), str(["rebuild", "--from", repo, "--no-cache"]))
+        self.assertFalse(os.path.exists(self.log), "the script that runs builds nothing itself")
+
     def test_scratch_containerfile_drops_the_apt_line_and_writes_origin(self):
         repo = self.checkout()
         self.warden([{"phase": "accepted"}, {"phase": "done"}])
