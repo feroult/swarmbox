@@ -261,6 +261,16 @@ def size(n):
     return "%.1f TB" % n
 
 
+def before_the_person(url, env):
+    """Opens an address in the Web Studio that is open; with none, nothing happens: who calls prints the address too."""
+    own = env.get("SWARMBOX_BIN_DIR") or "/usr/local/lib/swarmbox/bin"
+    try:
+        subprocess.run([os.path.join(own, "swarmbox-open"), url], check=False, timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       env=dict(env, PATH=os.pathsep.join(p for p in (env.get("PATH") or os.defpath, own) if p)))
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def program(name, argv, env):
     """One of the box's own programs in the place of this one: only for `open` and `doctor`, and for the group an addon brings for itself."""
     own = env.get("SWARMBOX_BIN_DIR") or "/usr/local/lib/swarmbox/bin"

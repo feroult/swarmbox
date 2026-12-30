@@ -18,7 +18,7 @@ export const answering = (askId, option, more = {}) => ask({ ask_id: askId, opti
 export const doing = (action, more = {}) => ask({ action, ...more });
 
 const SHAPES = [[/^POST \/v1\/sessions/, 'done'], [/^GET \/v1$/, 'hello'], [/^GET \/v1\/sessions(\?|$)/, 'session-list'], [/^GET \/v1\/sessions\/[^/?]+$/, 'session'], [/\/conversation(\?|$)/, 'conversation'], [/\/changes\?/, 'change-page'], [/^GET \/v1\/events/, 'event-page'],
-  [/^GET \/v1\/jobs$/, 'job-list'], [/^GET \/v1\/jobs\/[^/]+$/, 'job'], [/^GET \/v1\/[a-z]+(\/[a-z]+)?(\?|$)/, 'group-state'], [/^POST \/v1\/[a-z]+(\/[^/]+)?\/actions$/, 'group-done']];
+  [/^GET \/v1\/jobs$/, 'job-list'], [/^GET \/v1\/jobs\/[^/]+$/, 'job'], [/^GET \/v1\/[a-z][a-z0-9]+(\/[a-z]+)?(\?|$)/, 'group-state'], [/^POST \/v1\/[a-z][a-z0-9]+(\/[^/]+)?\/actions$/, 'group-done']];
 
 export function client(socketPath) {
   const c = clientOf(socketPath, { valid, shapes: SHAPES });

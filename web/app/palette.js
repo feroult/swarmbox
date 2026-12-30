@@ -20,6 +20,8 @@ import { openWorktreePopover, resumeSession, terminalRepoGroupInfo } from './wor
 import { rankItems } from './palette-match.js';
 import { formatChord, formatShortcut } from './shortcuts.js';
 import { startTour } from './tour.js';
+import { knownPreviews } from './link-router.js';
+import { addressHere } from './previews-here.js';
 
 const MAX_ROWS = 60;
 // The result count is announced once the typing pauses, not on every key.
@@ -28,7 +30,7 @@ const ANNOUNCE_MS = 400;
 // A command's search words (palette.kw_*): the interface language's and the English ones, so muscle memory in either finds it.
 export function keywords(key) {
   const en = WORDS['en-US'][key] || '';
-  // i18n-keys: kw_active kw_merge kw_new_agent kw_new_shell kw_park kw_parked kw_previews kw_rename kw_repo kw_repo_wt kw_settings kw_sidebar kw_sysop kw_sysop_focus kw_sysop_now kw_sysop_reset_width kw_theme kw_tour kw_usage kw_worktree_here kw_browser
+  // i18n-keys: kw_active kw_merge kw_new_agent kw_new_shell kw_park kw_parked kw_previews kw_rename kw_repo kw_repo_wt kw_settings kw_sidebar kw_sysop kw_sysop_focus kw_sysop_now kw_sysop_reset_width kw_t3 kw_theme kw_tour kw_usage kw_worktree_here kw_browser
   const here = t(`palette.${key}`);
   return here && here !== en ? `${en} ${here}` : en;
 }
@@ -158,6 +160,8 @@ export function buildCommands(projects = []) {
   action('theme', t('palette.next_theme'), { hint: formatShortcut('theme'), keywords: keywords('kw_theme'), run: () => runShortcut({ action: 'theme' }) });
   action('settings', t('palette.settings'), { hint: formatShortcut('settings'), keywords: keywords('kw_settings'), run: () => runShortcut({ action: 'settings' }) });
   action('previews', t('palette.previews'), { sub: t('palette.previews_sub'), hint: formatShortcut('previews'), keywords: keywords('kw_previews'), run: () => openStudioPage('previews') });
+  const t3 = knownPreviews().previews.find((p) => p.name === 't3' && p.status === 'up');
+  if (t3) action('t3', t('palette.t3'), { sub: t('palette.t3_sub'), keywords: keywords('kw_t3'), run: () => openPage(addressHere(t3)) });
   action('usage', t('palette.usage'), {
     sub: t('palette.usage_sub'),
     hint: formatShortcut('usage'),

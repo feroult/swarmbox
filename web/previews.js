@@ -161,7 +161,7 @@ export function card(p) {
   if (p.shared) {
     const url = addressHere(p);
     const open = el('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener', 'data-act': 'open' }, t('previews.open'));
-    if (EMBED && inPanel) {
+    if (EMBED && inPanel && p.framed !== false) {
       // A plain click opens it in the panel; a Ctrl/Cmd/Shift or middle click keeps the link's own browser tab.
       open.addEventListener('click', (ev) => {
         if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;

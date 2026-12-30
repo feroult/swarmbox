@@ -37,16 +37,9 @@ top=$scratch/open
 rm -rf "$ADDON_PREFIX/t3"
 mv "$top" "$ADDON_PREFIX/t3"
 
-cat > "$ADDON_PREFIX/bin/t3" << 'LAUNCHER'
-#!/bin/sh
-# t3: T3 Code of this box (installed by `swarmbox addon install t3`), with the threads of the server the box runs. T3 updates itself never: the box does.
-prefix=$(cd "$(dirname "$0")/.." && pwd -P)
-state=${SB_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/swarmbox}
-export T3CODE_HOME="${T3CODE_HOME:-$state/t3/home}" T3CODE_TELEMETRY_ENABLED="${T3CODE_TELEMETRY_ENABLED:-false}" T3CODE_DISABLE_AUTO_UPDATE=1
-exec "$prefix/t3/t3" "$@"
-LAUNCHER
+cp "${ADDON_DIR:-$(dirname "$0")}/launcher.sh" "$ADDON_PREFIX/bin/t3"
 chmod 755 "$ADDON_PREFIX/bin/t3"
 
 reported=$(HOME="$scratch" T3CODE_HOME="$scratch/home" "$ADDON_PREFIX/bin/t3" --version 2>/dev/null) || reported=''
 case "$reported" in *"$ADDON_VERSION"*) ;; *) echo "t3: the installed program does not run (t3 --version said '$reported')" >&2; exit 1 ;; esac
-echo "t3: installed T3 Code $ADDON_VERSION. \`swarmbox t3 pair\` in the box gives the link that opens it" >&2
+echo "t3: installed T3 Code $ADDON_VERSION. Open it from Settings of the Web Studio, or with \`swarmbox t3 open\`" >&2

@@ -45,7 +45,7 @@ const chats = agents.filter((a) => a.installed && a.views.includes('chat'));
 if (!fs.existsSync(T3)) {
   await step('T3 is not there, then it is installed and works with nothing else to do', async () => {
     assert.deepEqual(pids('t3/main.mjs'), []);
-    assert.match(sh('sh', '-c', 'swarmbox-t3 pair 2>&1 || true'), /not installed/);
+    assert.match(sh('sh', '-c', 'swarmbox t3 pair 2>&1 || true'), /not installed/);
     sh('swarmbox-addon', 'install', 't3');
     await until(() => fetch('http://127.0.0.1:3773/').then((r) => r.ok, () => false), 'T3', 60000);
     assert.doesNotMatch(fs.readFileSync(`${HOME}/.local/state/swarmbox/t3.log`, 'utf8'), /pair#|token=/i);
@@ -54,7 +54,7 @@ if (!fs.existsSync(T3)) {
 await until(() => fetch('http://127.0.0.1:3773/').then((r) => r.ok, () => false), 'T3', 60000);
 if (!fs.existsSync(`${HOME}/.local/share/swarmbox/addons/sysop/current`)) sh('swarmbox-addon', 'install', 'sysop');
 
-const link = () => sh('sh', '-c', 'swarmbox-t3 pair 2>/dev/null').trim();
+const link = () => sh('sh', '-c', 'swarmbox t3 pair 2>/dev/null').trim();
 const page = await Page.open(link(), { dir: `/tmp/cr-${Date.now()}` });
 await step('the link of pair opens T3 through the preview, and is good for one browser', async () => {
   await until(async () => !/\/pair/.test(await page.eval('location.pathname').catch(() => '/pair')), 'T3 to let it in', 30000);

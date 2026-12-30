@@ -52,6 +52,7 @@ class Addon(unittest.TestCase):
     def install(self, sums=True, **env):
         script = os.path.join(self.dir, "install.sh")
         with open(script, "w") as f:
+            shutil.copy(os.path.join(ADDON, "launcher.sh"), self.dir)
             f.write(re.sub(r"(?m)^(SHA256_\w+)=\w+$", r"\g<1>=" + self.sum, rd(os.path.join(ADDON, "install.sh"))) if sums else rd(os.path.join(ADDON, "install.sh")))
         return subprocess.run(["bash", script], env=dict(self.env, **env), capture_output=True, text=True, timeout=30)
 
@@ -63,6 +64,31 @@ class Addon(unittest.TestCase):
         out = subprocess.run([os.path.join(self.dir, "prefix", "bin", "t3"), "thread", "list"], env=self.env, capture_output=True, text=True, timeout=10).stdout
         self.assertEqual(out, self.dir + "/home/.local/state/swarmbox/t3/home thread list\n")
         self.assertFalse([n for n in os.listdir(self.dir) if n.startswith("t3-install")])
+
+    def test_what_would_start_another_server_is_the_command_of_the_box(self):
+        self.install()
+        t3 = os.path.join(self.dir, "prefix", "bin", "t3")
+        call = lambda *a, **env: subprocess.run([t3] + list(a), env=dict(self.env, **env), capture_output=True, text=True, timeout=10).stdout.split()  # noqa: E731
+        self.assertEqual(call("pair")[1:], ["pair"], "outside a box there is only T3's own")
+        self.program("swarmbox", '#!/bin/sh\necho "box $*"\n')
+        for argv, word in (([], "status"), (["serve"], "status"), (["up"], "status"), (["--port", "80"], "status"), ([self.dir], "status"), (["pair"], "pair")):
+            self.assertEqual(call(*argv), ["box", "t3", word], argv)
+        for argv in (["thread", "list"], ["serve", "--help"], ["--version"], ["project", "add", self.dir]):
+            self.assertNotEqual(call(*argv)[:1], ["box"], argv)
+        for argv in (["connect"], ["connect", "--for", "a@example.com"]):
+            r = subprocess.run([t3] + argv, env=self.env, capture_output=True, text=True, timeout=10)
+            self.assertEqual((r.returncode, r.stdout, "t3 connect link" in r.stderr), (1, "", True), argv)
+        self.assertEqual(call("connect", "status")[1:], ["connect", "status"])
+        self.assertEqual(call("serve", SWARMBOX_T3_ITSELF="1")[1:], ["serve"])
+
+    def test_an_install_of_before_gets_the_launcher_of_this_box(self):
+        old = os.path.join(self.dir, "old-t3")
+        self.program("swarmbox-addon", "#!/bin/sh\necho %s\n" % old)
+        with open(old, "w") as f:
+            f.write("#!/bin/sh\n")
+        self.assertEqual(subprocess.run(["bash", os.path.join(ADDON, "prepare.sh")], env=self.env, timeout=10).returncode, 0)
+        self.assertEqual(rd(old), rd(os.path.join(ADDON, "launcher.sh")))
+        self.assertTrue(os.access(old, os.X_OK))
 
     def test_an_archive_that_is_not_the_pinned_one_is_not_opened(self):
         r = self.install(sums=False)

@@ -53,7 +53,7 @@ Read in T3's settings, not tried: `worktreesDirectory` says where T3 creates its
 | Agent not signed in | an error | the link to sign in, in the thread |
 | Previews | no | a link in the thread; `/previews` |
 | Administration of the box | no | the Sysop in plain words; a link to the Studio |
-| Opening T3 | addon, domain and pairing by hand | one address, one step |
+| Opening T3 | one address that lets the person in, from Settings or `swarmbox t3`; the install does not offer it | one address, one step |
 
 ## The experience
 

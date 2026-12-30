@@ -35,6 +35,7 @@ import { followStorageJob, loadStorage, renderStorageSection } from './settings-
 import { loadMcp, mcpBusy, renderMcpSection } from './settings-mcp.js';
 import { browserBusy, loadBrowser, renderBrowserSection } from './settings-browser.js';
 import { loadDevices, renderDevicesSection } from './settings-devices.js';
+import { loadT3, renderT3Section } from './settings-t3.js';
 import { startTour } from './tour.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
 import {
@@ -72,6 +73,7 @@ export const SECTION_META = {
   models: { title: t('settings.section_models_title'), sub: t('settings.section_models_sub') },
   sysop: { title: t('chrome.landmark_sysop'), sub: t('settings.section_sysop_sub') },
   voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
+  t3: { title: 'T3 Code', sub: t('settings.section_t3_sub') },
   stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
   packages: { title: t('settings.section_packages_title'), sub: t('settings.section_packages_sub') },
   containers: { title: t('settings.section_containers_title'), sub: t('settings.section_containers_sub') },
@@ -236,6 +238,7 @@ function sectionBusy(sec) {
   if (sec === 'models') return Boolean(state.modelsBusy || state.installingAddons.has('local-models'));
   if (sec === 'sysop') return state.installingAddons.has('sysop');
   if (sec === 'voice') return state.installingAddons.has('voice');
+  if (sec === 't3') return state.installingAddons.has('t3');
   if (sec === 'stacks') return Boolean(state.stacksBusy || state.stacksProjectBusy);
   if (sec === 'packages') return Boolean(state.packagesBusy || state.packagesSearching);
   if (sec === 'containers') return Boolean(state.containersBusy);
@@ -834,7 +837,7 @@ export function renderAppearanceSection() {
   return frag;
 }
 
-function renderLoadingOrError() {
+export function renderLoadingOrError() {
   if (state.boxConfigError) {
     return el('div', { class: 's-note', 'data-tone': 'error' }, [
       el('span', { class: 'status-dot', 'data-state': 'error' }),
@@ -1489,8 +1492,8 @@ const ADDON_ACTION_TEXT = {
   update: { busy: t('settings.addon_update_busy'), done: t('settings.addon_update_done'), failed: t('settings.addon_update_failed') },
   remove: { busy: t('settings.addon_remove_busy'), done: t('settings.addon_remove_done'), failed: t('settings.addon_remove_failed') },
 };
-const ADDON_SECTION = { 'local-models': 'models', voice: 'voice', sysop: 'sysop' };
-const ADDON_PAGES = new Set(['agents', 'models', 'sysop', 'voice', 'system']);   // the pages that show the install of an addon
+const ADDON_SECTION = { 'local-models': 'models', voice: 'voice', sysop: 'sysop', t3: 't3' };
+const ADDON_PAGES = new Set(['agents', 'models', 'sysop', 'voice', 't3', 'system']);   // the pages that show the install of an addon
 const addonRemoveArmed = new Map();   // name -> timer: Remove asks for a second click before it runs
 
 // The action runs as a job in the box (jobs.js): an install that downloads gigabytes takes minutes, and the row shows the last line
@@ -1585,7 +1588,7 @@ function addonAbsent(name) {
 }
 
 // renderAddonPreview(key): under the install card of an addon that is not installed, the settings it would bring, read-only
-function renderAddonPreview(key) {
+export function renderAddonPreview(key) {
   return makeGroup(t('settings.addon_preview_title'), null, el('div', { class: 's-note addon-preview', text: t(key) }));
 }
 
@@ -1777,7 +1780,7 @@ export function renderSystemSection() {
   // 0. The box: restart, apply changes, rebuild (settings-box.js)
   frag.appendChild(renderBoxGroup());
 
-  // 1. Addons that have no page of their own (not an agent, not local-models, sysop or voice): one of the user's own (a program for the whole box is a package)
+  // 1. Addons that have no page of their own (ADDON_SECTION): one of the user's own (a program for the whole box is a package)
   const addons = Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
   const other = addons.filter((a) => !a.agent && !ADDON_SECTION[a.name]);
   if (other.length) {
@@ -2172,6 +2175,7 @@ function renderSectionInto() {
   else if (state.settingsSection === 'browser') dom.settingsBodyEl.appendChild(renderBrowserSection());
   else if (state.settingsSection === 'sysop') dom.settingsBodyEl.appendChild(renderSysopSection());
   else if (state.settingsSection === 'voice') dom.settingsBodyEl.appendChild(renderVoiceSection());
+  else if (state.settingsSection === 't3') dom.settingsBodyEl.appendChild(renderT3Section());
   else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
   else if (state.settingsSection === 'packages') dom.settingsBodyEl.appendChild(renderPackagesSection());
   else if (state.settingsSection === 'containers') dom.settingsBodyEl.appendChild(renderContainersSection());
@@ -2209,6 +2213,7 @@ export function openSettings(section = null) {
   if (state.settingsSection === 'containers') loadContainers();
   if (state.settingsSection === 'storage') loadStorage();
   if (state.settingsSection === 'devices') loadDevices();
+  if (state.settingsSection === 't3') loadT3();
   if (state.settingsSection === 'models') loadModels();
   if (state.settingsSection === 'system') loadBox(true);
   if (state.settingsSection === 'mcp') loadMcp();
@@ -2332,6 +2337,7 @@ export function initSettings() {
       if (state.settingsSection === 'containers') loadContainers();
       if (state.settingsSection === 'storage') loadStorage();
       if (state.settingsSection === 'devices') loadDevices();
+      if (state.settingsSection === 't3') loadT3();
       if (state.settingsSection === 'models') loadModels();
       if (state.settingsSection === 'system') loadBox(true);
       if (state.settingsSection === 'mcp') loadMcp();

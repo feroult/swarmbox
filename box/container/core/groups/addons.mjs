@@ -20,6 +20,18 @@ const levelsOf = (env) => [['image', env.SWARMBOX_IMAGE_ADDONS_DIR || '/usr/loca
 /** Where the addons keep their Python packages. */
 export const addonDirs = (env) => levelsOf(env).flatMap(([, dir]) => subdirs(dir).map((name) => path.join(dir, name, 'lib'))).filter((d) => there(d));
 
+/**
+ * The addons of the image with a page of their own (`page.json` in their folder): { addon, port, name, program, door }. `program` is the box's: it gives a link and
+ * starts it again. `door`: what the page itself is asked to know whether it lets a browser in ({ path, field }), or null.
+ */
+export function pagesOf(env) {
+  const [, dir] = levelsOf(env)[0];
+  return subdirs(dir).sort().flatMap((addon) => {
+    const o = readJson(path.join(dir, addon, 'page.json'));
+    return o ? [{ addon, port: Number(env[o.port_variable]) || o.port, name: o.name, program: o.program, door: o.door || null }] : [];
+  });
+}
+
 /** The addons the start of the box still brings: Map name -> queued | installing | failed. */
 export function waiting(env) {
   const rec = readJson(path.join(env.SB_RUN_DIR || '/tmp/swarmbox', 'addons.json'));

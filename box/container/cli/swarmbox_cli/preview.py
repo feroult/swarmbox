@@ -1,9 +1,8 @@
 """swarmbox preview (docs/previews.md): the servers of the box, reached through its web port by a name of their own."""
-import subprocess
 import sys
 import urllib.parse
 
-from .common import Failure, act, action, actions, core, show
+from .common import Failure, act, action, actions, before_the_person, core, show
 
 ABOUT = "share a server of the box, and the address to give for it"
 
@@ -52,7 +51,7 @@ def share(args):
     if not p["urls"]["public"]:
         sys.stderr.write("swarmbox: only at home: `swarmbox remote setup`, on the host, gives the previews a public address\n")
     if args.open:
-        subprocess.run(["swarmbox-open", urls[0]], check=False, timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        before_the_person(urls[0], args.env)
 
 
 def url(args):

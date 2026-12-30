@@ -70,12 +70,13 @@ export function routeLink(raw, { loc = location, data = known, installed = isIns
     const p = data.previews.find((x) => String(x.port) === u.port);
     const at = p ? addressHere(p, loc) : '';
     if (!at) return { to: 'tab', url };
+    if (p.framed === false) return { to: 'tab', url: at.replace(/\/$/, '') + (pathOf(u) || '/') };
     return { to: 'site', url: at.replace(/\/$/, '') + (pathOf(u) || '/'), title: previewTitle(p) };
   }
 
   // one of the shared previews' addresses, or an address under a preview domain (a port shared since the last poll)
   const p = data.previews.find((x) => [...x.urls.public, ...x.urls.local].some((a) => originOf(a) === u.origin));
-  if (p) return { to: 'site', url, title: previewTitle(p) };
+  if (p) return p.framed === false ? { to: 'tab', url } : { to: 'site', url, title: previewTitle(p) };
   const underDomain = data.domains.some((d) => u.hostname.endsWith(`.${d}`));
   const localPreview = u.hostname.endsWith('.localhost') && isHome(loc.hostname) && u.port === loc.port;
   if (underDomain || localPreview) return { to: 'site', url, title: u.host };

@@ -97,7 +97,7 @@ Who may frame what is decided by who answers, and nothing changes it on the way:
   shows in the panel instead of the browser's broken-frame page.
 
 The core lists those hosts (`hosts`). When the Studio is reached at another one, Open opens a browser tab instead of a blank panel. A preview whose own
-policy refuses every frame still stays blank in the panel: `↗` opens it. The toolbar's Previews
+headers refuse the frame (`framed: false`) opens in a browser tab too. The toolbar's Previews
 button shows how many shared previews answer (polled every 30 s while the page is visible), also in its name for a screen reader.
 
 ## Signing in to a preview

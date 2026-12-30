@@ -10,6 +10,15 @@
       {
         "port": 8080,
         "name": null
+      },
+      {
+        "port": 3773,
+        "name": "t3",
+        "door": {
+          "addon": "t3",
+          "path": "/api/auth/session",
+          "field": "authenticated"
+        }
       }
     ],
     "domains": [

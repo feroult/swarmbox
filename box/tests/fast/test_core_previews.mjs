@@ -7,7 +7,7 @@ import { portsOf } from '../../container/core/ports.mjs';
 import { assert, fakeTabs, fs, path, serve, tempDir, until } from '../support/core/kit.mjs';
 
 const listen = (t, server) => new Promise((ok) => { server.listen(0, '127.0.0.1', () => { t.after(() => { server.closeAllConnections?.(); server.close(); }); ok(server.address().port); }); });
-const page = (t, title, type = 'text/html') => listen(t, http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': type }); res.end(`<title>${title}</title>`); }));
+const page = (t, title, type = 'text/html', more = {}) => listen(t, http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': type, ...more }); res.end(`<title>${title}</title>`); }));
 const mute = (t) => listen(t, net.createServer((s) => s.on('error', () => {})));
 /** A port nobody listens on: one just given back. */
 const free = async () => { const s = net.createServer(); await new Promise((ok) => { s.listen(0, '127.0.0.1', ok); }); const { port } = s.address(); await new Promise((ok) => { s.close(ok); }); return port; };
@@ -124,9 +124,19 @@ test('the list asks every server, and says whose it is', async (t) => {
   assert.deepEqual(previews.map((p) => p.port), [html, text, quiet, gone].sort((a, b) => a - b), 'port 9 is of no repository');
   const of = (port) => { const { latency_ms: ms, shared_at: at, urls, ...p } = previews.find((x) => x.port === port); return { ...p, urls: urls.local.length, at: Boolean(at), slow: ms >= 200 }; };
   const repository_ = { name: 'shop', path: shop, branch: 'new-till', worktree: false };
-  assert.deepEqual(of(html), { port: html, name: null, shared: true, at: true, status: 'up', http_status: 200, title: 'My & App', repository: repository_, command: 'node server.js --port', urls: 1, slow: false });
-  assert.deepEqual(of(text), { port: text, name: null, shared: false, at: false, status: 'up', http_status: 200, title: '', repository: repository_, command: 'vite', urls: 0, slow: false });
+  assert.deepEqual(of(html), { port: html, name: null, shared: true, at: true, status: 'up', http_status: 200, title: 'My & App', framed: true, repository: repository_, command: 'node server.js --port', urls: 1, slow: false });
+  assert.deepEqual(of(text), { port: text, name: null, shared: false, at: false, status: 'up', http_status: 200, title: '', framed: true, repository: repository_, command: 'vite', urls: 0, slow: false });
   assert.deepEqual([of(quiet).status, of(quiet).slow, of(gone).status, of(gone).repository, of(gone).command], ['listening', true, 'down', null, '']);
+});
+
+test('a page that refuses the frame of another address is told apart', async (t) => {
+  const w = await world(t);
+  const cases = [[{ 'X-Frame-Options': 'DENY' }, false], [{ 'Content-Security-Policy': "default-src *; frame-ancestors 'none'" }, false], [{ 'Content-Security-Policy': "frame-ancestors 'self'" }, false],
+    [{ 'Content-Security-Policy': 'frame-ancestors *', 'X-Frame-Options': 'DENY' }, true], [{ 'Content-Security-Policy': "script-src 'self'" }, true]];
+  const ports = await Promise.all(cases.map(([h]) => page(t, 'x', 'text/html', h)));
+  for (const p of ports) await w.share(p);
+  const { previews } = await w.api.group('previews');
+  assert.deepEqual(ports.map((port) => previews.find((p) => p.port === port).framed), cases.map(([, framed]) => framed));
 });
 
 test('the servers of agents, of the box and of its tests are left out; what an agent starts for its person is not', async (t) => {

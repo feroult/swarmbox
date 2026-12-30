@@ -4,12 +4,12 @@ const NONE = { ports: [], domains: [], hosts: [], flat: [] };
 function shaped(o) {
   const splitAt = (h) => ({ label: h.slice(0, h.indexOf('.')), parent: h.slice(h.indexOf('.') + 1) });
   return {
-    ports: new Set(o.ports.map((p) => p.port)), names: new Map(o.ports.filter((p) => p.name).map((p) => [p.name, p.port])),
+    ports: new Set(o.ports.map((p) => p.port)), doors: new Map(o.ports.filter((p) => p.door).map((p) => [p.port, p.door])), names: new Map(o.ports.filter((p) => p.name).map((p) => [p.name, p.port])),
     domains: new Set(['localhost', ...o.domains]), studio: new Set(o.hosts), flat: new Map(o.flat.map((h) => [h, splitAt(h)])),
   };
 }
 
-/** `read()`: the state of previews/routes. `now()`: { ports, names, domains, studio, flat }; `known()`: whether the core said it once. */
+/** `read()`: the state of previews/routes. `now()`: { ports, doors, names, domains, studio, flat }; `known()`: whether the core said it once. */
 export function createPreviewRoutes({ read }) {
   let routes = shaped(NONE);
   let known = false;

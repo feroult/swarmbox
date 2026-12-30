@@ -6078,6 +6078,7 @@ summary.s-adv-summary > .s-badge {
   cursor: pointer;
   transition: transform var(--dur-fast), border-color var(--dur), background var(--dur), color var(--dur), opacity var(--dur), box-shadow var(--dur);
 }
+a.sbtn-primary { text-decoration: none; }
 .sbtn-primary {
   border: 1px solid var(--accent-bright);
   background: linear-gradient(180deg, var(--btn-grad-1), var(--btn-grad-2));

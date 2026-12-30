@@ -19,6 +19,7 @@ addons/<name>/
   addon.conf     the manifest (KEY=VALUE, read by bash)
   install.sh     how to put it in the workspace
   prepare.sh     optional: runs at every start of the box
+  page.json      optional, addons of the image: a page of its own (below)
   shell.sh       optional: sourced by every interactive shell (bash and zsh)
   newest.sh      optional, VERSION=latest and managed only: says whether its vendor has a newer release
   agent/         optional: the addon is a coding agent (below, "Agent addons")
@@ -53,6 +54,9 @@ SwarmBox installs it again; `UPDATE=self` means the program updates itself with 
 - **How a command starts.** An addon that needs a shell function ships a `shell.sh`, which the box loads for every installed addon
   (OpenCode's adds `--auto` only for `opencode` and `opencode run`). An agent declares how it starts in its `agent/agent.conf` instead,
   and the box generates its function (below).
+- **A page of its own:** `page.json` names its `port` (and the variable that changes it), the `name` of its preview, and the `program` of the box that starts it again
+  (`restart`) and gives a link for one device (`link URL TTL`, JSON with `link`). `door` says where the page tells whether a browser is let in: the gateway then lets
+  in who comes through the login of the box. The group `pages` of the core shows it to every client. `t3` has one.
 - **Services, and MCP servers an addon offers:** the addon starts or installs them in `prepare.sh`.
 - **Which other addon it needs:** an addon asks the APIs of the box ([core.md](core.md), [bots.md](bots.md)), never another addon.
 
