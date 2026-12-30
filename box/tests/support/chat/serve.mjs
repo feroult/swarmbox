@@ -4,6 +4,6 @@ import fs from 'node:fs';
 import { T, boot, fakeTabs, finish } from './fake_world.mjs';
 
 fs.mkdirSync(`${T}/run/chat`, { recursive: true });
-await boot({ sock: `${T}/run/chat/engine.sock`, ...(process.env.REAL_TABS ? {} : { tabs: fakeTabs() }) });
+await boot({ real: true, sock: `${T}/run/chat/engine.sock`, ...(process.env.REAL_TABS ? {} : { tabs: fakeTabs() }) });
 console.log('ready');
 process.stdin.on('end', finish).resume();

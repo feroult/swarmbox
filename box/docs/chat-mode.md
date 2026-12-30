@@ -19,7 +19,7 @@ Code: `container/chat/`, in Node, with no dependency.
 
 | Part | File | What it does |
 |---|---|---|
-| Holder | `holder.mjs` | one small process per live agent. It owns the agent's stdin and stdout, writes every message to `log.jsonl` and offers a socket. It understands nothing, so it almost never changes |
+| Holder | `holder.mjs` (the process), `hold.mjs` (what it does) | one small process per live agent. It owns the agent's stdin and stdout, writes every message to `log.jsonl` and offers a socket. It understands nothing, so it almost never changes |
 | Engine | `engine.mjs`, `main.mjs` | the conversations, their processes, the terminal and back. A service of its own (`swarmbox-chat`, step 10b of `serve`): it works with no page open |
 | State | `session.mjs` | one conversation in the common format: a **fold of its log**, so an engine that crashes or is updated reads the log again and reconnects; the agent never notices |
 | Adapter | `agent/chat.mjs` of the addon | one agent's protocol to the common format. No drawing, no storage, no network |

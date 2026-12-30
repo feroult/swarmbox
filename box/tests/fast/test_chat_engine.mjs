@@ -1,5 +1,7 @@
-// The engine of the Chat (container/chat/) with a small agent that speaks ACP (tests/support/chat/fake_agent.mjs): real processes,
-// a real holder and the real API on its unix socket, in a temporary world with no model and no network.
+// The engine of the Chat (container/chat/) with a small agent that speaks ACP (tests/support/chat/fake_agent.mjs) and the real API on its unix
+// socket, in a temporary world with no model and no network. The holder and the agent live in the process of the test, with the rules, the log and the
+// socket of the real ones (tests/support/chat/memory_holder.mjs); `real: true` starts their processes, where a process is what is tested.
+// SWARMBOX_TEST_CHAT_REAL=1 starts them everywhere: both must give the same answers.
 //
 // What a person must never lose or see twice: a message, an answer, a conversation; and one process per conversation.
 // The real agents are tested by tests/support/chat/real.sh (tests/slow/test_chat_real.py).
@@ -21,7 +23,7 @@ function envFor(dir, extra = {}) {
   };
 }
 
-function sandbox(t, { realRegistry = false } = {}) {
+function sandbox(t, { realRegistry = false, real = false } = {}) {
   // a short folder: a unix socket's path has at most 107 bytes
   const T = fs.mkdtempSync('/tmp/sbc-');
   const live = [];
@@ -35,7 +37,7 @@ function sandbox(t, { realRegistry = false } = {}) {
   return {
     T,
     boot: async (options = {}) => {
-      const w = await bootWorld({ ...(registry ? { registry } : {}), ...options, dir: T, env: envFor(T, options.env) });
+      const w = await bootWorld({ ...(registry ? { registry } : {}), real, ...options, dir: T, env: envFor(T, options.env) });
       live.push(w);
       return w;
     },
@@ -66,7 +68,7 @@ describe('chat engine', { concurrency: CONCURRENCY }, () => {
   // ---- messages
 
   test('a message is written down before it is sent and sent once', async (t) => {
-    const { boot, heard, logOf } = sandbox(t, { realRegistry: true });
+    const { boot, heard, logOf } = sandbox(t, { real: true, realRegistry: true });
     const w = await boot(); const c = await w.fresh();
     const id = '11111111-1111-4111-8111-111111111111';
     await Promise.all([c.call('prompt', { text: 'one', id }), c.call('prompt', { text: 'one', id })]);
@@ -76,6 +78,18 @@ describe('chat engine', { concurrency: CONCURRENCY }, () => {
     need(heard().length === 1, heard());
     const l = logOf(c.id);
     need(l.findIndex((m) => m.d === 'want') < l.findIndex((m) => m.d === 'i' && m.w === id), 'sent before it was written');
+  });
+
+  test('a message the holder already sent is not sent again, whoever asks, and what the agent says on its stderr is kept', async (t) => {
+    const { T, boot, heard, logOf } = sandbox(t);
+    const w = await boot(); const c = await w.fresh();
+    const id = await c.say('alpha'); await c.done();
+    const again = logOf(c.id).find((m) => m.d === 'i' && m.w === id);
+    w.engine.get(c.id).sock.write(`${JSON.stringify({ send: [{ v: again.v, w: id }] })}\n`); // an engine that died before it knew
+    await c.say('beta'); await c.done();
+    need(heard().join() === 'alpha,beta', heard());
+    await c.call('sleep'); fs.writeFileSync(`${T}/agent/broken`, ''); await code(c.call('prompt', { text: 'gamma' }));
+    need(logOf(c.id).some((m) => m.d === 'e' && /broken today/.test(m.v)), 'why it did not start is not in the log');
   });
 
   // ---- the commands an adapter answers itself
@@ -248,7 +262,7 @@ describe('chat engine', { concurrency: CONCURRENCY }, () => {
   // ---- the engine dies
 
   test('an engine that dies in a turn loses nothing', async (t) => {
-    const { boot, heard, hold, logOf, release } = sandbox(t);
+    const { boot, heard, hold, logOf, release } = sandbox(t, { real: true });
     let w = await boot(); let c = await w.fresh();
     hold();
     await c.say('slow'); await c.until((x) => /3 /.test(said(x)));
@@ -278,12 +292,13 @@ describe('chat engine', { concurrency: CONCURRENCY }, () => {
   });
 
   test('a box that stopped in a turn says so', async (t) => {
-    const { T, boot, hold, logOf, release } = sandbox(t);
+    const { T, boot, hold, logOf, release } = sandbox(t, { real: true });
     let w = await boot(); let c = await w.fresh();
     hold();
     await c.say('slow'); await c.until((x) => /3 /.test(said(x))); w.crash();
     const { holder, pid } = logOf(c.id).find((m) => m.d === 'start').v;
-    process.kill(holder, 'SIGKILL'); process.kill(pid, 'SIGKILL');
+    process.kill(holder, 'SIGKILL');
+    try { process.kill(pid, 'SIGKILL'); } catch (e) { need(e.code === 'ESRCH', e.code); } // its input ended with the holder: it may be gone already
     release();
     fs.rmSync(`${T}/run/chat`, { recursive: true, force: true });
     w = await boot(); c = await w.open(c.id);

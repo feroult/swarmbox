@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createApi } from '../../../container/chat/api.mjs';
 import { createEngine } from '../../../container/chat/engine.mjs';
 import { Window, api, need, sleep, textOf, toolOf } from './client.mjs';
+import { memoryHolder, there } from './memory_holder.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FAKE_AGENT = path.join(HERE, 'fake_agent.mjs');
@@ -69,12 +70,21 @@ export function fakeTabs() {
   });
 }
 
+// Every conversation closed, and the holders gone.
+export async function closeAll(engine, dir) {
+  const holders = [...engine.chats.keys()].flatMap((id) => { try { return logOf(id, dir).filter((l) => l.d === 'start').map((l) => l.v.holder); } catch (_) { return []; } }).filter(Boolean);
+  for (const id of [...engine.chats.keys()]) await engine.call(id, 'close').catch(() => {});
+  for (const end = Date.now() + 5000; Date.now() < end && holders.some(there);) await sleep(5);
+}
+
 let live = null;
 let sockSeq = 0;
+// `real`: its agents are processes, as in a box (SWARMBOX_TEST_CHAT_REAL=1: all of them); else they live in this one.
 export async function boot(options = {}) {
   const dir = options.dir || T;
   const env = world(options.env, dir);
-  const engine = createEngine({ log: () => {}, summaryMs: 1, terminalMs: 30, launch: async (a) => ({ cmd: a.cmd, yolo: [], mcp: [], context: [], env: {} }), ...options, env });
+  const real = options.real || process.env.SWARMBOX_TEST_CHAT_REAL === '1';
+  const engine = createEngine({ ...(real ? {} : { holder: memoryHolder }), log: () => {}, summaryMs: 1, terminalMs: 30, launch: async (a) => ({ cmd: a.cmd, yolo: [], mcp: [], context: [], env: {} }), ...options, env });
   await engine.start();
   const sock = options.sock || `${dir}/run/e${Date.now()}-${sockSeq += 1}.sock`;
   const server = createApi(engine);
@@ -96,9 +106,7 @@ export async function boot(options = {}) {
     // what a crash of the engine leaves: its sockets closed, nothing said
     crash,
     end: async () => {
-      const holders = [...engine.chats.keys()].flatMap((id) => { try { return logOf(id, dir).filter((l) => l.d === 'start').map((l) => l.v.holder); } catch (_) { return []; } }).filter(Boolean);
-      for (const id of [...engine.chats.keys()]) await engine.call(id, 'close').catch(() => {});
-      for (const end = Date.now() + 5000; Date.now() < end && holders.some((pid) => { try { process.kill(pid, 0); return true; } catch (_) { return false; } });) await sleep(5);
+      await closeAll(engine, dir);
       crash();
     },
   };
@@ -109,10 +117,7 @@ export const hold = (dir = T) => fs.writeFileSync(`${dir}/agent/hold`, '');
 export const release = (dir = T) => fs.rmSync(`${dir}/agent/hold`, { force: true });
 export async function finish(code = 0) {
   if (live) {
-    const { engine, dir } = live;
-    const holders = [...engine.chats.keys()].flatMap((id) => { try { return logOf(id, dir).filter((l) => l.d === 'start').map((l) => l.v.holder); } catch (_) { return []; } }).filter(Boolean);
-    for (const id of [...engine.chats.keys()]) await engine.call(id, 'close').catch(() => {});
-    for (const end = Date.now() + 5000; Date.now() < end && holders.some((pid) => { try { process.kill(pid, 0); return true; } catch (_) { return false; } });) await sleep(5);
+    await closeAll(live.engine, live.dir);
   }
   process.exit(code);
 }

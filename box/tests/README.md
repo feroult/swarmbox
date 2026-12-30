@@ -123,6 +123,7 @@ process starts, a signal reaches it, git really merges) gets one test of its own
 | Python | 30 ms | import it, or `support/run_program.py` (a whole program in this process); asked many times by others: `support/warm.py` |
 | git, sh, sed, jq | 1 ms each | nothing for a few; a loop of hundreds is a finding, often about the product |
 | a service of the box | seconds | the fakes of its area: `support/*_support.py`, `support/<block>/kit.mjs`; one real start per service |
+| an agent of the Chat (its holder and itself) | 80 ms | they live in the test (`support/chat/memory_holder.mjs`); `real: true` where the process is the subject. `slow/test_chat_in_processes.py` runs the same tests with the processes |
 
 **Wait for the effect, never for a duration.** `support/waiting.py` `wait_until(fn, seconds)`, and `until(fn)` of `support/api/kit.mjs`. A pause is only for showing that
 something does *not* happen: keep it under half a second (`fast/test_layout.py` checks it), with the clock injected or the constant shortened.

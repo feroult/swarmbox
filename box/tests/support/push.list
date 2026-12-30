@@ -1,11 +1,6 @@
 # What `commit` leaves to the push: fast tests that start chains of real processes or need seconds by their nature. They run with `fast` (dev/check.sh,
 # the pre-push hook, CI) and in a `loop` that touches their area. One a line: test_file.py, test_file.mjs or test_file.py::Class.
 # Each name is a debt: first make it cheap; put it here when what it checks needs the real processes. `fast/test_layout.py` checks the names.
-# a session is a holder and an agent, two processes each time; the rules are in test_t3_bridge.mjs, test_t3_rules.mjs, test_core_look.mjs
-test_chat_engine.mjs
-test_core_chat.mjs
-test_t3_box.mjs
-test_t3_fall.mjs
 # a service killed, started again and stopped
 test_bots_service.py
 test_serve_steps.py::PodmanOnDemand

@@ -45,6 +45,12 @@ const number = (raw, def) => {
   const v = Number(s);
   return s !== '' && Number.isFinite(v) && v >= 0 ? v : def;
 };
+// The process that holds an agent: it outlives this one.
+function startHolder(dir, env) {
+  const child = spawn(process.execPath, [HOLDER, dir], { detached: true, stdio: 'ignore', env });
+  child.unref();
+  return child;
+}
 const sizeOf = (f) => { try { return fs.statSync(f).size; } catch (_) { return 0; } };
 
 export function createEngine(options = {}) {
@@ -57,6 +63,7 @@ export function createEngine(options = {}) {
   const keepDays = number(env.SWARMBOX_CHAT_KEEP_DAYS, DEFAULT_KEEP_DAYS);
   const sleepMs = number(env.SWARMBOX_CHAT_SLEEP_MINUTES, DEFAULT_SLEEP_MIN) * 60000;
   const launch = options.launch || launchOf;
+  const holder = options.holder || startHolder;
   const tabs = options.tabs || createTabs({ env });
   const log = options.log || (() => {});
   const registry = options.registry || new Agents({ env, log });
@@ -257,10 +264,8 @@ export function createEngine(options = {}) {
       fs.writeFileSync(fileOf(S, 'start.json'), JSON.stringify({ ...start, cwd: S.info.cwd, resume, sock }), { mode: 0o600 });
       S.offset = sizeOf(logOf(S));
       const run = S.info.run;
-      const child = spawn(process.execPath, [HOLDER, path.join(stateDir, S.id)], { detached: true, stdio: 'ignore', env: outside(env) });
-      child.unref();
       let gone = false;
-      child.on('exit', () => { gone = true; });
+      holder(path.join(stateDir, S.id), outside(env)).on('exit', () => { gone = true; });
       for (const end = Date.now() + START_MS; Date.now() < end;) {
         await new Promise((r) => setTimeout(r, 15));
         if (fs.existsSync(sock) && await attach(S)) {
@@ -328,7 +333,7 @@ export function createEngine(options = {}) {
   // `run` gives Markdown, or null: then it goes to the agent as a message.
   async function answerAside(S, { id, text }, { run, args }) {
     let timer = null;
-    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('it did not answer in time')), options.asideMs ?? ASIDE_MS); });
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('it did not answer in time')), options.asideMs ?? ASIDE_MS).unref(); });
     let said;
     try {
       const { agent } = await adapterOf(S.info.agent);

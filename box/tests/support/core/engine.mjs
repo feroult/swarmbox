@@ -1,7 +1,7 @@
 // The real Chat engine with the fake agent `demo` (tests/support/chat), on the socket where the core looks for it.
 import fs from 'node:fs';
-import { agentsIn, until } from './kit.mjs';
-import { boot, fakeTabs, heard, hold, logOf, release, world } from '../chat/fake_world.mjs';
+import { agentsIn } from './kit.mjs';
+import { boot, closeAll, fakeTabs, heard, hold, release, world } from '../chat/fake_world.mjs';
 
 export async function engine(dir, extraEnv = {}) {
   fs.mkdirSync(`${dir}/run/chat`, { recursive: true });
@@ -27,9 +27,7 @@ export async function engine(dir, extraEnv = {}) {
   E.again = async (o) => { E.crash(); Object.assign(E, await start(o)); };
   E.end = async () => {
     release(dir);
-    const holders = [...E.engine.chats.keys()].flatMap((id) => { try { return logOf(id, dir).filter((l) => l.d === 'start').map((l) => l.v.holder); } catch (_) { return []; } }).filter(Boolean);
-    for (const id of [...E.engine.chats.keys()]) await E.engine.call(id, 'close').catch(() => {});
-    await until(async () => holders.every((pid) => { try { process.kill(pid, 0); return false; } catch (_) { return true; } }), 'the end of the agents');
+    await closeAll(E.engine, dir);
     E.crash();
   };
   return E;
