@@ -115,7 +115,15 @@ export function createComposer({ id, info, set, stop, send, files, notice, histo
     delete pop.dataset.menu;
     pop.replaceChildren();
     input.removeAttribute('aria-activedescendant');
-    if (from) { from.setAttribute('aria-expanded', 'false'); if (back) from.focus(); }
+    if (from) {
+      from.setAttribute('aria-expanded', 'false');
+      if (back === 'input') {
+        if (!touch.matches) input.focus({ preventScroll: true });
+        else if (typeof from.blur === 'function') from.blur();
+      } else if (back === true || back === 'from') {
+        from.focus({ preventScroll: true });
+      }
+    }
   }
   function drawMenu() {
     if (!menu || !menu.items.length) { closeMenu(); return; }
@@ -128,7 +136,7 @@ export function createComposer({ id, info, set, stop, send, files, notice, histo
       const o = el('div', { class: 'c-menu-item', role: 'option', id: `c-opt-${id}-${i}`, 'aria-selected': i === menu.at ? 'true' : 'false', 'data-on': m.on ? '1' : null },
         ico, el('span', { class: 'c-menu-l', text: m.label }), m.about ? el('span', { class: 'c-menu-a', text: m.about }) : null);
       o.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') e.preventDefault(); }); // the focus stays where it is
-      o.addEventListener('click', () => m.run());
+      o.addEventListener('click', () => m.run('pointer'));
       return o;
     }));
     pop.replaceChildren(...[menu.head ? el('div', { class: 'c-menu-head', text: menu.head }) : null, list].filter(Boolean));
@@ -141,8 +149,8 @@ export function createComposer({ id, info, set, stop, send, files, notice, histo
   function menuKey(e) {
     if (!menu) return false;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') move(e.key === 'ArrowDown' ? 1 : -1);
-    else if (e.key === 'Enter' || e.key === 'Tab') menu.items[menu.at].run();
-    else if (e.key === 'Escape') closeMenu(true);
+    else if (e.key === 'Enter' || e.key === 'Tab') menu.items[menu.at].run('keyboard');
+    else if (e.key === 'Escape') closeMenu('from');
     else return false;
     e.preventDefault();
     e.stopPropagation();
@@ -177,10 +185,15 @@ export function createComposer({ id, info, set, stop, send, files, notice, histo
     drawMenu();
   }
 
-  function choose(from, label, options, current, run) {
-    if (menu && menu.from === from) { closeMenu(true); return; }
+  function choose(from, label, options, current, run, via = 'pointer') {
+    if (menu && menu.from === from) { closeMenu(via === 'keyboard' ? 'from' : 'input'); return; }
     closeMenu();
-    const items = options.map((o) => ({ ...o, on: o.id === current, run: () => { closeMenu(true); if (o.id !== current) run(o.id); } }));
+    const items = options.map((o) => ({
+      ...o,
+      on: o.id === current,
+      // Pointer selection returns focus to the composer textarea so Alt+Tab never leaves focus trapped on a chip.
+      run: (how = 'pointer') => { closeMenu(how === 'keyboard' ? 'from' : 'input'); if (o.id !== current) run(o.id); },
+    }));
     menu = { items, at: Math.max(0, items.findIndex((i) => i.on)), from, label, head: label };
     from.setAttribute('aria-expanded', 'true');
     drawMenu();
@@ -190,7 +203,7 @@ export function createComposer({ id, info, set, stop, send, files, notice, histo
 
   const chip = (key, name, open) => {
     const b = el('button', { type: 'button', class: 'c-chip', 'data-chip': key, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', title: name });
-    b.addEventListener('click', open);
+    b.addEventListener('click', (e) => open(e.detail === 0 ? 'keyboard' : 'pointer'));
     b.addEventListener('keydown', menuKey);
     chips.append(b);
     return { b, set: (text, tone = '') => {
@@ -202,12 +215,12 @@ export function createComposer({ id, info, set, stop, send, files, notice, histo
       b.firstChild.textContent = text;
     } };
   };
-  const mode = chip('mode', t('chat.permissions'), () => choose(mode.b, t('chat.permissions'), (info().modes || []).map((m) => ({ id: m.id, label: modeName(m), about: modeAbout(m) })), info().mode, (v) => set({ mode: v })));
-  const model = chip('model', t('chat.model'), () => choose(model.b, t('chat.model'), (info().models || []).map((m) => ({ id: m.id, label: m.name || m.id, about: m.about })), info().model, (v) => set({ model: v })));
-  const effort = chip('effort', t('chat.effort'), () => choose(effort.b, t('chat.effort'), (info().efforts || []).map((e) => ({ id: e, label: effortName(e) })), info().effort, (v) => set({ effort: v })));
+  const mode = chip('mode', t('chat.permissions'), (via) => choose(mode.b, t('chat.permissions'), (info().modes || []).map((m) => ({ id: m.id, label: modeName(m), about: modeAbout(m) })), info().mode, (v) => set({ mode: v }), via));
+  const model = chip('model', t('chat.model'), (via) => choose(model.b, t('chat.model'), (info().models || []).map((m) => ({ id: m.id, label: m.name || m.id, about: m.about })), info().model, (v) => set({ model: v }), via));
+  const effort = chip('effort', t('chat.effort'), (via) => choose(effort.b, t('chat.effort'), (info().efforts || []).map((e) => ({ id: e, label: effortName(e) })), info().effort, (v) => set({ effort: v }), via));
 
-  context.addEventListener('click', () => {
-    if (menu && menu.from === context) { closeMenu(true); return; }
+  context.addEventListener('click', (e) => {
+    if (menu && menu.from === context) { closeMenu(e.detail === 0 ? 'from' : 'input'); return; }
     closeMenu();
     const c = info().context;
     if (!c) return;

@@ -4,8 +4,8 @@ One look for what SwarmBox draws outside the Web Studio's own theme: near-black,
 
 ## The Web Studio's themes
 
-The Web Studio and the cockpit come with eight themes, five dark and three light: **Catppuccin** (the default, `DEFAULT_THEME`),
-**Purple Glow**, **Tokyo Night**, **Nord**, **Rosé Pine**, **Catppuccin Latte**, **Rosé Pine Dawn** and **Tokyo Night Day**. Pick one in
+The Web Studio and the cockpit come with ten themes, six dark and four light: **Catppuccin** (the default, `DEFAULT_THEME`),
+**Purple Glow**, **Tokyo Night**, **Nord**, **Rosé Pine**, **Catppuccin Latte**, **Rosé Pine Dawn**, **Tokyo Night Day**, **Obsidian** and **Zinc Light** (both neutral, near black and near white). Pick one in
 Settings › Appearance or with `Alt+T`; the choice is kept in the browser and in the setting `theme` of the box, so the cockpit
 follows it. Each theme carries the colors of the page and the 16 colors, cursor and selection of the browser terminal. Purple Glow is the
 palette below.

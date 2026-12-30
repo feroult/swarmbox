@@ -2,7 +2,7 @@
 
 import { forgetParked, renameTab } from './box-tabs.js';
 import { state, dom, actions } from './state.js';
-import { ICO_BRANCH_SVG, ICO_PENCIL_SVG, tabDisplayName, shortDisplayPath } from './icons.js';
+import { ICO_BRANCH_SVG, ICO_PENCIL_SVG, ICO_MB_X_SVG, tabDisplayName, shortDisplayPath } from './icons.js';
 import { t } from './i18n.js';
 import { formatShortcut } from './shortcuts.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
@@ -473,7 +473,7 @@ export function openCardMenu(term, anchor, cardEl = null) {
   cItem.type = 'button';
   cItem.className = 'card-ctx-item is-danger';
   cItem.setAttribute('role', 'menuitem');
-  cItem.innerHTML = '<span class="card-ctx-item-l"><span class="card-ctx-x">✕</span><span></span></span>';
+  cItem.innerHTML = `<span class="card-ctx-item-l"><span class="card-ctx-x">${ICO_MB_X_SVG}</span><span></span></span>`;
   setLabel(cItem, '.card-ctx-item-l > span:last-child', t('chrome.menu_close_tab'));
   cItem.addEventListener('click', async (e) => {
     e.stopPropagation();

@@ -315,7 +315,7 @@ SHOWN_JS_RE = re.compile(
     r"""([`'"])([A-Z][a-z]{2,}[^`'"]*)\1""")
 SHOWN_HTML_TEXT_RE = re.compile(r"<(\w+)([^>]*)>([^<]*[A-Za-z]{3,}[^<]*)<")
 SHOWN_HTML_ATTR_RE = re.compile(r'\b(title|placeholder|aria-label)="([A-Z][^"]*)"')
-NAMES = re.compile(r"^(?:SwarmBox|SWARMBOX|Sysop|SYSOP|GitHub|JetBrains Mono|Catppuccin|Purple Glow|Tokyo Night|Nord|Rosé Pine|Esc|Tab|Enter|Shell|Alt\+\w)\b")
+NAMES = re.compile(r"^(?:SwarmBox|SWARMBOX|Sysop|SYSOP|GitHub|JetBrains Mono|Catppuccin|Obsidian|Zinc Light|Purple Glow|Tokyo Night|Nord|Rosé Pine|Esc|Tab|Enter|Shell|Alt\+\w)\b")
 
 
 class NoLiteralWords(unittest.TestCase):

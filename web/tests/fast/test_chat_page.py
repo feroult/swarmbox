@@ -266,6 +266,154 @@ class ChatPage(unittest.TestCase):
         with open(os.path.join(scripts, "swarmbox-tabs.py")) as f:
             self.assertEqual(sorted(set(re.findall(r"swarmbox_chats\.(\w+)\(", f.read()))), ["beside"])
 
+    def test_composer_menu_returns_focus_to_textarea_on_pointer_and_chip_on_keyboard(self):
+        self.run_js(r"""
+        const focused = [];
+        class El {
+          constructor(tag) {
+            this.tagName = tag.toUpperCase();
+            this.attrs = {};
+            this.dataset = {};
+            this.style = { setProperty() {} };
+            this.children = [];
+            this.listeners = new Map();
+            this.hidden = false;
+            this.value = '';
+            this.parentElement = null;
+            this.isConnected = false;
+            this.classList = {
+              _s: new Set(),
+              add(...a) { a.forEach((x) => this._s.add(x)); },
+              remove(...a) { a.forEach((x) => this._s.delete(x)); },
+              toggle(x, on) { if (on === undefined) on = !this._s.has(x); if (on) this._s.add(x); else this._s.delete(x); return on; },
+              contains(x) { return this._s.has(x); },
+            };
+          }
+          set className(v) { this._cls = String(v || ''); this.classList._s = new Set(this._cls.split(/\s+/).filter(Boolean)); }
+          get className() { return this._cls || ''; }
+          set innerHTML(v) {
+            this._html = v;
+            this.children = [];
+            if (String(v).startsWith('<span></span>')) {
+              const s = new El('span');
+              s.parentElement = this;
+              this.children.push(s);
+            }
+          }
+          get firstChild() { return this.children[0] || null; }
+          get lastChild() { return this.children[this.children.length - 1] || null; }
+          setAttribute(k, v) {
+            this.attrs[k] = String(v);
+            if (k === 'class') this.className = v;
+            else if (k === 'hidden') this.hidden = true;
+            else if (k.startsWith('data-')) {
+              const dk = k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+              this.dataset[dk] = String(v);
+            }
+          }
+          getAttribute(k) { return this.attrs[k] ?? null; }
+          removeAttribute(k) { delete this.attrs[k]; if (k === 'hidden') this.hidden = false; }
+          append(...nodes) {
+            for (const n of nodes.flat()) {
+              if (!n || typeof n === 'string') continue;
+              n.parentElement = this;
+              this.children.push(n);
+            }
+          }
+          replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+          addEventListener(type, fn) {
+            if (!this.listeners.has(type)) this.listeners.set(type, []);
+            this.listeners.get(type).push(fn);
+          }
+          dispatch(type, ev = {}) {
+            const event = { target: this, preventDefault() {}, stopPropagation() {}, ...ev };
+            for (const fn of this.listeners.get(type) || []) fn(event);
+          }
+          focus(opts) { globalThis.document.activeElement = this; focused.push([this, opts || null]); }
+          blur() { if (globalThis.document.activeElement === this) globalThis.document.activeElement = null; }
+          contains(other) { let x = other; while (x) { if (x === this) return true; x = x.parentElement; } return false; }
+          getBoundingClientRect() { return { top: 0, bottom: 20, height: 20 }; }
+          queryAll(pred, out = []) { if (pred(this)) out.push(this); for (const c of this.children) c.queryAll(pred, out); return out; }
+        }
+        globalThis.document = {
+          activeElement: null,
+          createElement: (tag) => new El(tag),
+          createTextNode: (t) => String(t),
+        };
+        globalThis.requestAnimationFrame = () => 0;
+        globalThis.getComputedStyle = () => ({ minHeight: '50px', maxHeight: '340px' });
+        globalThis.matchMedia = () => ({ matches: false });
+        globalThis.window = { innerWidth: 1280, innerHeight: 860, addEventListener() {}, removeEventListener() {} };
+
+        const { createComposer } = await import('./app/chat-composer.js');
+        const patches = [];
+        let model = 'one';
+        const comp = createComposer({
+          id: 's1',
+          info: () => ({
+            mode: 'ask',
+            modes: [{ id: 'ask', name: 'Ask', role: 'ask' }],
+            model,
+            models: [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }],
+            efforts: ['low', 'high'],
+            effort: 'high',
+            commands: [],
+            can: new Set(),
+            turn: null,
+          }),
+          set: (v) => { patches.push(v); if (v.model) model = v.model; },
+          stop: () => {},
+          send: () => {},
+          files: async () => [],
+          notice: () => {},
+        });
+        comp.sync();
+        const chip = comp.el.queryAll((n) => n.dataset.chip === 'model')[0];
+        const pop = comp.el.queryAll((n) => n.classList.contains('c-pop'))[0];
+
+        // 1. Pointer click on chip + pointer click on option -> focuses textarea (preventScroll: true), NOT chip
+        chip.focus();
+        chip.dispatch('click', { detail: 1 });
+        assert.equal(pop.hidden, false);
+        assert.equal(chip.getAttribute('aria-expanded'), 'true');
+        const opts = pop.queryAll((n) => n.classList.contains('c-menu-item'));
+        assert.equal(opts.length, 2);
+        focused.length = 0;
+        opts[1].dispatch('click', { detail: 1 });
+        assert.equal(pop.hidden, true);
+        assert.equal(chip.getAttribute('aria-expanded'), 'false');
+        assert.deepEqual(patches, [{ model: 'two' }]);
+        assert.equal(document.activeElement, comp.input);
+        assert.deepEqual(focused.at(-1), [comp.input, { preventScroll: true }]);
+
+        // 2. Pointer toggle-close on open chip -> also returns focus to textarea
+        chip.focus();
+        chip.dispatch('click', { detail: 1 });
+        assert.equal(pop.hidden, false);
+        focused.length = 0;
+        chip.dispatch('click', { detail: 1 });
+        assert.equal(pop.hidden, true);
+        assert.equal(document.activeElement, comp.input);
+
+        // 3. Keyboard open + ArrowDown + Enter -> preserves focus on the chip (keyboard nav contract)
+        chip.focus();
+        chip.dispatch('click', { detail: 0 });
+        assert.equal(pop.hidden, false);
+        chip.dispatch('keydown', { key: 'ArrowDown' });
+        focused.length = 0;
+        chip.dispatch('keydown', { key: 'Enter' });
+        assert.equal(pop.hidden, true);
+        assert.equal(document.activeElement, chip);
+        assert.deepEqual(patches, [{ model: 'two' }, { model: 'one' }]);
+
+        // 4. Keyboard Escape -> closes and keeps focus on chip
+        chip.dispatch('click', { detail: 0 });
+        assert.equal(pop.hidden, false);
+        chip.dispatch('keydown', { key: 'Escape' });
+        assert.equal(pop.hidden, true);
+        assert.equal(document.activeElement, chip);
+        """)
+
 
 if __name__ == "__main__":
     unittest.main()

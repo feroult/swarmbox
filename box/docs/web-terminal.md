@@ -33,9 +33,9 @@ opens its popover first. An agent that says it is working but has not moved for 
 **Toolbar.** Usage, Previews and Settings sit together at the bottom left: in the sidebar's foot, in the status bar while the sidebar is
 hidden, and in the foot of the sessions sheet on a phone. Usage ([usage.md](usage.md)) and Previews ([previews.md](previews.md)) open in a
 side panel (a full-screen sheet on a phone); a Ctrl/Cmd, Shift or middle click opens them in a browser tab instead. A button is lit while
-what it opens is open, and Previews shows how many shared previews answer.
+what it opens is open, and Previews shows how many shared previews answer. The keyboard button beside them opens the list of all shortcuts.
 
-**Themes.** Eight, five dark and three light, shared with the cockpit: [theme.md](theme.md).
+**Themes.** Ten, six dark and four light, shared with the cockpit: [theme.md](theme.md).
 
 ## Keys
 

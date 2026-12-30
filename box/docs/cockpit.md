@@ -18,7 +18,7 @@ bot, whatever it is called, or of the first that talks when nobody was chosen.
 | `session.mjs` | what the cockpit does: it follows, opens, closes and asks |
 | `keys.mjs`, `input.mjs` | the keys, and what each does |
 | `pane.mjs`, `chrome.mjs`, `ansi.mjs` | the drawing |
-| `themes.mjs`, `words.mjs` | the colours of the eight themes ([theme.md](theme.md)); the words |
+| `themes.mjs`, `words.mjs` | the colours of the ten themes ([theme.md](theme.md)); the words |
 
 ## Layout
 

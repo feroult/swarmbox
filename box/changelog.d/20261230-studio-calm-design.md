@@ -1,0 +1,5 @@
+- Changed: the Web Studio is calmer. Borders are neutral instead of tinted, and the cards of the agents have no border, glow or moving avatar: the avatar is in the middle of the card, the state is at the end of the title, and the buttons take its place on hover.
+- Changed: in Chat, the messages, the thinking, the steps, the questions and the message box are flat, with thin neutral lines.
+- Changed: while the sidebar is open there is no status bar under the conversation; a keyboard button beside Settings opens the list of all shortcuts, and the cards no longer show their Alt+number (the keys still work).
+- Added: two neutral themes, Obsidian (dark) and Zinc Light, in the Web Studio and the cockpit.
+- Fixed: after a model, a permission or an effort is chosen with the mouse, the focus goes back to the message box, so its button no longer keeps an outline after Alt+Tab.

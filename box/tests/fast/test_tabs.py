@@ -1402,7 +1402,7 @@ const out = {
   activeClass: Object.entries(afterSwitch).filter(([, r]) => r.classList.contains('active')).map(([k]) => k).sort(),
   tickSame: same(before, afterTick),
   cardMsg: card.querySelector('.agent-card-msg').textContent,
-  cardBadge: card.querySelector('.agent-state-box').textContent,
+  cardBadge: card.querySelector('.agent-axis-a').textContent,
   cardBar: card.querySelector('.agent-card-bar').children[0].style.width,
   cardLabel: card.getAttribute('aria-label'),
   rowSub: afterTick['row:t2'].querySelector('.tab-sub').textContent,
@@ -1447,29 +1447,30 @@ console.log(JSON.stringify({ kept: document.activeElement === row, connected: ro
         got = run_studio(self, r"""
 const marks = (r) => r['card:t1'].querySelector('.pixel-stage').querySelectorAll('span').map((m) => m.className);
 const busy = marks(rows());
+const busySpin = Boolean(rows()['card:t1'].querySelector('.agent-axis-spin')?.querySelector('svg'));
 state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: 'idle' } }));
 tabs.renderTabs(true);
-const zz = rows()['card:t1'].querySelector('.pixel-zz');
-const zs = zz.querySelectorAll('i');
-console.log(JSON.stringify({
-  busy, idle: marks(rows()), zs: zs.map((z) => z.tagName),
-  delays: zs.map((z) => /^-\d+ms$/.test(z.style.animationDelay)),
-}));
+const idleSpin = Boolean(rows()['card:t1'].querySelector('.agent-axis-spin'));
+console.log(JSON.stringify({ busy, idle: marks(rows()), busySpin, idleSpin }));
 """)
-        self.assertEqual(got["busy"], [], "a working card's frame shows its state: no glyph on the avatar")
-        self.assertEqual(got["idle"], ["pixel-zz"])
-        self.assertEqual(len(got["zs"]), 2)
-        self.assertEqual(got["delays"], [True, True], "both z start where the clock is, so a redraw does not restart them")
+        self.assertEqual(got["busy"], [], "compact borderless mascot carries no floating glyph while working")
+        self.assertEqual(got["idle"], [], "compact borderless mascot carries no floating z while idle")
+        self.assertTrue(got["busySpin"], "working card shows calm T3 dashed spinner on Row 1")
+        self.assertFalse(got["idleSpin"], "idle card hides spinner")
 
     def test_a_working_card_starts_its_beam_and_bob_where_the_clock_is_so_a_new_card_does_not_restart_them(self):
         got = run_studio(self, r"""
 state.terminals = [...state.terminals, { ...state.terminals[0], address: 't9', labels: { 'swarmbox.title': 'new' } }];
 tabs.renderTabs();
-const stage = rows()['card:t1'].querySelector('.pixel-stage');
-const clock = (v) => /^-\d+ms$/.test(v || '');
-console.log(JSON.stringify({ beam: clock(stage.style['--sb-orbit-delay']), bob: clock(stage.querySelector('svg').style.animationDelay) }));
+const card = rows()['card:t1'];
+const stage = card.querySelector('.pixel-stage');
+console.log(JSON.stringify({
+  beam: Boolean(stage.style['--sb-orbit-delay']),
+  bob: Boolean(stage.querySelector('svg').style.animationDelay),
+  spinner: Boolean(card.querySelector('.agent-axis-spin')?.querySelector('svg')),
+}));
 """)
-        self.assertEqual(got, {"beam": True, "bob": True})
+        self.assertEqual(got, {"beam": False, "bob": False, "spinner": True})
 
     def test_a_stuck_card_shows_a_stuck_pill_without_a_question_mark_and_an_ask_sysop_action(self):
         got = run_studio(self, r"""
@@ -1493,7 +1494,7 @@ console.log(JSON.stringify({
         for k in ("pill", "top", "sheetPill"):
             self.assertNotIn("?", got[k], k)
         self.assertEqual(got["avatarMarks"], 0, "the pill is the card's one warn signal: nothing drawn on the avatar")
-        self.assertEqual(got["pill"].lower(), "stuck")
+        self.assertIn("stuck", got["pill"].lower())
         self.assertEqual(got["cardAsk"], [["BUTTON", "Ask"]])
         self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask Bot"]])
         self.assertEqual(got["otherAsk"], 0, "only a stuck card has the action")
@@ -1667,7 +1668,7 @@ console.log(JSON.stringify({ tide, focus, allBlocked, signs }));
         self.assertEqual(got["tide"]["tideBar"], [["all", "false"], ["tide", "true"], ["focus", "false"]])
         self.assertEqual(got["tide"]["cards"], ["t1", "t50"])
         self.assertEqual(got["tide"]["dozes"], ["t20", "t40"])
-        self.assertEqual(got["signs"], {"rising": ["t50"], "zzz": ["t20"]}, "who sleeps shows it; a row the user folded does not sleep")
+        self.assertEqual(got["signs"], {"rising": [], "zzz": ["t20"]}, "dozing row shows zZz; a row the user folded does not sleep")
         self.assertEqual(got["tide"]["dock"], ["t30"])
         self.assertTrue(got["tide"]["dotHidden"], "calm menu button when nothing waits")
         self.assertEqual(got["focus"]["dozes"], ["t40"], "focus sends quiet agents straight to the dock")

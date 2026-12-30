@@ -60,8 +60,8 @@ with no border, then the actions in a box of their own:
 - on a collapsed group, `!n` when agents need the user.
 
 Each sign says its words on hover (and to a screen reader), and a click on it opens what it says: the repository's git, its worktrees,
-its context. The actions are ⋯ and +, a hairline apart from the signs, both always there: quiet at rest, a little brighter while the
-pointer is on the head. Only colours change: nothing in the line moves or changes height under the pointer. The ⋯ menu (or a right
+its context. The actions are ⋯ and +, after the signs: + is always there, ⋯ shows while the pointer or the focus is on the head, in a
+place kept for it, so nothing in the line moves or changes height under the pointer. The ⋯ menu (or a right
 click on the head):
 
 - *Wake the quiet ones* and *Unfold every agent*;
@@ -73,19 +73,19 @@ click on the head):
 **A group** collapses under its chevron, or with a click on its name; ←/→ on the chevron; Alt+[ and Alt+] act on every group. A
 collapsed group stays one line with how many agents it has, the agents small in a row, and how many need the user or work.
 
-**The mini buttons** of a head and a card (⋯, +, ✕, ⌄) are one button: 22 px square with a 14 px drawing, 2 px apart and 6 px
-before ✕, the one that ends something. A touch screen gets a 32 px tall target. They overflow their 18 px row evenly, so no card or
-head grows; the ⋯ whose menu is open stays marked while the menu is there. On hover or focus a card's ⌄ ✕ take the place of its
-number, which keeps their width, so nothing in the card moves when they appear; they sit 6 px into the card's margin, so ✕ is as far
-from the card's top as from its right edge. Its ⋯ is in its foot, over the Alt+N hint and in ✕'s column.
+**The mini buttons** of a card (⌄ ⋯ ✕) are one button: 20 px square with a 12 px drawing, 1 px apart, on the line of the title. On hover
+or focus they take the place of the state at the right end of that line, ✕ in line with where the state ended, so nothing in the card
+moves when they appear. A touch screen gets a taller target.
 
-**A card's state** is one pill: the state, a dot and a word, then past a hairline in the same box its work (`✓ main`, `↑2`, `●3`),
-tinted by its own colour; the box's hairline takes the state's colour. A quiet agent's last answer takes the card's third line; on
-hover or focus its next step shows in the same place (*✓ Safe to close*, *→ Review and merge*, *→ Commit or discard*), so the card
-keeps its height.
+**A card** has no border: the open tab's has a quiet fill and the one under the pointer a quieter one. The agent's avatar is at the left,
+in the middle of the card's height, and does not move; three lines are beside it: the title with the state at its end (how long it has
+worked and a dashed ring, an amber *needs you*, a red *error*, a green dot on an answer not read yet, else only how long ago), the last
+answer or what the agent does, and the agent with its branch and its work (`✓ main`, `↑2`, `●3`). On hover or focus the next step shows
+in the second line's place (*✓ Safe to close*, *→ Review and merge*, *→ Commit or discard*), so the card keeps its height. The Alt+N of
+a card is not written on it; the keys work all the same.
 
-**A card** folds to one line in its place: its icon small, its name and its state. Its ⌄ folds it; folded, it has no foot, so on hover
-its line's number gives way to ⌃ ⋯ ✕, and ⌃ opens it again. ← folds a focused card and → opens it, and opening its tab opens it. A card the user folded stays so until they open it or its tab. While folded, its line still shows its state as it changes
+**A card** folds to one line in its place: its icon small, its name and its state. Its ⌄ folds it, and opens it
+again. ← folds a focused card and → opens it, and opening its tab opens it. A card the user folded stays so until they open it or its tab. While folded, its line still shows its state as it changes
 (working, needs you), and an agent that needs the user is in the Inbox.
 
 ## The tide
@@ -120,8 +120,7 @@ Any change of state brings an agent back at once (it works again, asks for the u
 docks under it. Half a second after the mouse leaves, the list catches up, and what the tide moved slides to its place (the cards
 below it follow). What the user does (a click, a wake, a fold) shows at once.
 
-**On a phone**, the drawer shows the same ladder. An idle agent's two z rise from its avatar, one that works has the beam and the bob of
-the desktop's card, a doze ends its line with `zZz`, and the dock shows `zZz` and *wake N ↑* side by side, since nothing hovers there. A
+**On a phone**, the drawer shows the same ladder. One that works has the ring of the desktop's card, a doze ends its line with `zZz`, and the dock shows `zZz` and *wake N ↑* side by side, since nothing hovers there. A
 row shrinks into its doze and its face slides into the dock. The drawer is closed most of the time, so what the tide moved meanwhile is
 kept and slides once it opens, from the places the rows had. With *reduce motion* on, nothing slides and the z stand still.
 

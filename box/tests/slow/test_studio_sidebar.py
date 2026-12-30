@@ -272,55 +272,51 @@ class TheAgentList(AgentListCase):
                 head, sign, add)
             self.away(page)
             rest = page.eval(places)
-            self.assertEqual(page.eval("getComputedStyle(%s).opacity" % more), "1", "⋯ is there at rest, no hole before +")
+            self.assertEqual(page.eval("getComputedStyle(%s).opacity" % more), "0", "⋯ hides at rest and fades in on hover")
             self.assertEqual(page.eval("[(%s).getBoundingClientRect().width, (%s).getBoundingClientRect().width]" % (more, add)), [22, 22])
-            self.assertEqual(page.eval("(%s).getBoundingClientRect().left - (%s).getBoundingClientRect().right" % (add, more)), 2)
+            self.assertEqual(page.eval("(%s).getBoundingClientRect().left - (%s).getBoundingClientRect().right" % (add, more)), 1)
             x, y = self.center(page, "%s.querySelector('.repo-group-title')" % head)
             self.mouse(page, "mouseMoved", x, y, 0)
+            page.wait_for("getComputedStyle(%s).opacity === '1'" % more, 5, "⋯ fades in on hover")
             self.assertEqual(page.eval(places), rest, "the head's height, the sign and + do not move on hover")
-            self.assertEqual(rest[0], 24)
-            self.assertLessEqual(page.eval("(%s).getBoundingClientRect().right" % head) - page.eval("(%s).getBoundingClientRect().right" % add), 2,
+            self.assertEqual(rest[0], 26)
+            self.assertLessEqual(page.eval("(%s).getBoundingClientRect().right" % head) - page.eval("(%s).getBoundingClientRect().right" % add), 5,
                                  "+ is in the corner")
             self.hover_click(page, sign)
             self.assertTrue(page.eval("window.__signClicked === true"), "a click on a sign reaches it on hover")
         with self.step(page, "the-card-corner-holds-still-on-hover"):
             card = self.card("b1")
             box = "((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), r.width, r.height]; })"
-            corner = "[%s(%s), %s(%s.querySelector('.agent-state-pill')), %s(%s.querySelector('.agent-card-name'))]" % (
+            corner = "[%s(%s), %s(%s.querySelector('.agent-card-name')), %s(%s.querySelector('.agent-card-line'))]" % (
                 box, card, box, card, box, card)
             self.away(page)
             rest = page.eval(corner)
+            self.assertIsNone(page.eval("%s.querySelector('.agent-card-alt')" % card), "no Alt+N shortcut noise on cards")
             x, y = self.center(page, "%s.querySelector('.agent-card-name')" % card)
             self.mouse(page, "mouseMoved", x, y, 0)
-            page.wait_for("getComputedStyle(%s.querySelector('.agent-card-top-acts')).opacity === '1'" % card, 5, "⌄ ✕ on hover")
-            page.wait_for("getComputedStyle(%s.querySelector('.agent-card-foot .agent-card-more')).opacity === '1'" % card, 5, "⋯ in the foot")
-            self.assertEqual(page.eval(corner), rest, "the card, its state pill and its name do not move on hover")
-            fold, close, more = page.eval("['.agent-card-fold', '.agent-card-close', '.agent-card-foot .agent-card-more'].map((q) => %s(%s.querySelector(q)))"
+            page.wait_for("getComputedStyle(%s.querySelector('.agent-card-top-acts')).opacity === '1'" % card, 5, "fold/more/close on Row 1 hover")
+            self.assertEqual(page.eval(corner), rest, "the card, its name and its subtitle do not move on hover")
+            fold, more, close = page.eval("['.agent-card-fold', '.agent-card-more', '.agent-card-close'].map((q) => %s(%s.querySelector(q)))"
                                           % (box, card))
-            self.assertEqual([b[2:] for b in (fold, close, more)], [[22, 22]] * 3, "one size of mini button")
-            self.assertEqual(close[0] - (fold[0] + 22), 3, "⌄ and ✕ 3px apart")
-            self.assertEqual(more[0], close[0], "⋯ in ✕'s column")
-            self.assertEqual(page.eval("getComputedStyle(%s.querySelector('.agent-card-alt')).opacity" % card), "0", "⋯ in Alt+N's place")
+            self.assertEqual([b[2:] for b in (fold, more, close)], [[20, 20]] * 3, "one size of mini button")
+            self.assertEqual(fold[1], more[1], "fold and more vertically aligned on Row 1")
+            self.assertEqual(more[1], close[1], "more and close vertically aligned on Row 1")
+            self.assertEqual(more[0] - (fold[0] + 20), 1, "fold and more 1px apart")
+            self.assertEqual(close[0] - (more[0] + 20), 1, "more and close 1px apart")
             edge = page.eval("%s(%s)" % (box, card))
-            self.assertEqual(edge[0] + edge[2] - (close[0] + 22), 5, "✕ 5px off the card's right edge")
-            pill = page.eval("%s(%s.querySelector('.agent-state-pill'))" % (box, card))
-            self.assertGreaterEqual(fold[0] - (pill[0] + pill[2]), 2, "⌄ does not touch the pill")
+            self.assertEqual(edge[0] + edge[2] - (close[0] + 20), 5, "✕ flush right with Row 1 column")
         with self.step(page, "the-pill-is-whole-and-the-step-shows-on-hover"):
-            # a card as one with work and a last answer draws it (this stack has no worktree): the state and the work in one box, the
-            # answer at rest, the next step in its place on hover, with nothing moving
+            # a card with inline git work tag and a last answer: borderless card & work chip, answer at rest, next step on hover with nothing moving
             card = self.card("a1")
-            page.eval("""(() => { const c = %s; const pill = c.querySelector('.agent-state-pill');
+            page.eval("""(() => { const c = %s; const footL = c.querySelector('.agent-card-foot-l');
               const chip = document.createElement('span'); chip.className = 'work-chip'; chip.dataset.work = 'merged'; chip.textContent = '✓ main';
-              pill.appendChild(chip); const line = c.querySelector('.agent-card-line'); line.dataset.mode = 'reply';
+              footL.appendChild(chip); const line = c.querySelector('.agent-card-line'); line.dataset.mode = 'reply';
               const r = document.createElement('span'); r.className = 'agent-card-reply'; r.textContent = 'Done.'; line.appendChild(r);
               const st = document.createElement('div'); st.className = 'agent-card-step';
               st.innerHTML = '<span class="next-step" data-step="close">Safe to close</span>'; line.appendChild(st); })()""" % card)
             box = "((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })"
-            pill = "%s.querySelector('.agent-state-pill')" % card
-            self.assertEqual(page.eval("getComputedStyle(%s).borderTopWidth" % pill), "1px", "the pill is one box")
-            self.assertEqual(page.eval("getComputedStyle(%s.querySelector('span.agent-state-box')).borderTopWidth" % pill), "0px")
-            self.assertEqual(page.eval("%s(%s.querySelector('.work-chip'))[3] === %s(%s)[3] - 2" % (box, pill, box, pill)), True,
-                             "the work is a half of the same box")
+            self.assertEqual(page.eval("getComputedStyle(%s).borderTopWidth" % card), "0px", "borderless T3 card at rest")
+            self.assertEqual(page.eval("getComputedStyle(%s.querySelector('.work-chip')).borderTopWidth" % card), "0px", "borderless inline git tag")
             vis = "[getComputedStyle(%s.querySelector('.agent-card-reply')).visibility, getComputedStyle(%s.querySelector('.agent-card-step')).visibility]" % (
                 card, card)
             self.away(page)
@@ -565,9 +561,9 @@ class TheTideOnAPhone(AgentListCase):
             page.eval(toggle)
             page.wait_for(opened, 5, "the drawer open")
             page.wait_for("%s.dataset.axis === 'working' && %s.dataset.axis === 'idle'" % (self.row("g1"), self.row("a1")), 10, "their states")
-            self.assertEqual(page.eval(name % ("%s.querySelector('.pixel-zz i')" % self.row("a1"))), "sb-zz", "an idle agent's z rise")
-            self.assertEqual(page.eval(name % ("%s.querySelector('.ms-ico svg')" % self.row("g1"))), "sb-pixel-bob", "one that works bobs")
-            self.assertTrue(page.eval("!%s.querySelector('.pixel-zz')" % self.row("g1")), "and does not sleep")
+            self.assertEqual(page.eval(name % ("%s.querySelector('.t3-spinner')" % self.row("g1"))), "sb-spin", "working row spins T3 spinner")
+            self.assertTrue(page.eval("!%s.querySelector('.pixel-zz')" % self.row("a1")), "borderless mascot has no floating z")
+            self.assertTrue(page.eval("!%s.querySelector('.t3-spinner')" % self.row("a1")), "idle row has no spinner")
             self.minutes(page, 8)
             page.wait_for("%s < 60" % fuse, 5, "its fuse empties with the clock")
         with self.step(page, "phone-doze"):

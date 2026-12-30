@@ -11,7 +11,7 @@ import {
   ICO_MB_PLUS_SVG,
   ICO_MB_X_SVG,
   ICO_MB_CHEVRON_SVG,
-  ICO_MB_CHEVRON_UP_SVG,
+  ICO_T3_SPINNER_SVG,
   REPO_GROUP_ACCENTS,
   shortDisplayPath,
   tabTitleParts,
@@ -780,6 +780,101 @@ function ago(ms) {
   return `${Math.floor(m / 1440)}d`;
 }
 
+// fmtElapsed(sinceMs) -> live short elapsed time for working/starting agents ("4s", "42s", "3m", "2h")
+function fmtElapsed(sinceMs, now = Date.now()) {
+  if (!sinceMs) return '';
+  const s = Math.max(0, Math.floor((now - Number(sinceMs)) / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h`;
+  return `${Math.floor(h / 24)}d`;
+}
+
+// Live 1s ticker for .agent-elapsed[data-since] (working / starting elapsed clock without full re-render)
+let elapsedTicker = 0;
+function tickElapsed(el, sinceMs) {
+  if (!sinceMs) return;
+  el.dataset.since = String(sinceMs);
+  el.textContent = fmtElapsed(sinceMs);
+  if (elapsedTicker || typeof document === 'undefined') return;
+  elapsedTicker = setInterval(() => {
+    if (document.hidden) return;
+    const els = document.querySelectorAll('.agent-elapsed[data-since]');
+    const now = Date.now();
+    for (const e of els) e.textContent = fmtElapsed(Number(e.dataset.since), now);
+    if (!els.length) { clearInterval(elapsedTicker); elapsedTicker = 0; }
+  }, 1000);
+}
+
+// Quiet Axis A right-hand signal for an agent card (Row 1 right slot)
+function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = null } = {}) {
+  if (cs.agent === 'stuck') return null; // rendered as clickable .stuck-badge button
+  const wrap = document.createElement('span');
+  wrap.className = 'agent-axis-a is-hide-hover';
+  wrap.setAttribute('aria-hidden', 'true');
+
+  if (cs.agent === 'working') {
+    const pct = t.status && typeof t.status.progress === 'number' ? t.status.progress : null;
+    const timeEl = document.createElement('span');
+    if (pct !== null) {
+      timeEl.className = 'agent-elapsed-pct';
+      timeEl.textContent = `${pct}%`;
+    } else {
+      timeEl.className = 'agent-elapsed';
+      tickElapsed(timeEl, t.status_ms || t.created_ms || Date.now());
+    }
+    const spin = document.createElement('span');
+    spin.className = 'agent-axis-spin';
+    spin.innerHTML = ICO_T3_SPINNER_SVG;
+    wrap.append(timeEl, spin);
+    return wrap;
+  }
+
+  if (cs.agent === 'blocked') {
+    const lbl = document.createElement('span');
+    lbl.className = 'agent-axis-label is-warn';
+    lbl.textContent = tr('chrome.st_blocked');
+    const dot = document.createElement('span');
+    dot.className = 'agent-axis-dot is-warn';
+    wrap.append(lbl, dot);
+    return wrap;
+  }
+
+  if (cs.agent === 'error') {
+    const lbl = document.createElement('span');
+    lbl.className = 'agent-axis-label is-err';
+    lbl.textContent = tr('chrome.st_error');
+    const dot = document.createElement('span');
+    dot.className = 'agent-axis-dot is-err';
+    wrap.append(lbl, dot);
+    return wrap;
+  }
+
+  if (cs.agent === 'starting') {
+    const timeEl = document.createElement('span');
+    timeEl.className = 'agent-elapsed';
+    tickElapsed(timeEl, (stackLoad && stackLoad.at) || (ctxSess && ctxSess.at) || t.created_ms || Date.now());
+    wrap.append(timeEl);
+    return wrap;
+  }
+
+  // done / idle: quiet relative timestamp + subtle emerald dot when unseen
+  const ts = t.status_ms || t.created_ms || 0;
+  if (ts) {
+    const rel = document.createElement('span');
+    rel.textContent = ago(ts);
+    wrap.append(rel);
+  }
+  if (isUnseen) {
+    const dot = document.createElement('span');
+    dot.className = 'agent-axis-dot is-ok';
+    wrap.append(dot);
+  }
+  return wrap;
+}
+
 // Whether the Inbox's list is open, and what it lists (the last full render's): a redraw draws it again as it was
 let attnOpen = false;
 let attnItems = [];
@@ -1027,29 +1122,6 @@ function zzzEl() {
   el.innerHTML = '<i>z</i><i>Z</i><i>z</i>';
   [...el.children].forEach((z, i) => { z.style.animationDelay = `-${(Date.now() - i * 500) % ZZZ_MS}ms`; });
   return el;
-}
-
-// liveAvatar(stage, axis, unseen): an avatar's frame (the unseen ring, the amber alert ring, the working beam drawn by ::before), its
-// bob and an idle agent's sleep, on the clock, so a redraw of the list (a new agent, another card changing state) does not restart
-// them. The sidebar's card and the phone's row share it. The stage has its icon already.
-function liveAvatar(stage, axis, unseen) {
-  if (unseen) phase(stage, 3200);
-  else if (axis === 'blocked') phase(stage, 1300);
-  if (axis === 'working') {
-    stage.style.setProperty('--sb-orbit-delay', `-${Date.now() % 2200}ms`);
-    phase(stage.querySelector('svg'), 900);
-  } else if (axis === 'blocked') phase(stage.querySelector('svg'), 550);
-  // an idle agent sleeps: two z rise from its head (its own expression, not a badge)
-  if (axis === 'idle') {
-    const zz = document.createElement('span');
-    zz.className = 'pixel-zz';
-    zz.innerHTML = '<i>z</i><i>z</i>';
-    // the second z is half a cycle behind the first
-    const [z1, z2] = zz.children;
-    phase(z1, 3600);
-    z2.style.animationDelay = `-${(Date.now() + 1800) % 3600}ms`;
-    stage.appendChild(zz);
-  }
 }
 
 // A repository's dock: the faces of its agents the tide took (a press opens the tab), then the sleep sign, which says "wake N" on
@@ -1358,7 +1430,6 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
     ico.className = 'pixel-stage ms-ico';
     ico.setAttribute('aria-hidden', 'true');
     ico.innerHTML = pixelIconHtml(agentKind);
-    liveAvatar(ico, cs.agent, isUnseen);
   } else {
     ico.innerHTML = '<span class="ms-ico-shell">&gt;_</span>';
   }
@@ -1398,7 +1469,9 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
     meta.className = 'ms-meta-text';
     const stuckRow = cs.agent === 'stuck';
     onStatusTick(t, (nt) => {
-      st.textContent = stateBadgeText(tState, nt.status);
+      st.textContent = cs.agent === 'working' && nt.status && typeof nt.status.progress === 'number'
+        ? `${nt.status.progress}%`
+        : stateWord(tState);
       // a stuck row gives its folder a line of its own (the pill never cuts it), shortened in the middle when long: where it sits,
       // not the agent's last words, which say nothing new while it is stuck
       const cwd = (nt.foreground && nt.foreground.cwd) || nt.cwd || '';
@@ -1413,9 +1486,15 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
     if (msStuck) {
       msStuck.classList.add('ms-state');
       msStuck.dataset.axis = 'stuck';
-      msStuck.textContent = tr('chrome.state_stuck');
+      const stuckMin = Math.max(1, Math.floor((Date.now() - (cs.silentSince || Date.now())) / 60000));
+      msStuck.textContent = `◷ ${tr('tabs.stuck_badge')} ${stuckMin}m`;
       sub.append(msStuck);
       wireStuckBadge(msStuck, t, row, info, 'sheet');
+    } else if (cs.agent === 'working') {
+      const spin = document.createElement('span');
+      spin.className = 'agent-axis-spin';
+      spin.innerHTML = ICO_T3_SPINNER_SVG;
+      sub.append(spin, st);
     } else sub.append(dot, st);
     sub.appendChild(meta);
   } else {
@@ -1453,7 +1532,7 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
   moreBtn.className = 'ms-act-btn';
   moreBtn.title = tr('tabs.session_actions_mobile');
   moreBtn.setAttribute('aria-label', tr('tabs.actions_for', { name: label }));
-  moreBtn.textContent = '⋯';
+  moreBtn.innerHTML = ICO_MB_DOTS_SVG;
   moreBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     if (row.dataset.menuOpen === '1') closeCardMenu();
@@ -1465,7 +1544,7 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
   closeBtn.className = 'ms-act-btn ms-close-btn';
   closeBtn.title = tr('tabs.close_tab');
   closeBtn.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
-  closeBtn.textContent = '✕';
+  closeBtn.innerHTML = ICO_MB_X_SVG;
   wireCloseBtn(closeBtn, t, label, 'sheet', row);
 
   // a stuck row keeps one action beside the pill (Ask sysop): close moves into ⋯ with the rest
@@ -1687,7 +1766,7 @@ export function renderMobileSessions(repoGroups, shellTerms, parked, { attnItems
       dismissBtn.dataset.rowClose = '1';
       dismissBtn.title = tr('tabs.dismiss_saved');
       dismissBtn.setAttribute('aria-label', tr('tabs.dismiss_named', { name: s.title || tr('tabs.session') }));
-      dismissBtn.textContent = '✕';
+      dismissBtn.innerHTML = ICO_MB_X_SVG;
       dismissBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         forgetSession(s.id);
@@ -2071,80 +2150,19 @@ export function renderTabs(force = false) {
         attnInfo.set(t.address, { name: label, repo: gInfo.name, t, kind: agentKind, accent: grp.accent });
       }
 
-      const main = document.createElement('div');
-      main.className = 'agent-card-main';
-
+      // Left column: compact borderless mascot (26x26, vertically centered across the card)
       const stage = document.createElement('div');
       stage.className = 'pixel-stage';
-      // the avatar is a picture of what the card's name already says: its frame shows the state, the pill names it
       stage.setAttribute('aria-hidden', 'true');
       stage.innerHTML = pixelIconHtml(agentKind);
-      liveAvatar(stage, cs.agent, isUnseen);
 
+      // Right column: 3-row text stack (.agent-card-top, .agent-card-line, .agent-card-foot)
       const cInfo = document.createElement('div');
       cInfo.className = 'agent-card-info';
+
+      // Row 1: session title + Axis A signal / hover actions (fold, more, close)
       const cTop = document.createElement('div');
       cTop.className = 'agent-card-top';
-      const cBadge = document.createElement('span');
-      cBadge.className = 'agent-state-box';
-      cBadge.title = cs.agentTitle;
-      cBadge.setAttribute('aria-hidden', 'true'); // said by the card's name, in its place
-
-      const cRight = document.createElement('div');
-      cRight.className = 'agent-card-right';
-      const cIdx = document.createElement('span');
-      cIdx.className = 'agent-card-idx';
-      cIdx.textContent = idx < 9 ? tr('tabs.tab_n', { n: idx + 1 }) : '';
-      cIdx.setAttribute('aria-hidden', 'true'); // the Alt+N hint, not part of what the card is
-      const cTopActs = document.createElement('div');
-      cTopActs.className = 'agent-card-top-acts';
-      const cMore = document.createElement('button');
-      cMore.type = 'button';
-      cMore.className = 'agent-card-more';
-      cMore.title = tr('tabs.session_actions_card');
-      cMore.setAttribute('aria-label', tr('tabs.actions_for', { name: label }));
-      cMore.innerHTML = ICO_MB_DOTS_SVG;
-      cMore.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (card.dataset.menuOpen === '1') closeCardMenu();
-        else openCardMenu(t, cMore, card);
-      });
-      const cClose = document.createElement('button');
-      cClose.type = 'button';
-      cClose.className = 'agent-card-close';
-      cClose.title = tr('tabs.close_tab');
-      cClose.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
-      cClose.innerHTML = ICO_MB_X_SVG;
-      wireCloseBtn(cClose, t, label, 'card', card);
-      // the card's fold: ⌄ folds an open card, ⌃ opens a folded one; it shows with ✕ in the tab hint's place
-      const cFold = document.createElement('button');
-      cFold.type = 'button';
-      cFold.className = 'agent-card-fold';
-      cFold.innerHTML = fold.folded ? ICO_MB_CHEVRON_UP_SVG : ICO_MB_CHEVRON_SVG;
-      cFold.title = tr(fold.folded ? 'tabs.card_unfold' : 'tabs.card_fold');
-      cFold.setAttribute('aria-label', tr(fold.folded ? 'tabs.card_unfold_named' : 'tabs.card_fold_named', { name: label }));
-      cFold.setAttribute('aria-expanded', fold.folded ? 'false' : 'true');
-      cFold.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeCardMenu();
-        if (fold.folded) unfoldCard(t, card);
-        else setFolded(t, true, label);
-      });
-      // an open card's ⋯ lives in its foot, over the Alt+N hint; a folded card has no foot, so its ⋯ sits between ⌃ and ✕
-      if (fold.folded) cTopActs.append(cFold, cMore, cClose);
-      else cTopActs.append(cFold, cClose);
-      cRight.append(cIdx, cTopActs);
-      // the stuck detector's pill is the state box itself (one name for "stuck"), still a button that explains
-      const cStuck = stuckBadge(t);
-      if (cStuck) {
-        cStuck.classList.add('agent-state-box');
-        cStuck.textContent = tr('chrome.state_stuck');
-      }
-      const cPill = document.createElement('span');
-      cPill.className = 'agent-state-pill';
-      cPill.appendChild(cStuck || cBadge);
-      if (cs.work) cPill.appendChild(workChip(cs, true, true));
-      cTop.append(cPill, cRight);
 
       const isEditing = state.editingTabId === t.address;
       const cName = document.createElement('div');
@@ -2186,15 +2204,61 @@ export function renderTabs(force = false) {
         });
       }
 
+      const cRight = document.createElement('div');
+      cRight.className = 'agent-card-right';
+      const cTopActs = document.createElement('div');
+      cTopActs.className = 'agent-card-top-acts';
+      const cFold = document.createElement('button');
+      cFold.type = 'button';
+      cFold.className = 'agent-card-fold';
+      cFold.innerHTML = ICO_MB_CHEVRON_SVG;
+      cFold.title = tr(fold.folded ? 'tabs.card_unfold' : 'tabs.card_fold');
+      cFold.setAttribute('aria-label', tr(fold.folded ? 'tabs.card_unfold_named' : 'tabs.card_fold_named', { name: label }));
+      cFold.setAttribute('aria-expanded', fold.folded ? 'false' : 'true');
+      cFold.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeCardMenu();
+        if (fold.folded) unfoldCard(t, card);
+        else setFolded(t, true, label);
+      });
+      const cMore = document.createElement('button');
+      cMore.type = 'button';
+      cMore.className = 'agent-card-more';
+      cMore.title = tr('tabs.session_actions_card');
+      cMore.setAttribute('aria-label', tr('tabs.actions_for', { name: label }));
+      cMore.innerHTML = ICO_MB_DOTS_SVG;
+      cMore.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (card.dataset.menuOpen === '1') closeCardMenu();
+        else openCardMenu(t, cMore, card);
+      });
+      const cClose = document.createElement('button');
+      cClose.type = 'button';
+      cClose.className = 'agent-card-close';
+      cClose.title = tr('tabs.close_tab');
+      cClose.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
+      cClose.innerHTML = ICO_MB_X_SVG;
+      wireCloseBtn(cClose, t, label, 'card', card);
+      cTopActs.append(cFold, cMore, cClose);
+
+      if (fold.folded && cs.work) cRight.appendChild(workChip(cs, true, true));
+      const cStuck = stuckBadge(t);
+      if (cStuck) {
+        const stuckMin = Math.max(1, Math.floor((Date.now() - (cs.silentSince || Date.now())) / 60000));
+        cStuck.textContent = `◷ ${tr('tabs.stuck_badge')} ${stuckMin}m`;
+        cRight.appendChild(cStuck);
+      }
+      const axisEl = axisSignalEl(t, cs, { isUnseen, stackLoad, ctxSess });
+      if (axisEl) cRight.appendChild(axisEl);
+      cRight.appendChild(cTopActs);
+      cTop.append(cName, cRight);
+
+      // Row 2: Next Step / Last Reply / Live Subtitle / Starting message (indented to align with title)
       const cMsg = document.createElement('div');
       cMsg.className = 'agent-card-msg';
       if (summaryText) cMsg.title = summaryText;
 
-      // its launcher waits for the first context of the repository: the card says so, and counts
       if (stackLoad) {
-        // before that, its shell loads the project's environment (devenv; the first time in a new worktree takes seconds)
-        cBadge.textContent = tr('tabs.state_starting');
-        cBadge.classList.add('is-ctx-wait');
         cMsg.className = 'agent-card-msg is-ctx-wait';
         cMsg.innerHTML = ICO_FOLDER_SVG;
         phase(cMsg.querySelector('svg'), 1400);
@@ -2204,8 +2268,6 @@ export function renderTabs(force = false) {
         cMsg.appendChild(since);
         cMsg.title = tr('tabs.loading_env_title', { project: stackLoad.project });
       } else if (ctxWaiting) {
-        cBadge.textContent = tr('tabs.state_starting');
-        cBadge.classList.add('is-ctx-wait');
         cMsg.className = 'agent-card-msg is-ctx-wait';
         cMsg.innerHTML = ICO_BOOK_SVG;
         phase(cMsg.querySelector('svg'), 1400);
@@ -2232,18 +2294,10 @@ export function renderTabs(force = false) {
         cLine.dataset.mode = 'reply';
         cLine.appendChild(rb);
       }
-      cInfo.append(cTop, cName, cLine);
+      cInfo.append(cTop, cLine);
       if (cStuck) wireStuckBadge(cStuck, t, card, cInfo, 'card');
-      main.append(stage, cInfo);
-      card.appendChild(main);
-      if (ctxWaiting) {
-        const bar = document.createElement('div');
-        bar.className = 'ctx-progress';
-        bar.innerHTML = '<i></i>';
-        phase(bar.querySelector('i'), 1600);
-        card.appendChild(bar);
-      }
 
+      // Row 3: Quiet micro-metadata (no separate bordered footer box)
       const foot = document.createElement('div');
       foot.className = 'agent-card-foot';
       const wtBranch = t.labels && t.labels['swarmbox.worktree'] ? (t.labels['swarmbox.branch'] || 'worktree') : '';
@@ -2255,7 +2309,7 @@ export function renderTabs(force = false) {
       footL.className = 'agent-card-foot-l';
       const footAg = document.createElement('span');
       footAg.className = 'agent-card-foot-ag';
-      footAg.textContent = `└ ${agentLabel(agentKind)}`;
+      footAg.textContent = agentLabel(agentKind);
       footL.appendChild(footAg);
       if (wtBranch) {
         const wtSep = document.createElement('span');
@@ -2264,7 +2318,8 @@ export function renderTabs(force = false) {
         const wtLink = document.createElement('button');
         wtLink.type = 'button';
         wtLink.className = 'agent-wt-link';
-        wtLink.innerHTML = `${ICO_BRANCH_SVG}<span>${shortBranch}</span>`;
+        wtLink.innerHTML = `${ICO_BRANCH_SVG}<span class="agent-wt-br">${escHtml(shortBranch)}</span>`;
+        if (!fold.folded && cs.work) wtLink.appendChild(workChip(cs, true, true));
         wtLink.title = tr('tabs.wt_link_title', { branch: wtBranch, base: wtBase });
         wtLink.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -2281,10 +2336,13 @@ export function renderTabs(force = false) {
         brTxt.textContent = repoBranch;
         brTxt.title = repoBranch;
         footL.append(brSep, brTxt);
+        if (!fold.folded && cs.work) footL.appendChild(workChip(cs, true, true));
+      } else if (!fold.folded && cs.work) {
+        footL.appendChild(workChip(cs, true, true));
       }
       const footR = document.createElement('span');
       footR.className = 'agent-card-foot-r';
-      if (ctxSess && !ctxWaiting && typeof actions.makeCtxChip === 'function') {
+      if (ctxSess && typeof actions.makeCtxChip === 'function') {
         footR.appendChild(actions.makeCtxChip(t, ctxSess, true));
       }
       if (cs.agent === 'stuck') {
@@ -2292,17 +2350,17 @@ export function renderTabs(force = false) {
         ask.dataset.place = 'card';
         footR.appendChild(ask);
       }
-      // the Alt+N hint, and the open card's ⋯ over it on hover or focus
-      const footKey = document.createElement('span');
-      footKey.className = 'agent-card-foot-key';
-      const footAlt = document.createElement('span');
-      footAlt.className = 'agent-card-alt';
-      footAlt.textContent = idx < 9 ? `Alt+${idx + 1}` : '';
-      footKey.appendChild(footAlt);
-      if (!fold.folded) footKey.appendChild(cMore);
-      footR.appendChild(footKey);
       foot.append(footL, footR);
-      card.appendChild(foot);
+      cInfo.appendChild(foot);
+      card.append(stage, cInfo);
+
+      if (ctxWaiting) {
+        const bar = document.createElement('div');
+        bar.className = 'ctx-progress';
+        bar.innerHTML = '<i></i>';
+        phase(bar.querySelector('i'), 1600);
+        card.appendChild(bar);
+      }
 
       card.addEventListener('contextmenu', (e) => {
         e.preventDefault();
@@ -2332,16 +2390,20 @@ export function renderTabs(force = false) {
         pBar.appendChild(pFill);
         card.appendChild(pBar);
       }
+      const pctEl = axisEl ? axisEl.querySelector('.agent-elapsed-pct') : null;
+      const tabHint = idx < 9 ? tr('tabs.tab_n', { n: idx + 1 }) : '';
       onStatusTick(t, (nt) => {
         const sentence = cardSentence(label, agentLabel(agentKind), ctxWaiting ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs);
-        card.title = [sentence, cs.agentTitle, summaryText].filter(Boolean).join('\n');
+        card.title = [sentence, cs.agentTitle, summaryText, tabHint].filter(Boolean).join('\n');
         card.setAttribute('aria-label', sentence);
         if (!ctxWaiting) {
-          cBadge.textContent = stateBadgeText(tState, nt.status);
           cMsg.textContent = tabSubtitle(nt) || (nt.address || '');
         }
         const pct = nt.status && nt.status.progress;
-        if (pFill && typeof pct === 'number') pFill.style.width = `${Math.max(5, Math.min(100, pct))}%`;
+        if (typeof pct === 'number') {
+          if (pctEl) pctEl.textContent = `${pct}%`;
+          if (pFill) pFill.style.width = `${Math.max(5, Math.min(100, pct))}%`;
+        }
       });
 
       const activateCard = () => {
@@ -2415,17 +2477,14 @@ export function renderTabs(force = false) {
 
       const right = document.createElement('div');
       right.className = 'tab-right';
-      const idxEl = document.createElement('span');
-      idxEl.className = 'tab-idx';
-      idxEl.textContent = idx < 9 ? `Alt+${idx + 1}` : '';
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'tab-close';
       closeBtn.title = tr('tabs.close_tab');
       closeBtn.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
-      closeBtn.textContent = '✕';
+      closeBtn.innerHTML = ICO_MB_X_SVG;
       wireCloseBtn(closeBtn, t, label, 'row', btn);
-      right.append(idxEl, closeBtn);
+      right.append(closeBtn);
 
       btn.append(makeMiniPixelIcon(iconKind), info, right);
       const activateShellTab = () => {
@@ -2535,51 +2594,47 @@ export function renderTabs(force = false) {
         ? tr('tabs.dir_missing', { path: s.cwd })
         : tr('tabs.click_to_wake', { title: s.title, agent: s.agent || 'shell' });
 
-      const main = document.createElement('div');
-      main.className = 'agent-card-main';
       const stage = document.createElement('div');
       stage.className = 'pixel-stage';
+      stage.setAttribute('aria-hidden', 'true');
       stage.innerHTML = pixelIconHtml(pKind);
       const info = document.createElement('div');
       info.className = 'agent-card-info';
       const top = document.createElement('div');
       top.className = 'agent-card-top';
-      const badge = document.createElement('span');
-      badge.className = 'agent-state-box';
-      badge.textContent = s.missing_cwd ? tr('tabs.state_missing') : tr('tabs.state_parked');
+      const nm = document.createElement('div');
+      nm.className = 'agent-card-name';
+      const nmText = document.createElement('span');
+      nmText.className = 'agent-card-name-text';
+      nmText.textContent = s.title || shortDisplayPath(s.cwd) || tr('tabs.session');
+      nm.appendChild(nmText);
       const right = document.createElement('div');
       right.className = 'agent-card-right';
+      const wake = document.createElement('span');
+      wake.className = `wake-pill${s.missing_cwd ? ' is-missing' : ''}`;
+      wake.textContent = s.missing_cwd ? tr('tabs.missing_dir') : `▶ ${tr('tabs.wake')}`;
+      if (s.missing_cwd) wake.title = tr('tabs.state_missing');
+      const topActs = document.createElement('div');
+      topActs.className = 'agent-card-top-acts';
       const dismissBtn = document.createElement('button');
       dismissBtn.type = 'button';
       dismissBtn.className = 'agent-card-close';
       dismissBtn.dataset.rowClose = '1';
       dismissBtn.title = tr('tabs.dismiss_saved');
       dismissBtn.setAttribute('aria-label', tr('tabs.dismiss_named', { name: s.title || tr('tabs.session') }));
-      dismissBtn.textContent = '✕';
+      dismissBtn.innerHTML = ICO_MB_X_SVG;
       dismissBtn.addEventListener('click', (e) => { e.stopPropagation(); forgetSession(s.id); });
-      right.append(dismissBtn);
-      top.append(badge, right);
+      topActs.appendChild(dismissBtn);
+      right.append(wake, topActs);
+      top.append(nm, right);
 
-      const nm = document.createElement('div');
-      nm.className = 'agent-card-name';
-      nm.textContent = s.title || shortDisplayPath(s.cwd) || tr('tabs.session');
       const msg = document.createElement('div');
       msg.className = 'agent-card-msg';
       msg.textContent = s.worktree && s.worktree.branch
         ? `${shortDisplayPath(s.cwd)} · ${s.worktree.branch}`
         : shortDisplayPath(s.cwd);
-      info.append(top, nm, msg);
-      main.append(stage, info);
-
-      const foot = document.createElement('div');
-      foot.className = 'agent-card-foot';
-      const fl = document.createElement('span');
-      fl.textContent = agentLabel(pKind);
-      const wake = document.createElement('span');
-      wake.className = `wake-pill${s.missing_cwd ? ' is-missing' : ''}`;
-      wake.textContent = s.missing_cwd ? tr('tabs.missing_dir') : `▶ ${tr('tabs.wake')}`;
-      foot.append(fl, wake);
-      card.append(main, foot);
+      info.append(top, msg);
+      card.append(stage, info);
 
       card.addEventListener('click', () => { if (!s.missing_cwd) resumeSession(s.id); });
       dom.sidebarParkedEl.appendChild(card);
@@ -2834,10 +2889,7 @@ export function renderTabs(force = false) {
       const go = document.createElement('span');
       go.className = 'tide-wake-all-go';
       go.textContent = tr('tabs.wake_all');
-      const k = document.createElement('kbd');
-      k.dataset.shortcut = 'wake';
-      k.textContent = 'Alt+W';
-      all.append(zzz, cnt, go, k);
+      all.append(zzz, cnt, go);
       all.addEventListener('click', () => wakeAll());
       dom.sidebarAgentsEl.appendChild(all);
     }
@@ -3118,7 +3170,8 @@ export function fitRepoCtxPills() {
   if (!dom.sidebarAgentsEl) return;
   for (const pill of dom.sidebarAgentsEl.querySelectorAll('.repo-ctx-pill')) {
     pill.classList.remove('is-tight');
-    const name = pill.parentElement && pill.parentElement.querySelector(':scope > span');
+    const head = pill.closest && pill.closest('.repo-group-head');
+    const name = head ? head.querySelector('.repo-group-title > span') : (pill.parentElement && pill.parentElement.querySelector(':scope > span'));
     if (name && name.scrollWidth > name.clientWidth + 1) pill.classList.add('is-tight');
   }
 }
