@@ -3,5 +3,6 @@
   "port_variable": "SWARMBOX_T3_PORT",
   "name": "t3",
   "program": "swarmbox-t3",
-  "door": { "path": "/api/auth/session", "field": "authenticated" }
+  "door": { "path": "/api/auth/session", "field": "authenticated" },
+  "connects": true
 }

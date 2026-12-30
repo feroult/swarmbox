@@ -9212,6 +9212,13 @@ a.spop-link-btn { text-decoration: none; }
 .turn-resend-btn.is-primary { border-color: var(--border-strong); background: var(--accent-bg); color: var(--accent-bright); font-weight: 600; }
 .turn-resend-btn.is-primary:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
 /* Settings › Sysop › Account & Packages footer: its words, then its buttons */
+.s-code { align-items: center; gap: 16px; }
+.s-code .s-row-info { gap: 8px; }
+.s-code .s-row-actions { justify-content: flex-start; }
+.s-card > #t3-connect-why { margin: 0 14px 12px; }
+.s-qr { width: 148px; height: 148px; flex: 0 0 auto; border-radius: var(--r); }
+.s-code-text { font-family: var(--mono); font-size: var(--fs); color: var(--text-muted); overflow-wrap: anywhere; user-select: all; }
+.s-code-big { font-family: var(--mono); font-size: calc(22px * var(--ui, 1)); letter-spacing: 0.08em; color: var(--text); user-select: all; }
 .s-row-actions { display: inline-flex; flex-direction: row; align-items: center; flex: 0 0 auto; gap: 8px; flex-wrap: nowrap; justify-content: flex-end; }
 
 /* ---- Unified Agent Auth Sheet & Modal (app/agent-auth.js) ---------------------------------- */

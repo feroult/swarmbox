@@ -24,6 +24,8 @@ export const UNWORDED = {
   bad_port: 'the page sends a port it was given',
   page_not_installed: 'Settings shows the page of an addon only while it is installed, and reads it again',
   unknown_page: 'the page of T3 Code asks only for its own, which the image has',
+  page_does_not_connect: 'Settings offers it only for a page that has it',
+  page_of_the_box: 'the previews page does not list the page of an addon',
   not_shared: 'only the command asks for the address of one port',
   port_of_the_box: 'the page never offers it',
   bad_domain: 'only the command changes the domains',
