@@ -157,6 +157,7 @@ class Runner(unittest.TestCase):
         p_compact = run_inproc("--only", "test_good.py", "--werror", env=env)
         self.assertEqual(p_compact.returncode, 0, p_compact.stdout + p_compact.stderr)
         self.assertNotIn("test_good.py OK", p_compact.stdout)
+        self.assertNotIn("%", p_compact.stdout + p_compact.stderr, "how far it is, is for a terminal")
         self.assertRegex(p_compact.stdout, r"(?m)^TOTAL 1 files, (\d+) tests, 0 failed files")
         self.assertNotIn("slowest files:", p_compact.stdout)
         # --timings shows slowest files; -v / SWARMBOX_TEST_VERBOSE=1 shows per-file OK lines
@@ -229,6 +230,8 @@ class Runner(unittest.TestCase):
             if select.select([master], [], [], 0.02)[0]:
                 out += os.read(master, 65536)
         self.assertEqual(p.poll(), 0, out.decode(errors="replace"))
+        self.assertRegex(out.decode(), r"\r +\d+%  0/1 files, 0 failed, 0 s\x1b\[K", "on a terminal it says at once how far it is")
+        self.assertRegex(out.decode(), r"\r\x1b\[KTOTAL 1 files", "and that line is gone before the next")
         try:
             after = termios.tcgetattr(slave)
         except termios.error:

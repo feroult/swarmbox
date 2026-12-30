@@ -39,7 +39,7 @@ child on Linux for both `.py` and `.mjs`, tests/support/reap_run.py otherwise): 
 killed by PID and counted as `reaped`.
 Exit status: 0 when every run passed, 1 when one failed, 2 on a usage error. Env: SWARMBOX_TESTS_DIR points at another tests folder
 (the tests of this runner use it); SWARMBOX_TEST_TIMINGS is the timing cache that plans the units, longest first (default
-$XDG_CACHE_HOME/swarmbox-tests/timings.json, empty: off).
+$XDG_CACHE_HOME/swarmbox-tests/timings.json, empty: off). On a terminal one line says how far the run is (see Progress).
 """
 import ast
 import atexit
@@ -1114,6 +1114,48 @@ def _failure_lines(text, timed_out, max_lines=60):
     return block
 
 
+class Progress:
+    """One line on the terminal that says how far the run is: ` 58%  120/291 files, 0 failed, 9 s`. The share is of the time the units are expected to
+    take, not of the files: the long ones run first. It is on stderr when that is a terminal, or on the descriptor of SWARMBOX_TEST_PROGRESS
+    (dev/check.sh keeps the output of the run in a file); else nothing is written, so a log and an agent get the output alone."""
+
+    EVERY_S = 0.2
+
+    def __init__(self, units, files):
+        self.fd, self.shown, self.last = None, False, 0.0
+        self.files, self.began = files, time.monotonic()
+        self.total = sum(u.get("est", 1.0) for u in units) or 1.0
+        self.done = 0.0
+        given = os.environ.pop("SWARMBOX_TEST_PROGRESS", "")      # not for a runner that a test starts
+        try:
+            fd = int(given) if given.isdigit() else sys.stderr.fileno()
+            if os.isatty(fd) and (given or os.environ.get("TERM") != "dumb"):
+                self.fd = os.dup(fd)      # not inherited by what the tests start
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def _write(self, text):
+        try:
+            os.write(self.fd, text.encode())
+        except OSError:
+            self.fd = None
+
+    def show(self, active, results):
+        now = time.monotonic()
+        if self.fd is None or now - self.last < self.EVERY_S:
+            return
+        self.last, self.shown = now, True
+        running = sum(min(now - t["t0"], t["unit"].get("est", 1.0)) for t in active)
+        self._write("\r%3d%%  %d/%d files, %d failed, %d s\033[K" % (
+            min(99, 100 * (self.done + running) / self.total), len(results), self.files, sum(1 for r in results if r["rc"] != 0), now - self.began))
+
+    def hide(self):
+        """Before anything else is printed, and at the end."""
+        if self.shown and self.fd is not None:
+            self._write("\r\033[K")
+        self.shown, self.last = False, 0.0
+
+
 def main(argv, memory=None):
     o = parse(argv)
     o["reads"] = memory if o["sel"] == "loop" else None
@@ -1158,6 +1200,7 @@ def main(argv, memory=None):
     else:
         # the longest units first (by the durations of the last runs, else by the size of the file) keep the pool busy to the end
         todo = _plan_units(work, jobs, allow_shard, load_timings(tpath), o.get("skip"))
+    progress = Progress(todo, len(work))
     o["place"] = clean_env.Place(os.environ)
     wall0 = time.time()
     if USE_FORK and any(u["file"].endswith(".py") for u in todo):
@@ -1211,6 +1254,7 @@ def main(argv, memory=None):
         rel = r["file"]
         extra = ", reaped %d" % r["reaped"] if r["reaped"] else ""
         if o["verbose"] or r["rc"] != 0 or r["reaped"]:
+            progress.hide()
             sys.stdout.write("%s %s %d tests, %d skipped, %.1f s%s\n" % (
                 rel, "OK" if r["rc"] == 0 else "FAIL", r["ran"], r["skipped"], r["secs"], extra))
             if o["verbose"]:
@@ -1242,6 +1286,7 @@ def main(argv, memory=None):
             note_reads(unit, r)
         r["classes"] = unit["classes"]
         unit_results.append(r)
+        progress.done += unit.get("est", 1.0)
         if unit["shard_count"] == 1:
             report_file(r)
             if fail_fast and r["rc"] != 0:
@@ -1268,6 +1313,7 @@ def main(argv, memory=None):
                 selector.register(t["r_fd"], selectors.EVENT_READ, t)
             if not active:
                 break
+            progress.show(active.values(), results)
             now = time.monotonic()
             wait_s = 0.2
             for t in active.values():
@@ -1316,6 +1362,7 @@ def main(argv, memory=None):
                         del active[r_fd]
                         on_unit_done(t["unit"], _finish_task(t))
     finally:
+        progress.hide()
         if active:
             abort_running()
         selector.close()

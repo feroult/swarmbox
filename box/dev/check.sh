@@ -39,7 +39,9 @@ for a in "$@"; do
 done
 
 BAD=0
-say() { printf '%s\n' "$*"; }
+TTY=0
+[ ! -t 2 ] || TTY=1      # then tests/run.sh says there how far it is, and each line of this script takes the place of that one
+say() { [ "$TTY" = 0 ] || printf '\r\033[K' >&2; printf '%s\n' "$*"; }
 fail() { say "FAIL $*"; BAD=$((BAD + 1)); }
 ok() { say "OK   $*"; }
 
@@ -69,11 +71,14 @@ find_shellcheck() {
     fi
 }
 
+# 3 is the terminal, where the run says how far it is: its output is in a file until it ends
 run_fast_tests() {
+    progress=
+    [ "$TTY" = 0 ] || progress=3
     if [ -n "${XDG_CACHE_HOME:-}" ]; then
-        env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 TMPDIR="${TMPDIR:-/tmp}" XDG_CACHE_HOME="$XDG_CACHE_HOME" sh tests/run.sh fast
+        env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 TMPDIR="${TMPDIR:-/tmp}" XDG_CACHE_HOME="$XDG_CACHE_HOME" SWARMBOX_TEST_PROGRESS="$progress" sh tests/run.sh fast
     else
-        env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 TMPDIR="${TMPDIR:-/tmp}" sh tests/run.sh fast
+        env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 TMPDIR="${TMPDIR:-/tmp}" SWARMBOX_TEST_PROGRESS="$progress" sh tests/run.sh fast
     fi
 }
 
@@ -88,7 +93,7 @@ if [ "$DO_TESTS" = 1 ]; then
     else
         say "     running tests/run.sh fast in a clean environment ..."
     fi
-    run_fast_tests > "$out" 2>&1 &
+    run_fast_tests 3>&2 > "$out" 2>&1 &
     test_pid=$!
 fi
 
