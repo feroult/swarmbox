@@ -1161,21 +1161,10 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   gap: 5px;
   height: 20px;
   font-family: var(--sans);
-  font-size: calc(13px * var(--ui, 1));
-  font-weight: 500;
+  font-size: calc(13.5px * var(--ui, 1));
+  font-weight: 600;
   line-height: 20px;
-  color: var(--text-muted);
-}
-.agent-card.active .agent-card-name,
-.agent-card[data-unseen="1"] .agent-card-name,
-.agent-card[data-axis="working"] .agent-card-name,
-.agent-card[data-axis="blocked"] .agent-card-name,
-.agent-card[data-axis="error"] .agent-card-name,
-.agent-card[data-axis="stuck"] .agent-card-name {
   color: var(--text);
-}
-@media (hover: hover) {
-  .agent-card:is(:hover, [data-hover]) .agent-card-name { color: var(--text); }
 }
 .agent-card-name-text {
   flex: 1;
@@ -9386,7 +9375,8 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .agent-card.is-folded .agent-card-top { height: 20px; min-height: 20px; }
 .agent-card.is-folded .pixel-stage { width: 18px; height: 18px; flex: 0 0 18px; }
 .agent-card.is-folded .pixel-stage svg { width: 16px; height: 16px; }
-.agent-card.is-folded .agent-card-name { height: 20px; line-height: 20px; font-size: calc(12.5px * var(--ui, 1)); }
+.agent-card.is-folded .agent-card-name { font-size: calc(12.5px * var(--ui, 1)); font-weight: 500; }
+.agent-card.is-folded:is([data-axis="idle"], [data-axis="done"]):not(.active, :hover, [data-hover]) .agent-card-name { color: var(--text-muted); }
 
 /* ===== The tide, the Inbox and T3 minimalist repo header & dock ========================================================================== */
 

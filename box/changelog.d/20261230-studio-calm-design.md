@@ -18,3 +18,4 @@
 - Fixed: in Chat, a click in the message box closes the open list of models, of permissions or of the context.
 - Changed: the branch on an agent's card is small, at the end of its line, and no longer a button, so a click on it selects the agent. The worktree and its merge open from the card's `⋯` menu and from the top bar.
 - Changed: the context sign is on an agent's card only while the agent waits for the context or when it began without one; the head of the project has it always.
+- Changed: the name of an agent on its card is larger, bolder and at full contrast, also at rest, and its branch has the git sign outside a worktree too.

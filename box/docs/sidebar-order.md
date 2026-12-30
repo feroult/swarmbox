@@ -81,8 +81,8 @@ moves when they appear. A touch screen gets a taller target.
 in the middle of the card's height, and does not move; two lines are beside it. The first is the title with the state at its end (how long
 it has worked and a dashed ring, an amber *needs you*, a red *error*, a green dot on an answer not read yet, else only how long ago). The
 second says what the agent does or asks now, else the next step for the user (*Review and merge*, *Commit or discard*), then its branch
-and its work (`✓ main`, `↑2`, `●3`); a folder with no git is there only when nothing else is said. The branch is small words at the end of the line, not a
-button: a press there selects the agent as anywhere on the card, and its worktree opens from the ⋯ menu or the top bar. It never says the agent's name (the
+and its work (`✓ main`, `↑2`, `●3`); a folder with no git is there only when nothing else is said. The branch is small words at the end of the line, with the
+sign of git in a worktree or not, and not a button: a press there selects the agent as anywhere on the card, and its worktree opens from the ⋯ menu or the top bar. It never says the agent's name (the
 avatar does, and the ⋯ menu and the tooltip write it), the prompt or the answer. The line is always there, so a card keeps its height. The Alt+N of
 a card is not written on it; the keys work all the same.
 

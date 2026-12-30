@@ -2285,8 +2285,8 @@ export function renderTabs(force = false) {
       brTxt.className = 'agent-card-br';
       brTxt.textContent = shortBranch || repoBranch || tabFolder(t);
       brTxt.title = wtBranch ? tr('tabs.wt_title', { branch: wtBranch, base: wtBase }) : brTxt.textContent;
-      if (wtBranch) cPlace.innerHTML = ICO_BRANCH_SVG;
-      else if (!repoBranch) cPlace.dataset.folder = '1';
+      if (wtBranch || repoBranch) cPlace.innerHTML = ICO_BRANCH_SVG; // the sign of git: a folder without it is only its path
+      else cPlace.dataset.folder = '1';
       cPlace.append(brTxt);
       if (!fold.folded && cs.work) cPlace.appendChild(workChip(cs, true, true));
       const cActs = document.createElement('span');
