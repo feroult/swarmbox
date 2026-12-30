@@ -5,7 +5,9 @@
 
 It returns the first truthy value the function gives (so it can also fetch what it waited for), or the last falsy one when the time is
 up; it never raises on timeout, so the assertion that follows says what was expected.
+`alive(pid)`: whether a process still runs.
 """
+import os
 import time
 
 
@@ -20,3 +22,14 @@ def wait_until(fn, seconds=10.0, step=0.02):
             return value
         time.sleep(step)
 
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    try:  # a zombie counts as gone
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False

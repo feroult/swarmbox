@@ -2,6 +2,7 @@
 on a private path) that answers the commands HerdrBackend uses (ls, get, read, keys, run, kill, rm, connect) from a JSON state file, keeps a log of
 every call and of every text and key typed with its time, and can play a Claude Code screen (input box, busy, dialog, an Enter that is swallowed).
 No herdr-core, no network, no model: these tests run on any host."""
+import fcntl
 import importlib.util
 import io
 import json
@@ -16,6 +17,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import ROOT  # noqa: E402
+from waiting import wait_until  # noqa: E402
 
 TABS_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-tabs.py")
 
@@ -148,10 +150,12 @@ elif cmd == "events":
     print(json.dumps({"terminals": list(seen.values())}), flush=True)
     done = len(st.get("passing", []))
     fcntl.flock(fd, fcntl.LOCK_UN)
+    alive, parent = os.open(ST + ".events", os.O_CREAT | os.O_RDWR), os.getppid()
+    fcntl.flock(alive, fcntl.LOCK_SH)     # until it ends: what close() waits for
 
     def event(what, tab, data):
         print(json.dumps({"method": "event", "params": {"type": what, "terminal": tab, "data": data}}), flush=True)
-    while os.getppid() != 1:
+    while os.getppid() == parent:
         time.sleep(0.02)
         with open(ST) as f:
             try:
@@ -357,7 +361,11 @@ class FakeHc:
         return r.returncode, (json.loads(out) if out.strip() else None), r.stderr.decode()
 
     def close(self):
+        """What still follows its events is an orphan of a `swarmbox-tabs watch` that was stopped: it ends by itself, and before this does."""
         os.environ.pop("FAKE_HC_STATE", None)
+        if os.path.exists(self.state_path + ".events"):
+            with open(self.state_path + ".events") as f:
+                assert wait_until(lambda: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB) is None, 10), "somebody still follows the events of the fake hc"
         shutil.rmtree(self.dir, ignore_errors=True)
 
 

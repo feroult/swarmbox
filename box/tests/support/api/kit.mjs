@@ -29,9 +29,12 @@ export async function until(test, what = String(test).slice(0, 120), ms = 15000)
   }
 }
 
+const dirs = [];
+process.on('exit', () => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
+/** A folder until the end of the process: `t.after` runs in the order it was asked, so what a test starts in the folder would write in it once it is gone. */
 export function tempDir(t, name = 'sbk-') {
   const dir = fs.mkdtempSync(path.join('/tmp', name)); // short: a unix socket's path has at most 107 bytes
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  dirs.push(dir);
   return dir;
 }
 

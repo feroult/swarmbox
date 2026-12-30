@@ -51,7 +51,8 @@ class Base(unittest.TestCase):
             write_exec(os.path.join(self.fake, name), FAKE)
 
     def env(self, path=None, **extra):
-        env = {"PATH": (path or self.fake) + ":/usr/bin:/bin", "HOME": self.base, "FAKE_DIR": self.base}
+        env = {"PATH": (path or self.fake) + ":/usr/bin:/bin", "HOME": self.base, "FAKE_DIR": self.base,
+               "SWARMBOX_BIN_DIR": os.path.join(self.base, "none")}   # never the programs of the box that runs these tests
         env.update(extra)
         return env
 
@@ -161,6 +162,7 @@ class HostHelper(Base):
         # script and an empty addon-ports
         d = os.path.join(self.base, "image-host")
         shutil.copytree(os.path.join(ROOT, "container", "host"), d)
+        os.chmod(os.path.join(d, "swarmbox-host"), 0o755)     # whatever the umask of who cloned the repository
         shutil.copy(os.path.join(ROOT, "cloudflare-setup.py"), d)
         open(os.path.join(d, "addon-ports"), "w").close()
         r = self.run_ep("host-helper", env=self.env(SWARMBOX_TEST_HOST_DIR=d))

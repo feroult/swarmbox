@@ -12,6 +12,9 @@ import tempfile
 import time
 import unittest
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+import clean_env  # noqa: E402,F401
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SOCKACT = os.path.join(ROOT, "container", "scripts", "swarmbox-sockact.py")
 
@@ -64,7 +67,7 @@ class SockAct(unittest.TestCase):
 
     def end(self, p):
         if p.poll() is None:
-            p.kill()
+            p.terminate()     # it ends its service; killed, it would leave it behind
             p.wait(5)
         p.stderr.close()
 

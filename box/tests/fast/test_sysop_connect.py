@@ -106,7 +106,7 @@ class Connect(unittest.TestCase):
         self.assertEqual((saved["agent"], saved["env"], saved["token"]), ("claude", "CLAUDE_CODE_OAUTH_TOKEN", TOKEN))
 
         opts = self.opts()
-        given = lambda base: model.profile(ss.Env().cfg(), model.agent_of("claude"), "/x.sock", "/lib", base=base)["env"]      # noqa: E731
+        given = lambda base: model.profile(self.e.cfg(), model.agent_of("claude"), "/x.sock", "/lib", base=base)["env"]      # noqa: E731
         self.assertEqual(given(self.env), {"CLAUDE_CODE_OAUTH_TOKEN": TOKEN})
         host = dict(self.env, CLAUDE_CODE_OAUTH_TOKEN="host-token")
         self.assertEqual(given(host), {}, "the host's token wins: the engine gives it")

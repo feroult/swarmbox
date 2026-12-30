@@ -60,6 +60,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import areas  # noqa: E402
+import clean_env  # noqa: E402
 import reap_run  # noqa: E402
 
 TESTS = os.environ.get("SWARMBOX_TESTS_DIR") or os.path.dirname(HERE)
@@ -518,6 +519,8 @@ def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
         os.environ["SWARMBOX_RUNNER_PARALLEL"] = "1"
     else:
         os.environ.pop("SWARMBOX_RUNNER_PARALLEL", None)
+    if clean_env.is_fast(abs_path):
+        o["place"].enter()
     try:
         os.setsid()
     except OSError:
@@ -636,6 +639,8 @@ def _start_task(unit, o, timeout, open_fds):
         env["SWARMBOX_RUNNER_PARALLEL"] = "1"
     else:
         env.pop("SWARMBOX_RUNNER_PARALLEL", None)
+    if clean_env.is_fast(abs_path):
+        env = o["place"].cleaned(env)
     p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
                          cwd=os.path.dirname(TESTS), env=env)
     r_fd = p.stdout.fileno()
@@ -929,6 +934,7 @@ def main(argv):
     else:
         # the longest units first (by the durations of the last runs, else by the size of the file) keep the pool busy to the end
         todo = _plan_units(work, jobs, allow_shard, load_timings(tpath))
+    o["place"] = clean_env.Place(os.environ)
     wall0 = time.time()
     if USE_FORK and any(u["file"].endswith(".py") for u in todo):
         preimport()
@@ -1069,6 +1075,7 @@ def main(argv):
         if active:
             abort_running()
         selector.close()
+        o["place"].remove()
     save_timings(tpath, unit_results)
 
     bad =[r for r in results if r["rc"] != 0]

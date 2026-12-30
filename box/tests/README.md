@@ -52,7 +52,11 @@ whole run) takes 2 to 9 times longer (40 s, 80 s and 178 s in the three runs of 
 when the rule came are in `support/slow_fast.list`, which may only get shorter. The aim for the whole fast suite is 30 seconds with 8 processes.
 
 **JavaScript.** A block written in JavaScript has its fast tests in JavaScript: `tests/fast/test_*.mjs`, with `node:test`, collected by the same runner
-(`node tests/fast/test_core_rules.mjs` runs one).
+(`sh tests/run.sh --only test_core_rules.mjs` runs one).
+
+**The environment.** Every fast file runs in that of a CI runner (`support/clean_env.py`): no variable of the box or of its agents, an empty home, and a `PATH`
+without `hc`, `swarmbox` and the programs of an installed box. So it gives the same answer in a box in use as in CI, and cannot reach the box. A Python file run by
+hand cleans itself; a `.mjs` file run with `node` does not: use the runner. A program of the box that a test needs goes in the world of the test.
 
 ## Which folder
 
@@ -86,6 +90,7 @@ never part of `all` ([e2e/README.md](e2e/README.md)).
    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
    from helpers import ROOT  # noqa: E402
    ```
+   (`helpers` brings the clean environment; a file that does not use it has `import clean_env`. `fast/test_layout.py` checks it.)
 3. Use `support/helpers.py` (`ROOT`, `FakePodman`, ...) and the `*_support.py` of the area; fixtures live in `support/fixtures/`. Never sleep for a fixed time: `support/waiting.py` has `wait_until(fn, seconds)`. a guard that reads every file of the repository uses `support/repo_scan.py` (one `git ls-files`, each file read once).
 4. Name no default name, image repository or version as a literal (read `container/host/DEFAULTS`: `fast/test_guard_names.py` enforces it).
 5. Run it alone, with `--werror`, and with `--repeat 3` for anything with processes or timing; then `sh tests/run.sh`.
