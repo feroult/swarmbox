@@ -2,7 +2,7 @@
 // it. Its connection is chat-socket.js, its scroll chat-scroll.js, what it knows chat-model.js; its place in the Studio is chat.js.
 import { el, copyText } from './dom.js';
 import { state, actions, agentLabel, dismissBoot } from './state.js';
-import { t, has } from './i18n.js';
+import { t } from './i18n.js';
 import { api, newRequest } from './box-api.js';
 import { findFiles } from './box-files.js';
 import { pathOf } from './box-rows.js';
@@ -40,8 +40,9 @@ export function createPane(session, { openTerminal }) {
   const older = el('div', { class: 'c-older', hidden: '' }, shineEl(t('chat.loading_older')));
   const empty = el('div', { class: 'c-empty', hidden: '' });
   const wants = el('div', { class: 'c-wants' });
-  const working = el('div', { class: 'c-working', hidden: '' }, shineEl('', 'c-working-text'), el('span', { class: 'c-working-time' }));
-  const inner = el('div', { class: 'c-inner' }, empty, feed, wants, working);
+  const working = el('div', { class: 'c-working' });           // under the message that began the turn, for how long
+  const doing = el('div', { class: 'c-doing', hidden: '' }, shineEl('')); // at the end, only what no step says
+  const inner = el('div', { class: 'c-inner' }, empty, feed, wants, doing);
   const scroll = el('div', { class: 'c-scroll', tabindex: '-1', role: 'log', 'aria-live': 'off', 'aria-label': t('chat.conversation') }, inner);
   const down = el('button', { type: 'button', class: 'c-down', hidden: '', title: t('chat.to_end'), 'aria-label': t('chat.to_end') });
   down.innerHTML = ICONS.chevron;
@@ -180,7 +181,7 @@ export function createPane(session, { openTerminal }) {
     for (const id of [...nodes.keys()]) if (!keep.has(id)) nodes.delete(id);
     const seen = new Set();
     const boxOf = (key, make) => { seen.add(key); if (!boxes.has(key)) boxes.set(key, make()); return boxes.get(key); };
-    order(feed, blocks.map((b) => {
+    const rows = blocks.map((b) => {
       if (!b.steps) {
         const e = nodeOf(b.items[0]);
         e.dataset.end = b.end ? '1' : '0';
@@ -202,7 +203,9 @@ export function createPane(session, { openTerminal }) {
         return [line, wrap];
       }));
       return list;
-    }));
+    });
+    if (M.live.turn) rows.splice(blocks.findLastIndex((b) => !b.steps && b.items[0].type === 'user') + 1, 0, working);
+    order(feed, rows);
     for (const k of [...boxes.keys()]) if (!seen.has(k)) boxes.delete(k);
   }
 
@@ -246,19 +249,18 @@ export function createPane(session, { openTerminal }) {
     root.dataset.asking = askEls.size ? '1' : '0';
   }
 
-  // The one line of what it is doing: `thinking`, `writing`, `tool:NAME`, `retry:N`, `stopping`, `compacting`
-  function activityWords() {
+  // What it does that shows nowhere else: `retry:N`, `stopping`, `compacting`; '' for the rest (`thinking`, `writing`, `tool:NAME`)
+  function doingWords() {
     const a = M.live.activity || '';
-    if (a.startsWith('tool:')) return t('chat.working'); // the step over it says which
     if (a.startsWith('retry:')) return t('chat.retrying', { n: a.slice(6) });
-    return has(`chat.act_${a}`) ? t(`chat.act_${a}`) : t('chat.working');
+    return a === 'stopping' ? t('chat.act_stopping') : a === 'compacting' ? t('chat.act_compacting') : '';
   }
-  const tick = () => { const s = Math.max(0, Math.round((Date.now() - turnAt) / 1000)); working.lastChild.textContent = s >= 3 ? seconds(s) : ''; };
+  const tick = () => { const s = Math.max(0, Math.round((Date.now() - turnAt) / 1000)); working.textContent = s ? t('chat.working_for', { time: seconds(s) }) : t('chat.working'); };
 
   let wasTurn = false;
   function drawInfo() {
     const i = info();
-    const turn = Boolean(i.turn) && !M.asks.size;
+    const turn = Boolean(i.turn);
     const since = Date.now() - Date.parse(i.since || '');
     if (i.turn && !wasTurn) turnAt = since > 0 && since < 86400000 ? Date.now() - since : Date.now();
     if (wasTurn && !i.turn) {
@@ -267,8 +269,10 @@ export function createPane(session, { openTerminal }) {
     }
     if (Boolean(i.turn) !== wasTurn) M.dirty.list = true;
     wasTurn = Boolean(i.turn);
-    working.hidden = !turn;
-    if (turn) { working.children[0].textContent = activityWords(); tick(); ticker ||= setInterval(tick, 1000); } else if (ticker) { clearInterval(ticker); ticker = null; }
+    const words = turn && !M.asks.size ? doingWords() : '';
+    doing.hidden = !words;
+    doing.firstChild.textContent = words;
+    if (turn) { tick(); ticker ||= setInterval(tick, 1000); } else if (ticker) { clearInterval(ticker); ticker = null; }
     tasks.hidden = !(i.tasks || []).length;
     const key = JSON.stringify(i.tasks || []);
     if (tasks.dataset.key !== key) {

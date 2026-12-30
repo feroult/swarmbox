@@ -411,6 +411,7 @@ class TheChatPage(unittest.TestCase):
         self.ready(page, a)
         self.write(page, "noisy")
         self.click(page, ".c-send")
+        page.wait_for(one(".c-feed > .c-user + .c-working"))   # how long it works, under the message that began it
         page.wait_for(one(".c-feed .c-verb.c-shine + .c-target.c-shine"))   # over the command too
         # the light is seen in each quarter of its way, though no one piece of text lives for a quarter of it
         page.eval("(() => { window.__quarters = new Set(); window.__words = new Set(); const look = () => { const e = %s.querySelector('.c-feed .c-verb.c-shine'); if (e) { __words.add(e);"

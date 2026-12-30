@@ -377,12 +377,13 @@
 .c-notice.is-bad > span { padding: 0; border: 0; background: none; border-radius: 0; font-weight: 560; color: var(--error); }
 .c-why { margin-top: 6px; padding: 7px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--code-bg); font-family: var(--mono); font-size: calc(12px * var(--ui, 1)); color: var(--text-muted); overflow-wrap: anywhere; white-space: pre-wrap; max-height: calc(200px * var(--ui, 1)); overflow: auto; }
 
-.c-working, .c-looking { display: inline-flex; align-items: center; gap: 8px; padding: 4px 2px; border-radius: 0; background: transparent; border: 0; min-height: calc(22px * var(--ui, 1)); color: var(--text-muted); font-size: var(--fs-md); }
-.c-working { margin-top: 14px; }
+.c-doing, .c-looking { display: inline-flex; align-items: center; gap: 8px; padding: 4px 2px; border-radius: 0; background: transparent; border: 0; min-height: calc(22px * var(--ui, 1)); color: var(--text-muted); font-size: var(--fs-md); }
+.c-doing { margin-top: 14px; }
+.c-doing[hidden] { display: none; }
+.c-working { padding: 2px 0 9px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
 /* One that answers at once shows nothing of this */
 .c-looking { animation: c-late .2s .2s backwards; }
 @keyframes c-late { from { opacity: 0; } }
-.c-working-time { color: var(--text-dim); font-family: var(--mono); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 
 /* ---- under the conversation: what waits for the person, and the composer */
 .c-foot-area { flex: none; position: relative; padding: 0 29px 14px 24px; } /* 5px: the scrollbar beside the conversation */
