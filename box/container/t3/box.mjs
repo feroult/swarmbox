@@ -204,7 +204,7 @@ export class BoxSide extends EventEmitter {
   }
 
   /** What a group of the box says; nothing when it cannot. */
-  async view(where) { try { return (await this.api.get(`/v1/${where}`)).state; } catch (err) { this.log(`${where}: ${err.message}`); return {}; } }
+  async view(where) { try { return (await this.api.get(`/v1/${where}`)).state || {}; } catch (err) { this.log(`${where}: ${err.message}`); return {}; } }
 
   async act(group, action, target, args) { return this.api.ask(`/v1/${group}/actions`, { action, target, args }); }
 

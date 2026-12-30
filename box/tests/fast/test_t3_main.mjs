@@ -26,7 +26,7 @@ test('T3 Code is started once there is an agent, and hears of one that comes lat
   fs.writeFileSync(bin, `#!/bin/sh\n[ "$1" = serve ] || exit 1\necho "$1" >> ${dir}/began\nexec sleep 600\n`, { mode: 0o755 });
   const core = await block(t, path.join(sock, 'core', 'box.sock'), { '/v1': { agents: [], journal: { head: 'x:0' } }, '/v1/sessions': { sessions: [], next: null } });
   await block(t, path.join(sock, 'bots', 'bots.sock'), { '/v1': { bots: [], journal: { head: 'x:0' } } });
-  const p = spawn(process.execPath, [path.join(T3, 'main.mjs')], { env: { PATH: process.env.PATH, HOME: dir, SB_RUN_DIR: sock, SB_STATE_DIR: state, SWARMBOX_TEST_T3_BIN: bin }, stdio: 'ignore' });
+  const p = spawn(process.execPath, [path.join(T3, 'main.mjs')], { env: { PATH: process.env.PATH, HOME: dir, SB_RUN_DIR: sock, SB_STATE_DIR: state, SWARMBOX_TEST_T3_BIN: bin, SWARMBOX_T3_PORT: '1' }, stdio: 'ignore' });
   const gone = new Promise((ok) => { p.on('exit', ok); });
   t.after(() => p.kill('SIGKILL'));
   const file = path.join(state, 't3', 'home', 'userdata', 'settings.json');
