@@ -103,6 +103,15 @@ class AgentListCase(unittest.TestCase):
     def load(self, page):
         page.navigate(self.stack.url + "/")
         page.wait_for("document.querySelectorAll('#sidebar-agents > .repo-group').length >= 3", 20, "the repository groups")
+        # a terminal takes the keys when it has opened: the focus a test sets before that would be lost
+        page.wait_for("!!document.querySelector('.term-pane.active:not(.hydrating)') && document.activeElement.matches('.term-pane.active textarea')",
+                      20, "the open tab's terminal has the keys")
+
+    def served(self, page, key):
+        """the server names this tab as the open one: until then the page keeps to its own switch, but only for 1.2 s of its clock, which
+        a test moves by minutes"""
+        page.wait_for("import('/app/state.js').then((m) => m.state.lastServerActive === %s && m.state.activeId === %s)"
+                      % (js(self.tabs[key]), js(self.tabs[key])), 10, "%s open for the server too" % key)
 
     def press(self, page, key, *mods):
         if key in page.KEYS:
@@ -371,10 +380,12 @@ class TheAgentList(AgentListCase):
             page.wait_for("%s.dataset.axis !== 'blocked'" % self.card("g2"), 10, "answered")
             self.click(page, "%s.querySelector('.agent-card-name')" % self.card("g2"))
             page.wait_for("%s.classList.contains('active')" % self.card("g2"), 5, "its answer read")
+            self.served(page, "g2")
             show("data-group-by=project")
             page.wait_for("%s.length === 0" % sections, 5, "the projects again")
             self.click(page, "%s.querySelector('.agent-card-name')" % self.card("b1"))
             page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "b1 the open tab again")
+            self.served(page, "b1")
             self.away(page)
         with self.step(page, "a-card-read-starts-its-clock-again"):
             # woken at minute 17 (5 minutes a round); at minute 21 the user reads g1 for a moment; at minute 23 g2 dozes, g1 does not
