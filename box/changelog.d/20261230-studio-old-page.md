@@ -1,0 +1,1 @@
+- Fixed: after an update of the box, a phone or a browser that brings back a Web Studio page it had from before loads the new one by itself, instead of showing a Studio whose menu does not answer.

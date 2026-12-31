@@ -40,7 +40,9 @@ export const dom = {
   sessionsSheetHandleEl: byId('sessions-sheet-handle'),
   sessionsSheetHeadEl: byId('sessions-sheet-head'),
   sessionsSheetBodyEl: byId('sessions-sheet-body'),
-  mobileSessionsBusyEl: byId('mobile-sessions-busy'),
+  sessionsFindEl: byId('sessions-find'),
+  sessionsInboxEl: byId('sessions-inbox'),
+  btnMobileListView: byId('btn-mobile-list-view'),
   btnSessionsClose: byId('btn-sessions-close'),
   btnMobileNewAgent: byId('btn-mobile-new-agent'),
   btnMobileNewShell: byId('btn-mobile-new-shell'),
@@ -147,7 +149,7 @@ export const dom = {
 
 export const state = {
   bootDismissed: false,
-  mobileSessionsFilter: 'all',
+  mobileSessionsFilter: '', // the words in the search of the phone's drawer
   sysopRunning: false,
   sysopRunningId: '',     // the goal that runs now in the shown session (a timer run's Stop is on its row)
   sysopOwnRunning: false, // the goal that runs is the user's own, not a timer run: the composer's Stop and Esc follow only this

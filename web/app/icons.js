@@ -193,18 +193,6 @@ export function stuckBadge(t) {
   return b;
 }
 
-// midElidePath(p, max) -> a path that fits in about `max` characters, cut in the middle: its first folder (the repository under ~)
-// and its last folder stay ("~/swarmbox/…/web"), so the place reads even when short. Anything that is not a path is returned as is.
-export function midElidePath(p, max = 28) {
-  const s = String(p || '');
-  if (s.length <= max || !/^[~/]/.test(s)) return s;
-  const parts = s.split('/');
-  const last = parts[parts.length - 1] || parts[parts.length - 2] || '';
-  const head = s.startsWith('~/') ? `~/${parts[1]}` : `/${parts[1]}`;
-  const cut = `${head}/…/${last}`;
-  return cut.length <= max && parts.length > 3 ? cut : `…/${last}`;
-}
-
 export function tabSummaryText(t) {
   const addr = t && t.address;
   const s = addr && state.summaries && state.summaries[addr];

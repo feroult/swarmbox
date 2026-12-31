@@ -43,6 +43,29 @@ function same({ 'if-none-match': tags, 'if-modified-since': since }, { tag, at }
   return Date.parse(since) >= at;
 }
 
+const NAMED = /^\/[^?]+\.js\?v=([\w-]{12})$/; // a script as a page names it: by the first of its hash (web/build.mjs)
+const RENEW_MS = 30000;
+
+/**
+ * What a page of another version gets for its script. A telephone brings back a page it had, and today's script over yesterday's page dies on
+ * the first button that is not there: a Studio that is drawn and answers no touch. So the page is asked for again. One that comes back as old
+ * (something on the way keeps it), or that cannot remember it was asked, runs the script there is.
+ */
+export const renewal = (address) => `(() => {
+  if (window.swarmboxRenewing) return;
+  try {
+    const key = 'swarmbox.renewed', last = Number(sessionStorage.getItem(key)), now = Date.now();
+    if (!(Math.abs(now - last) < ${RENEW_MS})) {
+      sessionStorage.setItem(key, String(now));
+      window.swarmboxRenewing = true;
+      location.reload();
+      return;
+    }
+  } catch (_) { /* no storage: never a loop */ }
+  import(${JSON.stringify(address)});
+})();
+`;
+
 /** `dir`: the folder, null with the Web Studio off. `give(req, res)` answers whatever is not of an API. */
 export function createStudio({ dir }) {
   const known = new Map(); // file -> { key, tag, at, size }: a folder of the image, so there are as many as its files
@@ -106,6 +129,12 @@ export function createStudio({ dir }) {
       const reads = req.method === 'GET' || req.method === 'HEAD';
       if (dir && reads) {
         const it = await found(req.url.split('?')[0]);
+        const asked = it && NAMED.exec(req.url);
+        if (asked && !it.tag.startsWith(asked[1])) {
+          const body = renewal(req.url.split('?')[0]);
+          res.writeHead(200, { ...HEADERS, 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
+          return res.end(req.method === 'HEAD' ? undefined : body);
+        }
         if (it) return send(req, res, it);
         const lost = person && await found('/not-found');
         if (lost) return send(req, res, lost, 404);

@@ -45,6 +45,27 @@ test('a page is never kept, a file is asked about again, and what is not ours st
   assert.deepEqual([now.status, now.body], [200, `${SCRIPT}// more`]);
 });
 
+test('a page of another version is asked for again, once, and then runs the script there is', async (t) => {
+  const s = await studio(t);
+  const own = (await s.get('/app.js')).headers.etag.slice(1, 13);
+  assert.equal((await s.get(`/app.js?v=${own}`)).body, SCRIPT);
+  const old = await s.get('/app.js?v=AAAAAAAAAAAA', { 'if-none-match': `"${own}"` });
+  assert.deepEqual([old.status, old.headers['cache-control'], old.headers.etag], [200, 'no-store', undefined]);
+  const kept = new Map();
+  const memory = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  const run = (sessionStorage, window = {}) => {
+    const did = [];
+    new Function('window', 'sessionStorage', 'location', 'load', old.body.replace('import(', 'load('))(window, sessionStorage, { reload: () => did.push('reload') }, (at) => did.push(at));
+    return did;
+  };
+  const page = {};
+  assert.deepEqual([run(memory, page), run(memory, page)], [['reload'], []], 'its other scripts wait for the new page');
+  assert.deepEqual(run(memory), ['/app.js'], 'it came back as old');
+  kept.set('swarmbox.renewed', String(Date.now() - 3600000));
+  assert.deepEqual(run(memory), ['reload'], 'another day');
+  assert.deepEqual(run({ getItem() { throw new Error('off'); } }), ['/app.js']);
+});
+
 test('a packed copy goes to a browser that takes it, the smallest first, and is told apart from the others', async (t) => {
   const s = await studio(t, { 'app.js.br': zlib.brotliCompressSync(SCRIPT), 'app.js.gz': zlib.gzipSync(SCRIPT) });
   const taken = async (accept) => { const r = await s.get('/app.js', accept ? { 'accept-encoding': accept } : {}); assert.equal(Number(r.headers['content-length']), r.bytes.length); assert.equal(r.headers.vary, 'Accept-Encoding'); return r; };
