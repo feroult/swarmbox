@@ -118,7 +118,7 @@ class Readme(unittest.TestCase):
 class Links(unittest.TestCase):
     def test_every_relative_link_of_the_documents_resolves_and_the_fences_are_balanced(self):
         files = [os.path.join(REPO, n) for n in ("README.md", "CONTRIBUTING.md", "AGENTS.md") + POLICY_FILES]
-        files += sorted(glob.glob(os.path.join(REPO, "*", "*.md")) + glob.glob(os.path.join(ROOT, "docs", "*.md")))   # box/, web/, site/, mobile/
+        files += sorted(glob.glob(os.path.join(REPO, "*", "*.md")) + glob.glob(os.path.join(ROOT, "docs", "*.md")))   # box/, web/, mobile/
         files = sorted(set(files))
         bad = []
         for f in files:

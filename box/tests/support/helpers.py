@@ -1,7 +1,7 @@
 """Shared helpers for the tests.
 
 ROOT is the box's folder (box/ of the repository) and REPO the repository itself, wherever the tests are run from: the box's code,
-tests and docs live under ROOT; README.md, AGENTS.md, the policy files, .github/ and the other products (web/, site/, mobile/) under REPO.
+tests and docs live under ROOT; README.md, AGENTS.md, the policy files, .github/ and the other products (web/, mobile/) under REPO.
 
 FakePodman is a fake `podman` that records its calls and answers from a script, so a test can run repository code
 that calls podman without a real container. Use it as a context manager:

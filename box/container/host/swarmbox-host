@@ -4304,7 +4304,7 @@ w_c() {
 
 w_rst() { [ "$W_COLOR" = 1 ] && printf '%s[0m' "$W_ESC"; return 0; }
 
-# w_cube: the cube of the site and the favicon (site/favicon.svg) in six lines of half blocks, one pixel per half cell: the violet
+# w_cube: the cube of the website and its favicon in six lines of half blocks, one pixel per half cell: the violet
 # front with its lit top edge, the dark visor with the four agent pills, and the deeper base below. Each cell sets its own colors
 # after a reset, so w_flow reads them one by one. Truecolor with COLORTERM, else the nearest xterm-256 colors.
 w_cube() {

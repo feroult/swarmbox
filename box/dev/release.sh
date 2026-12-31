@@ -328,7 +328,7 @@ if ! tag_err=$(SWARMBOX_SKIP_CHECK=1 git push -q origin "v$new" 2>&1); then
     die "git push origin v$new failed"
 fi
 say "tag v$new pushed: the release workflow is running"
-# Cloudflare Pages publishes swarmbox.dev from the branch site (site/README.md): it follows the releases, so the website does not
+# Cloudflare Pages publishes swarmbox.dev from the branch site: it follows the releases, so the website does not
 # announce what the installer (releases/latest) does not have yet. Not fatal: the release is already out.
 if SWARMBOX_SKIP_CHECK=1 git push -q origin "$sha:refs/heads/site"; then
     say "site: the branch site is at v$new, so swarmbox.dev publishes it"

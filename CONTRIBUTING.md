@@ -3,8 +3,8 @@
 SwarmBox is a Podman-based sandbox for running AI coding agents in auto-approve mode. The architecture is in `docs/design.md`
 and the index of the documentation in `docs/README.md`. Contributions are accepted under the Apache License 2.0 (`LICENSE`). Please follow `CODE_OF_CONDUCT.md`; report security problems as `SECURITY.md` says, not in a public issue; user-visible changes go in a fragment file under `changelog.d/` (see `changelog.d/README.md`).
 
-The repository has parts: `box/` (the box: everything this guide is about), `web/` (the Web Studio: `web/AGENTS.md`), `mobile/` (the
-phone app: `mobile/README.md`) and `site/` (the website). **Unless a line says otherwise, the paths and commands of this guide are those of `box/`: run them there (`cd box`).**
+The repository has parts: `box/` (the box: everything this guide is about), `web/` (the Web Studio: `web/AGENTS.md`) and `mobile/` (the
+phone app: `mobile/README.md`). **Unless a line says otherwise, the paths and commands of this guide are those of `box/`: run them there (`cd box`).**
 
 ## Safety first: never touch a live box
 
