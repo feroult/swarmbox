@@ -121,7 +121,6 @@ export const dom = {
   settingsNavEl: byId('settings-nav'),
   settingsVersionEl: byId('settings-version'),
   settingsTitleEl: byId('settings-title'),
-  settingsSubEl: byId('settings-sub'),
   settingsBodyEl: byId('settings-body'),
   terminalHostEl: byId('terminal'),
   stageEmptyEl: byId('stage-empty'),

@@ -23,3 +23,9 @@
 - Added: a menu beside the search groups the agents by project or by state (waiting for you, working, quiet) and says which ones show (All, Tide, Focus).
 - Changed: a quiet agent that sleeps is dimmed in its place in the sidebar; only Focus puts the quiet ones in a row of small faces. A small ring beside its time empties before it sleeps.
 - Changed: the scrollbar of the sidebar shows only while it scrolls.
+- Added: in the sidebar, the line of an agent says the work that waits in its worktree (`↑2` to merge, `●3` to commit, `⚠1` conflict), and the tile of a project how many commits it has to push.
+- Changed: Settings is a page of the Web Studio instead of a window: the sections at the left as in the list of agents, and one setting per line, its name and its value. What a setting does is behind the `i` beside its name; on a phone, one section at a time.
+- Added: a search over the settings: it lists the sections and the settings whose name or words match, and leads to the one chosen.
+- Changed: the windows and menus of the Web Studio (a worktree, the git of a project, its context, a new agent, the menu of a card), the side panels (previews, usage, files) and the frame of the browser have the same quiet look: no boxes inside boxes, a state is a word in its color, and one filled button at most.
+- Changed: in the sidebar, the tile of a project is a little wider than tall and has two letters; while the pointer is on the line it shows three dots, as it opens a menu. The list has less space at its sides.
+- Fixed: in the sidebar, the ring of an agent that works, and the dot of one that is done or waits, are before the time, so the times of all the agents are in one column.

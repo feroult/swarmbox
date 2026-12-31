@@ -1181,7 +1181,7 @@ export function renderModelsSection() {
   ]);
   const settingsGroup = makeGroup(
     t('settings.models_settings'),
-    el('span', { class: 's-badge s-scope s-scope-live', text: t('settings.scope_live') }),
+    null,
     primarySettings,
   );
   settingsGroup.appendChild(el('details', {

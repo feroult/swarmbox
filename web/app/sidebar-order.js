@@ -87,17 +87,16 @@ export function sectionOf(axis, unseen = false) {
   return QUIET.has(axis) ? 'quiet' : 'working';
 }
 
-// The drawings a project's tile can have instead of its letter (icons.js PROJECT_ICONS has the same names)
+// The drawings a project's tile can have instead of its letters (icons.js PROJECT_ICONS has the same names)
 export const PROJECT_ICON_NAMES = ['box', 'code', 'play', 'cloud', 'globe', 'phone', 'book', 'bolt', 'heart', 'star', 'wrench'];
 
-// projectLetter(name, names) -> the letter of a project's tile: its first one; when another project of `names` begins with the same word
-// ("shop", "shop-media"), that of its last word, so the two are told apart
-export function projectLetter(name, names = []) {
-  const words = (n) => String(n || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const mine = words(name);
-  if (!mine.length) return '~';
-  const same = mine.length > 1 && names.some((n) => n !== name && (words(n)[0] || '').toLowerCase() === mine[0].toLowerCase());
-  return [...(same ? mine[mine.length - 1] : mine[0])][0].toUpperCase();
+// projectLetters(name) -> the two letters of a project's tile: the first ones of its first and its last word ("shop-media", "ShopMedia": SM),
+// or of its only word ("cloud": CL)
+export function projectLetters(name) {
+  const words = String(name || '').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => [...w]);
+  if (!words.length) return '~';
+  const two = words.length > 1 ? [words[0][0], words[words.length - 1][0]] : words[0].slice(0, 2);
+  return two.join('').toUpperCase();
 }
 
 const rankMap = (list) => new Map((Array.isArray(list) ? list : []).map((k, i) => [k, i]));

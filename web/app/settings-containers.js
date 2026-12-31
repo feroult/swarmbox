@@ -8,7 +8,7 @@ import { state } from './state.js';
 import { t, errorText, locale, relativeTime } from './i18n.js';
 import { followJob, kindOf, lineOf, problemOf, startJob } from './jobs.js';
 import {
-  el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, renderSettingsBody, segRadios,
+  el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, renderSettingsBody, makeChoice,
 } from './settings.js';
 
 const PRUNES = ['stopped', 'dangling', 'unused', 'volumes'];
@@ -206,7 +206,7 @@ function renderApi(data) {
       ]),
       state.containersApiSaving
         ? makeBusyBtn(t('settings.containers_api_saving'))
-        : segRadios(titleId, [
+        : makeChoice(titleId, [
           { id: 'on-demand', label: t('settings.containers_api_on_demand') },
           { id: 'always', label: t('settings.containers_api_always') },
         ], api.mode, (mode) => { if (mode !== api.mode) setApiMode(mode); }),

@@ -70,7 +70,7 @@ import {
   nextAttention,
   sectionOf,
   SECTIONS,
-  projectLetter,
+  projectLetters,
   PROJECT_ICON_NAMES,
 } from './sidebar-order.js';
 import {
@@ -625,26 +625,44 @@ function projectNews(grp) {
   const branch = rs.branch || 'main';
   const pj = shownPushJob(rs);
   const check = shownCheckJob(rs);
-  if (pj && pj.state === 'pushing') return [{ words: tr('tabs.head_pushing'), tone: 'running', title: tr('tabs.pushing_title', { branch, upstream: pj.upstream || rs.upstream || 'origin' }) }];
-  if (pj && pj.state === 'push_failed') return [{ words: tr('tabs.head_push_refused'), tone: 'failed', title: tr('tabs.push_refused_title', { branch }) }];
+  if (pj && pj.state === 'pushing') return [{ words: tr('tabs.head_pushing'), tone: 'running', push: true, title: tr('tabs.pushing_title', { branch, upstream: pj.upstream || rs.upstream || 'origin' }) }];
+  if (pj && pj.state === 'push_failed') return [{ words: tr('tabs.head_push_refused'), tone: 'failed', push: true, title: tr('tabs.push_refused_title', { branch }) }];
   if (check && check.state === 'running') return [{ words: tr('tabs.head_checking'), tone: 'running', title: tr('tabs.check_running_title', { cmd: check.cmd || tr('tabs.checks'), branch }) }];
   if (check && check.state === 'failed') return [{ words: tr('tabs.head_check_failed'), tone: 'failed', title: tr('tabs.check_failed_title', { branch }) }];
   const out = [];
-  if (rs.ahead_origin > 0) out.push({ words: tr('tabs.head_ahead', { n: rs.ahead_origin }), tone: 'ahead', title: tr('tabs.ahead_title', { branch, n: rs.ahead_origin, upstream: rs.upstream || 'origin' }) });
+  if (rs.ahead_origin > 0) out.push({ words: tr('tabs.head_ahead', { n: rs.ahead_origin }), tone: 'ahead', push: true, n: rs.ahead_origin, title: tr('tabs.ahead_title', { branch, n: rs.ahead_origin, upstream: rs.upstream || 'origin' }) });
   if (rs.dirty) out.push({ words: tr('tabs.head_dirty', { n: rs.uncommitted_count || 1 }), tone: 'dirty', title: tr('tabs.dirty_title', { branch }) });
   return out;
+}
+
+// waitingWork(cs) -> whether the work of a worktree waits for the user, so its line says it at rest: a conflict always, commits to merge and
+// files to commit only while its agent does not work (they change by the second then)
+function waitingWork(cs) {
+  const key = cs.work && cs.work.key;
+  return key === 'conflict' || ((key === 'unmerged' || key === 'dirty') && cs.agent !== 'working' && cs.agent !== 'starting');
 }
 
 function fillTile(el, grp) {
   el.style.setProperty('--pc', grp.accent);
   const icon = PROJECT_ICONS[projectIcon(grp.key)];
-  if (icon) el.innerHTML = icon;
-  else el.textContent = grp.letter;
+  const mark = document.createElement('span');
+  mark.className = 'proj-mark';
+  if (icon) mark.innerHTML = icon;
+  else mark.textContent = grp.letters;
+  el.textContent = '';
+  el.appendChild(mark);
 }
 
-// The tile of a project, before the name of each of its agents and on its line while it is collapsed: its color and its letter (or the
+// What a tile shows in place of its letters under the pointer: it opens a menu
+const MENU_SIGN = '<svg viewBox="0 0 14 14" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="2.8" cy="7" r="1.35"/><circle cx="7" cy="7" r="1.35"/><circle cx="11.2" cy="7" r="1.35"/></svg>';
+
+// The signs in the corner of a tile: an arrow up for a push (to do, running, refused), a branch for the checks
+const PUSH_SIGN = '<svg viewBox="0 0 10 10" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="edge"><path d="M5 8.6V1.6M2 4.5l3-3 3 3"/></g><path d="M5 8.6V1.6M2 4.5l3-3 3 3"/></svg>';
+const GIT_SIGN = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><g class="edge"><circle cx="2.8" cy="2" r="1.2"/><circle cx="2.8" cy="8" r="1.2"/><circle cx="7.4" cy="3" r="1.2"/><path d="M2.8 3.2v3.6M7.4 4.2c0 1.7-4.6 1-4.6 2.6"/></g><circle cx="2.8" cy="2" r="1.2"/><circle cx="2.8" cy="8" r="1.2"/><circle cx="7.4" cy="3" r="1.2"/><path d="M2.8 3.2v3.6M7.4 4.2c0 1.7-4.6 1-4.6 2.6"/></svg>';
+
+// The tile of a project, before the name of each of its agents and on its line while it is collapsed: its color and its two letters (or the
 // drawing the user gave it). A press opens the project's menu, a drag moves the project; the rest of the row is the agent's. `news`: it
-// wears a dot when the project's git has something to push, runs or failed (the first tile of the project only)
+// wears a small sign when the project's git has something to push, runs or failed (the first tile of the project only)
 function projectTile(grp, tileFor, news) {
   const b = document.createElement('button');
   b.type = 'button';
@@ -653,12 +671,22 @@ function projectTile(grp, tileFor, news) {
   b.dataset.place = 'card';
   b.dataset.menuAnchor = '1';
   fillTile(b, grp);
+  const dots = document.createElement('span');
+  dots.className = 'proj-dots';
+  dots.innerHTML = MENU_SIGN;
+  b.appendChild(dots);
   const say = projectNews(grp).filter((x) => x.tone !== 'dirty');
   if (news && say.length) {
-    const dot = document.createElement('i');
-    dot.className = 'proj-dot';
-    dot.dataset.tone = say[0].tone;
-    b.appendChild(dot);
+    const sign = document.createElement('i');
+    sign.className = 'proj-git';
+    sign.dataset.tone = say[0].tone;
+    sign.innerHTML = say[0].push ? PUSH_SIGN : GIT_SIGN;
+    if (say[0].n) {
+      const n = document.createElement('b');
+      n.textContent = say[0].n > 9 ? '9+' : String(say[0].n);
+      sign.appendChild(n);
+    }
+    b.appendChild(sign);
   }
   b.title = [grp.name, ...say.map((x) => x.words)].join(' · ');
   b.setAttribute('aria-label', tr('tabs.project_menu', { repo: b.title }));
@@ -685,11 +713,16 @@ function openProjectMenu(grp, anchor, owner = null) {
   if (grp.isGit) {
     const news = projectNews(grp);
     const trees = grp.activeWorktrees.length + grp.pendingWorktrees.length;
+    const waiting = grp.activeWorktrees.filter((t) => waitingWork(cardStatus(t))).length + grp.pendingWorktrees.length;
+    const pending = waiting ? tr('tabs.head_waiting', { n: waiting }) : '';
+    const first = news[0];
+    const says = !first ? pending || (trees ? tr('tabs.head_worktrees', { n: trees }) : '')
+      : first.tone === 'ahead' && pending ? `↑${first.n} · ${pending}` : first.words;
     items.push({
       label: tr('tabs.group_menu_git'),
       ico: MI('<circle cx="4.5" cy="3.6" r="1.6"/><circle cx="4.5" cy="12.4" r="1.6"/><circle cx="11.6" cy="5" r="1.6"/><path d="M4.5 5.2v5.6M11.6 6.6c0 2.6-7.1 1.6-7.1 4.2"/>'),
-      kbd: news.length ? news[0].words : (trees ? tr('tabs.head_worktrees', { n: trees }) : ''),
-      title: [...news.map((x) => x.title), trees ? tr('tabs.worktrees_in', { n: trees, repo: grp.name }) : ''].filter(Boolean).join('\n'),
+      kbd: says,
+      title: [...news.map((x) => x.title), trees ? tr('tabs.worktrees_in', { n: trees, repo: grp.name }) : '', waiting ? tr('tabs.waiting_title', { n: waiting }) : ''].filter(Boolean).join('\n'),
       onClick: () => openRepoWorktreesPopover(grp),
     });
   }
@@ -758,7 +791,7 @@ function openProjectLook(grp) {
   REPO_GROUP_ACCENTS.forEach((c, i) => {
     pick(colors, () => grp.accent === c, tr('tabs.project_color_n', { n: i + 1 }), () => setProjectLook(grp.key, { accent: i })).style.setProperty('--pc', c);
   });
-  pick(icons, () => !projectIcon(grp.key), tr('tabs.project_letter'), () => setProjectLook(grp.key, { icon: null })).textContent = grp.letter;
+  pick(icons, () => !projectIcon(grp.key), tr('tabs.project_letter'), () => setProjectLook(grp.key, { icon: null })).textContent = grp.letters;
   for (const n of PROJECT_ICON_NAMES) {
     pick(icons, () => projectIcon(grp.key) === n, tr(`tabs.project_icon_${n}`), () => setProjectLook(grp.key, { icon: n })).innerHTML = PROJECT_ICONS[n];
   }
@@ -1019,7 +1052,7 @@ function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = nul
     spin.className = 'agent-axis-spin';
     spin.innerHTML = ICO_T3_SPINNER_SVG;
     phase(spin.firstElementChild, 1300); // a redraw goes on from its angle
-    wrap.append(timeEl, spin);
+    wrap.append(spin, timeEl); // before the time, which keeps its place beside the avatar in every row
     return wrap;
   }
 
@@ -1029,7 +1062,7 @@ function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = nul
     lbl.textContent = ago(t.status_ms || t.created_ms || Date.now());
     const dot = document.createElement('span');
     dot.className = 'agent-axis-dot is-warn';
-    wrap.append(lbl, dot);
+    wrap.append(dot, lbl);
     return wrap;
   }
 
@@ -1039,7 +1072,7 @@ function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = nul
     lbl.textContent = tr('chrome.st_error');
     const dot = document.createElement('span');
     dot.className = 'agent-axis-dot is-err';
-    wrap.append(lbl, dot);
+    wrap.append(dot, lbl);
     return wrap;
   }
 
@@ -1061,7 +1094,7 @@ function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = nul
   if (isUnseen) {
     const dot = document.createElement('span');
     dot.className = 'agent-axis-dot is-ok';
-    wrap.append(dot);
+    wrap.prepend(dot);
   }
   return wrap;
 }
@@ -2343,7 +2376,6 @@ export function renderTabs(force = false) {
   const shown = byState ? ordered.slice().sort((a, b) => place(a) - place(b)) : ordered;
   state.visualOrder = shown.map((t) => t.address);
   const nth = new Map(shown.map((t, i) => [t.address, i]));
-  const projectNames = [...new Set(ordered.filter((t) => tabAgentKind(t)).map((t) => terminalRepoGroupInfo(t).name))];
   const cardOf = new Map(); // address -> its row in the sidebar
   const attnEntries = [];
   const attnInfo = new Map();
@@ -2368,7 +2400,7 @@ export function renderTabs(force = false) {
       const gInfo = terminalRepoGroupInfo(t);
       let grp = repoGroupMap.get(gInfo.key);
       if (!grp) {
-        grp = { ...gInfo, accent: accentOf(gInfo.key, REPO_GROUP_ACCENTS, state.layout), letter: projectLetter(gInfo.name, projectNames), cards: [], terms: [], docked: [], asleep: 0, activeWorktrees: [], pendingWorktrees: [] };
+        grp = { ...gInfo, accent: accentOf(gInfo.key, REPO_GROUP_ACCENTS, state.layout), letters: projectLetters(gInfo.name), cards: [], terms: [], docked: [], asleep: 0, activeWorktrees: [], pendingWorktrees: [] };
         repoGroupMap.set(gInfo.key, grp);
         repoGroups.push(grp);
       }
@@ -2525,11 +2557,15 @@ export function renderTabs(force = false) {
       brTxt.title = wtBranch ? tr('tabs.wt_title', { branch: wtBranch, base: wtBase }) : brTxt.textContent;
       if (wtBranch || repoBranch) cPlace.innerHTML = ICO_BRANCH_SVG; // the sign of git: a folder without it is only its path
       cPlace.append(brTxt);
+      let cWork = null;
       if (cs.work) {
         // work that is in its base asks for nothing: only its words on hover say it
         cPlace.dataset.work = cs.work.key;
         if (cs.work.key === 'merged') brTxt.title = [brTxt.title, cs.workTitle].filter(Boolean).join('\n');
-        else cPlace.appendChild(workChip(cs, true, true));
+        else {
+          cWork = workChip(cs, true, true);
+          if (!waitingWork(cs)) cWork.dataset.hover = '1';
+        }
       }
       const cActs = document.createElement('span');
       cActs.className = 'agent-card-acts';
@@ -2544,6 +2580,7 @@ export function renderTabs(force = false) {
       }
       card.append(tile, cName);
       if (cPlace.querySelector('svg')) card.appendChild(cPlace);
+      if (cWork) card.appendChild(cWork);
       if (cActs.children.length) card.appendChild(cActs);
       card.append(cRight, stage, cTopActs);
       if (cStuck) wireStuckBadge(cStuck, t, card, card, 'card');

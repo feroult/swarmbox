@@ -220,24 +220,16 @@ class StudioInTheBrowser(unittest.TestCase):
             prop = lambda n, k: next((p["value"] for p in n.get("properties") or [] if p["name"] == k), None)  # noqa: E731
             return nodes, role, name, prop
 
-        with self.step(page, "radiogroups"):
+        with self.step(page, "choices"):
             page.eval("document.querySelector('[data-open-settings]').click(), true")
             page.eval("document.querySelector('#settings-nav .snav-item[data-section=\"box\"]').click(), true")
-            page.wait_for("document.querySelectorAll('#settings-body [role=radiogroup]').length >= 4", 5, "Settings › Box's choices")
+            page.wait_for("document.querySelectorAll('#settings-body select.s-select').length >= 4", 5, "Settings › Box's choices")
             nodes, role, name, prop = ax()
-            by_id = {n["nodeId"]: n for n in nodes}
-            groups = {}
-            for g in (n for n in nodes if role(n) == "radiogroup"):
-                kids = [by_id[c] for c in g.get("childIds") or [] if c in by_id]
-                radios = [k for k in kids if role(k) == "radio"]
-                groups[name(g)] = sum(1 for r in radios if (prop(r, "checked") or {}).get("value") == "true"), len(radios)
+            boxes = {name(n) for n in nodes if role(n) == "combobox"}
             titles = page.eval("['s-seg-boot-mode', 's-seg-ui-language', 's-seg-agent-language', 's-seg-worktree-mode']"
                                ".map((id) => document.getElementById(id).textContent)")
             for title in titles:
-                self.assertIn(title, groups, groups)
-                checked, count = groups[title]
-                self.assertEqual(checked, 1, (title, groups[title]))
-                self.assertGreaterEqual(count, 2, (title, groups[title]))
+                self.assertIn(title, boxes)
             page.key("Escape")
             page.wait_for("!document.getElementById('settings-overlay').classList.contains('open')", 5, "Esc closing Settings")
         with self.step(page, "combobox"):
@@ -371,8 +363,8 @@ class StudioInTheBrowser(unittest.TestCase):
     def test_a_change_made_while_the_box_is_away_waits_and_is_saved_once(self):
         # the quiet-agents choice of Settings, clicked with the server frozen: the card names what waits; Cancel leaves the box as it was;
         # the same click left alone is saved when the box answers, and Settings says so
-        fold = "document.querySelector('[role=radiogroup][aria-labelledby=s-seg-fold-idle]')"
-        chosen = fold + ".querySelector('[aria-checked=true]').textContent"
+        fold = "document.querySelector('#s-seg-fold-idle-choice')"
+        chosen = fold + ".selectedOptions[0].textContent"
         saved = "fetch('/box/v1/clients/kept?client=studio').then((r) => r.json()).then((d) => d.state.value?.prefs.fold_after_min ?? null)"
         for size in (DESK, PHONE):
             with self.subTest(size=size):
@@ -384,22 +376,22 @@ class StudioInTheBrowser(unittest.TestCase):
                 page.wait_for("!!document.querySelector('.settings-overlay.open')", 5, "Settings")
                 page.eval("document.querySelector('.snav-item[data-section=box]').click(), true")
                 page.wait_for("!!%s" % fold, 5, "the choice")
-                before = page.eval("(async () => (window.__was = %s.querySelector('[aria-checked=true]').dataset.value * 1, %s))()" % (fold, saved))
-                other = "[...%s.querySelectorAll('[role=radio]')].find((b) => b.getAttribute('aria-checked') === 'false')" % fold
+                before = page.eval("(async () => (window.__was = %s.value * 1, %s))()" % (fold, saved))
+                other = "((s) => { s.value = [...s.options].find((o) => !o.selected).value; s.dispatchEvent(new Event('change')); return true; })(%s)" % fold
                 self.freeze(page)
                 page.eval("new Promise((ok) => setTimeout(() => { window.__ahead += 6000; ok(true); }, 300))")   # what was on its way is in
                 try:
                     with self.step(page, "wait"):
-                        page.eval("%s.click(), true" % other)
+                        page.eval(other)
                         page.wait_for("!document.getElementById('conn-cancel').hidden", 5, "Cancel on the card")
                         self.assertIn("Settings", page.eval("document.getElementById('conn-hint').textContent"))
                         self.assertEqual(page.eval("document.getElementById('settings-feedback').dataset.tone"), "busy")
-                        self.assertTrue(page.eval("%s.querySelector('.is-pending') !== null" % fold), "the choice pressed does not show")
+                        self.assertTrue(page.eval("%s.classList.contains('is-pending')" % fold), "the choice pressed does not show")
                         self.assertGreater(page.eval("document.querySelector('#conn-card .conn-words').getBoundingClientRect().width"), 200, "the words squeezed")
                     with self.step(page, "cancel"):
                         page.eval("document.getElementById('conn-cancel').click(), true")
                         page.wait_for("document.getElementById('settings-feedback').dataset.tone === 'warn'", 5, "the cancelled change told")
-                        page.eval("%s.click(), true" % other)
+                        page.eval(other)
                         page.wait_for("!document.getElementById('conn-cancel').hidden", 5, "the second change on hold")
                         self.assertEqual(page.eval("window.__patches"), 0, "sent to a box that does not answer")
                 finally:

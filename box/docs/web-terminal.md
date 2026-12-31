@@ -38,6 +38,10 @@ hidden, and in the foot of the sessions sheet on a phone. Usage ([usage.md](usag
 side panel (a full-screen sheet on a phone); a Ctrl/Cmd, Shift or middle click opens them in a browser tab instead. A button is lit while
 what it opens is open, and Previews shows how many shared previews answer. The list of all shortcuts is in Settings › System.
 
+**Settings.** A page over the Studio (Alt+,; Esc or Back leaves it): the sections at the left, one setting per line, its name and its
+value. The `i` beside a name (or a click on the name) shows what the setting does. The search lists the sections and the settings that match
+and leads to the one chosen. On a phone, one section at a time.
+
 **Themes.** Ten, six dark and four light, shared with the cockpit: [theme.md](theme.md).
 
 ## A shell under the agent
@@ -254,7 +258,7 @@ size as it was instead of sizing it to nothing, and dragging the Sysop panel's e
 
 ## Scrollback
 
-Settings › Terminal sets how many lines each tab keeps to scroll back (1,500 to 10,000; 3,000 by default). The page asks herdr-core
+Settings › Appearance › Terminal sets how many lines each tab keeps to scroll back (1,500 to 10,000; 3,000 by default). The page asks herdr-core
 for that many lines each time it opens a tab's connection, so a reconnect (a phone waking up, a reload) brings the scrollback back in
 full. herdr-core keeps a terminal's history by size, `history_mb` in `~/.config/herdr-core/config.toml`: the box seeds 16 (about 9,500
 lines at 200 columns, more on narrower terminals; herdr-core's own default holds about 2,900), and a change applies at the next

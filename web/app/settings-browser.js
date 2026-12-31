@@ -13,7 +13,7 @@ import { state, actions } from './state.js';
 import { t } from './i18n.js';
 import {
   el, closeSettings, currentHostField, effectiveHostValue, flashSettingsFeedback, makeBusyBtn, makeGroup, makeHostInputRow,
-  makeSettingRow, makeSkeleton, makeSwitch, renderSettingsBody, segRadios,
+  makeSettingRow, makeSkeleton, makeSwitch, renderSettingsBody, makeChoice,
 } from './settings.js';
 
 const S = { data: null, error: '', loading: false, busy: '', timer: null };   // busy: mode, start, stop, idle or profile
@@ -23,12 +23,6 @@ const shown = () => state.settingsOpen && state.settingsSection === 'browser';
 const rerender = () => { if (shown()) renderSettingsBody(); };
 
 export const browserBusy = () => Boolean(S.busy);
-
-const SCOPE_META = {
-  live: { cls: 's-badge s-scope s-scope-live', key: 'settings.scope_live' },
-  host: { cls: 's-badge s-scope s-scope-host', key: 'settings.scope_host' },
-};
-const scopeBadge = (kind) => el('span', { class: SCOPE_META[kind].cls, text: t(SCOPE_META[kind].key) });
 
 // { background: true }: the poll's read (a timer's, background.js), whose failure keeps what shows, without an error
 export async function loadBrowser({ background = false } = {}) {
@@ -86,21 +80,18 @@ function idleLabel(n) {
 function renderMode(d) {
   const control = S.busy === 'mode'
     ? makeBusyBtn(t('settings.browser_mode_saving'))
-    : segRadios('s-seg-browser-mode', [
+    : makeChoice('s-seg-browser-mode', [
       { id: 'isolated', label: t('settings.browser_mode_isolated') },
       { id: 'shared', label: t('settings.browser_mode_shared') },
     ], d.mode, setMode);
   const card = el('div', { class: 's-card' }, [
-    el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', id: 's-seg-browser-mode', text: t('settings.browser_mode_title') }),
-        el('div', { class: 's-row-desc', text: t(d.mode === 'shared' ? 'settings.browser_mode_shared_desc' : 'settings.browser_mode_isolated_desc') }),
-      ]),
-      control,
-    ]),
+    makeSettingRow({
+      title: t('settings.browser_mode_title'), titleId: 's-seg-browser-mode', control,
+      desc: t(d.mode === 'shared' ? 'settings.browser_mode_shared_desc' : 'settings.browser_mode_isolated_desc'),
+    }),
   ]);
   if (d.remote) card.appendChild(el('div', { class: 's-note', 'data-tone': 'warn', role: 'note', text: t('settings.browser_remote_wins', { url: d.remote }) }));
-  return makeGroup(t('settings.browser_group_mode'), scopeBadge('live'), card);
+  return makeGroup(t('settings.browser_group_mode'), null, card);
 }
 
 function renderShared(d) {
@@ -158,7 +149,7 @@ function renderShared(d) {
     card.appendChild(el('div', { class: 's-note', role: 'note', id: 'browser-restart-note',
       text: t(kept ? 'settings.browser_keep_next_start' : 'settings.browser_fresh_next_start') }));
   }
-  return makeGroup(t('settings.browser_group_shared'), scopeBadge('live'), card);
+  return makeGroup(t('settings.browser_group_shared'), null, card);
 }
 
 function renderRemote() {
@@ -177,7 +168,6 @@ function renderRemote() {
   return el('details', { class: 's-adv', open: open ? '' : null }, [
     el('summary', { class: 's-adv-summary' }, [
       el('span', { text: t('settings.advanced_title') }),
-      scopeBadge('live'),
     ]),
     el('div', { class: 's-adv-body' }, [card]),
   ]);

@@ -3,7 +3,7 @@
 
 import { UI_SIZES, setUiSize, uiSize } from './ui-scale.js';
 import { botLogin } from './bot-ask.js';
-import { state, dom, actions } from './state.js';
+import { state, dom, actions, resolveAgentName } from './state.js';
 import {
   DEFAULT_THEME,
   THEMES,
@@ -17,7 +17,7 @@ import {
   applyTerminalPrefs,
   applyTheme,
 } from './themes.js';
-import { openPopover } from './ui-chrome.js';
+import { openPopover, scrollWithin } from './ui-chrome.js';
 import { LANGUAGE_NAMES, browserUiLocale, saveAgentLanguage, saveUiLanguage } from './language.js';
 import { t, has, locale, errorText } from './i18n.js';
 import { copyText, el } from './dom.js';
@@ -37,6 +37,8 @@ import { browserBusy, loadBrowser, renderBrowserSection } from './settings-brows
 import { loadDevices, renderDevicesSection } from './settings-devices.js';
 import { loadT3, renderT3Section } from './settings-t3.js';
 import { startTour } from './tour.js';
+import { pixelIconHtml } from './icons.js';
+import { findSettings } from './settings-find.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
 import {
   storedEngine, setStoredEngine, cloudConsented, setCloudConsent, usableRecognizer, iosHomeScreenApp, speechLang, currentEngine,
@@ -50,18 +52,12 @@ function foldIdleRow() {
   const label = (n) => (n === 0 ? t('settings.fold_idle_never') : n === 60 ? t('settings.fold_idle_hour') : t('settings.fold_idle_min', { n }));
   const current = state.layout && state.layout.prefs && typeof state.layout.prefs.fold_after_min === 'number'
     ? state.layout.prefs.fold_after_min : TIDE_DEFAULT;
-  const seg = segRadios('s-seg-fold-idle', TIDE_CHOICES.map((n) => ({ id: String(n), label: label(n) })), String(current), async (id) => {
+  const choice = makeChoice('s-seg-fold-idle', TIDE_CHOICES.map((n) => ({ id: String(n), label: label(n) })), String(current), async (id) => {
     if (await patchLayout({ prefs: { fold_after_min: Number(id) } }, { quiet: true })) flashSettingsFeedback(t('settings.saved'));
     else flashSettingsFeedback(t('settings.save_failed'), 'warn');
     renderSettingsBody();
   });
-  return el('div', { class: 's-row' }, [
-    el('div', { class: 's-row-info' }, [
-      el('div', { class: 's-row-title', id: 's-seg-fold-idle', text: t('settings.fold_idle_title') }),
-      el('div', { class: 's-row-desc', text: t('settings.fold_idle_desc') }),
-    ]),
-    seg,
-  ]);
+  return makeSettingRow({ title: t('settings.fold_idle_title'), titleId: 's-seg-fold-idle', desc: t('settings.fold_idle_desc'), control: choice });
 }
 
 export const SECTION_META = {
@@ -150,50 +146,35 @@ export function syncHostBar() {
 }
 
 let feedbackTimer = null;
-// A segmented choice of Settings as a radio group, as the New agent's agent and workspace choices: named by its row's title (labelId),
-// the chosen button is the group's one tab stop, and ←/→ (↑/↓) move to the next choice and choose it. choose(id) saves; when it has
-// re-rendered Settings, the focus goes back to the group's chosen button.
-export function segRadios(labelId, options, current, choose) {
-  const pick = async (id) => {
-    const hadFocus = Boolean(group.contains(document.activeElement));
-    const picked = buttons[options.findIndex((o) => o.id === id)];
-    buttons.forEach((b) => b.classList.toggle('is-pending', b === picked));   // it may wait for the box (box-call.js)
-    try {
-      await choose(id);
-    } finally {
-      picked.classList.remove('is-pending');
-    }
-    if (!hadFocus) return;
-    const now = document.querySelector(`[role="radiogroup"][aria-labelledby="${labelId}"]`);
-    const on = now && now.querySelector('[aria-checked="true"]');
-    if (on && on !== document.activeElement) on.focus();
-  };
-  const buttons = options.map((opt) => el('button', {
-    type: 'button',
-    class: `s-seg-btn${current === opt.id ? ' active' : ''}`,
-    role: 'radio',
-    'aria-checked': current === opt.id ? 'true' : 'false',
-    tabindex: current === opt.id ? '0' : '-1',
-    text: opt.label,
-    onClick: () => { if (current !== opt.id) pick(opt.id); },
-  }));
-  if (!buttons.some((b) => b.tabIndex === 0) && buttons[0]) buttons[0].tabIndex = 0;
-  const group = el('div', {
-    class: 's-seg',
-    role: 'radiogroup',
+// The agent an addon brings: by its id or an alias
+function agentOfAddon(name) {
+  return state.agentReg.byId.get(resolveAgentName(name)) || state.agentReg.list.find((x) => x.addon === name) || null;
+}
+
+// makeChoice(labelId, options, current, choose): one of a few values, as the value itself and its list; named by its row's title (labelId).
+// options: [{ id, label }]. choose(id) saves; until it answers the new value shows as pending, and a refused one goes back.
+export function makeChoice(labelId, options, current, choose) {
+  const sel = el('select', {
+    id: `${labelId}-choice`,
+    class: 's-select',
     'aria-labelledby': labelId,
-    onKeydown: (e) => {
-      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-      if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
-      e.preventDefault();
-      const at = buttons.indexOf(document.activeElement);
-      const next = buttons[((at < 0 ? 0 : at) + step + buttons.length) % buttons.length];
-      buttons.forEach((b) => { b.tabIndex = b === next ? 0 : -1; });
-      next.focus();
-      next.click();
+    onChange: async () => {
+      const next = options.find((o) => String(o.id) === sel.value);
+      if (!next) return;
+      sel.classList.add('is-pending');   // it may wait for the box (box-call.js)
+      try {
+        await choose(next.id);
+      } finally {
+        sel.classList.remove('is-pending');
+        sel.value = String(current);   // a saved one was drawn again, in a new list
+      }
     },
-  }, buttons);
-  return group;
+  }, options.map((o) => {
+    const opt = el('option', { value: String(o.id), text: o.label });
+    if (String(o.id) === String(current)) opt.selected = true;
+    return opt;
+  }));
+  return sel;
 }
 
 export function flashSettingsFeedback(text, tone = 'ok') {
@@ -398,10 +379,10 @@ export async function loadBoxConfig(force = false) {
   }
 }
 
-// Scope badge on a section group header: 'browser' (localStorage), 'live' (applied immediately), or 'host' (staged for box reset).
-const SCOPE_CLASS = { browser: 's-scope-browser', live: 's-scope-live', host: 's-scope-host' };
+// Where a group's settings count, beside its label: 'browser' (kept in this browser) or 'host' (set on the host). A setting of the box
+// applies at once, for every page: nothing to say.
 export function makeScopeBadge(kind) {
-  return el('span', { class: `s-badge s-scope ${SCOPE_CLASS[kind] || `s-scope-${kind}`}`, text: t(`settings.scope_${kind}`) });
+  return el('span', { class: 's-scope', text: t(`settings.scope_${kind}`) });
 }
 
 const advOpenState = new Map();
@@ -463,33 +444,49 @@ export function makeSkeleton(label, groups = [2, 3]) {
   return frag;
 }
 
-export function makeSettingRow({ title, keyBadge, desc, badge, control, stacked = false }) {
-  const titleChildren = [el('span', { text: title })];
-  if (keyBadge) titleChildren.push(el('span', { class: 's-row-key', text: keyBadge }));
-  if (badge) titleChildren.push(el('span', { class: `s-badge ${badge.tone || ''}`.trim(), text: badge.text }));
-  return el('div', { class: `s-row${stacked ? ' s-row-col' : ''}` }, [
-    el('div', { class: 's-row-info' }, [
-      el('div', { class: 's-row-title' }, titleChildren),
-      desc ? el('div', { class: 's-row-desc', text: desc }) : null,
-    ]),
-    control,
-  ]);
+// What a setting does is one press away: the sign beside its title (or the title itself) opens the words under it, and they stay open over
+// a redraw. makeWhy(key, title, words) -> { sign, body, toggle }, or null when there are no words.
+const openWhys = new Set();
+function makeWhy(key, title, words) {
+  const list = words.filter(Boolean);
+  if (!list.length) return null;
+  const id = `${state.settingsSection}:${key}`;
+  const bodyId = `s-why-${id}`.replace(/[^\w-]/g, '-');
+  const open = openWhys.has(id);
+  const body = el('div', { class: 's-why-body', id: bodyId, hidden: open ? null : '' }, list);
+  const toggle = () => {
+    const on = !openWhys.has(id);
+    if (on) openWhys.add(id); else openWhys.delete(id);
+    if (on) body.removeAttribute('hidden'); else body.setAttribute('hidden', '');
+    sign.setAttribute('aria-expanded', on ? 'true' : 'false');
+  };
+  const sign = el('button', {
+    type: 'button', class: 's-why', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': bodyId, 'aria-label': t('settings.why', { title }), title: t('settings.why', { title }),
+    onClick: (e) => { e.stopPropagation(); toggle(); },
+  });
+  return { sign, body, toggle };
 }
 
-export function makeSegmented(options, current, onSelect) {
-  const wrap = el('div', { class: 's-seg' });
-  for (const opt of options) {
-    const val = typeof opt === 'object' ? opt.value : opt;
-    const lbl = typeof opt === 'object' ? opt.label : String(opt);
-    const btn = el('button', {
-      type: 'button',
-      class: String(val) === String(current) ? 'active' : '',
-      text: lbl,
-      onClick: () => onSelect(val),
-    });
-    wrap.appendChild(btn);
-  }
-  return wrap;
+// The words of a row: its title, what it says of its state (badge), and what it does behind the sign.
+function makeRowInfo(why, title, rest = []) {
+  return el('div', {
+    class: `s-row-info${why ? ' has-why' : ''}`,
+    onClick: why ? (e) => { if (!(e.target && e.target.closest && e.target.closest('button, a, .s-why-body'))) why.toggle(); } : null,
+  }, [title, ...rest, why ? why.body : null]);
+}
+
+// One setting on one line: its title and its control. said: desc is what the setting says now, not what it does, so it always shows.
+// more: what comes with its words (the way back to the host's value, a preview).
+export function makeSettingRow({ title, titleId = null, keyBadge, desc, badge, control, stacked = false, said = false, more = null }) {
+  const key = keyBadge ? el('span', { class: 's-row-key', text: keyBadge }) : null;
+  const words = desc ? el('div', { class: 's-row-desc', text: desc }) : null;
+  const why = makeWhy(titleId || keyBadge || title, title, said ? [key, more] : [words, key, more]);
+  const head = el('div', { class: 's-row-title' }, [
+    el('span', { id: titleId, class: 's-row-name', text: title }),
+    badge ? el('span', { class: `s-badge ${badge.tone || ''}`.trim(), text: badge.text }) : null,
+    why ? why.sign : null,
+  ]);
+  return el('div', { class: `s-row${stacked ? ' s-row-col' : ''}` }, [makeRowInfo(why, head, said ? [words] : []), control]);
 }
 
 export function makeSwitch(checked, ariaLabel, onToggle) {
@@ -523,26 +520,20 @@ function makeHostOnlyRow(group, key, { title, desc, display }) {
     title,
     keyBadge: key,
     desc,
-    control: el('div', { class: 's-host-value' }, [
-      el('code', { class: 's-host-value-text', text: shown }),
-      el('span', { class: 's-badge s-scope s-scope-host', text: t('settings.host_defined') }),
-    ]),
+    control: el('code', { class: 's-host-value-text', text: shown }),
   });
 }
 
-// The control of a setting the box holds, with a way back to the host's value when the box has its own.
-function withHostReset(group, key, control) {
-  if (!currentHostField(group, key).box || state.pendingBoxSettings.has(key)) return control;
-  return el('div', { class: 's-ctl-wrap' }, [
-    control,
-    el('button', {
-      type: 'button',
-      class: 'sbtn-ghost s-use-host',
-      text: t('settings.box_use_host'),
-      title: t('settings.box_use_host_title'),
-      onClick: () => applyBoxSettings({ [key]: null }),
-    }),
-  ]);
+// The way back to the host's value, when the box has its own (it comes with the words of the setting).
+function hostReset(group, key) {
+  if (!currentHostField(group, key).box || state.pendingBoxSettings.has(key)) return null;
+  return el('button', {
+    type: 'button',
+    class: 'sbtn-ghost s-use-host',
+    text: t('settings.box_use_host'),
+    title: t('settings.box_use_host_title'),
+    onClick: () => applyBoxSettings({ [key]: null }),
+  });
 }
 
 export function makeHostSelectRow(group, key, { title, desc, options, onSelect }) {
@@ -570,7 +561,8 @@ export function makeHostSelectRow(group, key, { title, desc, options, onSelect }
     keyBadge: key,
     desc,
     badge: makeHostFieldBadge(group, key),
-    control: withHostReset(group, key, sel),
+    control: sel,
+    more: hostReset(group, key),
   });
 }
 
@@ -589,7 +581,8 @@ export function makeHostToggleRow(group, key, { title, desc }) {
     keyBadge: key,
     desc,
     badge: makeHostFieldBadge(group, key),
-    control: withHostReset(group, key, sw),
+    control: sw,
+    more: hostReset(group, key),
   });
 }
 
@@ -614,7 +607,8 @@ export function makeHostInputRow(group, key, { title, desc, placeholder = '', ty
     keyBadge: key,
     desc,
     badge: single ? (state.pendingBoxSettings.has(key) ? makeHostFieldBadge(group, key) : null) : makeHostFieldBadge(group, key),
-    control: single ? inp : withHostReset(group, key, inp),
+    control: inp,
+    more: single ? null : hostReset(group, key),
     stacked: wide,
   });
 }
@@ -622,58 +616,26 @@ export function makeHostInputRow(group, key, { title, desc, placeholder = '', ty
 export function renderAppearanceSection() {
   const frag = document.createDocumentFragment();
 
-  // 1. Visual mini-terminal theme cards grouped by Dark / Light
-  const buildThemeCard = (key) => {
-    const th = THEMES[key];
-    const mini = el('div', {
-      class: 'theme-mini',
-      style: { background: th.css['--bg'], color: th.css['--text'] },
-    }, [
-      el('div', { class: 'theme-mini-side', style: { background: th.css['--surface'] } }, [
-        el('span', { class: 'theme-mini-bar', style: { background: th.css['--accent'], width: '85%' } }),
-        el('span', { class: 'theme-mini-bar', style: { background: th.css['--band'], width: '70%' } }),
-        el('span', { class: 'theme-mini-bar', style: { background: th.css['--band'], width: '58%' } }),
-      ]),
-      el('div', { class: 'theme-mini-main' }, [
-        el('div', { class: 'theme-mini-dots' }, [
-          el('i', { style: { background: th.xterm.red } }),
-          el('i', { style: { background: th.xterm.yellow } }),
-          el('i', { style: { background: th.xterm.green } }),
-        ]),
-        el('div', { class: 'theme-mini-prompt', style: { color: th.css['--accent-bright'] }, text: '❯ swarmbox' }),
-      ]),
-    ]);
+  // 1. The themes, each a small tile in its own colors
+  const dots = el('div', { class: 'theme-dots', role: 'group', 'aria-labelledby': 's-theme-name' }, THEME_KEYS.map((key) => {
+    const { label, css } = THEMES[key];
+    const on = key === state.currentThemeKey;
     return el('button', {
       type: 'button',
-      class: `theme-card${key === state.currentThemeKey ? ' active' : ''}`,
+      class: `theme-dot${on ? ' active' : ''}`,
       'data-theme': key,
+      'aria-pressed': on ? 'true' : 'false',
+      'aria-label': label || key,
+      title: label || key,
+      style: { background: css['--bg'], color: css['--accent'] },
       onClick: () => applyTheme(key, true),
-    }, [
-      mini,
-      el('div', { class: 'theme-card-foot' }, [
-        el('span', { class: 'theme-card-name', text: th.label || key }),
-        el('span', { class: 'theme-card-check', text: '✓' }),
-      ]),
-    ]);
-  };
-  const darkKeys = THEME_KEYS.filter((k) => THEMES[k].css['color-scheme'] !== 'light');
-  const lightKeys = THEME_KEYS.filter((k) => THEMES[k].css['color-scheme'] === 'light');
-  const themeSections = el('div', { class: 'theme-sections' }, [
-    el('div', { class: 'theme-group-label', text: t('settings.theme_group_dark') }),
-    el('div', { class: 'theme-grid' }, darkKeys.map(buildThemeCard)),
-    el('div', { class: 'theme-group-label', text: t('settings.theme_group_light') }),
-    el('div', { class: 'theme-grid' }, lightKeys.map(buildThemeCard)),
-  ]);
-  frag.appendChild(makeGroup(
-    t('settings.theme_palette'),
-    el('span', { class: 's-sync-note' }, [
-      el('i', { class: 's-sync-dot', 'aria-hidden': 'true' }),
-      el('span', { text: t('settings.theme_synced') }),
-    ]),
-    themeSections,
-  ));
+    });
+  }));
+  frag.appendChild(makeGroup(t('settings.theme_palette'), null, el('div', { class: 's-card' }, [
+    makeSettingRow({ title: THEMES[state.currentThemeKey]?.label || state.currentThemeKey, titleId: 's-theme-name', desc: t('settings.theme_synced'), control: dots }),
+  ])));
 
-  // 2. Typography card: Font size slider + stepper + live JetBrains Mono preview + line height
+  // 2. Text: the size of the interface, the terminal's font with a preview among its words, the height of a line
   const sz = computeFontSize();
   const rangeEl = el('input', {
     id: 's-font-range',
@@ -686,11 +648,7 @@ export function renderAppearanceSection() {
     'aria-label': t('settings.font_offset_aria'),
     onInput: (e) => setFontOffset(Number(e.target.value)),
   });
-  const stepper = el('div', { class: 's-stepper' }, [
-    el('button', { type: 'button', class: 's-step-btn', text: '−', title: t('settings.font_smaller'), onClick: () => setFontOffset(state.fontOffset - 0.5) }),
-    el('button', { id: 's-font-val', type: 'button', class: 's-step-val', text: formatFontPx(sz), title: t('settings.font_reset'), onClick: () => setFontOffset(0) }),
-    el('button', { type: 'button', class: 's-step-btn', text: '+', title: t('settings.font_larger'), onClick: () => setFontOffset(state.fontOffset + 0.5) }),
-  ]);
+  const value = el('button', { id: 's-font-val', type: 'button', class: 's-step-val', text: formatFontPx(sz), title: t('settings.font_reset'), onClick: () => setFontOffset(0) });
   const preview = el('div', {
     id: 's-font-preview',
     class: 'font-preview',
@@ -703,41 +661,36 @@ export function renderAppearanceSection() {
     el('span', { class: 'fp-dim', text: window.innerWidth <= 860 ? 'JetBrains Mono' : t('settings.font_preview_glyphs') }),
   ]);
 
-  const fontRow = el('div', { class: 's-row s-row-col' }, [
-    el('div', { class: 's-row-info' }, [
-      el('div', { class: 's-row-title' }, [
-        el('span', { text: t('settings.font_size_title') }),
-        el('span', { class: 's-row-key', text: 'JetBrains Mono' }),
-      ]),
-      el('div', { class: 's-row-desc', text: t('settings.font_size_desc') }),
-    ]),
-    el('div', { class: 'font-control-row' }, [rangeEl, stepper]),
-    preview,
-  ]);
+  const fontRow = makeSettingRow({
+    title: t('settings.font_size_title'),
+    desc: t('settings.font_size_desc'),
+    control: el('div', { class: 'font-control-row' }, [rangeEl, value]),
+    more: preview,
+  });
 
   const sizeRow = window.innerWidth <= 860 ? null : makeSettingRow({
     title: t('settings.ui_size_title'),
+    titleId: 's-ui-size',
     desc: t('settings.ui_size_desc'),
-    control: makeSegmented(UI_SIZES.map((v) => ({ value: v, label: v === 'auto' ? t('settings.ui_size_auto') : `${v}%` })), uiSize(), (val) => { setUiSize(val); renderSettingsBody(); }),
+    control: makeChoice('s-ui-size', UI_SIZES.map((v) => ({ id: v, label: v === 'auto' ? t('settings.ui_size_auto') : `${v}%` })), uiSize(), (val) => { setUiSize(val); renderSettingsBody(); }),
   });
 
+  // a choice the terminals of this browser take: kept here, applied to the open ones, drawn again
+  const keep = (field, storageKey) => (val) => {
+    state[field] = val;
+    try { localStorage.setItem(storageKey, String(val)); } catch (_) {}
+    applyTerminalPrefs();
+    renderSettingsBody();
+  };
   const lhRow = makeSettingRow({
     title: t('settings.line_height_title'),
+    titleId: 's-line-height',
     desc: t('settings.line_height_desc'),
-    control: makeSegmented(
-      [
-        { value: 'compact', label: t('settings.line_height_compact') },
-        { value: 'studio', label: t('settings.line_height_studio') },
-        { value: 'airy', label: t('settings.line_height_airy') },
-      ],
-      effectiveLineHeightKey(),
-      (val) => {
-        state.lineHeightPreset = val;
-        try { localStorage.setItem('swarmbox-herdr-lh', val); } catch (_) {}
-        applyTerminalPrefs();
-        renderSettingsBody();
-      },
-    ),
+    control: makeChoice('s-line-height', [
+      { id: 'compact', label: t('settings.line_height_compact') },
+      { id: 'studio', label: t('settings.line_height_studio') },
+      { id: 'airy', label: t('settings.line_height_airy') },
+    ], effectiveLineHeightKey(), keep('lineHeightPreset', 'swarmbox-herdr-lh')),
   });
 
   frag.appendChild(makeGroup(t('settings.typography'), makeScopeBadge('browser'), el('div', { class: 's-card' }, [sizeRow, fontRow, lhRow].filter(Boolean))));
@@ -746,7 +699,7 @@ export function renderAppearanceSection() {
   const resetBtn = el('button', {
     type: 'button',
     class: 'sbtn-ghost',
-    text: t('settings.reset_appearance'),
+    text: t('settings.reset_appearance_do'),
     onClick: () => {
       state.fontOffset = 0;
       state.lineHeightPreset = '';
@@ -771,21 +724,13 @@ export function renderAppearanceSection() {
   const canvasCard = el('div', { class: 's-card' }, [
     makeSettingRow({
       title: t('settings.cursor_style_title'),
+      titleId: 's-cursor-style',
       desc: t('settings.cursor_style_desc'),
-      control: makeSegmented(
-        [
-          { value: 'block', label: t('settings.cursor_block') },
-          { value: 'bar', label: t('settings.cursor_bar') },
-          { value: 'underline', label: t('settings.cursor_underline') },
-        ],
-        state.cursorStyle,
-        (val) => {
-          state.cursorStyle = val;
-          try { localStorage.setItem('swarmbox-herdr-cursor-style', val); } catch (_) {}
-          applyTerminalPrefs();
-          renderSettingsBody();
-        },
-      ),
+      control: makeChoice('s-cursor-style', [
+        { id: 'block', label: t('settings.cursor_block') },
+        { id: 'bar', label: t('settings.cursor_bar') },
+        { id: 'underline', label: t('settings.cursor_underline') },
+      ], state.cursorStyle, keep('cursorStyle', 'swarmbox-herdr-cursor-style')),
     }),
     makeSettingRow({
       title: t('settings.cursor_blink_title'),
@@ -799,17 +744,10 @@ export function renderAppearanceSection() {
     }),
     makeSettingRow({
       title: t('settings.scrollback_title'),
+      titleId: 's-scrollback',
       desc: t('settings.scrollback_desc'),
-      control: makeSegmented(
-        SCROLLBACK_OPTIONS.map((n) => ({ value: n, label: n >= 1000 ? `${n / 1000}k` : String(n) })),
-        state.scrollbackLines,
-        (val) => {
-          state.scrollbackLines = Number(val);
-          try { localStorage.setItem('swarmbox-herdr-scrollback', String(state.scrollbackLines)); } catch (_) {}
-          applyTerminalPrefs();
-          renderSettingsBody();
-        },
-      ),
+      control: makeChoice('s-scrollback', SCROLLBACK_OPTIONS.map((n) => ({ id: n, label: n >= 1000 ? `${n / 1000}k` : String(n) })),
+        state.scrollbackLines, keep('scrollbackLines', 'swarmbox-herdr-scrollback')),
     }),
   ]);
 
@@ -853,23 +791,13 @@ export function renderBoxSection() {
   const frag = document.createDocumentFragment();
   const healthCount = Array.isArray(state.boxConfig.health) ? state.boxConfig.health.length : 0;
 
-  // Compact single-line environment summary bar (box name, clickable version -> About, health status)
-  const boxName = currentHostField('box', 'NAME').value;
-  const healthBadge = healthCount === 0
-    ? el('span', { class: 's-badge ok' }, [el('span', { class: 's-health-ok', text: '✓' }), el('span', { text: ` ${t('settings.health_ok')}` })])
-    : el('span', { class: 's-badge warn', text: t('settings.health_notices', { n: healthCount }) });
-  frag.appendChild(el('div', { class: 's-compact-bar', 'aria-label': t('settings.environment_summary') }, [
-    el('div', { class: 's-row-meta' }, [
-      el('span', { class: 's-badge muted', text: t('settings.box_name', { name: boxName }) }),
-      el('button', {
-        type: 'button',
-        class: 'sbtn-ghost',
-        title: t('settings.about_title'),
-        text: aboutVersionLine(state.boxConfig),
-        onClick: () => openAboutPopover(),
-      }),
-    ]),
-    healthBadge,
+  // the box: its name, its health, its version (a press: About)
+  frag.appendChild(el('div', { class: 's-card' }, [
+    makeSettingRow({
+      title: currentHostField('box', 'NAME').value || 'SwarmBox',
+      badge: healthCount === 0 ? { text: t('settings.health_ok'), tone: 'ok' } : { text: t('settings.health_notices', { n: healthCount }), tone: 'warn' },
+      control: el('button', { type: 'button', class: 'sbtn-ghost', title: t('settings.about_title'), text: aboutVersionLine(state.boxConfig), onClick: () => openAboutPopover() }),
+    }),
   ]));
 
   if (healthCount > 0) {
@@ -881,26 +809,20 @@ export function renderBoxSection() {
 
   // 1. Live preferences first: Sessions, Language, Git Worktrees
   const choose = (id, value) => applyBoxSettings({ [id]: value });
-  const bootModeSeg = segRadios('s-seg-boot-mode', [
+  const bootMode = makeChoice('s-seg-boot-mode', [
     { id: 'autostart', label: t('settings.boot_autostart') },
     { id: 'parked', label: t('settings.boot_parked') },
   ], effectiveHostValue('box', 'sessions.at_start'), (id) => choose('sessions.at_start', id));
   const sessCard = el('div', { class: 's-card' }, [
-    el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', id: 's-seg-boot-mode', text: t('settings.restore_sessions_title') }),
-        el('div', { class: 's-row-desc', text: t('settings.restore_sessions_desc') }),
-      ]),
-      bootModeSeg,
-    ]),
+    makeSettingRow({ title: t('settings.restore_sessions_title'), titleId: 's-seg-boot-mode', desc: t('settings.restore_sessions_desc'), control: bootMode }),
     foldIdleRow(),
   ]);
-  frag.appendChild(makeGroup(t('settings.sessions'), makeScopeBadge('live'), sessCard));
+  frag.appendChild(makeGroup(t('settings.sessions'), null, sessCard));
 
   const lang = state.language || {};
   const localeNames = (lang.supported || Object.keys(LANGUAGE_NAMES)).map((id) => ({ id, label: LANGUAGE_NAMES[id] || id }));
   // a refused save keeps the choice it had (nothing re-renders) and says why
-  const langSeg = (labelId, current, options, save) => segRadios(labelId, options, current, async (id) => {
+  const langChoice = (labelId, current, options, save) => makeChoice(labelId, options, current, async (id) => {
     try {
       await save(id);
     } catch (err) {
@@ -911,44 +833,26 @@ export function renderBoxSection() {
     renderSettingsBody();
     flashSettingsFeedback(t('settings.saved'));
   });
-  const langRow = (labelId, title, desc, seg) => el('div', { class: 's-row' }, [
-    el('div', { class: 's-row-info' }, [
-      el('div', { class: 's-row-title', id: labelId, text: title }),
-      el('div', { class: 's-row-desc', text: desc }),
-    ]),
-    seg,
-  ]);
+  const langRow = (titleId, title, desc, control) => makeSettingRow({ title, titleId, desc, control });
   const uiAuto = t('settings.language_auto_named', { name: LANGUAGE_NAMES[browserUiLocale()] || browserUiLocale() });
   const langCard = el('div', { class: 's-card' }, [
     langRow('s-seg-ui-language', t('settings.language_ui_title'), t('settings.language_ui_desc'),
-      langSeg('s-seg-ui-language', lang.ui || 'auto', [{ id: 'auto', label: uiAuto }, ...localeNames], saveUiLanguage)),
+      langChoice('s-seg-ui-language', lang.ui || 'auto', [{ id: 'auto', label: uiAuto }, ...localeNames], saveUiLanguage)),
     langRow('s-seg-agent-language', t('settings.language_agent_title'), t('settings.language_agent_desc'),
-      langSeg('s-seg-agent-language', lang.agent || 'auto', [{ id: 'auto', label: t('settings.language_agent_same') }, ...localeNames],
+      langChoice('s-seg-agent-language', lang.agent || 'auto', [{ id: 'auto', label: t('settings.language_agent_same') }, ...localeNames],
         saveAgentLanguage)),
   ]);
-  frag.appendChild(makeGroup(t('settings.language_group'), makeScopeBadge('live'), langCard));
+  frag.appendChild(makeGroup(t('settings.language_group'), null, langCard));
 
   const wtModeLabels = { ask: t('settings.worktree_mode_ask'), auto: t('settings.worktree_mode_auto'), off: t('settings.worktree_mode_off') };
-  const wtModeSeg = segRadios('s-seg-worktree-mode', ['ask', 'auto', 'off'].map((m) => ({ id: m, label: wtModeLabels[m] })),
+  const wtMode = makeChoice('s-seg-worktree-mode', ['ask', 'auto', 'off'].map((m) => ({ id: m, label: wtModeLabels[m] })),
     effectiveHostValue('box', 'worktrees.when'), (id) => choose('worktrees.when', id));
   const wtEnvSw = makeSwitch(effectiveHostValue('box', 'worktrees.copy_env') === '1', t('settings.worktree_env_title'), (next) => choose('worktrees.copy_env', next ? '1' : '0'));
   const wtCard = el('div', { class: 's-card' }, [
-    el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', id: 's-seg-worktree-mode', text: t('settings.worktree_collision_title') }),
-        el('div', { class: 's-row-desc', text: t('settings.worktree_collision_desc') }),
-      ]),
-      wtModeSeg,
-    ]),
-    el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: t('settings.worktree_env_title') }),
-        el('div', { class: 's-row-desc', text: t('settings.worktree_env_desc') }),
-      ]),
-      wtEnvSw,
-    ]),
+    makeSettingRow({ title: t('settings.worktree_collision_title'), titleId: 's-seg-worktree-mode', desc: t('settings.worktree_collision_desc'), control: wtMode }),
+    makeSettingRow({ title: t('settings.worktree_env_title'), desc: t('settings.worktree_env_desc'), control: wtEnvSw }),
   ]);
-  frag.appendChild(makeGroup(t('settings.git_worktrees'), makeScopeBadge('live'), wtCard));
+  frag.appendChild(makeGroup(t('settings.git_worktrees'), null, wtCard));
 
   // 2. What the box applies by itself: the default agent, auto-approve, the time zone, the addons of every start
   const coreCard = el('div', { class: 's-card' }, [
@@ -977,7 +881,7 @@ export function renderBoxSection() {
       placeholder: ['sysop', 'voice'].concat(state.agentReg.list.slice(0, 1).map((a) => a.addon || a.id)).join(','),
     }),
   ]);
-  frag.appendChild(makeGroup(t('settings.runtime_web'), makeScopeBadge('live'), coreCard));
+  frag.appendChild(makeGroup(t('settings.runtime_web'), null, coreCard));
 
   // 3. The creation settings: only the host creates the box, so they are shown, never changed here
   const hostAdvCard = el('div', { class: 's-card' }, [
@@ -994,7 +898,7 @@ export function renderBoxSection() {
       desc: t('settings.field_box_hostname_desc'),
     }),
   ]);
-  frag.appendChild(makeAdvanced(t('settings.advanced_host_title'), hostAdvCard, { badge: makeScopeBadge('host') }));
+  frag.appendChild(makeAdvanced(t('settings.advanced_host_title'), hostAdvCard));
 
   return frag;
 }
@@ -1104,33 +1008,27 @@ export function renderSysopSection() {
     ]),
     el('span', { class: 'policy-card-desc', text: p.desc }),
   ])));
-  const policyRight = state.pendingBoxSettings.has('bot.autonomy')
-    ? el('span', { class: 's-row-meta' }, [el('span', { class: 's-badge', text: t('settings.badge_applying') }), makeScopeBadge('live')])
-    : makeScopeBadge('live');
+  const policyRight = state.pendingBoxSettings.has('bot.autonomy') ? el('span', { class: 's-badge', text: t('settings.badge_applying') }) : null;
   if (has('autonomy')) frag.appendChild(makeGroup(t('settings.autonomy_policy'), policyRight, policyGrid));
 
   // Notifications of the Sysop (its brain's notify): the browser shows them when the page is not in front
   const canNotify = 'Notification' in window;
   const perm = canNotify ? Notification.permission : 'unsupported';
   frag.appendChild(makeGroup(t('settings.notifications'), makeScopeBadge('browser'), el('div', { class: 's-card' }, [
-    el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: t('settings.notify_title') }),
-        el('div', {
-          class: 's-row-desc',
-          text: perm === 'granted' ? t('settings.notify_granted')
-            : perm === 'denied' ? t('settings.notify_denied')
-              : perm === 'unsupported' ? t('settings.notify_unsupported')
-                : t('settings.notify_default'),
-        }),
-      ]),
-      perm === 'default' ? el('button', {
+    makeSettingRow({
+      title: t('settings.notify_title'),
+      said: true,
+      desc: perm === 'granted' ? t('settings.notify_granted')
+        : perm === 'denied' ? t('settings.notify_denied')
+          : perm === 'unsupported' ? t('settings.notify_unsupported')
+            : t('settings.notify_default'),
+      control: perm === 'default' ? el('button', {
         type: 'button',
         class: 'sbtn-primary',
         text: t('settings.notify_allow'),
         onClick: () => { Notification.requestPermission().then(() => renderSettingsBody()).catch(() => {}); },
       }) : null,
-    ]),
+    }),
   ])));
 
   // Brain & primary behaviors
@@ -1180,7 +1078,7 @@ export function renderSysopSection() {
     })],
     ['model', () => makeHostSelectRow('bot', 'bot.model', { ...words('model'), options: modelOptions })],
   ]);
-  if (brainRows.length) frag.appendChild(makeGroup(t('settings.brain_guardrails'), makeScopeBadge('live'), el('div', { class: 's-card' }, brainRows)));
+  if (brainRows.length) frag.appendChild(makeGroup(t('settings.brain_guardrails'), null, el('div', { class: 's-card' }, brainRows)));
 
   // Technical guardrails tucked under Advanced (auto-opened if custom or edited)
   const LIMITS = [['countdown', '4'], ['max_steps', '0'], ['max_seconds', '0']];
@@ -1191,7 +1089,7 @@ export function renderSysopSection() {
 
   // What the bot can be set to and this page has no words for: each setting says itself what it takes
   const others = Object.keys(settings).filter((k) => !WORDED.has(k.slice(4)));
-  if (others.length) frag.appendChild(makeGroup(t('settings.bot_more'), makeScopeBadge('live'), el('div', { class: 's-card' }, others.map(plainBotRow))));
+  if (others.length) frag.appendChild(makeGroup(t('settings.bot_more'), null, el('div', { class: 's-card' }, others.map(plainBotRow))));
   return frag;
 }
 
@@ -1215,7 +1113,7 @@ function renderMainBot() {
       if (b.id === (pending ?? main)) opt.selected = true;
       return opt;
     }));
-  return makeGroup(t('settings.main_bot_group'), makeScopeBadge('live'), el('div', { class: 's-card' }, [
+  return makeGroup(t('settings.main_bot_group'), null, el('div', { class: 's-card' }, [
     makeSettingRow({ title: t('settings.main_bot_title'), keyBadge: 'bots.main', desc: t('settings.main_bot_desc'), control: sel }),
   ]));
 }
@@ -1370,25 +1268,21 @@ function renderBrowserVoice() {
 const PARAKEET = 'parakeet-v3';
 function renderVoiceRecognizerRow(parakeet) {
   const key = 'voice.stt.model';
-  const badge = makeHostFieldBadge('voice', key);
   const live = currentHostField('voice', key).value;
-  return el('div', { class: 's-row' }, [
-    el('div', { class: 's-row-info' }, [
-      el('div', { class: 's-row-title' }, [
-        el('span', { id: 's-seg-voice-recognizer', text: t('settings.voice_recognizer_title') }),
-        el('span', { class: 's-row-key', text: key }),
-        badge ? el('span', { class: `s-badge ${badge.tone || ''}`.trim(), text: badge.text }) : null,
-      ]),
-      el('div', { class: 's-row-desc', text: t(parakeet ? 'settings.voice_recognizer_parakeet_desc' : 'settings.voice_recognizer_whisper_desc') }),
-    ]),
-    segRadios('s-seg-voice-recognizer', [
+  return makeSettingRow({
+    title: t('settings.voice_recognizer_title'),
+    titleId: 's-seg-voice-recognizer',
+    keyBadge: key,
+    badge: makeHostFieldBadge('voice', key),
+    desc: t(parakeet ? 'settings.voice_recognizer_parakeet_desc' : 'settings.voice_recognizer_whisper_desc'),
+    control: makeChoice('s-seg-voice-recognizer', [
       { id: 'whisper', label: t('settings.voice_recognizer_whisper') },
       { id: 'parakeet', label: t('settings.voice_recognizer_parakeet') },
     ], parakeet ? 'parakeet' : 'whisper', (id) => {
       applyHostSetting('voice', key, id === 'parakeet' ? PARAKEET : (live && live !== PARAKEET ? live : 'auto'));
       renderSettingsBody();
     }),
-  ]);
+  });
 }
 
 export function renderVoiceSection() {
@@ -1462,7 +1356,7 @@ export function renderVoiceSection() {
       single: true,
     }),
   );
-  frag.appendChild(makeGroup(t('settings.voice_box_title'), makeScopeBadge('live'), el('div', { class: 's-card' }, rows)));
+  frag.appendChild(makeGroup(t('settings.voice_box_title'), null, el('div', { class: 's-card' }, rows)));
 
   // Technical Whisper options under Advanced (auto-opened when custom or edited)
   const advCard = el('div', { class: 's-card' }, [
@@ -1623,7 +1517,7 @@ function addonParts(a, { onPage = false, after = null } = {}) {
   let hasPrimary = false;
   if (a.agent && state.agentAuth && Array.isArray(state.agentAuth.agents)) {
     const regAg = (state.agentReg && Array.isArray(state.agentReg.list))
-      ? state.agentReg.list.find((x) => x.addon === a.name || x.id === a.name) : null;
+      ? agentOfAddon(a.name) : null;
     const aid = (regAg && regAg.id) || a.name;
     const auth = state.agentAuth.agents.find((x) => x.id === aid);
     if (auth) {
@@ -1713,15 +1607,22 @@ function renderAddonListCard(addons, emptyKey) {
   for (const a of addons) {
     const working = state.installingAddons.has(a.name);
     const parts = addonParts(a);
-    addonList.appendChild(el('div', { class: `addon-row${working ? ' is-working' : ''}` }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title' }, [
-          el('span', { class: 'addon-name', text: a.name }),
-          parts.meta.length ? el('span', { class: 's-row-meta' }, parts.meta) : null,
-        ]),
-        addonDescription(a) ? el('div', { class: 'addon-desc', text: addonDescription(a) }) : null,
-        addonProgress(a),
-      ]),
+    const agent = a.agent ? agentOfAddon(a.name) : null;
+    const name = (agent && agent.label) || a.name;
+    const about = addonDescription(a);
+    const why = makeWhy(a.name, name, [about ? el('div', { class: 's-row-desc', text: about }) : null]);
+    let face = null;
+    if (agent) {
+      face = el('span', { class: 'addon-face', 'aria-hidden': 'true' });
+      face.innerHTML = pixelIconHtml(agent.id);
+    }
+    addonList.appendChild(el('div', { class: `addon-row${working ? ' is-working' : ''}${a.installed ? '' : ' is-absent'}` }, [
+      face,
+      makeRowInfo(why, el('div', { class: 's-row-title' }, [
+        el('span', { class: 'addon-name', text: name }),
+        parts.meta.length ? el('span', { class: 's-row-meta' }, parts.meta) : null,
+        why ? why.sign : null,
+      ]), [addonProgress(a)]),
       el('div', { class: 'addon-actions' }, parts.actions),
     ]));
   }
@@ -2139,7 +2040,6 @@ export function renderSettingsBody() {
   if (!dom.settingsBodyEl) return;
   const meta = SECTION_META[state.settingsSection] || SECTION_META.appearance;
   if (dom.settingsTitleEl) dom.settingsTitleEl.textContent = meta.title;
-  if (dom.settingsSubEl) dom.settingsSubEl.textContent = meta.sub;
   if (dom.settingsNavEl) {
     dom.settingsNavEl.querySelectorAll('.snav-item').forEach((btn) => {
       const isActive = btn.dataset.section === state.settingsSection;
@@ -2154,6 +2054,7 @@ export function renderSettingsBody() {
   const keep = active && active.id && dom.settingsBodyEl.contains(active) ? { id: active.id, start: null, end: null, dir: null } : null;
   if (keep) { try { keep.start = active.selectionStart; keep.end = active.selectionEnd; keep.dir = active.selectionDirection; } catch (_) {} }
   dom.settingsBodyEl.innerHTML = '';
+  dom.settingsBodyEl.appendChild(el('div', { class: 'settings-big', 'aria-hidden': 'true', text: meta.title }));
   renderSectionInto();
   if (keep) {
     const again = document.getElementById(keep.id);
@@ -2165,6 +2066,59 @@ export function renderSettingsBody() {
     }
   }
   syncHostBar();
+  revealFound();
+}
+
+// A setting picked in the search: its section opens, and its row comes into view with its words, marked for a moment. A redraw in that
+// moment (the config read as Settings opens) finds it again.
+let found = null;   // { title, until, seen }
+function revealFound() {
+  if (!found || Date.now() > found.until) { found = null; return; }
+  const name = [...dom.settingsBodyEl.querySelectorAll('.s-row-name')].find((n) => n.textContent === found.title);
+  const row = name && name.closest('.s-row');
+  if (!row) return;
+  const more = row.closest('details');
+  if (more) more.open = true;
+  row.classList.add('is-found');
+  const sign = row.querySelector('.s-why');
+  if (!found.seen && sign && sign.getAttribute('aria-expanded') === 'false') sign.click();
+  if (!found.seen) scrollWithin(dom.settingsBodyEl, row);
+  found.seen = true;
+}
+
+function initSettingsFind() {
+  const field = document.getElementById('settings-find');
+  const out = document.getElementById('settings-found');
+  const list = dom.settingsNavEl && dom.settingsNavEl.querySelector('.settings-nav-list');
+  if (!field || !out || !list) return;
+  const draw = () => {
+    const q = field.value.trim();
+    list.hidden = Boolean(q);
+    out.hidden = !q;
+    out.textContent = '';
+    if (!q) return;
+    const hits = findSettings(q, SECTION_META);
+    if (!hits.length) out.appendChild(el('div', { class: 'settings-found-none', role: 'status', text: t('settings.find_none') }));
+    for (const h of hits) {
+      out.appendChild(el('button', {
+        type: 'button',
+        class: 'snav-item',
+        onClick: () => {
+          found = h.title ? { title: h.title, until: Date.now() + 2500, seen: false } : null;
+          field.value = '';
+          draw();
+          openSettings(h.section);
+        },
+      }, [el('span', { class: 'settings-found-name', text: h.title || SECTION_META[h.section].title }), h.title ? el('small', { text: SECTION_META[h.section].title }) : null]));
+    }
+  };
+  field.addEventListener('input', draw);
+  field.addEventListener('keydown', (e) => {
+    const first = out.querySelector('button');
+    if (e.key === 'Escape' && field.value) { e.preventDefault(); e.stopPropagation(); field.value = ''; draw(); }
+    else if (e.key === 'Enter' && first) { e.preventDefault(); first.click(); }
+    else if (e.key === 'ArrowDown' && first) { e.preventDefault(); first.focus(); }
+  });
 }
 
 function renderSectionInto() {
@@ -2197,7 +2151,7 @@ export function openSettings(section = null) {
     if (typeof actions.setMobileSysop === 'function') actions.setMobileSysop(false);
   }
   const wasOpen = state.settingsOpen;
-  if (!wasOpen) advOpenState.clear();
+  if (!wasOpen) { advOpenState.clear(); openWhys.clear(); }
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 860;
   mobileView = isMobile && !section ? 'index' : 'section';
   syncMobileView();
@@ -2301,6 +2255,9 @@ export function initSettings() {
   const btnSettingsNavClose = document.getElementById('btn-settings-nav-close');
   const btnSettingsBack = document.getElementById('btn-settings-back');
   const settingsHandleEl = document.getElementById('settings-handle');
+  const btnSettingsLeave = document.getElementById('btn-settings-leave');
+  if (btnSettingsLeave) btnSettingsLeave.addEventListener('click', closeSettings);
+  initSettingsFind();
   if (btnSettingsClose) btnSettingsClose.addEventListener('click', closeSettings);
   if (btnSettingsNavClose) btnSettingsNavClose.addEventListener('click', closeSettings);
   if (btnSettingsBack) {

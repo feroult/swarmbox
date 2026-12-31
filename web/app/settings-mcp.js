@@ -204,7 +204,7 @@ function hostAccessNote() {
     el('span', { text: t('settings.mcp_host_off') }),
     el('div', { class: 's-host-value' }, [
       el('code', { class: 's-host-value-text', text: 'HOST_ACCESS = 0' }),
-      el('span', { class: 's-badge s-scope s-scope-host', text: t('settings.host_defined') }),
+      el('span', { class: 's-scope', text: t('settings.host_defined') }),
     ]),
   ]);
 }

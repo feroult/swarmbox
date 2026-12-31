@@ -53,7 +53,7 @@ out.moves = [m.moveKey(L, 'c', -1), m.moveKey(L, 'b', 1), m.moveKey(L, 'd', 'top
 out.noMove = [m.moveKey(L, 'a', -1) === L, m.moveKey(L, 'd', 'bottom') === L, m.moveKey(L, 'z', 1) === L, m.moveKey(L, 'b', { before: 'c' }) === L];
 // groups moved on screen keep the places of the empty ones
 out.placeLive = [m.placeLive(['a', 'x', 'b', 'y', 'c'], ['c', 'a', 'b']), m.placeLive(['a', 'b'], ['b', 'n', 'a'])];
-out.letters = [m.projectLetter('shop', ['shop', 'shop-media']), m.projectLetter('shop-media', ['shop', 'shop-media']), m.projectLetter('my-app', ['shop', 'my-app']), m.projectLetter('~', [])];
+out.letters = ['shop', 'shop-media', 'ShopMedia', 'my.big_app', 'x', '~'].map((n) => m.projectLetters(n));
 out.quiet = ['idle', 'done', 'working', 'blocked', 'stuck', 'starting'].map((a) => m.isQuiet(a));
 // the tide: 15 minutes to a doze, three times that to the dock; now is minute 100
 const MIN = 60000, now = 100 * MIN;
@@ -133,8 +133,8 @@ class SidebarOrderTest(unittest.TestCase):
     def test_a_move_on_screen_keeps_the_places_of_the_empty_groups(self):
         self.assertEqual(self.out["placeLive"], [["c", "x", "a", "y", "b"], ["b", "a", "n"]])
 
-    def test_the_letter_of_a_project_is_its_first_one_or_of_its_last_word_when_another_begins_the_same(self):
-        self.assertEqual(self.out["letters"], ["S", "M", "M", "~"])
+    def test_the_two_letters_of_a_project_are_of_its_first_and_last_word_or_of_its_only_one(self):
+        self.assertEqual(self.out["letters"], ["SH", "SM", "SM", "MA", "X", "~"])
 
     def test_only_an_idle_or_done_agent_is_quiet(self):
         self.assertEqual(self.out["quiet"], [True, True, False, False, False, False])

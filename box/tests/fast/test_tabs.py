@@ -1468,7 +1468,7 @@ const stage = card.querySelector('.pixel-stage');
 console.log(JSON.stringify({
   beam: Boolean(stage.style['--sb-orbit-delay']),
   bob: Boolean(stage.querySelector('svg').style.animationDelay),
-  spinner: Boolean(card.querySelector('.agent-axis-spin')?.querySelector('svg')),
+  spinner: Boolean(card.querySelector('.agent-axis-a')?.children[0].querySelector('svg')), // before the time
 }));
 """)
         self.assertEqual(got, {"beam": False, "bob": False, "spinner": True})
@@ -1547,6 +1547,21 @@ console.log(JSON.stringify({ line, works: works.includes('reading'), branch: wor
 """)
         self.assertEqual(got, {"line": ["proj-tile", "agent-card-name", "agent-card-place", "agent-card-right", "pixel-stage", "agent-card-top-acts"],
                                "works": True, "branch": True, "asks": True, "quiet": False})
+
+    def test_a_line_says_the_work_that_waits_and_the_tile_how_many_commits_to_push(self):
+        got = run_studio(self, r"""
+const { noteWtStatus } = await import('./card-status.js');
+const chip = (s, st) => { state.terminals = [{ ...agent('t1', 'api', ''), labels: { 'swarmbox.worktree': '1', 'swarmbox.branch': 'sb/x' }, status: { app: 'claude-code', state: s } }];
+  noteWtStatus('t1', { base: 'main', ...st }); tabs.renderTabs(true);
+  const c = rows()['card:t1'].children.find((x) => x.className === 'work-chip'); return c ? [c.dataset.work, c.dataset.hover || ''] : null; };
+const dirty = { dirty: true, uncommitted_count: 3 }, conflict = { ahead: 1, can_merge: false };
+const out = { idle: chip('idle', dirty), works: chip('working', dirty), conflict: chip('working', conflict), merged: chip('idle', {}) };
+state.terminals = [{ ...agent('t2', 'web', ''), repo: { root: '/w/shop', name: 'shop', branch: 'main' } }];
+out.push = [2, 14].map((n) => { state.repoStatuses = { '/w/shop': { branch: 'main', ahead_origin: n } }; tabs.renderTabs(true);
+  return rows()['card:t2'].children[0].children.find((x) => x.className === 'proj-git').children.map((x) => x.textContent).join(''); });
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got, {"idle": ["dirty", ""], "works": ["dirty", "1"], "conflict": ["conflict", ""], "merged": None, "push": ["2", "9+"]})
 
     def test_by_state_the_agents_go_in_three_sections_and_the_keys_follow_them(self):
         got = run_studio(self, r"""

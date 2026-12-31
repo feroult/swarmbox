@@ -124,18 +124,19 @@ dom.settingsBodyEl = document.body.appendChild(new El('div'));
 const feedback = document.body.appendChild(new El('div')); feedback.id = 'settings-feedback';
 const settings = await import('./settings.js');
 settings.renderSettingsBody();
-const group = () => document.querySelector('[aria-labelledby="s-seg-agent-language"]');
-const checked = () => group().children.find((b) => b.getAttribute('aria-checked') === 'true').textContent;
-const ptBR = () => group().children.find((b) => b.textContent !== checked() && /Portugu/.test(b.textContent));
+const choice = () => document.getElementById('s-seg-agent-language-choice');
+const chosen = () => { const c = choice(); const at = (o) => (o.getAttribute('value') ?? o.value) === c.value;
+  return (c.children.find(at) || c.children.find((o) => o.selected)).textContent; };
+const ptBR = () => { const c = choice(); c.value = 'pt-BR'; return c.fire('change'); };
 globalThis.answer = () => (""" + REFUSED + r""");
-await ptBR().click(); await tick();
-const refused = { text: feedback.textContent, tone: feedback.dataset.tone, kept: checked() };
+await ptBR(); await tick();
+const refused = { text: feedback.textContent, tone: feedback.dataset.tone, kept: chosen() };
 globalThis.answer = (m) => ({ status: 200, body: m === 'POST' ? { job: null, result: { jobs: [], failed: [] } } : { group: 'settings', state: { revision: 'r1', items: [] } } });
-await ptBR().click(); await tick();
+await ptBR(); await tick();
 const lang = await import('./language.js');
 globalThis.answer = () => null;
 const report = await lang.reportBrowserLanguage();
-console.log(JSON.stringify({ refused, saved: { text: feedback.textContent, now: checked() }, report }));
+console.log(JSON.stringify({ refused, saved: { text: feedback.textContent, now: chosen() }, report }));
 """)
         self.assertEqual(got["refused"]["tone"], "warn")
         self.assertTrue(got["refused"]["text"].startswith("Could not save: "), got["refused"])

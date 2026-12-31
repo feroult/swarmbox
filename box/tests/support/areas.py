@@ -33,6 +33,7 @@ AREAS = {
         "test_settings_owners.py",
         "test_settings_box.py",
         "test_settings_browser.py",
+        "test_settings_find.py",
         "test_http_client.py",
         "test_settings_devices.py",
         "test_settings_t3.py",

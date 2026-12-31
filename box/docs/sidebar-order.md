@@ -14,7 +14,7 @@ nothing. It is saved to `$XDG_STATE_HOME/swarmbox/layout.json` and holds:
 - the cards of each group in order;
 - the collapsed groups;
 - the cards the user kept awake (`false`; `true`, folded, is only from before a card was one line: opening its tab drops it);
-- each group's colour (`accents`) and the drawing the user gave its tile (`icons`; none: its letter);
+- each group's colour (`accents`) and the drawing the user gave its tile (`icons`; none: its letters);
 - the tide's preferences: after how many quiet minutes a card dozes (`fold_after_min`: 0 for never, 5, 15 or 60; 15 by default) and the
   list's density (`density`: `all`, `tide` or `focus`; `tide` by default),
   and what it is grouped by (`group_by`: `project` or `state`; `project` by default);
@@ -52,31 +52,35 @@ so a page a step behind never loses a card: when another page changed the layout
 ## A line of the list
 
 From the left: the project's **tile**, the agent's name, its state, and the agent itself, a small avatar. Nothing stands above the agents of a
-project: the tile, with the project's colour and letter, says which one it is, and a gap comes before the next project. When two projects
-begin with the same word (*shop*, *shop-media*) the letter is that of the last word.
+project: the tile, with the project's colour and two letters, says which one it is, and a gap comes before the next project. The letters
+are the first ones of the first and the last word (*shop-media*: SM), or of the only word (*shop*: SH).
 
 The state is how long ago, with a sign only when there is something to say: a dashed ring while it works, amber with a dot when it needs
 the user, a green dot on an answer not read yet, *error* in red, `◷` and the minutes when it is stuck. What the agent does or asks, its next step and
 its branch are in the words on hover. While its launcher waits (the environment, the project's first context) those words are in the place
 of the state.
 
-On hover or focus, ⋯ and ✕ take the place of the state and the avatar, and the branch, with its work when it asks for something (`↑2`,
-`●3`), shows before them. The line, the tile and the beginning of the name do not move.
+Work that waits in the agent's worktree is before the state, in grey: `↑2` commits to merge, `●3` files to commit. While the agent works it
+shows on hover only. A conflict, `⚠1`, always shows, in red.
+
+On hover or focus, ⋯ and ✕ take the place of the state and the avatar, and the branch shows before them. The line, the tile and the beginning of the name do not move.
 
 ## The menu of a project
 
-A press on the tile opens the project's menu; a press anywhere else on the line opens the agent. The tile has an outline under the pointer,
+A press on the tile opens the project's menu; a press anywhere else on the line opens the agent. The tile shows three dots while the pointer is on the line,
 and a drag of it moves the project. The menu:
 
 - *New agent here*;
-- *Git and worktrees*, with what is most pressing (`↑2 push`, *3 uncommitted*, *pushing…*, *checks failed*), else how many worktrees;
+- *Git and worktrees*, with what is most pressing (`↑2 push`, *3 uncommitted*, *pushing…*, *checks failed*) and how
+  many worktrees have work that waits (`↑2 · 3 pending`), else how many worktrees;
 - *Context*, the Sysop's context of the repository, with its age;
 - *Wake the quiet ones*, when some sleep; *Collapse the project*, *Collapse the others*, *Expand all*;
-- *Color and icon…*: one of six colours, and the letter or a drawing;
+- *Color and icon…*: one of six colours, and the letters or a drawing;
 - *Move up*, *to the top*, *down*.
 
-The first tile of a project has a dot when its git has something to say: green for commits to push, the accent while a push or a check
-runs, red when one failed.
+The first tile of a project has a small sign in its corner when the git of its main folder has something to say: an arrow up for a push,
+with the number of commits, and a branch for the checks. It is green for commits to push, the accent while a push or a check runs, red when
+one failed. The worktrees are not in that number: their work is on the line of their agent.
 
 **Collapsed**, a project is one line: its tile, its name, how many agents it has (or, in amber, how many need the user) and a chevron. A press
 on the line opens it. ← on an agent collapses its project, → on the line opens it; Alt+[ and Alt+] act on every project.

@@ -57,7 +57,7 @@ function renderDevice(d) {
   });
   const seen = d.online ? t('settings.devices_online') : d.seen_at ? t('settings.devices_seen', { ago: agoText(Date.parse(d.seen_at)) }) : t('settings.devices_never');
   const card = el('div', { class: 's-card' }, [
-    makeSettingRow({ title: t('settings.devices_name'), desc: `${d.platform} · ${seen}`, control: name }),
+    makeSettingRow({ title: t('settings.devices_name'), desc: `${d.platform} · ${seen}`, control: name, said: true }),
     ...MAY.map((p) => {
       const title = t(`settings.devices_may_${p}`);
       const sw = makeSwitch(d.permissions.includes(p), title, (on) => change(d, { permissions: ['see', ...MAY].filter((x) => (x === p ? on : x === 'see' || d.permissions.includes(x))) }));
@@ -67,6 +67,7 @@ function renderDevice(d) {
     }),
     makeSettingRow({
       title: t('settings.devices_notices'),
+      said: true,
       desc: t(d.notices ? 'settings.devices_notices_on' : 'settings.devices_notices_off'),
       control: el('div', { class: 's-row-actions' }, [
         d.notices ? button('device-try', 'sbtn-ghost', t('settings.devices_try'), () => does(d, 'POST', '/actions', { action: 'try_notice' }, t('settings.devices_tried'))) : null,

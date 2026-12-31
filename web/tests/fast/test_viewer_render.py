@@ -427,8 +427,8 @@ class ViewerRenderTests(unittest.TestCase):
         self.assertEqual(res["badge"], "PASTA")
         self.assertEqual(res["cats"], ["pasta", "código"])
         self.assertEqual(res["icons"], ["true", "true"])
-        self.assertEqual(res["diff"], ["DIFF", "Diff"])
-        self.assertEqual(res["log"], "LOG")
+        self.assertEqual(res["diff"], ["Diff", "Diff"])
+        self.assertEqual(res["log"], "Log")
 
 
     def test_the_standalone_page_pushes_an_entry_per_file_and_back_reopens_it_at_its_scroll(self):

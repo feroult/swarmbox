@@ -188,11 +188,13 @@ state.settingsOpen = true; state.settingsSection = 'voice';
 const field = (value) => ({ value, default: 'parakeet-v3', custom: value !== 'parakeet-v3', box: value !== 'parakeet-v3' });
 state.boxConfig = { addons: [{ name: 'voice', installed: true, update: 'image' }],
   settings: { 'voice.stt.model': field('parakeet-v3') }, bot: NOBODY };
-const seen = () => ({ chosen: document.querySelectorAll('[role="radio"][aria-checked="true"]').map((b) => b.textContent),
+const seen = () => ({ chosen: document.getElementById('s-seg-voice-recognizer-choice').children.find((o) => o.selected).textContent,
   whisperModel: Boolean(document.getElementById('host-voice-voice-stt-model')) });
 settings.renderSettingsBody();
 const before = seen();
-await document.querySelectorAll('[role="radio"]').find((b) => b.textContent === 'Whisper').click();
+const choice = document.getElementById('s-seg-voice-recognizer-choice');
+choice.value = choice.children.find((o) => o.textContent === 'Whisper').value;
+await choice.fire('change');
 await tick(5);
 const posted = asked();
 state.pendingBoxSettings.clear();

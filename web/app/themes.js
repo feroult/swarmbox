@@ -677,9 +677,13 @@ export function syncAppearanceControls() {
     prevEl.style.fontSize = `${Math.min(22, Math.max(11, sz))}px`;
     prevEl.style.lineHeight = String(computeLineHeight());
   }
-  dom.settingsBodyEl.querySelectorAll('.theme-card').forEach((el) => {
-    el.classList.toggle('active', el.dataset.theme === state.currentThemeKey);
+  dom.settingsBodyEl.querySelectorAll('.theme-dot').forEach((el) => {
+    const on = el.dataset.theme === state.currentThemeKey;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
+  const nameEl = dom.settingsBodyEl.querySelector('#s-theme-name');
+  if (nameEl) nameEl.textContent = THEMES[state.currentThemeKey]?.label || state.currentThemeKey;
 }
 
 export function setFontOffset(next) {
