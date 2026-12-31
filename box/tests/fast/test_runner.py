@@ -335,7 +335,8 @@ class Runner(unittest.TestCase):
         self.addCleanup(shutil.rmtree, folder, True)
         for budget, code in ((60, 0), (0.05, 0), (0.001, 1)):
             with mock.patch.object(runner_mod, "BUDGET_S", budget), mock.patch.object(runner_mod, "OVER_BUDGET", 10), \
-                    mock.patch.object(runner_mod, "SUITE_S", 0.0001 if budget > 1 else 60):
+                    mock.patch.object(runner_mod, "SUITE_S", 0.0001 if budget > 1 else 60), \
+                    mock.patch.object(runner_mod.os, "getloadavg", return_value=(0.0, 0.0, 0.0)):  # a busy machine gives a file more time
                 p = run_inproc(env=env)
             self.assertEqual("over budget: the fast files took" in p.stdout, budget > 1, "all of them together: said, and no failure")
             self.assertEqual([p.returncode, "test_nap.py took" in p.stdout], [code, budget < 1], p.stdout)
@@ -948,6 +949,7 @@ class Timings(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d, True)
         return os.path.join(d, "sub", "timings.json")
 
+    @unittest.skipUnless(runner_mod.USE_FORK, "the timings are measured in the forked child (Linux)")
     def test_a_run_records_each_class_and_test_and_hides_the_timings_line(self):
         folder, env = fake_tests({"test_two.py": TWO_CLASSES, "test_bad.py": BAD})
         self.addCleanup(shutil.rmtree, folder, True)
