@@ -115,6 +115,22 @@ class StudioInTheBrowser(unittest.TestCase):
         page.key("Escape")
         page.wait_for("!document.getElementById('settings-overlay').classList.contains('open')", 5, "Esc closing Settings")
 
+    def check_settings_outside(self, page):
+        # a window over the Studio: a press inside it released outside (a text selected) leaves it open, a click outside closes it
+        def mouse(kind, x, y):
+            page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
+        is_open = "document.getElementById('settings-overlay').classList.contains('open')"
+        page.eval("document.querySelector('[data-open-settings]').click(), true")
+        page.wait_for(is_open + " && document.getElementById('settings-dialog').getAnimations().length === 0", 5, "the Settings window")
+        box = page.eval("(() => { const r = document.getElementById('settings-find').getBoundingClientRect();"
+                        " return {x: r.x + 20, y: r.y + r.height / 2}; })()")
+        mouse("mousePressed", box["x"], box["y"])
+        mouse("mouseReleased", 8, 8)
+        self.assertTrue(page.eval(is_open), "a drag that ends outside closed Settings")
+        mouse("mousePressed", 8, 8)
+        mouse("mouseReleased", 8, 8)
+        page.wait_for("!" + is_open, 5, "a click outside closing Settings")
+
     def check_settings_focus(self, page):
         # opened from the keyboard on its toolbar button: the focus moves in, 20 Shift+Tabs from its first control (it has more than 20
         # after it, so going back is what would leave it) stay inside, Esc gives it back to the button
@@ -156,6 +172,7 @@ class StudioInTheBrowser(unittest.TestCase):
             self.check_settings_focus(page)
         with self.step(page, "settings"):
             self.check_settings(page)
+            self.check_settings_outside(page)
         with self.step(page, "palette"):
             self.blur(page)
             page.key("k", "ctrl")

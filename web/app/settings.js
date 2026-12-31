@@ -2192,8 +2192,6 @@ export function initSettings() {
   const btnSettingsNavClose = document.getElementById('btn-settings-nav-close');
   const btnSettingsBack = document.getElementById('btn-settings-back');
   const settingsHandleEl = document.getElementById('settings-handle');
-  const btnSettingsLeave = document.getElementById('btn-settings-leave');
-  if (btnSettingsLeave) btnSettingsLeave.addEventListener('click', closeSettings);
   initSettingsFind();
   if (btnSettingsClose) btnSettingsClose.addEventListener('click', closeSettings);
   if (btnSettingsNavClose) btnSettingsNavClose.addEventListener('click', closeSettings);
@@ -2208,8 +2206,11 @@ export function initSettings() {
   }
   if (settingsHandleEl) settingsHandleEl.addEventListener('click', closeSettings);
   if (dom.settingsOverlayEl) {
+    // a click outside closes the window; a text selected in it whose drag ends outside does not
+    let pressedOutside = false;
+    dom.settingsOverlayEl.addEventListener('pointerdown', (e) => { pressedOutside = e.target === dom.settingsOverlayEl; });
     dom.settingsOverlayEl.addEventListener('click', (e) => {
-      if (e.target === dom.settingsOverlayEl) closeSettings();
+      if (e.target === dom.settingsOverlayEl && pressedOutside) closeSettings();
     });
   }
   if (dom.settingsNavEl) {

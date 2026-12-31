@@ -3815,32 +3815,13 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   background: var(--surface);
   border-right: 1px solid var(--card-line);
 }
-.settings-leave {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: 8px;
-  height: calc(28px * var(--ui, 1));
-  margin: 12px 12px 10px;
-  padding: 0 10px 0 6px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
-  font-family: var(--sans);
-  font-size: var(--fs-md);
-  font-weight: 600;
-  cursor: pointer;
-}
-.settings-leave svg { color: var(--text-muted); }
 .settings-find {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
   height: calc(36px * var(--ui, 1));
-  margin: 0 12px 6px;
+  margin: 14px 12px 6px;
   padding: 0 11px;
   border: 1px solid var(--card-line);
   border-radius: 9px;
@@ -3862,7 +3843,6 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
 }
 .settings-find input::placeholder { color: var(--text-muted); opacity: 1; }
 @media (hover: hover) {
-  .settings-leave:hover { background: var(--surface-hover); }
 }
 /* the shared dots and handles (sidebar components) on the same radius scale inside Settings and the popover */
 .settings-body .status-dot, .studio-popover .sheet-handle span { border-radius: var(--r-pill); }
@@ -4015,12 +3995,10 @@ button.settings-ver:hover { color: var(--text); }
   font-weight: 600;
   color: var(--text);
 }
-/* a column in the middle of the page, that scrolls with its edges */
 .settings-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px max(40px, calc((100% - 1000px * var(--ui, 1)) / 2)) 72px;
   display: flex;
   flex-direction: column;
   scrollbar-width: thin;
@@ -5006,13 +4984,27 @@ kbd.key {
 
 @media (min-width: 861px) {
   .send-ico { display: none; }
+  /* Settings is a window over the Studio, which stays in sight (no blur): one size for every section, only the page scrolls */
+  .settings-overlay { place-items: center; background: rgba(6, 6, 14, 0.5); }
+  .settings-dialog {
+    width: min(calc(1080px * var(--ui, 1)), calc(100vw - 48px));
+    height: min(calc(760px * var(--ui, 1)), 90dvh);
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    box-shadow: 0 24px 72px rgba(0, 0, 0, 0.42);
+    transform: scale(0.98) translateY(6px);
+    transition: transform var(--dur) var(--ease);
+  }
+  .settings-overlay.open .settings-dialog { transform: none; }
+  .settings-shell { grid-template-columns: calc(232px * var(--ui, 1)) minmax(0, 1fr); }
+  .settings-body { padding: 0 32px 40px; }
+  .s-group { grid-template-columns: calc(196px * var(--ui, 1)) minmax(0, 1fr); gap: 28px; }
   /* the page says its own name (.settings-big): its bar keeps the close and what was just saved */
   .settings-head { height: 52px; padding: 0 24px; border: 0; justify-content: flex-end; }
   .settings-head-left { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .settings-head .esc-close { height: 32px; padding: 0 10px; border: 1px solid var(--card-line); border-radius: 8px; }
 }
-@media (max-width: 1180px) {
-  .settings-body { padding-inline: max(28px, calc((100% - 700px * var(--ui, 1)) / 2)); }
+@media (max-width: 1040px) {
   .s-group { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 26px 0; }
   .s-group-head { position: static; }
 }

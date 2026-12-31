@@ -38,7 +38,7 @@ hidden, and in the foot of the sessions sheet on a phone. Usage ([usage.md](usag
 side panel (a full-screen sheet on a phone); a Ctrl/Cmd, Shift or middle click opens them in a browser tab instead. A button is lit while
 what it opens is open, and Previews shows how many shared previews answer. The list of all shortcuts is in Settings › System.
 
-**Settings.** A page over the Studio (Alt+,; Esc or Back leaves it): the sections at the left in three groups, and each page in parts, a name and
+**Settings.** A window over the Studio (Alt+,; Esc, × or a click outside closes it), a sheet on a phone: the sections at the left in three groups, and each page in parts, a name and
 a sentence at the left and the settings in a card at the right (one over the other in a narrow window or on a phone). What a setting does is
 under its name; "Only in this browser" marks what the other devices do not get. The search lists the sections and the settings that match
 and leads to the one chosen. On a phone, one section at a time.
