@@ -538,6 +538,63 @@ class TheAgentList(AgentListCase):
             opened()
             page.wait_for("!%s.classList.contains('active') && %s" % (self.card(other), keys), 5, "Alt and a number: the terminal has the keys")
 
+    def test_7_the_ones_at_work(self):
+        page = self.open()
+        cards = "[...document.querySelectorAll('#sidebar-agents .agent-card')]"
+        acts = "((c) => getComputedStyle(c.querySelector('.agent-card-top-acts')).opacity)"
+
+        def is_now(key, state):
+            self.state(self.tabs[key], state)
+            page.wait_for("%s.dataset.axis === %s" % (self.card(key), js(state)), 10, "%s %s" % (key, state))
+        with self.step(page, "rings-in-one-column"):
+            for key in ("a1", "b1", "g1", "g2"):   # whatever the tests before left
+                self.state(self.tabs[key], "idle")
+                page.wait_for("!['working', 'blocked'].includes(%s.dataset.axis)" % self.card(key), 10, "%s quiet" % key)
+            for key in ("a1", "b1", "g1"):
+                is_now(key, "working")
+            self.away(page)
+            for i, (key, ago) in enumerate((("a1", 4), ("b1", 59 * 60 + 5), ("g1", 23 * 3600))):
+                page.eval("(() => { %s.querySelector('.agent-elapsed').dataset.since = String(Date.now() - %d); })()" % (self.card(key), ago * 1000))
+            page.wait_for("%s.querySelector('.agent-elapsed').textContent === '59m'" % self.card("b1"), 5, "the times drawn")
+            x = page.eval("['a1', 'b1', 'g1'].map((k) => (%s)[k]).map((a) => document.querySelector(`#sidebar-agents .agent-card[data-row-for=\"${a}\"] .agent-axis-spin`).getBoundingClientRect().left)" % js(self.tabs))
+            self.assertLess(max(x) - min(x), 0.6, "the rings are one under the other: %s" % x)
+        with self.step(page, "the-branch-ends-beside-the-buttons"):
+            ends = []
+            for key in ("b1", "g2"):   # one at work, one quiet
+                x, y = self.center(page, "%s.querySelector('.agent-card-name')" % self.card(key))
+                self.mouse(page, "mouseMoved", x, y, 0)
+                page.wait_for("%s.querySelector('.agent-card-place').offsetWidth > 0" % self.card(key), 5, "the branch on hover")
+                ends.append(page.eval("((c) => c.querySelector('.agent-card-more').getBoundingClientRect().left - c.querySelector('.agent-card-place').getBoundingClientRect().right)(%s)" % self.card(key)))
+            self.assertAlmostEqual(ends[0], ends[1], delta=0.6)
+            self.assertTrue(0 <= ends[0] <= 10, ends)
+            self.away(page)
+        with self.step(page, "by-time"):
+            order = "[...document.querySelectorAll('#sidebar-agents .state-group[data-section=working] .agent-card')].map((c) => c.dataset.rowFor)"
+            page.eval("import('/app/sidebar-layout.js').then((m) => { m.setPrefs({ group_by: 'state' }); return true; })")
+            t = self.tabs
+            page.wait_for("JSON.stringify(%s) === %s" % (order, jsl([t["g1"], t["b1"], t["a1"]])), 5, "the last to begin is on top")
+            is_now("b1", "blocked")
+            page.wait_for("document.querySelectorAll('#sidebar-agents .state-group[data-section=needs] .agent-card').length === 1", 5, "b1 waits for the user")
+            is_now("b1", "working")
+            page.wait_for("JSON.stringify(%s) === %s" % (order, jsl([t["b1"], t["g1"], t["a1"]])), 5, "back at work, it is the first")
+            page.eval("import('/app/sidebar-layout.js').then((m) => { m.setPrefs({ group_by: 'project' }); return true; })")
+            page.wait_for("!document.querySelector('#sidebar-agents .state-group')", 5, "the projects again")
+        with self.step(page, "a-close-marks-no-other"):
+            self.click(page, "%s.querySelector('.agent-card-name')" % self.card("a1"))
+            page.wait_for("!!document.activeElement.closest('.term-pane.active')", 10, "the terminal has the keys")
+            last = page.eval("%s.at(-1).dataset.rowFor" % cards)
+            gone = self.tabs["g2"] = self.open_agent("gamma") if last not in (self.tabs["g1"], self.tabs["g2"]) else last
+            row = "document.querySelector('#sidebar-agents .agent-card[data-row-for=%s]')" % js(gone)
+            page.wait_for("!!%s" % row, 10, "the one to close")
+            self.click(page, "%s.querySelector('.agent-card-name')" % self.card("a1"))
+            page.wait_for("%s.classList.contains('active')" % self.card("a1"), 5, "an agent at work is the open tab")
+            self.hover_click(page, "%s.querySelector('.agent-card-close')" % row)
+            page.wait_for("!%s" % row, 10, "closed")
+            self.assertEqual(page.eval("%s.filter((c) => !c.matches(':hover') && %s(c) === '1').length" % (cards, acts)), 0, "no other line looks as under the pointer")
+            self.assertTrue(page.eval("!!document.activeElement.closest('.term-pane.active')"), "the keys go to the terminal")
+        for key in ("a1", "b1", "g1"):
+            self.state(self.tabs[key], "idle")
+
     def test_5_a_name_being_written_stays_while_another_agent_changes(self):
         page = self.open()
         with self.step(page, "rename"):

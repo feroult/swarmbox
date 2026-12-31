@@ -110,6 +110,24 @@ console.log(JSON.stringify({ dirty, clean, confirmed }));
         self.assertEqual(got["clean"], {"calls": ["worktrees/status?worktree=%2Fw%2Fshop-x"], "armed": "wt"})
         self.assertEqual(got["confirmed"], ["worktrees/status?worktree=%2Fw%2Fshop-x", "close sessions/ses_wt", "tidy worktrees"])
 
+    def test_a_shell_closes_at_once_while_an_agent_is_in_its_worktree(self):
+        got = run_node(self, r"""
+globalThis.wt = { dirty: true, ahead: 2, uncommitted_count: 1, path: '/w/shop-x' };
+const { labels } = term('wt');
+term('wt').agent = 'claude';
+state.agentReg.byName.set('claude', 'claude');
+state.terminals.push({ address: 'wtsh', name: 'shell-2', labels });
+theFeed().facts.screens.set('wtsh', { tab: 'wtsh', session: 'ses_wtsh', worktree: { path: '/w/shop-x' } });
+await press('wtsh');
+const shell = take();
+let asked = false;
+await press('wt').catch(() => { asked = true; }); // the agent, with only the shell beside it: the worktree is asked about
+console.log(JSON.stringify({ shell, asked, agent: take() }));
+""")
+        self.assertEqual(got["shell"], ["close sessions/ses_wtsh", "tidy worktrees"])
+        self.assertTrue(got["asked"], "its popover (there is no page here to draw it in)")
+        self.assertEqual(got["agent"], ["worktrees/status?worktree=%2Fw%2Fshop-x"])
+
 
 if __name__ == "__main__":
     unittest.main()

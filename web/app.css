@@ -1140,7 +1140,7 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 }
 .agent-axis-dot.is-ok { background: var(--ok); }
 .agent-axis-dot.is-err { background: var(--error); }
-.agent-axis-spin + * { min-width: 3ch; text-align: right; } /* the ring stays still as the time grows */
+.agent-axis-spin + * { min-width: 3.8ch; text-align: right; } /* room for the widest time (59m), so the rings are one under the other */
 .agent-axis-spin {
   display: inline-grid;
   place-items: center;
@@ -1392,7 +1392,14 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   font-family: var(--sans);
   font-size: calc(11px * var(--ui, 1));
 }
-@media (hover: hover) { .agent-card:is(:hover, [data-hover]):not([data-axis="stuck"]) .agent-card-place { display: flex; } }
+@media (hover: hover) {
+  .agent-card:is(:hover, [data-hover]):not([data-axis="stuck"]) .agent-card-place { display: flex; }
+  /* the state and the avatar leave their room, and the branch ends beside the buttons in every row, whatever the state was */
+  .agent-card:not(.ms-row, .is-parked, [data-axis="stuck"]):is(:hover, [data-hover]) { padding-right: 56px; }
+  .agent-card:not(.ms-row, .is-parked, [data-axis="stuck"]):is(:hover, [data-hover]) > :is(.agent-card-right, .pixel-stage) { display: none; }
+  .agent-card.is-close-armed:not(.ms-row, .is-parked, [data-axis="stuck"]):is(:hover, [data-hover]) { padding-right: 88px; } /* its ✕ is a word */
+  .agent-card.is-close-armed:is(:hover, [data-hover]):not([data-axis="stuck"]) .agent-card-place { display: none; }
+}
 .agent-card-place svg { flex-shrink: 0; width: 9px; height: 9px; opacity: 0.7; }
 /* The work that waits in its worktree, before the state: grey, only a conflict has a color */
 .agent-card > .work-chip:not([data-work="conflict"]) { color: var(--text-dim); }

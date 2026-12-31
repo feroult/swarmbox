@@ -10,6 +10,7 @@ import { addTabView } from './tab-views.js';
 import { chatAgents } from './chat-agents.js';
 import { sweepDrafts } from './chat-composer.js';
 import { createPane } from './chat-pane.js';
+import { anyDialog } from './dialog-focus.js';
 
 const PANES = 6;                // chats kept as they were left
 
@@ -98,9 +99,19 @@ export function initChat() {
   let hiddenAt = 0;
   const back = () => { if (shown && hiddenAt && Date.now() - hiddenAt > 4000) shown.revive(); hiddenAt = 0; };
   document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else back(); });
-  // back in the window with nothing focused (an Alt+Tab, a panel that closed): the keys are the chat's
+  // back in the window (an Alt+Tab): the keys are the chat's, though a click had left them on the conversation or on a button. Not from
+  // a field, a row of the list, a frame, a question of the agent, a menu or a window over the page
   window.addEventListener('focus', () => {
-    if (shown && (!document.activeElement || document.activeElement === document.body) && !matchMedia('(pointer: coarse)').matches) shown.composer.focus();
+    const at = document.activeElement;
+    if (!shown || matchMedia('(pointer: coarse)').matches || anyDialog()) return;
+    if (at && at.closest('input, textarea, select, iframe, [contenteditable="true"], [data-row-for], .repo-group-fold, .c-asks, .c-pop, .card-ctx-menu, [role="dialog"]')) return;
+    actions.focusTerminalIfDesktop();
+  });
+  // The light over what runs is one for the whole page: hidden and shown again (another tab and back) it would begin again, each line at a
+  // time of its own. Its delay is minus the moment it was made (chat-cards.js), so it counts from the page's beginning
+  document.addEventListener('animationstart', (e) => {
+    if (e.animationName !== 'c-shine') return;
+    for (const a of e.target.getAnimations()) if (a.animationName === 'c-shine') a.startTime = -a.effect.getTiming().delay;
   });
   window.addEventListener('online', () => { if (shown) shown.revive(); });
 }

@@ -27,7 +27,7 @@ again).
 
 **Closing a tab.** An idle tab closes at its ✕ at once. A tab whose agent is mid-turn (working, or waiting on a dialog) takes a second
 press: its ✕ turns into *End?* for about 4 seconds, and Esc, moving away or pressing elsewhere cancels; a worktree with work to keep
-opens its popover first. An agent that says it is working but has not moved for 10 minutes shows a *stuck?* badge
+opens its popover first, unless another agent is still in it. An agent that says it is working but has not moved for 10 minutes shows a *stuck?* badge
 ([stuck-detector.md](stuck-detector.md)); it only reports.
 
 **Top of the sidebar.** `+` starts an agent (Alt+A); the search opens the command palette, which finds tabs, agents and actions. The bar

@@ -63,7 +63,7 @@ of the state.
 Work that waits in the agent's worktree is before the state, in grey: `↑2` commits to merge, `●3` files to commit. While the agent works it
 shows on hover only. A conflict, `⚠1`, always shows, in red.
 
-On hover or focus, ⋯ and ✕ take the place of the state and the avatar, and the branch shows before them. The line, the tile and the beginning of the name do not move.
+On hover or focus, ⋯ and ✕ take the place of the state and the avatar; on hover the branch ends right beside them, in one column in every line. The line, the tile and the beginning of the name do not move.
 
 ## The menu of a project
 
@@ -88,7 +88,8 @@ on the line opens it. ← on an agent collapses its project, → on the line ope
 ## By state
 
 The menu beside the search (*Group: By project · By state*) can put the agents in three sections instead: *Waiting for you* (it asks, it is
-stuck, it failed, or its answer is not read), *Working* and *Quiet*. In each, the order is still the user's, and Alt+1..9 follow the screen. A
+stuck, it failed, or its answer is not read), *Working* and *Quiet*. *Working* is by time, the one that began last on top, so an agent that waited for you and goes on is the first of it; in
+the other two the order is still the user's. Alt+1..9 follow the screen. A
 section closes with a press on its title (kept in the browser). An agent whose state changes while the mouse is on the list stays where it is
 until the mouse leaves.
 

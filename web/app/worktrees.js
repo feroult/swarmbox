@@ -3,7 +3,7 @@
 import { actGroup, api, readGroup } from './box-api.js';
 import { closeTab, openWorktree, resumeParked, sendTo } from './box-tabs.js';
 import { state, dom, actions } from './state.js';
-import { ICO_BRANCH_SVG, tabDisplayName } from './icons.js';
+import { ICO_BRANCH_SVG, tabAgentKind, tabDisplayName } from './icons.js';
 import { openPopover, closePopover, showTermToast, gitPopSig, refreshGitPopover, tried } from './ui-chrome.js';
 import { agentLocale } from './language.js';
 import { t, has, errorText, relativeTime } from './i18n.js';
@@ -480,12 +480,14 @@ function renderPushSection(job, rs, group) {
 const deleteTab = (termId) => tried(() => closeTab(termId), 'chrome.close_failed');
 
 // Every close button goes through here: an agent in a worktree that still holds work (uncommitted changes or
-// commits ahead) opens the worktree popover to decide what to do with it; anything else closes at once, unless opts.arm, asked
+// commits ahead) opens the worktree popover to decide what to do with it, unless another agent is still in that worktree; anything else closes at once, unless opts.arm, asked
 // just before, says this press only arms the button (a tab mid-turn: tabs.js closeTab).
 export async function requestCloseTab(termId, opts = {}) {
   const close = () => (typeof opts.arm === 'function' && opts.arm() ? null : deleteTab(termId));
   const term = state.terminals.find((x) => x.address === termId);
-  if (!term || !term.labels || !term.labels['swarmbox.worktree']) return close();
+  const dir = term && term.labels && term.labels['swarmbox.worktree'];
+  if (!dir) return close();
+  if (state.terminals.some((x) => x !== term && tabAgentKind(x) && x.labels && x.labels['swarmbox.worktree'] === dir)) return close();
   let st = null;
   try { st = await readGroup('worktrees', { view: 'status', query: { worktree: placeOf(term) } }); } catch (_) {}
   if (!st || (!st.dirty && !(st.ahead > 0))) return close();

@@ -643,7 +643,8 @@ export function syncViewport(fromScroll = false) {
 // A field of the page the user is typing in (the Sysop composer, a search, a setting): a reconnect or redraw never takes its focus
 function typingElsewhere() {
   const el = document.activeElement;
-  if (!el || el === document.body || (el.closest && el.closest('.term-pane'))) return false;
+  // (what was just hidden, as the message box of the chat left behind, keeps the focus until the next frame)
+  if (!el || el === document.body || (el.closest && el.closest('.term-pane, [hidden]'))) return false;
   return el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
 }
 

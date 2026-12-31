@@ -88,12 +88,28 @@ class Rendering(unittest.TestCase):
         return re.sub(r"\x1b\[[0-9;]*m|\\\[|\\\]|[\x01\x02]", "", r.stdout).split("\n")
 
     def test_at_the_root_of_a_repository_it_says_the_branch_and_not_the_folder(self):
-        self.assertEqual(self.prompt(), ["main*", "❯ "])
+        self.assertEqual(self.prompt(), ["main  ~1", "❯ "])
 
     def test_below_the_root_it_adds_the_whole_path_from_it(self):
         deep = os.path.join(self.repo, "a", "b", "c", "d")
         os.makedirs(deep)
-        self.assertEqual(self.prompt(cwd=deep)[0], "main  /a/b/c/d*")
+        self.assertEqual(self.prompt(cwd=deep)[0], "main  /a/b/c/d  ~1")
+
+    def test_the_changes_are_counted_by_kind(self):
+        git = lambda *a: subprocess.run(("git",) + a, cwd=self.repo, check=True, capture_output=True)
+        for name in ("gone", "old"):
+            with open(os.path.join(self.repo, name), "w") as f:
+                f.write(name * 20)
+        git("add", "gone", "old")
+        git("commit", "-q", "-m", "two")
+        git("branch", "up", "HEAD~1")
+        git("branch", "-q", "-u", "up")
+        os.remove(os.path.join(self.repo, "gone"))
+        git("mv", "old", "new")
+        for name in ("n1", "n2", "staged"):
+            open(os.path.join(self.repo, name), "w").close()
+        git("add", "staged")
+        self.assertEqual(self.prompt()[0], "main  +1 ~1 -1 »1 ?2 ↑1")
 
     def test_outside_a_repository_it_says_the_path(self):
         plain = os.path.join(self.tmp, "plain")
@@ -101,7 +117,7 @@ class Rendering(unittest.TestCase):
         self.assertEqual(self.prompt(cwd=plain)[0], "~/plain")
 
     def test_a_failed_command_leaves_its_code_on_the_first_line(self):
-        self.assertEqual(self.prompt(status=1), ["main*  1", "❯ "])
+        self.assertEqual(self.prompt(status=1), ["main  ~1  1", "❯ "])
 
 class InitScript(unittest.TestCase):
     def setUp(self):

@@ -68,6 +68,7 @@ import {
   attentionOf,
   nextAttention,
   sectionOf,
+  newestFirst,
   SECTIONS,
   projectLetters,
   PROJECT_ICON_NAMES,
@@ -110,6 +111,7 @@ import {
   resumeSession,
 } from './worktrees.js';
 import { readGroup } from './box-api.js';
+import { bind as watchHand, byPointer } from './dialog-focus.js';
 
 // Never wipe sidebar/tab DOM mid-click: defer background snapshot re-renders while a pointer
 // is pressed on any tab bar so a live status tick between mousedown and mouseup never swallows clicks.
@@ -280,13 +282,20 @@ function focusKey(el) {
 }
 
 // a redraw rebuilds the rows: the row, ✕ or badge that had the focus has it again, so the arrows, Enter, Space, Delete and Esc keep
-// working; when that tab is gone (closed), the focus goes to its list's stop instead of falling to the page
+// working; when that tab is gone (closed), the focus goes to its list's stop instead of falling to the page. Closed with the mouse, it goes to
+// the terminal or the message box: a row with the focus looks as one under the pointer
 function restoreFocus(key) {
   if (!key || (document.activeElement && document.activeElement !== document.body)) return;
   const place = key.split('|').pop();
   let target = null;
   for (const el of document.querySelectorAll(`[data-place="${place}"]`)) {
     if (focusKey(el) === key) { target = el; break; }
+  }
+  const [what, address] = key.split('|');
+  const closed = ['close', 'row', 'stuck', 'ask'].includes(what) && !state.terminals.some((t) => t.address === address);
+  if (!target && closed && byPointer()) {
+    if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
+    return;
   }
   if (!target) target = [...document.querySelectorAll(`[data-row-for][data-place="${place}"]`)].find((r) => r.tabIndex === 0);
   if (target) target.focus({ preventScroll: true });
@@ -295,7 +304,7 @@ function restoreFocus(key) {
 // a redraw also takes the row from under a pointer that stands still, and the browser sees the new one there only some frames later: its
 // buttons would go and come back. The new row is drawn as hovered until the pointer moves.
 const rowsUnderPointer = () => [...document.querySelectorAll('[data-row-for]:hover')].map((r) => [r.dataset.rowFor, r.dataset.place]);
-const letHoverGo = () => { for (const r of document.querySelectorAll('[data-hover]')) delete r.dataset.hover; };
+const letHoverGo = () => { for (const r of document.querySelectorAll('[data-row-for][data-hover]')) delete r.dataset.hover; }; // (a work chip has a data-hover of its own)
 function keepHover(under) {
   if (!under.length) return;
   for (const r of document.querySelectorAll('[data-row-for]')) if (under.some(([a, p]) => r.dataset.rowFor === a && r.dataset.place === p)) r.dataset.hover = '1';
@@ -406,6 +415,7 @@ export function releaseTabBarPointer() {
 export function initTabs() {
   if (tabsListenersBound || typeof window === 'undefined') return;
   tabsListenersBound = true;
+  watchHand(); // a mouse or the keys, from the first press on (restoreFocus)
   for (const el of [dom.sidebarAgentsEl, dom.sidebarTabsEl, dom.topbarTabsEl, dom.sessionsSheetBodyEl]) {
     if (!el) continue;
     el.addEventListener('pointerdown', () => {
@@ -780,6 +790,7 @@ function openListMenu(btn) {
 const SECTIONS_KEY = 'swarmbox-list-sections';
 let sectionsClosed = null;
 let sectionBefore = new Map();
+let sinceBefore = new Map(); // address -> since when it is in its state, as the list was drawn
 function sectionClosed(k) {
   if (!sectionsClosed) { try { sectionsClosed = JSON.parse(localStorage.getItem(SECTIONS_KEY) || '{}') || {}; } catch (_) { sectionsClosed = {}; } }
   return typeof sectionsClosed[k] === 'boolean' ? sectionsClosed[k] : (k === 'quiet' && density() === 'focus');
@@ -791,6 +802,9 @@ function closeSection(k, on) {
   renderTabs(true);
 }
 const sectionNow = (t) => (tideHeld() && sectionBefore.get(t.address)) || sectionOf(axisOf(t), unseenDone.has(t.address));
+const sinceNow = (t) => (tideHeld() && sinceBefore.get(t.address)) || Number(t.status_ms) || Number(t.created_ms) || 0;
+// those that work, the one that began last first: who comes back from waiting for the user is on top
+const workingNow = (terms) => newestFirst(terms.filter((t) => sectionNow(t) === 'working'), sinceNow);
 
 // groupTerms(g) -> the agent tabs of a repository group
 function groupTerms(g) {
@@ -1734,7 +1748,7 @@ export function renderMobileSessions(repoGroups, shellTerms, parked, { tideAt = 
   }
   if (byState) {
     for (const k of SECTIONS) {
-      const cards = [...lines].filter(([a]) => sectionBefore.get(a) === k).map(([, line]) => line);
+      const cards = state.visualOrder.filter((a) => lines.has(a) && sectionBefore.get(a) === k).map((a) => lines.get(a));
       if (cards.length) dom.sessionsSheetBodyEl.appendChild(sectionEl(k, cards));
     }
   } else {
@@ -2022,7 +2036,7 @@ export function tabsRenderKey() {
     layout: layoutKey(state.layout),
     tide: tideKey(),
     // by state: the section each agent is in (one held under the pointer moves once it leaves) and the closed ones
-    sections: groupBy() === 'state' ? [SECTIONS.map(sectionClosed), state.terminals.filter((t) => tabAgentKind(t)).map(sectionNow)] : null,
+    sections: groupBy() === 'state' ? [SECTIONS.map(sectionClosed), state.terminals.filter((t) => tabAgentKind(t)).map(sectionNow), workingNow(state.terminals.filter((t) => tabAgentKind(t))).map((t) => t.address)] : null,
     replies: Object.entries(state.replies || {}).map(([a, r]) => [a, r && r.text]),
     asks: state.asks,
     terminals: state.terminals.map((t) => [
@@ -2099,11 +2113,18 @@ export function renderTabs(force = false) {
   const shellTerms = [];
   // the tabs in the user's order (sidebar-order.js): the agents group by group and card by card, then the shells; Alt+1..9 follow it
   const ordered = orderTabs(state.terminals, state.layout, (t) => Boolean(tabAgentKind(t)));
-  // by state, the agents go section by section, each in the user's order
+  // by state, the agents go section by section, each in the user's order; those that work by time
   const byState = groupBy() === 'state';
-  if (byState) sectionBefore = new Map(ordered.filter((t) => tabAgentKind(t)).map((t) => [t.address, sectionNow(t)]));
+  let atWork = new Map();
+  if (byState) {
+    const agents = ordered.filter((t) => tabAgentKind(t));
+    atWork = new Map(workingNow(agents).map((t, i) => [t.address, i]));
+    const since = new Map(agents.map((t) => [t.address, sinceNow(t)]));
+    sectionBefore = new Map(agents.map((t) => [t.address, sectionNow(t)]));
+    sinceBefore = since;
+  }
   const place = (t) => (byState && sectionBefore.has(t.address) ? SECTIONS.indexOf(sectionBefore.get(t.address)) : SECTIONS.length);
-  const shown = byState ? ordered.slice().sort((a, b) => place(a) - place(b)) : ordered;
+  const shown = byState ? ordered.slice().sort((a, b) => place(a) - place(b) || (atWork.get(a.address) || 0) - (atWork.get(b.address) || 0)) : ordered;
   state.visualOrder = shown.map((t) => t.address);
   const nth = new Map(shown.map((t, i) => [t.address, i]));
   const cardOf = new Map(); // address -> its row in the sidebar
@@ -2298,8 +2319,8 @@ export function renderTabs(force = false) {
         cActs.appendChild(ask);
       }
       card.append(tile, cName);
-      if (cPlace.querySelector('svg')) card.appendChild(cPlace);
       if (cWork) card.appendChild(cWork);
+      if (cPlace.querySelector('svg')) card.appendChild(cPlace); // last, so its end is beside the buttons in every row
       if (cActs.children.length) card.appendChild(cActs);
       card.append(cRight, stage, cTopActs);
       if (cStuck) wireStuckBadge(cStuck, t, card, card, 'card');

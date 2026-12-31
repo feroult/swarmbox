@@ -87,6 +87,9 @@ export function sectionOf(axis, unseen = false) {
   return QUIET.has(axis) ? 'quiet' : 'working';
 }
 
+// newestFirst(list, sinceOf) -> a new list, the ones whose time is the latest first; the order they came in for the same time
+export const newestFirst = (list, sinceOf) => list.map((x, i) => ({ x, i, at: sinceOf(x) })).sort((a, b) => b.at - a.at || a.i - b.i).map((r) => r.x);
+
 // The drawings a project's tile can have instead of its letters (icons.js PROJECT_ICONS has the same names)
 export const PROJECT_ICON_NAMES = ['box', 'code', 'play', 'cloud', 'globe', 'phone', 'book', 'bolt', 'heart', 'star', 'wrench'];
 

@@ -162,8 +162,10 @@ export function createPane(session, { openTerminal }) {
     return e;
   }
   const order = (host, list) => {
+    // what goes, goes first: the ones that stay are not moved, so a press on one is not lost
+    const stay = new Set(list);
+    for (const x of [...host.children]) if (!stay.has(x)) x.remove();
     list.forEach((x, i) => { if (host.children[i] !== x) host.insertBefore(x, host.children[i] || null); });
-    while (host.children.length > list.length) host.lastChild.remove();
   };
 
   function layList() {

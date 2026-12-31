@@ -169,6 +169,8 @@
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 .c-step-head[aria-disabled="true"] { cursor: default; }
+/* the press is the line's: its words are drawn again while the agent works, and a press that began on words that are gone is no click */
+.c-step-head > * { pointer-events: none; }
 .c-ico { display: inline-grid; place-items: center; flex: none; color: var(--text-dim); }
 .c-step-head .c-ico { width: calc(16px * var(--ui, 1)); height: calc(16px * var(--ui, 1)); background: transparent; }
 .c-step[data-status="failed"] > .c-step-head .c-ico { color: var(--error); }
@@ -176,7 +178,7 @@
 .c-verb { flex: none; color: var(--text-muted); font-weight: 500; }
 .c-step[data-kind="edit"] > .c-step-head .c-verb,
 .c-step:is([data-status="running"], [data-status="writing"], [data-status="pending"], [data-status="failed"]) > .c-step-head .c-verb { color: var(--text); }
-.c-shine, .c-step-head :is(.c-verb, .c-target).c-shine {
+.c-shine {
   --rest: color-mix(in srgb, var(--text-dim) 62%, var(--bg));
   background: linear-gradient(90deg, var(--rest) 34%, var(--text) 46% 54%, var(--rest) 66%) 100% 0 / 300% 100%;
   -webkit-background-clip: text;
@@ -185,6 +187,10 @@
   opacity: 1;
   animation: c-shine 1.4s ease-in-out infinite alternate;
 }
+/* the words of a step that runs: one line of text under one light */
+.c-lit { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-lit > .c-target { margin-left: 8px; }
+.c-step-head .c-lit > * { opacity: 1; }
 @keyframes c-shine { to { background-position: 0 0; } }
 .c-fold .c-verb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 .c-target.is-more { color: var(--text-dim); flex: 0 100 auto; }
@@ -752,7 +758,7 @@
   .app[data-view="chat"] .chat-sysop { display: inline-flex !important; align-items: center; gap: 6px; width: auto; height: 38px; padding: 0 9px; font-size: var(--fs); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .c-shine, .c-step-head :is(.c-verb, .c-target).c-shine { background: none; -webkit-text-fill-color: currentcolor; color: var(--text-muted); animation: none; }
+  .c-shine { background: none; -webkit-text-fill-color: currentcolor; color: var(--text-muted); animation: none; }
 }
 @media (forced-colors: active) {
   .chat-pane :is(button, [tabindex="0"], input, summary, a):focus-visible { outline: 2px solid Highlight; box-shadow: none; }

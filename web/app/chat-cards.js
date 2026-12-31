@@ -302,8 +302,8 @@ const picturesEl = (images, ctx) => el('div', { class: 'c-pics' }, images.map((i
 const linesOf = (it) => { const n = it.kind === 'edit' ? typedOf(it.input).text.split('\n').length : 0; return n > 3 ? t('chat.n_lines', { n }) : null; };
 
 // Words with a light that goes over them and back: what is happening now. A step is redrawn at each piece of its output, faster than the light
-// goes over it: new words go on from where the light of the ones they replace was
-const shining = (tag, cls, more) => el(tag, { ...more, class: `${cls} c-shine`.trim(), style: { animationDelay: `${-Math.round(performance.now())}ms` } });
+// goes over it: new words go on from where the light of the ones they replace was. One light goes over the whole line, what it does and on what
+const shining = (tag, cls, more, kids = []) => el(tag, { ...more, class: `${cls} c-shine`.trim(), style: { animationDelay: `${-Math.round(performance.now())}ms` } }, kids);
 export const shineEl = (text, cls = '') => shining('span', cls, { text });
 const isLive = (it) => (it.type === 'thought' ? Boolean(it.live) : it.status === 'writing' || it.status === 'running');
 
@@ -398,8 +398,9 @@ function drawStep(e, it, ctx) {
   // the line keeps its nodes when only its words changed: a finger may be on it
   const n = kids ? kids.children.length : 0;
   const right = [n ? el('span', { class: 'c-meta', text: t('chat.steps', { n }) }) : null, stepMeta(it), can ? icon('chevron', 'c-chev') : null].filter(Boolean);
-  const lit = (tag, cls, more) => (isLive(it) ? shining(tag, cls, more) : el(tag, { ...more, class: cls })); // what runs has the light over its name and over what it runs
-  head.replaceChildren(...[icon(e.dataset.kind), lit('span', 'c-verb', { text: verb }), target ? lit('code', `c-target${about ? ' is-more' : ''}`, { text: target.split('\n')[0], title: target }) : null, peek ? el('span', { class: 'c-peek', text: peek }) : null,
+  const words = [el('span', { class: 'c-verb', text: verb }), target ? el('code', { class: `c-target${about ? ' is-more' : ''}`, text: target.split('\n')[0] }) : null].filter(Boolean);
+  if (target) head.title = target; else head.removeAttribute('title'); // (its parts take no pointer: chat.css)
+  head.replaceChildren(...[icon(e.dataset.kind), ...(isLive(it) ? [shining('span', 'c-lit', {}, words)] : words), peek ? el('span', { class: 'c-peek', text: peek }) : null,
     right.length ? el('span', { class: 'c-step-right' }, right) : null].filter(Boolean));
   if (can) { head.removeAttribute('aria-disabled'); head.setAttribute('aria-expanded', open ? 'true' : 'false'); } else { head.setAttribute('aria-disabled', 'true'); head.removeAttribute('aria-expanded'); }
   if (!(open && can)) { e.__body.replaceChildren(); e.__sig = ''; e.__typing = null; return; }
