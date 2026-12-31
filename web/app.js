@@ -1129,7 +1129,7 @@ if (sheetBackdropEl) {
   });
 }
 
-// Mobile Menu Button (☰): opens the Left Slide-Over Drawer (Tide/Focus/All + Inbox + Compact Studio Dock).
+// Mobile Menu Button (☰): opens the drawer, the sidebar's list on a phone.
 if (mobileSwitcherBtn) {
   mobileSwitcherBtn.addEventListener('click', () => {
     setMobileSessions(appEl.dataset.mobileSessions !== '1');
@@ -1238,6 +1238,7 @@ if (sessionsSheetEl) {
   });
   sessionsSheetEl.addEventListener('pointermove', (e) => {
     if (!dDrag || e.pointerId !== dDrag.id) return;
+    if (document.querySelector('.card-ctx-menu')) { endDDrag(true); return; } // the press was held: it opened a menu
     const dx = e.clientX - dDrag.startX;
     const dy = e.clientY - dDrag.startY;
     if (!dDrag.locked) {

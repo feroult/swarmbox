@@ -1315,6 +1315,7 @@ class El {
   addEventListener(type, fn) { (this._on = this._on || {})[type] = [...((this._on || {})[type] || []), fn]; }
   click() { for (const fn of (this._on && this._on.click) || []) fn({ type: 'click', target: this, stopPropagation() {}, preventDefault() {} }); }
   appendChild(c) { if (typeof c === 'string') c = Object.assign(new El('#text'), { _text: c }); if (c.parentElement) c.remove(); c.parentElement = this; this.children.push(c); return c; }
+  replaceChildren(...cs) { for (const c of [...this.children]) c.remove(); this._text = ''; this.append(...cs); }
   append(...cs) { for (const c of cs) this.appendChild(c); }
   prepend(...cs) { for (const c of cs.reverse()) { this.appendChild(c); this.children.unshift(this.children.pop()); } }
   remove() { if (this.parentElement) { const p = this.parentElement; p.children = p.children.filter((x) => x !== this); this.parentElement = null; } }
@@ -1408,7 +1409,7 @@ const out = {
   cardLabel: card.getAttribute('aria-label'),
   rowSub: afterTick['row:t2'].querySelector('.tab-sub').textContent,
   topTitle: afterTick['top:t1'].getAttribute('aria-label'),
-  sheetMeta: afterTick['sheet:t1'].querySelector('.ms-meta-text').textContent,
+  sheetLabel: afterTick['sheet:t1'].getAttribute('aria-label'),
   activeStatus: dom.activeStatusEl.textContent,
 };
 state.terminals = state.terminals.map((t) => (t.address === 't3' ? { ...t, labels: { 'swarmbox.title': 'guides' } } : t));
@@ -1427,7 +1428,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(got["cardBar"], "40%")
         self.assertIn("40", got["cardLabel"])
         self.assertIn("40", got["topTitle"])
-        self.assertIn("writing tests", got["sheetMeta"])
+        self.assertIn("40", got["sheetLabel"])
         self.assertIn("make check", got["rowSub"])
         self.assertIn("make check", got["activeStatus"], "the bar above the terminal follows the active tab's status")
         self.assertTrue(got["renameRebuilt"], "a title change rebuilds the rows")
@@ -1499,19 +1500,16 @@ console.log(JSON.stringify({
         self.assertIn("5m", got["pill"], "short: the name keeps the room")
         self.assertIn("stuck", got["pillName"].lower())
         self.assertEqual(got["cardAsk"], [["BUTTON", "Ask"]])
-        self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask Bot"]])
+        self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask"]])
         self.assertEqual(got["otherAsk"], 0, "only a stuck card has the action")
 
-    def test_the_busy_pills_say_who_needs_you_first_and_the_rest_as_a_count_with_the_full_words_as_their_name(self):
+    def test_the_status_bar_says_who_needs_you_first_then_who_is_stuck_else_how_many_work(self):
         script = r"""
 const { setLocale } = await import('./i18n.js');
 setLocale(LOC);
-for (const k of ['mobileSessionsBusyEl', 'statusbarSummaryEl']) dom[k] = root.appendChild(new El('span'));
+dom.statusbarSummaryEl = root.appendChild(new El('span'));
 const sp = (s) => (s || '').replace(/\u00a0/g, ' ');
-const pill = (el) => [sp(el.textContent), el.querySelectorAll('.busy-more').map((m) => m.textContent).join(),
-  sp(el.title), sp(el.getAttribute('aria-label')), el.classList.contains('hidden')];
-const badge = () => ({ sheet: pill(dom.mobileSessionsBusyEl),
-  bar: sp(dom.statusbarSummaryEl.textContent.split(' · ').slice(2).join(' · ')) });
+const badge = () => sp(dom.statusbarSummaryEl.textContent.split(' · ').slice(2).join(' · '));
 state.terminals = [...state.terminals, agent('t4', 'web', 'x'), agent('t5', 'ops', 'y')]
   .map((t) => (t.address === 't3' ? { ...t, status: { ...t.status, state: 'blocked' } } : t));
 state.stuck = Object.fromEntries(['t1', 't4', 't5'].map((a) => [a, { since_ms: Date.now() - 9 * 60000 }]));
@@ -1527,12 +1525,8 @@ console.log(JSON.stringify({ mixed, working, none: badge() }));
 """
         en = run_studio(self, script.replace("LOC", "'en-US'"))
         pt = run_studio(self, script.replace("LOC", "'pt-BR'"))
-        for got, short, full in ((en, "1 needs you+3", "1 needs you · 3 stuck"), (pt, "1 te espera+3", "1 te espera · 3 travados")):
-            pill = [short, "+3", full, full, False]
-            self.assertEqual(got["mixed"], {"sheet": pill, "bar": full}, "never '4 busy'; the pill one line, its name whole")
-        self.assertEqual(en["working"]["sheet"], ["2 working", "", "2 working", "2 working", False])
-        self.assertEqual(pt["working"]["bar"], "2 trabalhando")
-        self.assertEqual(en["none"], {"sheet": ["", "", "", "", True], "bar": ""})
+        self.assertEqual(en, {"mixed": "1 needs you · 3 stuck", "working": "2 working", "none": ""}, "never '4 busy'")
+        self.assertEqual(pt, {"mixed": "1 te espera · 3 travados", "working": "2 trabalhando", "none": ""})
 
     def test_a_card_is_one_line_and_what_the_agent_does_is_in_its_words_on_hover_never_the_answer(self):
         got = run_studio(self, r"""
@@ -1565,7 +1559,7 @@ console.log(JSON.stringify({ all, order, closed: secs(), top: dom.topbarTabsEl.q
         self.assertEqual(got["top"], got["order"])
         self.assertEqual(got["closed"][2], ["quiet", []], "a press on its title closes a section")
 
-    def test_in_pt_the_sidebar_card_wears_the_short_ask_word_so_the_agent_name_is_not_cut(self):
+    def test_in_pt_a_stuck_line_wears_the_short_ask_word_so_the_agent_name_is_not_cut(self):
         got = run_studio(self, r"""
 const { setLocale } = await import('./i18n.js');
 setLocale('pt-BR');
@@ -1575,44 +1569,26 @@ const r = rows();
 const ask = (row) => row.querySelector('.stuck-ask');
 console.log(JSON.stringify({
   card: [ask(r['card:t1']).textContent, ask(r['card:t1']).getAttribute('aria-label')],
-  sheet: ask(r['sheet:t1']).textContent,
+  sheet: [ask(r['sheet:t1']).textContent, ask(r['sheet:t1']).getAttribute('aria-label')],
 }));
 """)
         self.assertEqual(got["card"], ["Perguntar", "Perguntar a Bot"], "short on the card, the full words its name")
-        self.assertEqual(got["sheet"], "Perguntar a Bot", "the phone's full-width row keeps the full words")
+        self.assertEqual(got["sheet"], got["card"], "the drawer's line too")
 
-    def test_a_stuck_row_on_the_phone_holds_the_pill_the_name_its_folder_cut_in_the_middle_and_one_action_and_no_kind_pill(self):
+    def test_a_stuck_line_of_the_drawer_has_its_minutes_and_one_action_beside_its_menu(self):
         got = run_studio(self, r"""
-state.terminals = state.terminals.map((t) => (t.address === 't1' ? { ...t, cwd: '~/swarmbox/box/container/studio/app' } : t));
 state.stuck = { t1: { since_ms: Date.now() - 5 * 60000 } };
 tabs.renderTabs(true);
 const sheet = rows()['sheet:t1'];
 console.log(JSON.stringify({
-  place: sheet.querySelector('.ms-meta-text').textContent,
-  buttons: sheet.querySelectorAll('button').map((b) => b.className).sort(),
-  tags: sheet.querySelectorAll('.ms-tag').length,
+  line: sheet.children.map((x) => x.className.split(' ')[0]).filter((c) => c !== 'stuck-desc'),
+  minutes: sheet.querySelector('.stuck-badge').textContent,
   kind: sheet.dataset.kindLabel,
 }));
 """)
-        self.assertEqual(got["place"], "~/swarmbox/…/app", "the folder, not the agent's last words")
-        self.assertEqual(got["buttons"], ["ms-act-btn", "stuck-ask", "stuck-badge ms-state"], "close is in ⋯")
-        self.assertEqual(got["tags"], 0, "one pill: the agent's kind heads its ⋯ menu")
+        self.assertEqual(got["line"], ["proj-tile", "agent-card-name", "stuck-ask", "agent-card-right", "pixel-stage", "agent-card-top-acts"])
+        self.assertEqual(got["minutes"], "◷ 5m")
         self.assertEqual(got["kind"], "Claude")
-
-    def test_a_long_path_cut_in_the_middle_keeps_its_repository_and_its_last_folder(self):
-        got = run_studio(self, r"""
-const { midElidePath } = await import('./icons.js');
-console.log(JSON.stringify([
-  midElidePath('~/swarmbox/box/container/studio/public', 28),
-  midElidePath('/tmp/sb-st-8va6j8ch/work/a-very-long-directory-name', 34),
-  midElidePath('~/short/path', 28),
-  midElidePath('A plain sentence that is not a path at all', 10),
-]));
-""")
-        self.assertEqual(got[0], "~/swarmbox/…/public")
-        self.assertEqual(got[1], "/tmp/…/a-very-long-directory-name")
-        self.assertEqual(got[2], "~/short/path")
-        self.assertEqual(got[3], "A plain sentence that is not a path at all")
 
     def test_ask_sysop_fills_a_question_naming_the_tab_only_on_a_tap_and_never_switches_the_tab(self):
         got = run_studio(self, r"""
@@ -1651,10 +1627,10 @@ console.log(JSON.stringify({ switched, focused }));
         self.assertEqual(got["switched"], ["t1"])
         self.assertEqual(got["focused"], [{"user": True}, {"user": True}], "a new tab and the open one: its terminal takes the keys")
 
-    def test_the_phone_drawer_renders_inbox_density_doze_and_sleeping_dock_and_marks_the_menu_dot_only_when_waiting(self):
+    def test_the_phone_drawer_sleeps_in_place_docks_in_focus_and_marks_the_menu_dot_only_when_waiting(self):
         got = run_studio(self, r"""
 const now = Date.now();
-for (const k of ['mobileSwitcherCountEl', 'mobileActiveStateEl', 'mobileActiveWtEl', 'mobileSessionSepEl']) {
+for (const k of ['mobileSwitcherCountEl', 'mobileActiveStateEl', 'mobileActiveWtEl', 'mobileSessionSepEl', 'sessionsInboxEl']) {
   dom[k] = root.appendChild(new El('span'));
 }
 state.layout = {
@@ -1680,10 +1656,9 @@ tabs.renderTabs(true);
 const asleep = (sel) => dom.sessionsSheetBodyEl.querySelectorAll('.ms-row').filter((r) => r.querySelector(sel)).map((r) => r.dataset.rowFor);
 const signs = { rising: asleep('.pixel-zz'), zzz: asleep('.tide-zzz') };
 const snap = () => ({
-  inbox: dom.sessionsSheetBodyEl.querySelectorAll('.attn-strip').length,
-  tideBar: dom.sessionsSheetBodyEl.querySelector('.tide-seg').querySelectorAll('button').map((b) => [b.dataset.density, b.getAttribute('aria-pressed')]),
-  cards: dom.sessionsSheetBodyEl.querySelectorAll('.ms-row').filter((r) => !r.classList.contains('is-dozing')).map((r) => r.dataset.rowFor),
-  dozes: dom.sessionsSheetBodyEl.querySelectorAll('.ms-row.is-dozing').map((r) => r.dataset.rowFor),
+  inbox: dom.sessionsInboxEl.querySelectorAll('.attn-badge').map((b) => b.textContent),
+  cards: dom.sessionsSheetBodyEl.querySelectorAll('.ms-row').filter((r) => !r.classList.contains('is-folded')).map((r) => r.dataset.rowFor),
+  dozes: dom.sessionsSheetBodyEl.querySelectorAll('.ms-row.is-folded').map((r) => r.dataset.rowFor),
   dock: dom.sessionsSheetBodyEl.querySelectorAll('.repo-dock-face').map((f) => f.dataset.dockFor),
   dotHidden: dom.mobileSwitcherCountEl.classList.contains('hidden'),
   dotAttn: dom.mobileSwitcherCountEl.classList.contains('has-attention'),
@@ -1698,18 +1673,37 @@ tabs.renderTabs(true);
 const allBlocked = snap();
 console.log(JSON.stringify({ tide, focus, allBlocked, signs }));
 """)
-        self.assertEqual(got["tide"]["inbox"], 1)
-        self.assertEqual(got["tide"]["tideBar"], [["all", "false"], ["tide", "true"], ["focus", "false"]])
         self.assertEqual(got["tide"]["cards"], ["t1", "t50"])
-        self.assertEqual(got["tide"]["dozes"], ["t20", "t40"])
-        self.assertEqual(got["signs"], {"rising": [], "zzz": ["t20"]}, "dozing row shows zZz; a row the user folded does not sleep")
-        self.assertEqual(got["tide"]["dock"], ["t30"])
+        self.assertEqual(got["tide"]["dozes"], ["t20", "t30", "t40"], "in their places, however long they sleep")
+        self.assertEqual(got["signs"], {"rising": [], "zzz": ["t20", "t30"]}, "a sleeper shows zZz; a row the user folded does not sleep")
+        self.assertEqual(got["tide"]["dock"], [])
         self.assertTrue(got["tide"]["dotHidden"], "calm menu button when nothing waits")
         self.assertEqual(got["focus"]["dozes"], ["t40"], "focus sends quiet agents straight to the dock")
         self.assertEqual(got["focus"]["dock"], ["t20", "t30", "t50"])
         self.assertEqual(got["allBlocked"]["cards"], ["t1", "t20", "t30", "t50"])
         self.assertFalse(got["allBlocked"]["dotHidden"])
         self.assertTrue(got["allBlocked"]["dotAttn"])
+
+    def test_the_drawer_finds_by_name_project_or_branch_and_goes_by_state_as_the_sidebar(self):
+        got = run_studio(self, r"""
+const at = (a, s, repo) => ({ ...agent(a, a, ''), repo: { root: `/w/${repo}`, name: repo, branch: `${repo}-fix` }, status: { app: 'claude-code', state: s, msg: '' },
+  status_ms: Date.now(), created_ms: Date.now() });
+state.terminals = [at('t1', 'idle', 'shop'), at('t2', 'working', 'shop'), at('t3', 'blocked', 'docs'), shell('t9', 'build')];
+const layout = (group_by) => { state.layout = { groups: [], cards: {}, collapsed: ['repo:/w/docs'], folded: {}, accents: {}, icons: {}, prefs: { density: 'all', fold_after_min: 15, group_by }, seen: {}, woke: {} }; };
+const body = dom.sessionsSheetBodyEl;
+const find = (q) => { state.mobileSessionsFilter = q; tabs.renderTabs(true); return body.querySelectorAll('.ms-row').map((r) => r.dataset.rowFor); };
+layout('project');
+const out = { all: find(''), name: find('T2'), project: find('docs'), branch: find('shop-fix'), shell: find('build'), none: find('zzz'), words: body.textContent };
+layout('state');
+find('');
+out.sections = body.querySelectorAll('.state-group').map((g) => [g.dataset.section, g.querySelectorAll('.ms-row').map((r) => r.dataset.rowFor)]);
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got["all"], ["t1", "t2", "t9"], "a collapsed project is one line")
+        self.assertEqual([got[k] for k in ("name", "project", "branch", "shell", "none")], [["t2"], ["t3"], ["t1", "t2"], ["t9"], []],
+                         "what is found shows, its project collapsed or not")
+        self.assertTrue(got["words"], "nothing found says so")
+        self.assertEqual(got["sections"], [["needs", ["t3"]], ["working", ["t2"]], ["quiet", ["t1"]]])
 
 
 class TestImage(unittest.TestCase):

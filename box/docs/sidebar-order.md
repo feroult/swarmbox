@@ -43,7 +43,7 @@ nothing. It is saved to `$XDG_STATE_HOME/swarmbox/layout.json` and holds:
   Esc cancels.
 - From the keyboard: Alt+↑/↓ on an agent, or on a project's tile, moves it one place; Alt+Shift+↑/↓ moves it to the top or the bottom.
 - From the menus: an agent's ⋯ menu or a right click; the menu of a project's tile.
-- On a phone, the drawer keeps the same order; a row's ⋯ menu moves the agent and its repository (the drawer has no drag).
+- On a phone, the drawer keeps the same order; the menu of a line moves the agent and the menu of a tile moves its project (the drawer has no drag).
 
 Every move shows a toast with *Undo*, and Ctrl+Z in the list undoes the last move or fold. The page applies a move at once, then sends
 it to the box, which keeps one layout for every page. A list that names keys nobody knows or leaves some out is mended (`web/app/layout.js`),
@@ -86,7 +86,18 @@ on the line opens it. ← on an agent collapses its project, → on the line ope
 The menu beside the search (*Group: By project · By state*) can put the agents in three sections instead: *Waiting for you* (it asks, it is
 stuck, it failed, or its answer is not read), *Working* and *Quiet*. In each, the order is still the user's, and Alt+1..9 follow the screen. A
 section closes with a press on its title (kept in the browser). An agent whose state changes while the mouse is on the list stays where it is
-until the mouse leaves. The phone's drawer stays by project.
+until the mouse leaves.
+
+## On a phone
+
+The drawer is the same list: the same lines, tiles, sections and sleepers, with the search, the list's menu and the button for a new agent at
+its top and the Inbox in its foot. What a finger does:
+
+- a tap on a line opens its tab and closes the drawer; a tap on the tile opens the project's menu;
+- a line held for a moment (0.45 s) opens its menu, as its ⋯ does; the ⋯ stands in the place of the avatar on the line of the open tab;
+- the search keeps the lines whose name, project or branch has the words, in their projects, none asleep or collapsed.
+
+On a screen of 860 px or less, these menus come from the bottom of the page over a shade, with the name on top and no keyboard shortcuts.
 
 ## The tide
 
@@ -96,8 +107,7 @@ A quiet agent (idle, or done with its answer read) goes down a ladder by the clo
 2. **Asleep**, after *Settings › Sessions › Quiet agents doze after* minutes: its line is dimmed where it is, with `zZz` for its time.
 
 With the density *Focus*, it is a face in **the dock** instead: a row at the foot of its project, which ends with `zZz` and how many. A face
-says the agent's name and its answer on hover; a press opens its tab. The phone's drawer keeps three steps: a row, a one-line doze, and after
-three times the minutes the dock.
+says the agent's name and its answer on hover; a press opens its tab.
 
 The minutes count from the latest of: its last change of state, the last time the user was on its tab or read its card, the last time
 the user woke it. A card is read when the pointer or the keyboard's focus stays on it (one awake) for two seconds
@@ -119,8 +129,7 @@ Any change of state brings an agent back at once (it works again, asks for the u
 docks under it. Half a second after the mouse leaves, the list catches up, and what the tide moved slides to its place (the cards
 below it follow). What the user does (a click, a wake, a fold) shows at once.
 
-**On a phone**, the drawer shows the same ladder. One that works has the ring of the desktop's card, a doze ends its line with `zZz`, and the dock shows `zZz` and *wake N ↑* side by side, since nothing hovers there. A
-row shrinks into its doze and its face slides into the dock. The drawer is closed most of the time, so what the tide moved meanwhile is
+**On a phone**, the drawer shows the same ladder. In *Focus* the dock shows `zZz` and *wake N ↑* side by side, since nothing hovers there. The drawer is closed most of the time, so what the tide moved meanwhile is
 kept and slides once it opens, from the places the rows had. With *reduce motion* on, nothing slides and the z stand still.
 
 **Waking.**
@@ -134,7 +143,7 @@ kept and slides once it opens, from the places the rows had. With *reduce motion
 Waking is no mode: the agents are cards again, their clock from then, and doze again after the minutes. Every wake shows a toast with
 *Undo* (Ctrl+Z in the list too).
 
-**The density** (*Show: All · Tide · Focus* in the menu beside the search, at the top of the phone's drawer; kept by the server for every page):
+**The density** (*Show: All · Tide · Focus* in the menu beside the search; kept by the server for every page):
 
 - *All*: no agent sleeps;
 - *Tide*: the ladder above;
@@ -147,8 +156,8 @@ What waits on the user, as **a button at the end of the sidebar's foot**, always
 user, green when there are only new answers, no count when nothing waits. It is outside the list, so what waits never moves a card.
 
 A press on it opens the list upwards, **over the cards**; Esc, a press outside it or the button again closes it. At its top, ✓✓ marks the
-new answers read (with Undo). ↑/↓, Home and End move between its rows. The phone's drawer has one line at its top instead, there while
-something waits: who is first and what for (*api needs you*), how many ask and how many answers are new.
+new answers read (with Undo). ↑/↓, Home and End move between its rows. It is at the same place in the
+phone's drawer.
 
 One row per agent, two lines like a card:
 

@@ -1,0 +1,2 @@
+- Changed: on a phone, the drawer of agents is the sidebar of the computer: one line per agent with the tile of its project, by project or by state, the quiet ones dimmed in their places, a search at the top and the Inbox in the foot.
+- Added: on a phone, a line held for a moment opens its menu, and the menus of the list come from the bottom of the screen.

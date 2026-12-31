@@ -17,8 +17,8 @@
 - Fixed: in Chat, a click in the message box closes the open list of models, of permissions or of the context.
 - Changed: in Chat, how long the agent has worked is under the message that began it, still and with a thin line, instead of at the end of the conversation.
 - Fixed: in Chat, the conversation no longer gets a focus border after a click in it and a key.
-- Changed: the Inbox is a button with a count at the end of the sidebar's foot, which opens its list upwards, so what waits on you no longer moves the cards. On a phone it is still a line at the top of the drawer.
-- Changed: in the sidebar, an agent is one line: the tile of its project, its name, its state and its avatar. What it does, its next step and its branch are in its words on hover. The rows of the phone's drawer have two lines: the title, then the state and the branch.
+- Changed: the Inbox is a button with a count at the end of the sidebar's foot, which opens its list upwards, so what waits on you no longer moves the cards.
+- Changed: in the sidebar, an agent is one line: the tile of its project, its name, its state and its avatar. What it does, its next step and its branch are in its words on hover.
 - Changed: a click on the tile of a project opens its menu: a new agent in it, its git and worktrees, its context, collapse it, and its color and icon. A drag of the tile moves the project.
 - Added: a menu beside the search groups the agents by project or by state (waiting for you, working, quiet) and says which ones show (All, Tide, Focus).
 - Changed: a quiet agent that sleeps is dimmed in its place in the sidebar; only Focus puts the quiet ones in a row of small faces. A small ring beside its time empties before it sleeps.

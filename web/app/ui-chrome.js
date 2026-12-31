@@ -339,6 +339,7 @@ export async function forgetSession(id) {
 
 let openCardMenuEl = null;
 let openCardMenuCard = null;
+let cardMenuShade = null; // on a phone: what is behind the menu, a press on it closes it
 let cardMenuListenersBound = false;
 
 export function closeCardMenu() {
@@ -346,6 +347,7 @@ export function closeCardMenu() {
     openCardMenuEl.remove();
     openCardMenuEl = null;
   }
+  if (cardMenuShade) { cardMenuShade.remove(); cardMenuShade = null; }
   if (openCardMenuCard) {
     delete openCardMenuCard.dataset.menuOpen;
     openCardMenuCard = null;
@@ -368,7 +370,8 @@ export function initUiChrome() {
   document.addEventListener('pointerdown', (e) => {
     // a press on the button the menu hangs from is that button's: it closes it
     const own = openCardMenuCard && openCardMenuCard.dataset.menuAnchor && openCardMenuCard.contains(e.target);
-    if (openCardMenuEl && !own && !openCardMenuEl.contains(e.target)) closeCardMenu();
+    // (on a phone the shade takes the whole tap: closed at its start, its end would press what is behind)
+    if (openCardMenuEl && !own && e.target !== cardMenuShade && !openCardMenuEl.contains(e.target)) closeCardMenu();
   }, true);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && openCardMenuEl) {
@@ -562,12 +565,30 @@ export function openItemsMenu(items, anchor, ownerEl = null, { label = '', under
   showMenu(menu, anchor, ownerEl, under);
 }
 
+// On a phone a menu comes up from the bottom, under the thumb: the name of what it is for, then its items, without the keys of a keyboard
+const KEYS = /^(?:(?:Alt|Ctrl|Shift|Cmd|Meta)\+.+|[⌥⌘⌃⇧].*|[←→↑↓↵]|F\d+)$/;
+function menuAsSheet(menu, cardEl) {
+  menu.classList.add('is-sheet');
+  for (const k of menu.querySelectorAll('.card-ctx-kbd')) if (KEYS.test(k.textContent)) k.remove();
+  if (cardEl && cardEl.dataset.cardName) {
+    const name = document.createElement('div');
+    name.className = 'card-ctx-name';
+    name.textContent = cardEl.dataset.cardName;
+    menu.prepend(name);
+  }
+  cardMenuShade = document.createElement('div');
+  cardMenuShade.className = 'card-ctx-shade';
+  cardMenuShade.addEventListener('click', closeCardMenu);
+  document.body.insertBefore(cardMenuShade, menu);
+}
+
 // under: below its anchor, from its left edge (else beside the sidebar, in line with the card)
 function showMenu(menu, anchor, cardEl, under = false) {
   document.body.appendChild(menu);
   openCardMenuEl = menu;
   openCardMenuCard = cardEl;
   if (cardEl) cardEl.dataset.menuOpen = '1';
+  if (window.innerWidth <= 860) { menuAsSheet(menu, cardEl); return; }
 
   const mw = menu.offsetWidth || 214;
   const mh = menu.offsetHeight || 140;
@@ -578,7 +599,7 @@ function showMenu(menu, anchor, cardEl, under = false) {
     x = rect.left - 4;
     y = rect.bottom + 6;
     if (y + mh > window.innerHeight - 8 && rect.top > mh + 14) y = rect.top - mh - 6;
-  } else if (cardEl && window.innerWidth > 860 && anchor && typeof anchor.getBoundingClientRect === 'function') {
+  } else if (cardEl && anchor && typeof anchor.getBoundingClientRect === 'function') {
     const sbEl = document.getElementById('sidebar');
     const cardRect = cardEl.getBoundingClientRect();
     const sbRect = sbEl ? sbEl.getBoundingClientRect() : cardRect;
