@@ -11,9 +11,9 @@ name: ci
 
 on:
   push:
-    # Branches only: a release tag and the branch site point at a commit whose push to main already ran this file
+    # Branches only: a release tag points at a commit whose push to main already ran this file
     # (release.yml waits for that run instead of running it again).
-    branches: ["**", "!site"]
+    branches: ["**"]
   pull_request:
   schedule:
     - cron: "17 4 * * 1" # weekly, Monday 04:17 UTC

@@ -1,11 +1,10 @@
-# SwarmBox release approval gate (box release + site publish).
+# SwarmBox release approval gate.
 #
 # Why this exists: agents work as a non-admin collaborator and cannot create protected vX.Y.Z tags directly.
 # When a release commit lands on main (changing box/container/host/VERSION) or when started manually, this workflow:
 #   1. Validates VERSION, swarmbox-host version, and CHANGELOG.md, and waits for ci.yml to pass on this commit.
 #   2. Pauses at the GitHub Environment `release` (configured with Required Reviewers = repo owner, branch = main only).
-#   3. On 1-click approval, creates the annotated tag vX.Y.Z and dispatches release.yml on refs/tags/vX.Y.Z with dry-run=false
-#      (or, in `site-only` mode, advances the `site` branch to publish swarmbox.dev between box releases).
+#   3. On 1-click approval, creates the annotated tag vX.Y.Z and dispatches release.yml on refs/tags/vX.Y.Z with dry-run=false.
 #
 # Uses only the built-in github.token (zero PATs or long-lived secrets).
 name: cut-release
@@ -16,14 +15,6 @@ on:
     paths:
       - "box/container/host/VERSION"
   workflow_dispatch:
-    inputs:
-      mode:
-        description: "What to publish after approval"
-        type: choice
-        default: release
-        options:
-          - release
-          - site-only
 
 permissions:
   contents: read
@@ -41,7 +32,6 @@ jobs:
       contents: read
       actions: read
     outputs:
-      mode: ${{ steps.meta.outputs.mode }}
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
       already_tagged: ${{ steps.meta.outputs.already_tagged }}
@@ -54,16 +44,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          INPUT_MODE: ${{ inputs.mode }}
         run: |
-          mode="${INPUT_MODE:-release}"
-          echo "mode=$mode" >> "$GITHUB_OUTPUT"
-          if [ "$mode" = site-only ]; then
-            echo "version=" >> "$GITHUB_OUTPUT"
-            echo "tag=" >> "$GITHUB_OUTPUT"
-            echo "already_tagged=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           ver=$(tr -d ' \r\n' < box/container/host/VERSION)
           case "$ver" in
             [0-9]*.[0-9]*.[0-9]*) ;;
@@ -83,7 +64,7 @@ jobs:
             echo "ready to cut $tag"
           fi
       - name: Wait for a passing ci.yml run of this commit
-        if: steps.meta.outputs.mode != 'site-only' && steps.meta.outputs.already_tagged != 'true'
+        if: steps.meta.outputs.already_tagged != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -107,7 +88,7 @@ jobs:
   tag:
     name: tag release and dispatch pipeline
     needs: [check]
-    if: needs.check.outputs.mode != 'site-only' && needs.check.outputs.already_tagged != 'true'
+    if: needs.check.outputs.already_tagged != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -134,26 +115,3 @@ jobs:
           echo "created tag $TAG at $SHA"
           gh workflow run release.yml --repo "$REPO" --ref "$TAG" -f dry-run=false
           echo "dispatched release.yml for $TAG (approve in the release environment to publish)"
-
-  publish-site:
-    name: approve and publish site only
-    needs: [check]
-    if: needs.check.outputs.mode == 'site-only'
-    environment: release
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
-      SHA: ${{ github.sha }}
-    steps:
-      - name: Advance site branch (site-only mode)
-        run: |
-          if gh api "repos/$REPO/git/ref/heads/site" > /dev/null 2>&1; then
-            gh api -X PATCH "repos/$REPO/git/refs/heads/site" -f sha="$SHA" > /dev/null
-          else
-            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/site" -f sha="$SHA" > /dev/null
-          fi
-          echo "site branch updated to $SHA"

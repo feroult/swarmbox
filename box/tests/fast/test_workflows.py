@@ -164,13 +164,8 @@ class Release(unittest.TestCase):
             self.assertIn(needle, gate)
         self.assertIn("needs: [version, tests, approve]", jobs(REL)["build"])
         self.assertIn("environment: release", jobs(REL)["approve"])
-        # a tag and the branch site point at a commit that main already tested
-        self.assertRegex(CI, r'push:\n(?:\s*#.*\n)*\s+branches: \["\*\*", "!site"\]')
-
-    def test_stable_release_advances_site_branch(self):
-        notes = jobs(REL)["notes"]
-        self.assertIn("git/refs/heads/site", notes)
-        self.assertIn("prerelease", notes)
+        # a tag points at a commit that main already tested
+        self.assertRegex(CI, r'push:\n(?:\s*#.*\n)*\s+branches: \["\*\*"\]')
 
 
 class CutRelease(unittest.TestCase):
@@ -184,10 +179,6 @@ class CutRelease(unittest.TestCase):
         tag_job = jobs(CUT)["tag"]
         self.assertIn("timeout-minutes:", tag_job)
         self.assertIn("gh workflow run release.yml --repo \"$REPO\" --ref \"$TAG\" -f dry-run=false", tag_job)
-        site_job = jobs(CUT)["publish-site"]
-        self.assertIn("environment: release", site_job)
-        self.assertIn("timeout-minutes:", site_job)
-        self.assertIn("git/refs/heads/site", site_job)
 
 
 if __name__ == "__main__":
