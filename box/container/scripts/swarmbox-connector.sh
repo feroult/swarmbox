@@ -2,7 +2,8 @@
 # The container of `swarmbox connect` starts here (docs/connect.md). Who sends requests to a tunnel's connector says where they go, so this one must be able to
 # reach nothing but the door of the box. It shuts its own network first, gives up the right to open it again, and only then becomes the connector. Any failure
 # ends the container: there is no connector without the firewall.
-# Out of here: port 53 of the resolvers, and Cloudflare's ports on public addresses. Nothing of this machine or of its local network.
+# Out of here: port 53 of the resolvers, and the servers that Cloudflare's tunnels end at (region1 and region2.v2.argotunnel.com, as its documentation lists them on
+# 2026-12-31). Nothing of this machine, of its local network or of the rest of the internet, where a tunnel aimed elsewhere could take what people send.
 set -eu
 NS=$(awk '$1=="nameserver" && $2 !~ /:/ {print $2}' /etc/resolv.conf | sort -u | paste -sd, -)
 [ -n "$NS" ] || { echo "connector: no IPv4 resolver" >&2; exit 1; }
@@ -15,10 +16,8 @@ table inet connector {
     oif lo accept
     ct state established,related accept
     ip daddr { $NS } meta l4proto { tcp, udp } th dport 53 accept
-    ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } drop
-    ip6 daddr != 2000::/3 drop
-    tcp dport { 443, 7844 } accept
-    udp dport 7844 accept
+    ip daddr { 198.41.192.0/24, 198.41.200.0/24 } meta l4proto { tcp, udp } th dport 7844 accept
+    ip6 daddr { 2606:4700:a0::/48, 2606:4700:a8::/48 } meta l4proto { tcp, udp } th dport 7844 accept
   }
 }
 END

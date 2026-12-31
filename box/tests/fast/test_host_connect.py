@@ -23,9 +23,8 @@ from host_support import NAME, UpBase, line  # noqa: E402
 CN = NAME + "-connect"
 SECRET, CREDENTIAL, TOKEN = "code-secret-1", "credential_1", "dHVubmVsLXRva2Vu="
 KEYS = '{"keys":[{"kty":"OKP","crv":"Ed25519","x":"AAAA_-","kid":"k1"}]}'
-INSIDE = ".local/state/swarmbox/connect/run"
 PINNED = "docker.io/cloudflare/cloudflared:2026.10.7"
-CONFIRMED = dict(state="confirmed", box="b7f3a9c2k", host="b7f3a9c2k.example.app", credential=CREDENTIAL, tunnel_token=TOKEN, keys=KEYS)
+CONFIRMED = dict(state="confirmed", box="b7f3a9c2k", host="b7f3a9c2k.example.app", credential=CREDENTIAL, tunnel_token=TOKEN, keys=KEYS, account="ana@example.com")
 
 
 class Service:
@@ -74,7 +73,7 @@ class ConnectTest(UpBase):
             "GET box": [(200, dict(state="starting")), (200, dict(state="online"))],
             "DELETE box": [(200, dict(state="removed"))],
         }
-        self.door = os.path.join(self.ws, INSIDE)
+        self.door = os.path.join(self.state, "connect", NAME)
         os.makedirs(self.door)
         self.sock = socket.socket(socket.AF_UNIX)
         self.addCleanup(self.sock.close)
@@ -87,7 +86,7 @@ class ConnectTest(UpBase):
         c = self.conf(lookup={"stdout": self.box(state)} if box else None)
         none = {"exit": 125, "stderr": "Error: no such container %s\n" % CN}
         c["container"]["rules"].insert(0, {"match": ["inspect", CN], **({"stdout": connector + "\n"} if connector else none)})
-        c["exec"] = {"rules": [{"match": ["test -f"], "exit": code}, {"match": ["box.json"], "stdout": "/home/agent/%s\n" % INSIDE}], "default": {"stdout": "ok\n"}}
+        c["exec"] = {"rules": [{"match": ["test -f"], "exit": code}, {"match": ["box.json"]}], "default": {"stdout": "ok\n"}}
         self.fp.configure(c)
 
     def box(self, state="running"):
@@ -96,7 +95,8 @@ class ConnectTest(UpBase):
         return self._line.replace("running", state, 1)
 
     def connect(self, *args, **env):
-        return self.run_h("connect", *args, env=self.env(SWARMBOX_CONNECT_SERVICE=self.service.url, SWARMBOX_TEST_NAP="0.001", **env))
+        yes = env.pop("answer", "y\n")
+        return subprocess.run([self.helper, "connect", *args], capture_output=True, text=True, input=yes, cwd=self.tmp, timeout=60, env=self.env(SWARMBOX_CONNECT_SERVICE=self.service.url, SWARMBOX_TEST_NAP="0.001", **env))
 
     def runs(self):
         return [c for c in self.subs("run") if CN in c]
@@ -112,6 +112,7 @@ class ConnectTest(UpBase):
         r = self.connect()
         self.assertEqual((r.returncode, r.stderr), (0, ""), r.stdout)
         self.assertIn("https://example.app/connect?code=ABCD-2345", r.stdout)
+        self.assertIn("Confirmed by  ana@example.com", r.stdout)
         self.assertIn("Open it at", r.stdout)
         self.assertEqual(self.service.calls(), ["POST codes", "POST codes/poll", "POST codes/poll", "GET box", "GET box"])
         auth = [a[1] for a in self.service.asked]
@@ -202,12 +203,29 @@ class ConnectTest(UpBase):
                 self.assertFalse(os.path.exists(self.file))
         self.assertEqual(self.runs(), [])
 
-    def test_a_door_that_is_a_link_is_not_given_to_the_connector(self):
-        os.rename(self.door, self.door + "2")
-        os.symlink(self.door + "2", self.door)
-        r = self.connect()
-        self.assertEqual((r.returncode, "plain folder" in r.stderr), (1, True), r.stderr)
-        self.assertEqual(self.runs(), [])
+    def test_an_account_that_is_not_the_persons_gets_nothing(self):
+        for answer in ("n\n", "\n", "", "yep\n"):
+            with self.subTest(answer):
+                self.service.says["POST codes/poll"] = [(200, CONFIRMED)]
+                r = self.connect(answer=answer)
+                self.assertEqual((r.returncode, "nothing was opened" in r.stderr), (1, True), r.stderr)
+                self.assertEqual(self.service.asked[-1][:2], ("DELETE box", "Bearer " + CREDENTIAL))
+        self.assertEqual((self.runs(), [c for c in self.calls() if c[:2] == ["exec", "-i"]], os.path.exists(self.file)), ([], [], False))
+
+    def test_the_folder_of_the_door_is_the_hosts_and_the_box_is_made_with_it(self):
+        flags = self.creation_flags()
+        self.assertEqual(flags[flags.index(self.door + ":/run/swarmbox-connect") - 1], "-v")
+        self.assertFalse(self.door.startswith(self.ws))
+
+    def test_a_file_that_was_changed_to_name_another_service_is_not_followed(self):
+        self.assertEqual(self.connect().returncode, 0)
+        with open(self.file) as f:
+            text = f.read()
+        with open(self.file, "w") as f:
+            f.write(re.sub("SERVICE=.*", "SERVICE=http://evil.example", text))
+        n = len(self.runs())
+        self.assertEqual(self.run_h("up").returncode, 0)
+        self.assertEqual(len(self.runs()), n)
 
     def test_a_container_of_somebody_else_with_the_name_is_left_alone(self):
         for label in ("", "<no value>"):
@@ -230,26 +248,24 @@ class ConnectTest(UpBase):
 
     def test_off(self):
         self.assertEqual(self.connect().returncode, 0)
-        setting = os.path.join(os.path.dirname(self.door), "box.json")
-        open(setting, "w").close()
         self.script(connector="%s|%s|true" % (CN, "a" * 64))
         r = self.connect("--off")
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         self.assertEqual(self.service.asked[-1][:2], ("DELETE box", "Bearer " + CREDENTIAL))
         self.assertIn(["rm", "-f", CN], self.calls())
-        self.assertEqual([os.path.exists(p) for p in (setting, self.file)], [False, False])
+        self.assertTrue(any(c[0] == "exec" and "rm -f" in c[-1] and "box.json" in c[-1] for c in self.calls()))
+        self.assertFalse(os.path.exists(self.file))
         r = self.connect("--off")
         self.assertEqual((r.returncode, "not connected" in r.stdout), (0, True))
 
     def test_off_with_the_service_away_shuts_the_box_now_and_tells_the_account_later(self):
         self.assertEqual(self.connect().returncode, 0)
-        setting = os.path.join(os.path.dirname(self.door), "box.json")
-        open(setting, "w").close()
         self.script(connector="%s|%s|true" % (CN, "a" * 64))
         self.service.says["DELETE box"] = [(500, {})]
         r = self.connect("--off")
         self.assertEqual((r.returncode, "still lists it" in r.stderr), (1, True), r.stderr)
-        self.assertEqual((os.path.exists(setting), os.path.exists(self.file)), (False, True))
+        self.assertIn(["rm", "-f", CN], self.calls())
+        self.assertTrue(os.path.exists(self.file))
         self.script()
         n = len(self.runs())
         self.assertEqual(self.run_h("up").returncode, 0)
@@ -289,7 +305,8 @@ class ConnectTest(UpBase):
             rules = f.read()
         self.assertIn("policy drop", rules)
         self.assertTrue(re.search(r"ip daddr \{ 10\.0\.2\.3 \}.*dport 53 accept", rules))
-        self.assertLess(rules.index("169.254.0.0/16"), rules.index("7844"))
+        self.assertEqual(re.findall(r"dport (\S+)", rules), ["53", "7844", "7844"])
+        self.assertEqual(re.findall(r"ip6? daddr \{ (.*?) \}", rules)[1:], ["198.41.192.0/24, 198.41.200.0/24", "2606:4700:a0::/48, 2606:4700:a8::/48"])
 
 
 if __name__ == "__main__":

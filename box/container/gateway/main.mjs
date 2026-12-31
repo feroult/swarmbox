@@ -105,7 +105,7 @@ await serve({
         follow(core, 'box', () => { learn().catch((err) => log(`the name of the box is not known: ${err.message}`)); routes.read(); },
           (events) => { if (events.some((e) => e.type === 'group.changed' && e.data.group === 'previews')) routes.read(); });
         follow(bots, 'bots');
-        outside = serveConnect({ dir: path.join(state, 'connect'), connect, changed: () => { routes.read(); }, log });
+        outside = serveConnect({ dir: path.join(state, 'connect'), run: env.SWARMBOX_TEST_CONNECT_DIR || '/run/swarmbox-connect', connect, changed: () => { routes.read(); }, log });
       },
       stop() { outside?.stop(); notices.close(); core.close(); bots.close(); door.close(); door.closeAllConnections(); },
       about: () => `${devices.all.size} devices`,

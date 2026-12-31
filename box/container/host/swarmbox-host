@@ -310,6 +310,7 @@ init_paths() {
     CFG_FILE=$CFG_DIR/config
     NOTICES=$STATE_DIR/notices
     WARDEN_DIR=$STATE_DIR/warden/$BOX   # mounted read-only in the box (docs/warden-design.md 4.1)
+    CONNECT_DIR=$STATE_DIR/connect/$BOX   # mounted in the box, which puts the socket of its door there, and in the connector (docs/connect.md)
     check_skew
 }
 
@@ -1550,6 +1551,8 @@ cmd_create_flags() {
     if [ "$_os" != Darwin ]; then   # the warden's folder, read-only: its socket and status.json (docs/warden-design.md 4.1)
         emit -v
         emit "$WARDEN_DIR:/run/swarmbox-host:ro"
+        emit -v   # empty until `swarmbox connect`; always there, so that connecting asks for no reset
+        emit "$CONNECT_DIR:/run/swarmbox-connect"
     fi
     # the host's addon cache (swarmbox addon prefetch), read-only, only when the host has one of its own user: nothing else changes
     addon_cache_dir
@@ -2252,6 +2255,9 @@ create_box() {
     u_wd_dir=; u_wd_top=
     [ -d "$WARDEN_DIR" ] || u_wd_dir=$WARDEN_DIR
     [ -d "${WARDEN_DIR%/*}" ] || u_wd_top=${WARDEN_DIR%/*}
+    u_cx_dir=; u_cx_top=
+    [ -d "$CONNECT_DIR" ] || u_cx_dir=$CONNECT_DIR
+    [ -d "${CONNECT_DIR%/*}" ] || u_cx_top=${CONNECT_DIR%/*}
     warden_dir_ensure
     UP_CIDF=$STATE_DIR/cid.$$
     rm -f "$UP_CIDF"
@@ -2270,6 +2276,8 @@ create_box() {
     UP_CIDF=
     [ -z "$u_wd_dir" ] || rmdir "$u_wd_dir" 2> /dev/null || true
     [ -z "$u_wd_top" ] || rmdir "$u_wd_top" 2> /dev/null || true
+    [ -z "$u_cx_dir" ] || rmdir "$u_cx_dir" 2> /dev/null || true
+    [ -z "$u_cx_top" ] || rmdir "$u_cx_top" 2> /dev/null || true
     warn "could not create the box:"
     show_err "$UP_ERRF"
     port_hint up || die 7 "If a port is in use, change WEB_PORT or PORTS with \`swarmbox config set\`."
@@ -2629,12 +2637,15 @@ connect_paths() {
     CX_FILE=$CFG_DIR/.connect   # a dot: no second box can have that name for its folder
     CX_NAME=$BOX-connect
     CX_SERVICE=${SWARMBOX_CONNECT_SERVICE:-$CONNECT_SERVICE_DEFAULT}
-    case $CX_SERVICE in
-        https://?*) cx_h=${CX_SERVICE#https://} ;;
-        http://127.0.0.1:?*) cx_h=${CX_SERVICE#http://} ;;   # a service being developed on this machine
-        *) cx_h= ;;
+    connect_service "$CX_SERVICE" || die 2 "SWARMBOX_CONNECT_SERVICE is not an address like $CONNECT_SERVICE_DEFAULT."
+}
+connect_service() {
+    case $1 in
+        https://?*) cx_h=${1#https://} ;;
+        http://127.0.0.1:?*) cx_h=${1#http://} ;;   # a service being developed on this machine
+        *) return 1 ;;
     esac
-    case $cx_h in ''|*[!A-Za-z0-9.:-]*) die 2 "SWARMBOX_CONNECT_SERVICE is not an address like $CONNECT_SERVICE_DEFAULT." ;; esac
+    case $cx_h in *[!A-Za-z0-9.:-]*) return 1 ;; esac
 }
 
 # connect_value KEY: the value of KEY in CX_BODY (lines of key=value), into CX_V. What is not printable never gets as far as a terminal or a file.
@@ -2664,9 +2675,9 @@ connect_trouble() {
     fi
 }
 
-# The file of the host: CX_BOX, CX_HOST, CX_CREDENTIAL, CX_TOKEN, CX_KEYS, CX_DOOR (the folder of the socket) and CX_OFF. Returns 1 when there is none that is whole.
+# The file of the host: CX_BOX, CX_HOST, CX_CREDENTIAL, CX_TOKEN, CX_KEYS and CX_OFF. Returns 1 when there is none that is whole.
 connect_load() {
-    CX_BOX='' CX_HOST='' CX_CREDENTIAL='' CX_TOKEN='' CX_KEYS='' CX_DOOR='' CX_OFF='' CX_AT=''
+    CX_BOX='' CX_HOST='' CX_CREDENTIAL='' CX_TOKEN='' CX_KEYS='' CX_OFF='' CX_AT=''
     [ -f "$CX_FILE" ] && [ ! -L "$CX_FILE" ] || return 1
     while IFS= read -r _l || [ -n "$_l" ]; do
         case $_l in
@@ -2676,10 +2687,10 @@ connect_load() {
             CREDENTIAL=*) CX_CREDENTIAL=${_l#*=} ;;
             TUNNEL_TOKEN=*) CX_TOKEN=${_l#*=} ;;
             KEYS=*) CX_KEYS=${_l#*=} ;;
-            DOOR=*) CX_DOOR=${_l#*=} ;;
             OFF=1) CX_OFF=1 ;;
         esac
     done < "$CX_FILE"
+    connect_service "$CX_AT" || return 1
     CX_SERVICE=$CX_AT   # a box stays with the service it was connected to
     connect_whole
 }
@@ -2696,37 +2707,24 @@ connect_save() {
     private_dir "$CFG_DIR" || die 1 "cannot create $CFG_DIR."
     _tmp=$CX_FILE.tmp.$$
     rm -f "$_tmp"
-    if ! { ( umask 077; set -C; printf 'SERVICE=%s\nBOX=%s\nHOST=%s\nCREDENTIAL=%s\nTUNNEL_TOKEN=%s\nKEYS=%s\nDOOR=%s\nOFF=%s\n' "$CX_SERVICE" "$CX_BOX" "$CX_HOST" "$CX_CREDENTIAL" "$CX_TOKEN" "$CX_KEYS" "$CX_DOOR" "$CX_OFF" > "$_tmp" ) \
+    if ! { ( umask 077; set -C; printf 'SERVICE=%s\nBOX=%s\nHOST=%s\nCREDENTIAL=%s\nTUNNEL_TOKEN=%s\nKEYS=%s\nOFF=%s\n' "$CX_SERVICE" "$CX_BOX" "$CX_HOST" "$CX_CREDENTIAL" "$CX_TOKEN" "$CX_KEYS" "$CX_OFF" > "$_tmp" ) \
         && mv -f "$_tmp" "$CX_FILE"; }; then
         rm -f "$_tmp"
         die 1 "cannot write $CX_FILE."
     fi
 }
 
-# The folder is written by the box, and is given to a container of the host: it must be where it says, through no link.
-connect_door_ok() {
-    [ -n "$CX_DOOR" ] && [ -d "$CX_DOOR" ] && [ "$(cd "$CX_DOOR" 2> /dev/null && pwd -P)" = "$CX_DOOR" ] || return 1
-    case $CX_DOOR in *:*|*,*) return 1 ;; esac
-}
-
 # The setting goes into the box through its own shell: the host follows no path inside the workspace to write it.
 connect_tell_box() {
     # shellcheck disable=SC2016  # the box expands it
-    cx_in=$(printf '{"v":1,"service":"%s","box":"%s","host":"%s","credential":"%s","keys":%s}\n' "$CX_SERVICE" "$CX_BOX" "$CX_HOST" "$CX_CREDENTIAL" "$CX_KEYS" \
-        | podman exec -i "$BOX" bash -c '. /usr/local/lib/swarmbox/dirs.sh && umask 077 && d=$SB_STATE_DIR/connect && mkdir -p "$d/run" && cat > "$d/box.json.tmp" && mv -f "$d/box.json.tmp" "$d/box.json" && printf "%s\n" "$d/run"' 2> "$UP_ERRF") || {
+    if ! printf '{"v":1,"service":"%s","box":"%s","host":"%s","credential":"%s","keys":%s}\n' "$CX_SERVICE" "$CX_BOX" "$CX_HOST" "$CX_CREDENTIAL" "$CX_KEYS" \
+        | podman exec -i "$BOX" bash -c '. /usr/local/lib/swarmbox/dirs.sh && umask 077 && d=$SB_STATE_DIR/connect && mkdir -p "$d" && cat > "$d/box.json.tmp" && mv -f "$d/box.json.tmp" "$d/box.json"' > /dev/null 2> "$UP_ERRF"; then
         warn "could not write the setting in the box '$BOX':"
         show_err "$UP_ERRF"
         return 1
-    }
-    case $cx_in in
-        /home/agent/*) ;;
-        *) warn "the box keeps its state outside its workspace; connect needs it there."; return 1 ;;
-    esac
-    cx_ws=$(cd "${BX_WS:-$C_WORKSPACE}" 2> /dev/null && pwd -P) || return 1
-    CX_DOOR=$cx_ws/${cx_in#/home/agent/}
-    connect_door_ok || { warn "$CX_DOOR is not a plain folder of the workspace (a link, or a ':' or ',' in its path); the box was not connected."; return 1; }
+    fi
     cx_i=0
-    while [ ! -S "$CX_DOOR/door.sock" ]; do
+    while [ ! -S "$CONNECT_DIR/door.sock" ]; do
         cx_i=$((cx_i + 1))
         [ "$cx_i" -le 20 ] || { warn "the box did not open its door; look at \`swarmbox status\`."; return 1; }
         nap
@@ -2735,12 +2733,12 @@ connect_tell_box() {
 
 # connect_start: the connector as it should be; one inspect when it already is. Its label says what it was made with, and a connector made otherwise is made again.
 connect_start() {
-    connect_door_ok || { warn "the folder of the box's door is not there any more; run \`swarmbox connect\` again."; return 1; }
+    private_dir "$CONNECT_DIR" || { warn "cannot create $CONNECT_DIR."; return 1; }
     cx_cf=${SWARMBOX_CLOUDFLARED_IMAGE:-$CONNECTOR_IMAGE_DEFAULT}
     valid_image_ref "$cx_cf" || { warn "SWARMBOX_CLOUDFLARED_IMAGE is not an image reference; the box was not connected."; return 1; }
     need_sha256
     cx_img=${BX_IMGID:-$C_IMAGE}   # the very image of the box
-    cx_sum=$(printf '%s\n' 1 "$cx_img" "$cx_cf" "$CX_TOKEN" "$CX_DOOR" | sha256_stdin)
+    cx_sum=$(printf '%s\n' 1 "$cx_img" "$cx_cf" "$CX_TOKEN" "$CONNECT_DIR" | sha256_stdin)
     cx_have=$(podman container inspect --format '{{.Name}}|{{index .Config.Labels "swarmbox.connect"}}|{{.State.Running}}' "$CX_NAME" 2> "$UP_ERRF") || cx_have=
     case $cx_have in
         "$CX_NAME|$cx_sum|true") return 0 ;;
@@ -2751,7 +2749,7 @@ connect_start() {
     podman image exists "$cx_cf" 2> /dev/null || podman pull -q "$cx_cf" > /dev/null 2> "$UP_ERRF" || { warn "could not download $cx_cf:"; show_err "$UP_ERRF"; return 1; }
     # NET_ADMIN is for its own network only, to shut it; the entry gives both up before the connector runs.
     TUNNEL_TOKEN=$CX_TOKEN podman run -d --name "$CX_NAME" --label "swarmbox.connect=$cx_sum" --restart=always --cap-drop=all --cap-add=NET_ADMIN --cap-add=SETPCAP --user=root \
-        -v "$CX_DOOR:/run/connect" --mount "type=image,source=$cx_cf,destination=/cloudflared" -e TUNNEL_TOKEN --entrypoint "$CONNECT_ENTRY" \
+        -v "$CONNECT_DIR:/run/connect" --mount "type=image,source=$cx_cf,destination=/cloudflared" -e TUNNEL_TOKEN --entrypoint "$CONNECT_ENTRY" \
         "$cx_img" /cloudflared/usr/local/bin/cloudflared tunnel --no-autoupdate run > /dev/null 2> "$UP_ERRF" || { warn "could not start the connector '$CX_NAME':"; show_err "$UP_ERRF"; return 1; }
 }
 
@@ -2771,7 +2769,8 @@ connect_forget() {
     case $cx_have in
         "$CX_NAME|"[0-9a-f]*) podman rm -f "$CX_NAME" > /dev/null 2> "$UP_ERRF" || { warn "could not remove the connector '$CX_NAME':"; show_err "$UP_ERRF"; return 1; } ;;
     esac
-    if connect_door_ok; then rm -f "${CX_DOOR%/run}/box.json"; fi
+    # shellcheck disable=SC2016  # the box expands it. A box that is stopped keeps a setting that opens nothing: its credential is no more and no connector is there
+    podman exec "$BOX" bash -c '. /usr/local/lib/swarmbox/dirs.sh && rm -f "$SB_STATE_DIR/connect/box.json"' > /dev/null 2>&1 || :
     rm -f "$CX_FILE"
 }
 
@@ -2832,7 +2831,7 @@ cmd_connect() {
     [ "$BX_FOUND" = 1 ] || die 5 "no box named '$BOX'; run \`swarmbox up\` to create it."
     [ -n "$BX_MANAGED" ] || refuse_foreign
     [ "$BX_STATE" = running ] || die 5 "the box is not running; run \`swarmbox up\` first."
-    podman exec "$BOX" test -f "$CONNECT_DOOR_CODE" -a -x "$CONNECT_ENTRY" 2> /dev/null || die 5 "this box is from a version without connect; run \`swarmbox update\`, then \`swarmbox reset\`."
+    podman exec "$BOX" test -f "$CONNECT_DOOR_CODE" -a -x "$CONNECT_ENTRY" -a -d /run/swarmbox-connect 2> /dev/null || die 5 "this box is from a version without connect; run \`swarmbox update\`, then \`swarmbox reset\`."
 
     cx_new=1
     if connect_load; then
@@ -2884,6 +2883,17 @@ connect_pair() {
     connect_value keys; CX_KEYS=$CX_V
     CX_OFF=
     connect_whole || die 1 "$CX_SERVICE gave an answer that is not one."
+    # whoever saw the code could have confirmed it: until this answer nothing of the box is reachable
+    connect_value account
+    printf '\nConfirmed by  %s\nThat account will be able to do anything in this box. Is it yours? [y/N] ' "${CX_V:-an unknown account}"
+    IFS= read -r cx_yes || cx_yes=
+    case $cx_yes in
+        [Yy]|[Yy][Ee][Ss]) ;;
+        *)
+            connect_ask DELETE box "$CX_CREDENTIAL"
+            printf '\n'
+            die 1 "not connected: nothing was opened." ;;
+    esac
 }
 
 connect_wait() {
@@ -2985,6 +2995,7 @@ WARDEN_TAG_PREFIX=localhost/swarmbox:box-
 warden_dir_ensure() {
     host_connection_wanted || return 0
     if ! { private_dir "$STATE_DIR" && private_dir "${WARDEN_DIR%/*}" && private_dir "$WARDEN_DIR"; }; then die 4 "cannot create $WARDEN_DIR."; fi
+    if ! { private_dir "${CONNECT_DIR%/*}" && private_dir "$CONNECT_DIR"; }; then die 4 "cannot create $CONNECT_DIR."; fi
 }
 
 warden_paths() {

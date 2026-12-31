@@ -39,7 +39,7 @@ const upgrade = (sock, url, headers) => new Promise((resolve, reject) => {
 });
 
 /** The gateway of the kit with the second door before it, a core that answers, and a server on a shared port. */
-async function box(t, { standing = () => ({ standing: ['s1'] }), trade = () => { throw Object.assign(new Error('no'), { refused: true }); } } = {}) {
+async function box(t, { bodyMs, standing = () => ({ standing: ['s1'] }), trade = () => { throw Object.assign(new Error('no'), { refused: true }); } } = {}) {
   const app = { asked: [] };
   const server = http.createServer((req, res) => { app.asked.push({ url: req.url, headers: req.headers }); res.setHeader('set-cookie', 'mine=1'); res.end('the app'); });
   server.on('upgrade', (req, socket) => { app.asked.push({ url: req.url, headers: req.headers }); socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'); });
@@ -48,7 +48,7 @@ async function box(t, { standing = () => ({ standing: ['s1'] }), trade = () => {
   const port = server.address().port;
   const w = await world(t, { state: { ports: [{ port, name: 'site' }], hosts: [HOST], flat: [HOST] } });
   Object.assign(w, { app, core: await neighbour(t, w.sockets.box), calls: [], standing, trade, shared: `${port}-${HOST}` });
-  w.connect = createConnect({ door: w.door, now: w.now, log: (l) => w.lines.push(l), ask: async (s, call, body) => { w.calls.push({ call, body }); return call === 'sessions/check' ? w.standing(body) : w.trade(body); } });
+  w.connect = createConnect({ door: w.door, now: w.now, ...(bodyMs ? { bodyMs } : {}), log: (l) => w.lines.push(l), ask: async (s, call, body) => { w.calls.push({ call, body }); return call === 'sessions/check' ? w.standing(body) : w.trade(body); } });
   assert.equal(w.connect.set(setting()), true);
   w.sock = path.join(w.dir, 'door.sock');
   await new Promise((ok) => { w.connect.server.listen(w.sock, ok); });
@@ -214,6 +214,42 @@ test('the check says that the box is up, and opens nothing else', async (t) => {
   assert.equal((await send(w.sock, 'GET', '/__swarmbox/ready', { headers: { 'x-swarmbox-host': HOST } })).status, 401);
 });
 
+test('an upgrade that the server behind did not accept ends there: the next request on the connection reaches nobody', async (t) => {
+  const w = await box(t);
+  const got = [];
+  const plain = http.createServer((req, res) => { got.push(req.headers); res.end('not a socket'); });
+  await new Promise((ok) => { plain.listen(0, '127.0.0.1', ok); });
+  t.after(() => { plain.close(); plain.closeAllConnections(); });
+  const port = plain.address().port;
+  w.state.ports.push({ port, name: null });
+  const host = `${port}-${HOST}`;
+  const u = await upgrade(w.sock, '/', w.as({ host }));
+  assert.equal(u.status, 200);
+  assert.match(u.text, /connection: close/i);
+  u.socket.write(`GET /box/v1/sessions HTTP/1.1\r\nHost: x\r\nX-SwarmBox-Host: ${HOST}\r\nCookie: ${w.as().cookie}\r\n\r\n`);
+  await until(() => u.closed, 'the connection to end');
+  assert.equal(got.length, 1);
+  assert.equal(JSON.stringify(got).includes(COOKIE), false);
+});
+
+test('before the previews are known, a preview is not taken for the Studio', async (t) => {
+  const w = await box(t);
+  w.state.flat.length = 0; // as while the core does not answer: this host is of no preview domain
+  w.state.hosts.length = 0;
+  for (const url of ['/', '/box/v1/sessions', '/device/box/v1/sessions']) assert.equal((await w.get(url, { host: PREVIEW })).status, 503, url);
+  assert.equal((await upgrade(w.sock, '/box/v1/listen', w.as({ host: PREVIEW }))).status, 503);
+  assert.equal(w.core.asked.length, 0);
+});
+
+test('a ticket that never ends is not waited for, and few are read at once', async (t) => {
+  const w = await box(t, { bodyMs: 100 });
+  const slow = () => { const u = { closed: false, text: '' }; u.socket = net.connect(w.sock, () => u.socket.write(`POST /__swarmbox/connect HTTP/1.1\r\nHost: x\r\nX-SwarmBox-Host: ${HOST}\r\nOrigin: ${SERVICE}\r\nContent-Length: 100\r\n\r\nticket=`)); u.socket.on('data', (d) => { u.text += d; }).on('close', () => { u.closed = true; }).on('error', () => {}); return u; };
+  const all = Array.from({ length: 21 }, slow);
+  await until(() => all.some((u) => u.text.includes(' 503 ')), 'one too many to be told');
+  await until(() => all.filter((u) => u.closed).length >= 20, 'the slow ones to be cut');
+  assert.equal((await send(w.sock, 'POST', '/__swarmbox/connect', { headers: { 'x-swarmbox-host': HOST, origin: SERVICE }, body: 'ticket=x' })).status, 403, 'and there is room again');
+});
+
 test('half a setting is none', () => {
   assert.equal(settingOf(setting()).host, HOST);
   const secret = { keys: [{ ...pair.privateKey.export({ format: 'jwk' }), kid: 'k1' }] };
@@ -224,9 +260,11 @@ test('the socket is there while the setting is', async (t) => {
   const dir = tempDir(t, 'sbg-');
   let changes = 0;
   const connect = createConnect({ door: http.createServer(), ask: async () => ({ standing: [] }) });
-  const s = serveConnect({ dir, connect, changed: () => { changes += 1; }, everyMs: 1e6 });
+  const run = path.join(dir, 'run');
+  fs.mkdirSync(run);
+  const s = serveConnect({ dir, run, connect, changed: () => { changes += 1; }, everyMs: 1e6 });
   t.after(() => s.stop());
-  const sock = path.join(dir, 'run', 'door.sock');
+  const sock = path.join(run, 'door.sock');
   assert.equal(fs.existsSync(sock), false);
   fs.writeFileSync(path.join(dir, 'box.json'), JSON.stringify(setting()));
   s.look();

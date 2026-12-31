@@ -17,6 +17,7 @@ const TICKET = '/__swarmbox/connect';
 const READY = '/__swarmbox/ready';
 const ISSUER = 'swarmbox-connect';
 const MOST_BODY = 8192;
+const MOST_ENTERING = 20; // bodies read at once from who has no session yet
 const BOX_ID = /^b[a-z0-9]{8}$/;
 
 /** What `swarmbox connect` left, or null when it is not whole: half a setting opens nothing. */
@@ -65,8 +66,9 @@ export const pathIn = (p) => (typeof p === 'string' && p.length < 2000 && /^\/(?
  * `door`: the server of the port, which is given what may pass. `ask(setting, call, body)`: the service. A session is asked about again when what is known
  * of it is older than `freshMs`; with the service silent, one that stood keeps standing for `silentMs`, and it is asked again after `againMs`.
  */
-export function createConnect({ door, ask = askService, now = Date.now, freshMs = 30000, silentMs = 300000, againMs = 10000, log = () => {} }) {
+export function createConnect({ door, ask = askService, now = Date.now, freshMs = 30000, silentMs = 300000, againMs = 10000, bodyMs = 10000, log = () => {} }) {
   let setting = null;
+  let entering = 0;
   let asking = null;
   let after = null;
   let failedAt = -Infinity;
@@ -136,14 +138,20 @@ export function createConnect({ door, ask = askService, now = Date.now, freshMs 
     delete h[HOST];
     h.host = host;
     h['x-forwarded-proto'] = 'https';
+    req.previewOnly = host !== setting.host; // while the previews are not known yet, such a host would be taken for the Studio's
   }
 
   const say = (res, status, title, words) => sendPage(res, status, title, words);
   async function enter(req, res, host) {
     if (req.headers.origin !== setting.service) return say(res, 403, 'Not from here', 'Open this box from your account.');
+    if (entering >= MOST_ENTERING) return say(res, 503, 'Too many at once', 'Try again in a moment.');
     let size = 0;
     const parts = [];
-    for await (const d of req) { size += d.length; if (size > MOST_BODY) return say(res, 413, 'Too much', 'That is not a ticket.'); parts.push(d); }
+    entering += 1;
+    const late = setTimeout(() => req.destroy(), bodyMs);
+    try {
+      for await (const d of req) { size += d.length; if (size > MOST_BODY) return say(res, 413, 'Too much', 'That is not a ticket.'); parts.push(d); }
+    } catch (_) { return res.destroy(); } finally { clearTimeout(late); entering -= 1; }
     const form = new URLSearchParams(Buffer.concat(parts).toString('utf8'));
     let o;
     try { o = await ask(setting, 'sessions/trade', { ticket: form.get('ticket') || '', host }); } catch (err) {
@@ -216,12 +224,11 @@ export async function askService({ service, credential }, call, body) {
 }
 
 /**
- * Follows `<dir>/box.json` and keeps `<dir>/run/door.sock` open while it is there. The socket is in a folder of its own: that folder, and not the
- * credential beside it, is what the host gives to the connector.
+ * Follows `<dir>/box.json` and keeps `<run>/door.sock` open while it is there. `run` is a folder of the host's, mounted here and in the connector: neither can
+ * put another in its place. A box made without it has no door.
  */
-export function serveConnect({ dir, connect, changed = () => {}, log = () => {}, everyMs = 2000, tickMs = 30000 }) {
+export function serveConnect({ dir, run, connect, changed = () => {}, log = () => {}, everyMs = 2000, tickMs = 30000 }) {
   const file = path.join(dir, 'box.json');
-  const run = path.join(dir, 'run');
   const sock = path.join(run, 'door.sock');
   let seen = null;
   let listening = false;
@@ -234,8 +241,8 @@ export function serveConnect({ dir, connect, changed = () => {}, log = () => {},
     try { o = JSON.parse(now); } catch (_) {}
     const on = connect.set(o);
     if (now && !on) log('connect: box.json is not whole; nobody is let in');
-    if (on && !listening) {
-      fs.mkdirSync(run, { recursive: true, mode: 0o700 });
+    if (on && !listening && !fs.existsSync(run)) log(`connect: this box was made without ${run}; it needs a reset`);
+    else if (on && !listening) {
       fs.rmSync(sock, { force: true });
       connect.server.listen(sock, () => { fs.chmodSync(sock, 0o600); log(`connect: open for ${connect.host()}`); });
       listening = true;
