@@ -20,7 +20,8 @@ a browser ─> <id>.swarmbox.app            ─> the service ─> a tunnel ─> 
 ```
 
 - **The service** knows your account, your boxes and who is signed in. What you see passes through it and through Cloudflare, which carries the tunnel,
-  encrypted on each part of the way but not from end to end. It keeps none of it.
+  encrypted on each part of the way but not from end to end. It keeps none of it. It is also what says who you are, so you trust it with your box: whoever
+  controlled it could open one.
 - **The connector** is a container on the host, `<box>-connect`. It starts with the box, and again by itself.
 - **The box's door** is a socket at `<state>/connect/run/door.sock`, not a port ([gateway.md](gateway.md)).
 

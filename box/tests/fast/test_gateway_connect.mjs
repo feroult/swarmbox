@@ -112,6 +112,7 @@ test('who is let in reaches the Studio and the previews, and the login stays at 
   const cross = await send(w.sock, 'POST', '/box/v1/jobs', { headers: { ...w.as(), origin: `https://${w.shared}` }, body: '{}' });
   assert.equal(cross.status, 403, 'a preview does not speak for the Studio');
   assert.equal((await send(w.sock, 'POST', '/box/v1/jobs', { headers: { ...w.as(), origin: `https://${HOST}` }, body: '{}' })).status, 200);
+  assert.equal((await upgrade(w.sock, '/box/v1/listen', { ...w.as(), Origin: `https://${w.shared}` })).status, 403, 'nor joins its sockets: the browser sends the cookie along');
 });
 
 test('a ticket is traded once, by the page of the service only, and the way on stays in the box', async (t) => {

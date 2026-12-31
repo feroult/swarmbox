@@ -2666,7 +2666,7 @@ connect_trouble() {
 
 # The file of the host: CX_BOX, CX_HOST, CX_CREDENTIAL, CX_TOKEN, CX_KEYS, CX_DOOR (the folder of the socket) and CX_OFF. Returns 1 when there is none that is whole.
 connect_load() {
-    CX_BOX= CX_HOST= CX_CREDENTIAL= CX_TOKEN= CX_KEYS= CX_DOOR= CX_OFF= CX_AT=
+    CX_BOX='' CX_HOST='' CX_CREDENTIAL='' CX_TOKEN='' CX_KEYS='' CX_DOOR='' CX_OFF='' CX_AT=''
     [ -f "$CX_FILE" ] && [ ! -L "$CX_FILE" ] || return 1
     while IFS= read -r _l || [ -n "$_l" ]; do
         case $_l in
@@ -2696,8 +2696,11 @@ connect_save() {
     private_dir "$CFG_DIR" || die 1 "cannot create $CFG_DIR."
     _tmp=$CX_FILE.tmp.$$
     rm -f "$_tmp"
-    ( umask 077; set -C; printf 'SERVICE=%s\nBOX=%s\nHOST=%s\nCREDENTIAL=%s\nTUNNEL_TOKEN=%s\nKEYS=%s\nDOOR=%s\nOFF=%s\n' "$CX_SERVICE" "$CX_BOX" "$CX_HOST" "$CX_CREDENTIAL" "$CX_TOKEN" "$CX_KEYS" "$CX_DOOR" "$CX_OFF" > "$_tmp" ) \
-        && mv -f "$_tmp" "$CX_FILE" || { rm -f "$_tmp"; die 1 "cannot write $CX_FILE."; }
+    if ! { ( umask 077; set -C; printf 'SERVICE=%s\nBOX=%s\nHOST=%s\nCREDENTIAL=%s\nTUNNEL_TOKEN=%s\nKEYS=%s\nDOOR=%s\nOFF=%s\n' "$CX_SERVICE" "$CX_BOX" "$CX_HOST" "$CX_CREDENTIAL" "$CX_TOKEN" "$CX_KEYS" "$CX_DOOR" "$CX_OFF" > "$_tmp" ) \
+        && mv -f "$_tmp" "$CX_FILE"; }; then
+        rm -f "$_tmp"
+        die 1 "cannot write $CX_FILE."
+    fi
 }
 
 # The folder is written by the box, and is given to a container of the host: it must be where it says, through no link.
@@ -2772,6 +2775,7 @@ connect_forget() {
     rm -f "$CX_FILE"
 }
 
+# shellcheck disable=SC2016  # the backticks in the messages are literal
 connect_status() {
     if ! connect_load || [ -n "$CX_OFF" ]; then
         printf 'not connected: run `swarmbox connect`\n'
@@ -2844,7 +2848,7 @@ cmd_connect() {
     [ "$cx_new" = 0 ] || connect_pair
     acquire_lock
     find_box
-    [ "$BX_FOUND" = 1 ] && [ "$BX_STATE" = running ] || die 5 "the box stopped meanwhile; run \`swarmbox up\`, then \`swarmbox connect\`."
+    [ "$BX_FOUND.$BX_STATE" = 1.running ] || die 5 "the box stopped meanwhile; run \`swarmbox up\`, then \`swarmbox connect\`."
     [ "$cx_new" = 0 ] || connect_save   # before anything can fail: the box is in the account, and `--off` must be able to take it out
     connect_tell_box || exit 1
     connect_save
