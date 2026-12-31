@@ -2062,7 +2062,7 @@ function panelAction(sysop, panel) {
   if (panel.action !== 'settings' && panel.action !== 'connect' && !(panel.action === 'log' && sysop.log)) return null;
   const cta = document.createElement('button');
   cta.type = 'button';
-  cta.className = 'sysop-offline-cta';
+  cta.className = 'sbtn-primary sysop-offline-cta';
   cta.dataset.focus = 'cta';
   if (panel.action === 'connect') {
     cta.textContent = t('sysop.connect_cta');
@@ -2138,7 +2138,7 @@ export function renderSysopEmpty(sysop, panel = sysopPanelState(sysop, null)) {
     box.appendChild(pol);
   }
   const sugg = document.createElement('div');
-  sugg.className = 'sysop-suggest';
+  sugg.className = 'win-card';
   for (const [i, text] of SYSOP_SUGGESTIONS.entries()) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -2157,7 +2157,13 @@ export function renderSysopEmpty(sysop, panel = sysopPanelState(sysop, null)) {
     });
     sugg.appendChild(b);
   }
-  box.appendChild(sugg);
+  const group = document.createElement('section');
+  group.className = 'sysop-suggest';
+  const about = document.createElement('h3');
+  about.className = 'win-group-title';
+  about.textContent = t('sysop.empty_try');
+  group.append(about, sugg);
+  box.appendChild(group);
   return box;
 }
 

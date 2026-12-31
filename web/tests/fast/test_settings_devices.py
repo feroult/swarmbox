@@ -56,7 +56,7 @@ await open();
 byId(`device-remove-${D}`).click();   // the stub's clock runs fast: the second press comes before the button forgets
 const first = [done.length, byId(`device-remove-${D}`).textContent];
 await press(`device-remove-${D}`);
-console.log(JSON.stringify({ first, done, none: byId('devices-none').textContent }));
+console.log(JSON.stringify({ first, done, none: byId('devices-none').all().map((e) => e.textContent).join(' ') }));
 """)
         self.assertEqual(got["first"], [0, "Remove it?"])
         self.assertEqual(got["done"], [["POST", "/gateway/v1/devices/dev_0123456789/actions", {"action": "revoke"}]])

@@ -14,6 +14,9 @@ import { botLogin, panelNow } from './bot-ask.js';
 import { state, actions } from './state.js';
 import { t, errorText } from './i18n.js';
 import { openDialog, closeDialog, isDialogOpen } from './dialog-focus.js';
+import { el } from './dom.js';
+import { makeEscClose } from './ui-chrome.js';
+import { makeWindow, setWindow, winButton, winLead, winStep, winVeil } from './window.js';
 
 const ACTIVE = new Set(['starting', 'waiting', 'checking']);
 // a code of the provider's form (letters, digits, - and _, then # and its state): pasted whole, it is sent at once
@@ -34,45 +37,26 @@ async function post(body) {
   }
 }
 
-function h(tag, attrs = {}, kids = []) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k === 'text') e.textContent = v;
-    else if (k === 'class') e.className = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2).toLowerCase(), v);
-    else e.setAttribute(k, v === true ? '' : String(v));
-  }
-  for (const c of [].concat(kids)) if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
-  return e;
-}
-
 function build() {
-  const title = h('h2', { class: 'sconn-title', id: 'sconn-title', text: t('sysop.connect_title') });
-  const close = h('button', { type: 'button', class: 'sconn-x', 'aria-label': t('sysop.connect_close'), 'data-act': 'close', text: '×' });
-  close.addEventListener('click', () => closeSysopConnect());
-  const lead = h('p', { class: 'sconn-lead', text: t('sysop.connect_lead') });
+  const close = makeEscClose(() => closeSysopConnect());
+  close.dataset.act = 'close';
 
   // step 1: the link
-  const open = h('a', { class: 'sconn-open', target: '_blank', rel: 'noopener noreferrer', 'data-act': 'open' });
+  const open = el('a', { class: 'sbtn-primary win-link', target: '_blank', rel: 'noopener noreferrer', 'data-act': 'open' });
   open.addEventListener('click', (e) => {
     if (open.getAttribute('aria-disabled') === 'true') { e.preventDefault(); return; }
     // the user comes back to paste: the code field is where they land
     setTimeout(() => { if (!ui.code.disabled) ui.code.focus({ preventScroll: true }); }, 0);
   });
-  const step1 = h('li', { class: 'sconn-step', 'data-step': '1' }, [
-    h('span', { class: 'sconn-num', 'aria-hidden': 'true', text: '1' }),
-    h('div', { class: 'sconn-step-body' }, [h('div', { class: 'sconn-step-title', text: t('sysop.connect_step_open') }), open]),
-  ]);
 
   // step 2: the code
-  const code = h('input', {
-    class: 'sconn-code', id: 'sconn-code', type: 'text', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off',
+  const code = el('input', {
+    class: 's-input wide win-code', id: 'sconn-code', type: 'text', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off',
     spellcheck: 'false', inputmode: 'text', enterkeyhint: 'go', placeholder: t('sysop.connect_code_placeholder'),
     'aria-describedby': 'sconn-status',
   });
-  const submit = h('button', { type: 'submit', class: 'sconn-submit', 'data-act': 'submit' });
-  const form = h('form', { class: 'sconn-form', novalidate: true }, [code, submit]);
+  const submit = winButton('', { type: 'submit', form: 'sconn-form', 'data-act': 'submit' });
+  const form = el('form', { id: 'sconn-form', novalidate: '' }, [code]);
   form.addEventListener('submit', (e) => { e.preventDefault(); sendCode(); });
   code.addEventListener('input', () => { localError = ''; paint(); });
   code.addEventListener('paste', (e) => {
@@ -84,37 +68,19 @@ function build() {
     paint();
     if (WHOLE_CODE.test(clean)) sendCode();
   });
-  const step2 = h('li', { class: 'sconn-step', 'data-step': '2' }, [
-    h('span', { class: 'sconn-num', 'aria-hidden': 'true', text: '2' }),
-    h('div', { class: 'sconn-step-body' }, [
-      h('label', { class: 'sconn-step-title', for: 'sconn-code', text: t('sysop.connect_step_code') }),
-      form,
-    ]),
+  const steps = el('ol', { class: 'win-card' }, [
+    winStep('1', t('sysop.connect_step_open'), { control: open }),
+    winStep('2', el('label', { for: 'sconn-code', text: t('sysop.connect_step_code') }), { field: form }),
   ]);
-  const steps = h('ol', { class: 'sconn-steps' }, [step1, step2]);
-  const status = h('p', { class: 'sconn-status', id: 'sconn-status', role: 'status', 'aria-live': 'polite' });
-  const note = h('p', { class: 'sconn-note', text: t('sysop.connect_note') });
+  const status = el('p', { class: 'win-error', id: 'sconn-status', role: 'status', 'aria-live': 'polite' });
+  const note = el('p', { class: 'win-note', text: t('sysop.connect_note') });
 
   // the end: connected, or why not and the way on
-  const endMark = h('div', { class: 'sconn-end-mark', 'aria-hidden': 'true' });
-  const endTitle = h('div', { class: 'sconn-end-title' });
-  const endBody = h('p', { class: 'sconn-end-body' });
-  const primary = h('button', { type: 'button', class: 'sconn-primary', 'data-act': 'primary' });
-  const secondary = h('button', { type: 'button', class: 'sconn-secondary', 'data-act': 'secondary' });
-  const end = h('div', { class: 'sconn-end', role: 'alert' }, [endMark, endTitle, endBody, h('div', { class: 'sconn-end-actions' }, [primary, secondary])]);
-
-  const card = h('div', { class: 'sconn-card' }, [
-    h('div', { class: 'sconn-head' }, [title, close]),
-    h('div', { class: 'sconn-main' }, [lead, steps, status, note]),
-    end,
-  ]);
-  root = h('div', { class: 'sconn-backdrop', id: 'sysop-connect', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sconn-title' }, [card]);
-  root.addEventListener('mousedown', (e) => { if (e.target === root) closeSysopConnect(); });
-  root.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSysopConnect(); }
-  });
-  document.body.appendChild(root);
-  ui = { card, open, code, submit, status, steps, step1, step2, main: card.querySelector('.sconn-main'), end, endMark, endTitle, endBody, primary, secondary, note };
+  const primary = winButton('', { kind: 'primary', 'data-act': 'primary' });
+  const secondary = winButton('', { kind: 'quiet', 'data-act': 'secondary' });
+  const win = makeWindow({ icon: 'key', title: t('sysop.connect_title'), sub: t('sysop.connect_lead'), aside: close, body: [steps, status, note], actions: [secondary, primary, submit] });
+  root = winVeil(win, 'sysop-connect', () => closeSysopConnect());
+  ui = { win, open, code, submit, status, main: win.querySelector('.win-body'), words: win.querySelector('.win-words'), primary, secondary };
   closeDialog(root);
 }
 
@@ -143,9 +109,15 @@ function paint() {
   root.dataset.view = view;
   root.dataset.state = st || '';
   ui.main.hidden = view !== 'steps';
-  ui.end.hidden = view === 'steps';
+  ui.submit.hidden = view !== 'steps';
+  // an end is told at once
+  if (view === 'steps') ui.words.removeAttribute('role');
+  else ui.words.setAttribute('role', 'alert');
 
   if (view === 'steps') {
+    setWindow(ui.win, { icon: 'key', tone: '', title: t('sysop.connect_title'), sub: t('sysop.connect_lead') });
+    ui.primary.hidden = true;
+    ui.secondary.hidden = true;
     const url = s && s.url ? s.url : '';
     if (url) {
       ui.open.href = url;
@@ -156,24 +128,22 @@ function paint() {
       ui.open.setAttribute('aria-disabled', 'true');
       ui.open.textContent = t('sysop.connect_preparing');
     }
-    ui.open.dataset.ready = url ? '1' : '0';
     const checking = st === 'checking';
     ui.code.disabled = !url && !checking;
     ui.code.readOnly = checking;
     ui.submit.disabled = checking || busy || !url || !ui.code.value.trim();
+    // the link leads until there is a code to send
+    if (ui.code.value.trim()) winLead(ui.submit, ui.open); else winLead(ui.open, ui.submit);
     ui.submit.dataset.busy = checking || (busy && url) ? '1' : '0';
     ui.submit.textContent = checking || (busy && url) ? t('sysop.connect_checking') : t('sysop.connect_submit');
-    ui.step1.dataset.done = url ? '1' : '0';
     // read aloud as it changes; on screen only an error (the buttons already say the rest)
     ui.status.textContent = localError ? localError : checking ? t('sysop.connect_checking') : !url ? t('sysop.connect_preparing') : '';
-    ui.status.dataset.error = localError ? '1' : '0';
-    ui.status.dataset.sr = localError ? '0' : '1';
+    ui.status.classList.toggle('sr-only', !localError);
     return;
   }
   if (view === 'done') {
-    ui.end.dataset.kind = 'done';
-    ui.endTitle.textContent = t('sysop.connect_done_title');
-    ui.endBody.textContent = t('sysop.connect_done_body');
+    setWindow(ui.win, { icon: 'check', tone: 'ok', title: t('sysop.connect_done_title'), sub: t('sysop.connect_done_body') });
+    ui.primary.hidden = false;
     if (retry && retry.prompt) {
       const short = retry.prompt.length > 28 ? `${retry.prompt.slice(0, 27).trimEnd()}…` : retry.prompt;
       ui.primary.textContent = t('sysop.connect_retry_last', { text: short });
@@ -185,10 +155,8 @@ function paint() {
     }
     return;
   }
-  ui.end.dataset.kind = 'failed';
   const code = s ? s.error : '';
-  ui.endTitle.textContent = t('sysop.connect_failed_title');
-  ui.endBody.textContent = s ? errWords(code) : (localError || t('sysop.connect_err_network'));
+  setWindow(ui.win, { icon: 'alert', tone: 'warn', title: t('sysop.connect_failed_title'), sub: s ? errWords(code) : (localError || t('sysop.connect_err_network')) });
   const fixable = code !== 'no_program' && code !== 'not_supported';
   ui.primary.textContent = t('sysop.connect_again');
   ui.primary.hidden = !fixable;
@@ -200,7 +168,7 @@ function focusForView() {
   if (!ui) return;
   if (view === 'steps') {
     const target = lastSession && lastSession.url ? ui.open : ui.code;
-    (target.getAttribute('aria-disabled') === 'true' || target.disabled ? ui.card.querySelector('[data-act="close"]') : target).focus({ preventScroll: true });
+    (target.getAttribute('aria-disabled') === 'true' || target.disabled ? ui.win.querySelector('[data-act="close"]') : target).focus({ preventScroll: true });
   } else {
     (ui.primary.hidden ? ui.secondary : ui.primary).focus({ preventScroll: true });
   }

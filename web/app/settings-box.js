@@ -1,6 +1,6 @@
-// Settings > System > Box (box/docs/warden-design.md): the version the box runs and where it came from, whether a newer release is out
+// Settings > System, its first two groups (box/docs/warden-design.md): the version the box runs and where it came from, whether a newer release is out
 // (and what it brings), what is pending, and update, restart, recreate (reset), rebuild from a checkout in the box and back to the
-// release, through the host's warden (the core's group `box`). One primary button fits the moment;
+// release, through the host's warden (the core's group `box`): the version in one card, the restart in the other. One primary button fits the moment;
 // the others are in the ⋯ menu, each with a line that says what it does. An action that takes the box down ends the Web Studio too:
 // the connection card says it restarts, the page asks for the box with a backoff, and reloads when it is another run of it (`run`). Without
 // the warden, the card says what to run on the host.
@@ -13,6 +13,7 @@ import { kindOf, lineOf, problemOf, readJob, runningJobs, startJob } from './job
 import {
   copyTextWithFeedback, el, flashSettingsFeedback, makeGroup, makeSettingRow, makeSkeleton, makeSwitch, renderSettingsBody,
 } from './settings.js';
+import { makeOutcome, makeUnread, withCode } from './settings-parts.js';
 import { applyBoxUpdate, updateShown } from './box-update.js';
 import { scrollWithin } from './ui-chrome.js';
 
@@ -25,6 +26,8 @@ const rerender = () => { if (shown()) renderSettingsBody(); };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let armed = null;   // { key, timer }: the first press arms an action that ends the sessions, the second runs it
 const PROGRESS_ID = 'box-progress';
+// Which of the two cards the last action belongs to: the version's (a check, an update) or the restart's. What it does and how it ended show there.
+let ofVersion = true;
 // what a person reads of a progress line: the warden's words without its phase ("load: downloading…" says "downloading…")
 const progressText = () => (state.boxProgress || '').replace(/^(?:accepted|load|switch|done)(?: \d+%)?: /, '') || t('settings.working');
 // a new progress line changes only its own text (and the bar): the form around it, and the field being typed in, stay as they are
@@ -59,6 +62,7 @@ const wardenRunning = (data) => Boolean(data.status && data.status.job && WARDEN
 
 async function followWarden(job) {
   state.boxBusy = { verb: job.verb || 'restart', warden: true };
+  ofVersion = job.verb === 'update';
   state.boxMessage = null;
   const start = Date.now();
   let cur = job;
@@ -118,6 +122,7 @@ async function waitForBox(run) {
 export async function followBoxJob(job) {
   const run = (state.box && state.box.run) || '';
   const action = kindOf(job)[1];
+  ofVersion = action === 'update';
   state.boxBusy = { verb: action };
   state.boxProgress = lineOf(job);
   state.boxMessage = null;
@@ -172,6 +177,7 @@ function unchangedText(verb, said) {
 async function boxAction(verb, body = {}) {
   if (state.boxBusy) return;
   if (armed) { clearTimeout(armed.timer); armed = null; }
+  ofVersion = verb === 'update';
   state.boxBusy = { verb };
   state.boxMenuOpen = false;
   state.boxMessage = null;
@@ -208,16 +214,22 @@ function wardenOn(data) {
   return Boolean(data.socket) && data.reachable !== false && (!st.warden || st.warden === 'on');
 }
 
+// A command of the host, with its copy
+function hostCommand(cmd) {
+  return el('div', { class: 'box-cmd' }, [
+    el('pre', { class: 'code-box', text: cmd }),
+    el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.box_copy'), onClick: (e) => copyTextWithFeedback(cmd, e.currentTarget, t('settings.box_copy')) }),
+  ]);
+}
+
 function hostHelp(data) {
   const st = data.status || {};
-  const cmd = 'swarmbox restart';
-  const copy = el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.box_copy'), onClick: (e) => copyTextWithFeedback(cmd, e.currentTarget, t('settings.box_copy')) });
   return el('div', { class: 's-row s-row-col' }, [
-    el('div', { class: 's-row-title', text: t('settings.box_from_host') }),
-    el('div', { class: 's-row-desc' }, richText(st.warden === 'unsupported'
-      ? t('settings.box_unsupported', { reason: st.reason || '' })
-      : t('settings.box_enable_hint'))),
-    el('div', { class: 'addon-actions' }, [el('pre', { class: 'code-box', text: cmd }), copy]),
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', text: t('settings.box_from_host') }),
+      el('div', { class: 's-row-desc' }, withCode(st.warden === 'unsupported' ? t('settings.box_unsupported', { reason: st.reason || '' }) : t('settings.box_enable_hint'))),
+    ]),
+    hostCommand('swarmbox restart'),
   ]);
 }
 
@@ -233,7 +245,10 @@ function renderFrom() {
   });
   const armedFrom = isArmed('from');
   return el('div', { class: 's-row s-row-col' }, [
-    el('div', { class: 's-row-desc', text: t('settings.box_from_desc') }),
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', text: t('settings.box_from_title') }),
+      el('div', { class: 's-row-desc' }, withCode(t('settings.box_from_desc'))),
+    ]),
     el('div', { class: 's-search-bar' }, [
       input,
       el('button', {
@@ -247,12 +262,8 @@ function renderFrom() {
 
 // ------------------------------------------------------------------------------------------------ the version and the update
 
-// `code` spans of a changelog line become <code>; the rest stays text (never HTML). The line starts with a capital: the changelog's
-// own "Added: the …" loses its kind word to the label beside it
-function richText(text) {
-  const s = String(text || '');
-  return (/^[a-z]/.test(s) ? s[0].toUpperCase() + s.slice(1) : s).split('`').map((part, i) => (i % 2 ? el('code', { text: part }) : part)).filter((p) => p !== '');
-}
+// A changelog line starts with a capital: the changelog's own "Added: the …" loses its kind word to the label beside it
+const noteText = (text) => withCode(String(text || '').replace(/^[a-z]/, (c) => c.toUpperCase()));
 
 // The image reference, short: the digest's first 12 characters, else the tag
 function shortRef(ref) {
@@ -265,6 +276,7 @@ function shortRef(ref) {
 async function checkNow() {
   if (state.boxChecking) return;
   state.boxChecking = true;
+  ofVersion = true;
   rerender();
   try {
     const { result: data } = await actGroup('box', 'check', '', {}, { fallback: t('settings.box_failed') });
@@ -289,6 +301,7 @@ async function checkNow() {
 }
 
 async function setUpdatePrefs(change, notify = false) {
+  ofVersion = true;
   try {
     const { result: data } = await actGroup('box', 'updates', '', change, { fallback: t('settings.save_failed') });
     applyBoxUpdate(data);
@@ -383,7 +396,7 @@ function renderNotes(up) {
   return el('div', { class: 'box-notes' }, [
     el('ul', { class: 'box-notes-list' }, shown.map((it) => el('li', { 'data-kind': it.kind }, [
       el('span', { class: 'box-note-kind', text: kindWord(it.kind) }),
-      el('span', { class: 'box-note-text' }, richText(it.text)),
+      el('span', { class: 'box-note-text' }, noteText(it.text)),
     ]))),
     rest > 0 || open ? el('button', {
       id: 'box-notes-more', type: 'button', class: 'box-link', 'aria-expanded': open ? 'true' : 'false',
@@ -419,7 +432,6 @@ function renderUpdate(data, up, on) {
   const actions = failed ? [skip, update] : [update];
   if (up.notes_url) actions.push(el('a', { class: 'box-link', href: up.notes_url, target: '_blank', rel: 'noopener', text: t('settings.box_update_notes') }));
   if (!failed) actions.push(skip);
-  const cmd = 'swarmbox update --latest && swarmbox reset';
   return el('div', { class: `s-row s-row-col box-update${failed ? ' is-failed' : ''}`, role: 'region', 'aria-label': t('settings.box_update_title', { version: up.latest }) }, [
     el('div', { class: 's-row-title' }, [
       el('span', { class: 'box-update-ver', text: t('settings.box_update_title', { version: up.latest }) }),
@@ -429,10 +441,7 @@ function renderUpdate(data, up, on) {
     meta ? el('div', { class: 's-row-desc', text: meta }) : null,
     renderNotes(up),
     on ? null : el('div', { class: 's-row-desc', text: t('settings.box_update_host') }),
-    on ? null : el('div', { class: 'addon-actions box-update-cmd' }, [
-      el('pre', { class: 'code-box', text: cmd }),
-      el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.box_copy'), onClick: (e) => copyTextWithFeedback(cmd, e.currentTarget, t('settings.box_copy')) }),
-    ]),
+    on ? null : hostCommand('swarmbox update --latest && swarmbox reset'),
     el('div', { class: 'box-update-actions' }, actions),
     on && !failed ? el('div', { class: 's-row-desc box-update-fine', text: t('settings.box_update_fine', { version: up.current || '' }) }) : null,
   ]);
@@ -537,87 +546,40 @@ function renderMenu(data, verbs, dev) {
   return el('div', { id: 'box-menu', class: 'box-menu', role: 'menu', 'aria-label': t('settings.box_more'), onKeyDown: menuKeys }, items);
 }
 
-export function renderBoxGroup() {
-  const data = state.box;
-  if (!data) {
-    const content = state.boxError
-      ? el('div', { class: 's-note', 'data-tone': 'error' }, [
-        el('span', { class: 'status-dot', 'data-state': 'error' }),
-        el('span', { text: t('settings.box_error', { error: state.boxError }) }),
-        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadBox(true) }),
-      ])
-      : makeSkeleton(t('settings.box_loading'), [2]);
-    return makeGroup(t('settings.box_title'), null, content);
-  }
-  bindMenu();
-  const st = data.status || {};
-  const img = st.image || {};
-  const origin = data.origin;
-  const checkout = data.checkout || {};
-  const pending = Boolean((st.pending || {}).reset);
-  const dev = st.dev !== false;   // the rebuild is a dev option of the warden (`swarmbox warden on --dev`); an older host says nothing
-  const canRebuild = dev && Boolean(origin && checkout.exists);
-  const on = wardenOn(data);
-  const busy = state.boxBusy;
-  const up = data.update || {};
-  const prefs = data.updates || {};
-  const built = Boolean(origin) || img.origin === 'box-build';
-  const offer = updateShown({ ...up, settings: prefs }) && !built;
+// What the box says of itself that asks for something: amber, a line each
+const makeNote = (text) => el('div', { class: 's-row s-outcome' }, [
+  el('span', { class: 'status-dot', 'data-state': 'blocked', 'aria-hidden': 'true' }),
+  el('div', { class: 's-row-desc', 'data-tone': 'warn' }, withCode(text)),
+]);
 
-  const rows = [renderHead(data, up, prefs, origin)];
-  const updated = renderUpdated(data);
-  if (updated) rows.push(updated);
-  const notes = [];
-  if (pending) notes.push(t('settings.box_pending_reset'));
-  if (checkout.exists && checkout.differs) notes.push(t('settings.box_checkout_ahead', { commit: String(checkout.head || '').slice(0, 7) }));
-  if (origin && !checkout.exists) notes.push(t('settings.box_checkout_gone', { path: origin.path }));
-  if (img.host_script === 'differs') notes.push(t('settings.box_host_script'));
-  if (!dev && on && origin) notes.push(t('settings.box_dev_off'));
-  const job = st.job;
-  // a rollback from the release still on offer is told by the offer itself (failedHere): no second line
-  if (job && job.verb === 'update' && job.phase === 'rolled-back') { if (!(offer && failedHere(up))) notes.push(t('settings.box_update_rolled_back', { version: data.version || '' })); }
-  else if (job && job.verb === 'update' && job.phase === 'failed') notes.push(t('settings.box_update_failed', { message: job.message || '' }));
-  else if (job && (job.phase === 'failed' || job.phase === 'rolled-back')) {
-    notes.push(t(job.phase === 'rolled-back' ? 'settings.box_rolled_back' : 'settings.box_last_failed', { verb: job.verb || '', message: job.message || '' }));
-  }
-  for (const n of notes) {
-    rows.push(el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-desc', 'data-tone': 'warn', style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
-        el('span', { class: 'status-dot', 'data-state': 'blocked', 'aria-hidden': 'true', style: { flexShrink: '0' } }),
-        el('span', null, richText(n)),
+function renderBusy(up) {
+  const verb = state.boxBusy.verb;
+  const updating = verb === 'update';
+  return el('div', { class: 's-row s-row-col is-working' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title' }, [
+        el('span', { class: 's-spin', 'aria-hidden': 'true' }),
+        el('span', { text: updating ? t('settings.box_busy_update', { version: up.latest || '' }) : busyText(verb) }),
       ]),
-    ]));
-  }
+      updating ? renderSteps() : null,
+      el('div', { id: PROGRESS_ID, class: 's-row-desc job-progress', text: progressText() }),
+      updating ? el('div', { class: 's-row-desc', text: t('settings.box_busy_update_note') }) : null,
+    ]),
+  ]);
+}
 
-  if (busy) {
-    rows.push(el('div', { class: 's-row s-row-col is-working' }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title' }, [
-          el('span', { class: 's-spin', 'aria-hidden': 'true' }),
-          el('span', { text: busy.verb === 'update' ? t('settings.box_busy_update', { version: up.latest || '' }) : busyText(busy.verb) }),
-        ]),
-        busy.verb === 'update' ? renderSteps() : null,
-        el('div', { id: PROGRESS_ID, class: 's-row-desc job-progress', text: progressText() }),
-        busy.verb === 'update' ? el('div', { class: 's-row-desc', text: t('settings.box_busy_update_note') }) : null,
-      ]),
-    ]));
-  } else if (offer) {
-    rows.push(renderUpdate(data, up, on));
-  }
-
-  if (!on) {
-    rows.push(hostHelp(data));
-  } else if (!busy) {
-    const primary = pending ? 'reset' : (canRebuild && checkout.differs ? 'rebuild' : 'restart');
-    const others = ['restart', 'reset', ...(canRebuild ? ['rebuild'] : []), ...(built ? ['release'] : []),
-      ...(up.newer && !offer && !built ? ['update'] : [])].filter((v) => v !== primary);
-    const isPrimaryArmed = isArmed(primary);
-    // with an update on offer, it is the card's main action: the others step back
-    const primaryClass = offer && !isPrimaryArmed ? 'sbtn-ghost' : 'sbtn-primary';
-    const actionsRow = [
+// The action that fits the moment, and the ⋯ menu with the others
+function renderPower(data, { primary, others, desc, dev, quiet }) {
+  const isPrimaryArmed = isArmed(primary);
+  return el('div', { class: 's-row' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', text: t(`settings.box_${primary}`) }),
+      el('div', { class: 's-row-desc', text: isPrimaryArmed ? t('settings.box_confirm_note') : desc }),
+    ]),
+    el('div', { class: 'addon-actions' }, [
       el('button', {
         id: 'box-primary', type: 'button',
-        class: isPrimaryArmed ? 'sbtn-primary sbtn-danger' : primaryClass,
+        class: isPrimaryArmed ? 'sbtn-primary sbtn-danger' : quiet ? 'sbtn-ghost' : 'sbtn-primary',
         text: label(primary, data),
         onClick: () => armOrRun(primary),
       }),
@@ -640,22 +602,74 @@ export function renderBoxGroup() {
         }),
         state.boxMenuOpen ? renderMenu(data, others, dev) : null,
       ]),
-    ];
-    rows.push(el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-desc', text: isPrimaryArmed ? t('settings.box_confirm_note') : t(`settings.box_desc_${primary === 'reset' && pending ? 'reset_pending' : primary}`) }),
-      el('div', { class: 'addon-actions' }, actionsRow),
-    ]));
-    if (dev && state.boxFromOpen) rows.push(renderFrom());
+    ]),
+  ]);
+}
+
+// Two groups: the version of the box and its updates; and restarting it, with what waits for that
+export function renderBoxGroup() {
+  const data = state.box;
+  const versionGroup = (card) => makeGroup(t('settings.box_version_group'), null, card, { desc: t('settings.box_version_group_desc') });
+  if (!data) {
+    if (!state.boxError) return makeSkeleton(t('settings.box_loading'), [2, 1]);
+    return versionGroup(makeUnread(t('settings.box_error'), state.boxError, () => loadBox(true)));
   }
+  bindMenu();
+  const st = data.status || {};
+  const img = st.image || {};
+  const origin = data.origin;
+  const checkout = data.checkout || {};
+  const pending = Boolean((st.pending || {}).reset);
+  const dev = st.dev !== false;   // the rebuild is a dev option of the warden (`swarmbox warden on --dev`); an older host says nothing
+  const canRebuild = dev && Boolean(origin && checkout.exists);
+  const on = wardenOn(data);
+  const busy = state.boxBusy;
+  const up = data.update || {};
+  const prefs = data.updates || {};
+  const built = Boolean(origin) || img.origin === 'box-build';
+  const offer = updateShown({ ...up, settings: prefs }) && !built;
+  const primary = pending ? 'reset' : (canRebuild && checkout.differs ? 'rebuild' : 'restart');
+  const acts = on && !busy;   // the restart's row is there, and says itself what waits for it
+
+  const job = st.job;
+  const version = [renderHead(data, up, prefs, origin), renderUpdated(data)];
+  if (job && job.verb === 'update') {
+    // a rollback from the release still on offer is told by the offer itself (failedHere): no second line
+    if (job.phase === 'rolled-back' && !(offer && failedHere(up))) version.push(makeNote(t('settings.box_update_rolled_back', { version: data.version || '' })));
+    else if (job.phase === 'failed') version.push(makeNote(t('settings.box_update_failed', { message: job.message || '' })));
+  }
+  if (busy && busy.verb === 'update') version.push(renderBusy(up));
+  else if (offer && !busy) version.push(renderUpdate(data, up, on));
   const auto = prefs.auto !== false;
   const autoSw = makeSwitch(auto, t('settings.box_auto_check_title'), () => setUpdatePrefs({ auto: !auto }, true));
   autoSw.id = 'box-auto';
-  rows.push(makeSettingRow({
-    title: t('settings.box_auto_check_title'),
-    desc: t('settings.box_auto_check_desc'),
-    control: autoSw,
-  }));
-  // how the last action ended is read out (polite) as it shows
-  if (state.boxMessage) rows.push(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', role: 'status', 'aria-live': 'polite', 'data-tone': state.boxMessage.tone, text: state.boxMessage.text })]));
-  return makeGroup(t('settings.box_title'), null, el('div', { class: 's-card box-card' }, rows));
+  version.push(makeSettingRow({ title: t('settings.box_auto_check_title'), desc: t('settings.box_auto_check_desc'), control: autoSw }));
+
+  const power = [];
+  if (pending && !acts) power.push(makeNote(t('settings.box_pending_reset')));
+  if (checkout.exists && checkout.differs && !(acts && primary === 'rebuild')) power.push(makeNote(t('settings.box_checkout_ahead', { commit: String(checkout.head || '').slice(0, 7) })));
+  if (origin && !checkout.exists) power.push(makeNote(t('settings.box_checkout_gone', { path: origin.path })));
+  if (img.host_script === 'differs') power.push(makeNote(t('settings.box_host_script')));
+  if (!dev && on && origin) power.push(makeNote(t('settings.box_dev_off')));
+  if (job && job.verb !== 'update' && (job.phase === 'failed' || job.phase === 'rolled-back')) {
+    power.push(makeNote(t(job.phase === 'rolled-back' ? 'settings.box_rolled_back' : 'settings.box_last_failed', { verb: job.verb || '', message: job.message || '' })));
+  }
+  if (busy && busy.verb !== 'update') power.push(renderBusy(up));
+  if (!on) {
+    power.push(hostHelp(data));
+  } else if (!busy) {
+    const others = ['restart', 'reset', ...(canRebuild ? ['rebuild'] : []), ...(built ? ['release'] : []),
+      ...(up.newer && !offer && !built ? ['update'] : [])].filter((v) => v !== primary);
+    const desc = primary === 'rebuild' ? t('settings.box_checkout_ahead', { commit: String(checkout.head || '').slice(0, 7) })
+      : t(`settings.box_desc_${pending ? 'reset_pending' : primary}`);
+    // with an update on offer, that is the main action of the page: this one steps back
+    power.push(renderPower(data, { primary, others, desc, dev, quiet: offer }));
+    if (dev && state.boxFromOpen) power.push(renderFrom());
+  }
+  if (state.boxMessage) (ofVersion ? version : power).push(makeOutcome(state.boxMessage));
+
+  const frag = document.createDocumentFragment();
+  frag.appendChild(versionGroup(el('div', { class: 's-card' }, version)));
+  if (power.length) frag.appendChild(makeGroup(t(dev && on ? 'settings.box_power_group_dev' : 'settings.box_power_group'), null, el('div', { class: 's-card' }, power), { desc: t('settings.box_group_desc') }));
+  return frag;
 }

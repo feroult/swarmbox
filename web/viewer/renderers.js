@@ -16,6 +16,13 @@ const ICONS = {
   newTab: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
   focus: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
   close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  file: '<path d="M6 3h8l5 5v13H6Z"/><path d="M14 3v5h5"/>',
+  text: '<path d="M6 3h8l5 5v13H6Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  code: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 18 5.5-5 3.5 3 3-2.5 4.5 4"/>',
+  alert: '<path d="M12 3 2.5 20h19Z"/><path d="M12 10v4M12 17h.01"/>',
   more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
 };
 const svg = (name) =>
@@ -108,6 +115,12 @@ export function renderCrumbs(crumbsEl, absPath, displayPath, onOpen) {
   requestAnimationFrame(() => { crumbsEl.scrollLeft = crumbsEl.scrollWidth; });
 }
 
+// The parts of what takes the place of a file (.page-note, app.css): its sign, and all of it when there is only a sentence to say
+export const noteSign = (name) => '<span class="win-ico" aria-hidden="true">' + svg(name) + '</span>';
+export const emptyNote = (words, more = '') =>
+  '<div class="sbv-empty page-note">' + noteSign('file') + '<h2 class="page-note-title">' + escHtml(words) + '</h2>' +
+  (more ? '<p class="page-note-text">' + escHtml(more) + '</p>' : '') + '</div>';
+
 export function setSubbar(subbarEl, buttons) {
   if (!buttons || !buttons.length) {
     subbarEl.classList.add('hidden');
@@ -153,9 +166,9 @@ const CODE_CHUNK = 5000;
 const afterPaint = (fn) => requestAnimationFrame(() => setTimeout(fn, 0));
 
 // openRawLink(rawUrl): the existing raw file in a new tab (the next step a notice or a failed view offers)
-export function openRawLink(rawUrl) {
+export function openRawLink(rawUrl, cls = 'sbv-pill-btn') {
   const a = document.createElement('a');
-  a.className = 'sbv-pill-btn';
+  a.className = cls;
   a.href = rawUrl;
   a.target = '_blank';
   a.rel = 'noopener noreferrer';
@@ -262,19 +275,20 @@ export function renderMediaFailure(ctx, info, kind) {
   setSubbar(dom.subbarEl, []);
   dom.bodyEl.innerHTML = '';
   const box = document.createElement('div');
-  box.className = 'sbv-error';
+  box.className = 'sbv-error page-note is-bad';
   box.setAttribute('role', 'alert');
+  box.innerHTML = noteSign('alert');
   const title = document.createElement('div');
-  title.className = 'sbv-error-title';
+  title.className = 'sbv-error-title page-note-title';
   title.textContent = t(kind === 'image' ? 'viewer.image_failed' : 'viewer.media_failed');
   const hint = document.createElement('div');
-  hint.className = 'sbv-error-hint';
+  hint.className = 'sbv-error-hint page-note-text';
   hint.textContent = t('viewer.hint_media');
   box.append(title, hint);
   if (info.rawUrl) {
     const acts = document.createElement('div');
-    acts.className = 'sbv-error-acts';
-    acts.appendChild(openRawLink(info.rawUrl));
+    acts.className = 'page-note-acts';
+    acts.appendChild(openRawLink(info.rawUrl, 'sbtn-primary'));
     box.appendChild(acts);
   }
   dom.bodyEl.appendChild(box);
@@ -385,7 +399,7 @@ export function dirSummary(data) {
 function thumbFallback(holder, name) {
   holder.classList.add('sbv-thumb-broken');
   holder.closest('.sbv-thumb-card')?.setAttribute('title', t('viewer.image_thumb_failed', { name }));
-  holder.innerHTML = '<span class="sbv-thumb-broken-ico" aria-hidden="true">🖼</span>' +
+  holder.innerHTML = '<span class="sbv-thumb-broken-ico" aria-hidden="true">' + svg('image') + '</span>' +
     '<span class="sbv-thumb-broken-name">' + escHtml(name) + '</span>';
 }
 
@@ -450,7 +464,7 @@ export function renderDirView(ctx, data) {
   const others = items.filter((it) => it.category !== 'image');
 
   if (!items.length) {
-    wrap.innerHTML = '<div class="sbv-empty">' + escHtml(t('viewer.dir_empty')) + '</div>';
+    wrap.innerHTML = emptyNote(t('viewer.dir_empty'));
     dom.bodyEl.appendChild(wrap);
     return;
   }
@@ -507,9 +521,9 @@ export function renderDirView(ctx, data) {
       row.tabIndex = -1;
       const shownName = it.name + (it.kind === 'dir' ? '/' : '');
       row.title = shownName;
-      const icon = it.kind === 'dir' ? '📁' : (it.category === 'markdown' ? '📝' : it.category === 'html' ? '🌐' : it.category === 'pdf' ? '📄' : '⌘');
+      const icon = it.kind === 'dir' ? 'folder' : ({ markdown: 'text', html: 'globe', code: 'code', json: 'code' }[it.category] || 'file');
       row.innerHTML =
-        '<span class="sbv-file-ico" aria-hidden="true">' + icon + '</span>' +
+        '<span class="sbv-file-ico" aria-hidden="true" data-kind="' + (it.kind === 'dir' ? 'dir' : 'file') + '">' + svg(icon) + '</span>' +
         '<span class="sbv-file-name">' + escHtml(shownName) + '</span>' +
         '<span class="sbv-file-cat">' + escHtml(categoryLabel(it.kind === 'dir' ? 'dir' : it.category)) + '</span>' +
         '<span class="sbv-file-size">' + escHtml(it.kind === 'dir' ? '' : fmtBytes(it.size)) + '</span>';
@@ -617,7 +631,7 @@ export function renderDiffContent(ctx, text) {
   const { state, dom } = ctx;
   dom.bodyEl.innerHTML = '';
   if (!text || !text.trim()) {
-    dom.bodyEl.innerHTML = '<div class="sbv-empty">' + escHtml(t('viewer.diff_empty')) + '</div>';
+    dom.bodyEl.innerHTML = emptyNote(t('viewer.diff_empty'));
     return;
   }
   const lines = String(text).replace(/\r\n/g, '\n').split('\n');
@@ -654,7 +668,7 @@ export function renderLogContent(ctx, text) {
   const { state, dom } = ctx;
   dom.bodyEl.innerHTML = '';
   if (!text) {
-    dom.bodyEl.innerHTML = '<div class="sbv-empty">' + escHtml(t('viewer.log_empty')) + '</div>';
+    dom.bodyEl.innerHTML = emptyNote(t('viewer.log_empty'));
     return;
   }
   const pre = document.createElement('pre');
@@ -736,12 +750,12 @@ export function renderInlineView(ctx) {
 // download and the raw file.
 export function renderBinaryCard(bodyEl, stat) {
   bodyEl.innerHTML =
-    '<div class="sbv-binary-card">' +
-      '<div class="sbv-binary-name">' + escHtml(stat.name) + '</div>' +
-      '<div class="sbv-binary-meta">' + escHtml(stat.mime) + ' · ' + escHtml(fmtBytes(stat.size)) + '</div>' +
-      '<div class="sbv-binary-acts">' +
-        '<a class="sbv-primary-btn" href="' + escHtml(stat.rawUrl + '?download=1') + '" download="' + escHtml(stat.name) + '">' + escHtml(t('viewer.download_file')) + '</a>' +
-        '<a class="sbv-pill-btn" href="' + escHtml(stat.rawUrl) + '" target="_blank" rel="noopener noreferrer">' + escHtml(t('viewer.open_raw')) + '</a>' +
+    '<div class="sbv-binary-card page-note">' + noteSign('file') +
+      '<div class="sbv-binary-name page-note-title">' + escHtml(stat.name) + '</div>' +
+      '<div class="sbv-binary-meta page-note-text">' + escHtml(stat.mime) + ' · ' + escHtml(fmtBytes(stat.size)) + '</div>' +
+      '<div class="page-note-acts">' +
+        '<a class="sbtn-primary" href="' + escHtml(stat.rawUrl + '?download=1') + '" download="' + escHtml(stat.name) + '">' + escHtml(t('viewer.download_file')) + '</a>' +
+        '<a class="sbtn-ghost" href="' + escHtml(stat.rawUrl) + '" target="_blank" rel="noopener noreferrer">' + escHtml(t('viewer.open_raw')) + '</a>' +
       '</div>' +
     '</div>';
 }

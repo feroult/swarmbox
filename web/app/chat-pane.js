@@ -3,6 +3,7 @@
 import { el, copyText } from './dom.js';
 import { state, actions, agentLabel, dismissBoot } from './state.js';
 import { t } from './i18n.js';
+import { pixelIconHtml } from './icons.js';
 import { api, newRequest } from './box-api.js';
 import { findFiles } from './box-files.js';
 import { pathOf } from './box-rows.js';
@@ -283,7 +284,7 @@ export function createPane(session, { openTerminal }) {
         i.can.has('tasks') ? el('button', { type: 'button', class: 'c-link', text: t('chat.stop'), onClick: () => act('stop_task', { task_id: x.id }) }) : null)));
     }
     if (i.login) {
-      tell(t('chat.sign_in', { name: agentLabel(i.agent) }), el('button', { type: 'button', class: 'c-btn is-also', text: t('chat.open_terminal'), onClick: openTerminal }));
+      tell(t('chat.sign_in', { name: agentLabel(i.agent) }), el('button', { type: 'button', class: 'c-btn', text: t('chat.open_terminal'), onClick: openTerminal }));
       line.dataset.login = '1';
     } else if (line.dataset.login) { delete line.dataset.login; tell(''); }
     composer.sync();
@@ -295,7 +296,9 @@ export function createPane(session, { openTerminal }) {
     const name = agentLabel(about().agent);
     if (bare && empty.dataset.agent !== name) {
       empty.dataset.agent = name;
-      empty.replaceChildren(el('h2', { text: t('chat.empty_title', { name }) }), el('p', { text: t('chat.empty_text') }));
+      const face = el('span', { class: 'win-ico', 'aria-hidden': 'true' });
+      face.innerHTML = pixelIconHtml(about().agent);
+      empty.replaceChildren(face, el('h2', { text: t('chat.empty_title', { name }) }), el('p', { text: t('chat.empty_text') }));
     }
   }
 

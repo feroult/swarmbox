@@ -12,8 +12,8 @@ import { actGroup, readGroup } from './box-api.js';
 import { state, actions } from './state.js';
 import { t } from './i18n.js';
 import {
-  el, closeSettings, currentHostField, effectiveHostValue, flashSettingsFeedback, makeBusyBtn, makeGroup, makeHostInputRow,
-  makeSettingRow, makeSkeleton, makeSwitch, renderSettingsBody, makeChoice,
+  el, closeSettings, flashSettingsFeedback, makeBusyBtn, makeGroup, makeHostInputRow,
+  makeSettingRow, makeSkeleton, makeSwitch, renderSettingsBody, makeChoiceList,
 } from './settings.js';
 
 const S = { data: null, error: '', loading: false, busy: '', timer: null };   // busy: mode, start, stop, idle or profile
@@ -78,20 +78,19 @@ function idleLabel(n) {
 }
 
 function renderMode(d) {
-  const control = S.busy === 'mode'
-    ? makeBusyBtn(t('settings.browser_mode_saving'))
-    : makeChoice('s-seg-browser-mode', [
-      { id: 'isolated', label: t('settings.browser_mode_isolated') },
-      { id: 'shared', label: t('settings.browser_mode_shared') },
-    ], d.mode, setMode);
-  const card = el('div', { class: 's-card' }, [
-    makeSettingRow({
-      title: t('settings.browser_mode_title'), titleId: 's-seg-browser-mode', control,
-      desc: t(d.mode === 'shared' ? 'settings.browser_mode_shared_desc' : 'settings.browser_mode_isolated_desc'),
-    }),
-  ]);
-  if (d.remote) card.appendChild(el('div', { class: 's-note', 'data-tone': 'warn', role: 'note', text: t('settings.browser_remote_wins', { url: d.remote }) }));
-  return makeGroup(t('settings.browser_group_mode'), null, card);
+  const saving = S.busy === 'mode';
+  const list = makeChoiceList({
+    id: 'browser-mode',
+    label: t('settings.browser_group_mode'),
+    current: d.mode,
+    choose: (mode) => { if (mode !== d.mode) setMode(mode); },
+    choices: ['isolated', 'shared'].map((id) => ({
+      id, usable: !S.busy, title: t(`settings.browser_mode_${id}`), desc: t(`settings.browser_mode_${id}_desc`),
+      action: saving && id !== d.mode ? makeBusyBtn(t('settings.browser_mode_saving')) : null,
+    })),
+  });
+  const remote = d.remote ? el('div', { class: 's-note', 'data-tone': 'warn', role: 'note', text: t('settings.browser_remote_wins', { url: d.remote }) }) : null;
+  return makeGroup(t('settings.browser_group_mode'), null, [list, remote], { desc: t('settings.browser_group_mode_desc') });
 }
 
 function renderShared(d) {
@@ -149,14 +148,10 @@ function renderShared(d) {
     card.appendChild(el('div', { class: 's-note', role: 'note', id: 'browser-restart-note',
       text: t(kept ? 'settings.browser_keep_next_start' : 'settings.browser_fresh_next_start') }));
   }
-  return makeGroup(t('settings.browser_group_shared'), null, card);
+  return makeGroup(t('settings.browser_group_shared'), null, card, { desc: t('settings.browser_group_shared_desc') });
 }
 
 function renderRemote() {
-  const staged = Boolean(state.pendingBoxSettings && state.pendingBoxSettings.has('BROWSER_URL'));
-  const cur = effectiveHostValue('box', 'BROWSER_URL');
-  const field = currentHostField('box', 'BROWSER_URL');
-  const open = Boolean(staged || cur || field.custom || (S.data && S.data.remote));
   const card = el('div', { class: 's-card' }, [
     makeHostInputRow('box', 'BROWSER_URL', {
       title: t('settings.field_box_browser_url_title'),
@@ -165,12 +160,7 @@ function renderRemote() {
       wide: true,
     }),
   ]);
-  return el('details', { class: 's-adv', open: open ? '' : null }, [
-    el('summary', { class: 's-adv-summary' }, [
-      el('span', { text: t('settings.advanced_title') }),
-    ]),
-    el('div', { class: 's-adv-body' }, [card]),
-  ]);
+  return makeGroup(t('settings.browser_group_remote'), null, card, { desc: t('settings.browser_group_remote_desc') });
 }
 
 export function renderBrowserSection() {

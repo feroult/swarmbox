@@ -152,7 +152,7 @@ console.log(JSON.stringify({ custo: first('custo'), cost: first('cost'), tema: f
 PAGE = r"""
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this.parent = null; this.attrs = {}; this.listeners = {}; this.hidden = false;
-    this.className = ''; this.id = ''; this.textContent = ''; this.isConnected = true; }
+    this.className = ''; this.id = ''; this.textContent = ''; this.value = ''; this.isConnected = true; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   removeAttribute(k) { delete this.attrs[k]; }
@@ -162,7 +162,7 @@ class El {
     remove: (c) => { el.className = el.className.split(' ').filter((x) => x !== c).join(' '); },
     toggle: (c, on) => (on ? el.classList.add(c) : el.classList.remove(c)) }; }
   set innerHTML(v) { this.children = []; }
-  append(...ns) { for (const n of ns) this.appendChild(n); }
+  append(...ns) { for (const n of ns) this.appendChild(typeof n === 'string' ? document.createTextNode(n) : n); }
   appendChild(n) { n.parent = this; this.children.push(n); return n; }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   fire(type, ev = {}) { for (const fn of this.listeners[type] || []) fn({ preventDefault() {}, ...ev }); }

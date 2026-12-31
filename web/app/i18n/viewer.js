@@ -4,7 +4,8 @@ export default {
   'en-US': {
     page_title: 'File viewer · SwarmBox',
     doc_title: '{name} · SwarmBox',
-    no_path: 'No file path specified. Click any file path in SwarmBox to open it here.',
+    no_path_title: 'No file chosen',
+    no_path: 'Click the path of any file in the Studio and it opens here.',
     crumbs: 'Path breadcrumb',
     refresh: 'Refresh',
     refresh_key: 'Refresh (R)',
@@ -96,7 +97,8 @@ export default {
   'pt-BR': {
     page_title: 'Visualizador de arquivos · SwarmBox',
     doc_title: '{name} · SwarmBox',
-    no_path: 'Nenhum caminho de arquivo informado. Clique em qualquer caminho de arquivo no SwarmBox para abri-lo aqui.',
+    no_path_title: 'Nenhum arquivo escolhido',
+    no_path: 'Clique no caminho de qualquer arquivo no Studio e ele abre aqui.',
     crumbs: 'Caminho',
     refresh: 'Atualizar',
     refresh_key: 'Atualizar (R)',

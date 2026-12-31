@@ -11,6 +11,7 @@ let outcome = null;   // { tone, text } of the last test
 
 const PERM_ID = 'mic-check-perm';
 const LEVEL_ID = 'mic-check-level';
+const METER_ID = 'mic-check-meter';
 const OUT_ID = 'mic-check-outcome';
 const BTN_ID = 'mic-check-btn';
 const byId = (id) => document.getElementById(id);
@@ -18,8 +19,15 @@ const byId = (id) => document.getElementById(id);
 function showPermission() {
   micPermission().then((p) => {
     const node = byId(PERM_ID);
-    if (node) node.textContent = t('settings.mic_check_perm', { state: t(`settings.mic_perm_${p || 'unknown'}`) });
+    if (!node) return;
+    node.textContent = t('settings.mic_check_perm', { state: t(`settings.mic_perm_${p || 'unknown'}`) });
+    node.className = `s-badge ${{ granted: 'ok', denied: 'warn' }[p] || 'muted'}`;
   });
+}
+
+function showMeter() {
+  const node = byId(METER_ID);
+  if (node) node.hidden = !running;
 }
 
 function showOutcome() {
@@ -36,6 +44,7 @@ async function run() {
   const btn = byId(BTN_ID);
   if (btn) { btn.disabled = true; btn.textContent = t('settings.mic_check_running'); }
   showOutcome();
+  showMeter();
   const res = await testMicrophone((level) => {
     const bar = byId(LEVEL_ID);
     if (bar) bar.style.width = `${Math.round(level * 100)}%`;
@@ -45,6 +54,7 @@ async function run() {
   const b = byId(BTN_ID);
   if (b) { b.disabled = false; b.textContent = t('settings.mic_check_button'); }
   showOutcome();
+  showMeter();
   showPermission();
 }
 
@@ -52,10 +62,9 @@ export function renderMicCheck() {
   const row = el('div', { class: 's-card' }, [
     el('div', { class: 's-row mic-check-row' }, [
       el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title' }, [el('span', { text: t('settings.mic_check_title') })]),
+        el('div', { class: 's-row-title' }, [el('span', { text: t('settings.mic_check_title') }), el('span', { class: 's-badge muted', id: PERM_ID })]),
         el('div', { class: 's-row-desc', text: t('settings.mic_check_desc') }),
-        el('div', { class: 's-row-desc', id: PERM_ID }),
-        el('div', { class: 'mic-check-meter', 'aria-hidden': 'true' }, [el('span', { id: LEVEL_ID, class: 'mic-check-level' })]),
+        el('div', { class: 'mic-check-meter', id: METER_ID, hidden: running ? null : '', 'aria-hidden': 'true' }, [el('span', { id: LEVEL_ID, class: 'mic-check-level' })]),
         el('div', { class: 's-row-desc', id: OUT_ID, role: 'status' }),
       ]),
       el('div', { class: 's-row-actions' }, [

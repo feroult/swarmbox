@@ -13,7 +13,8 @@ import { el } from './app/dom.js';
 import { applyI18n, t } from './app/i18n.js';
 import { backgroundUrl } from './app/background.js';
 import { initPageBox, pageRead } from './app/page-box.js';
-import { actGroup, readGroup, readSetting, trace } from './app/box-api.js';
+import { followTheme } from './app/page-theme.js';
+import { actGroup, readGroup, trace } from './app/box-api.js';
 
 const POLL_MS = 2000;
 const ACTIVITY_MS = 1500;
@@ -51,11 +52,13 @@ setTimeout(ready, BOOT_MAX_MS);
 //   switching     the last image, dimmed, under the ring, while another tab (or the same one, again) gets ready
 //   reconnecting  the same: the socket dropped and comes back by itself; with a line once the box is known to answer
 //   empty | failed | crashed | blocked   a card: what happened, what to do, one button that does it
+const sign = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const FRAME = '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18"/>';
 const ART = {
-  empty: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="9" width="36" height="30" rx="4"/><path d="M6 17h36"/><circle cx="11" cy="13" r=".6" fill="currentColor"/><circle cx="15" cy="13" r=".6" fill="currentColor"/><path d="M24 23v10M19 28h10"/></svg>',
-  failed: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 7 4 41h40L24 7z"/><path d="M24 19v10"/><circle cx="24" cy="35" r=".8" fill="currentColor"/></svg>',
-  blocked: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="9" width="36" height="30" rx="4"/><path d="M6 17h36"/><rect x="15" y="22" width="18" height="11" rx="2"/><path d="M19 27.5h.01M24 27.5h.01M29 27.5h.01"/></svg>',
-  crashed: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="9" width="36" height="30" rx="4"/><path d="M6 17h36"/><path d="M18 25l4 4M22 25l-4 4M26 25l4 4M30 25l-4 4M19 34c3-2 7-2 10 0"/></svg>',
+  empty: sign(`${FRAME}<path d="M12 12v5M9.5 14.5h5"/>`),
+  failed: sign('<path d="M12 3 2.5 20h19Z"/><path d="M12 10v4M12 17h.01"/>'),
+  blocked: sign(`${FRAME}<path d="M8 14.5h.01M12 14.5h.01M16 14.5h.01"/>`),
+  crashed: sign(`${FRAME}<path d="m9.5 12 5 5M14.5 12l-5 5"/>`),
 };
 const CARDS = {
   empty: { title: 'browser.empty_title', text: 'browser.empty_text', act: 'browser.new_tab', run: () => newTab() },
@@ -78,6 +81,7 @@ function view(kind, line = '') {
   if (card) {
     $('b-state').dataset.kind = kind;
     $('b-state').setAttribute('role', kind === 'empty' ? 'status' : 'alert');
+    $('b-state-note').classList.toggle('is-warn', kind !== 'empty');
     $('b-state-art').innerHTML = ART[kind];
     $('b-state-title').textContent = t(card.title);
     $('b-state-text').textContent = t(card.text);
@@ -86,15 +90,6 @@ function view(kind, line = '') {
     ready();
   }
   if (kind !== 'live') progress(false);
-}
-
-async function syncTheme() {
-  try {
-    const theme = await readSetting('theme');
-    if (!theme) return;
-    document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem('swarmbox-herdr-theme', theme); } catch (_) {}
-  } catch (_) {}
 }
 
 // ---- the state and the tabs ------------------------------------------------------------------------------------------------------
@@ -874,7 +869,7 @@ function bindPanel() {
 bindPanel();
 applyI18n(document);
 initPageBox({ retry: () => refresh() });
-syncTheme();
+followTheme();
 bind();
 paintSteps();
 start();

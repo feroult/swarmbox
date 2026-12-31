@@ -1226,7 +1226,7 @@ assert.equal(shown, null);
 wt = { ...base, dirty: true, uncommitted_count: 2 }; calls = []; shown = null;
 await requestCloseTab('wt');
 assert.ok(!calls.some((c) => c.startsWith('close')), calls.join());
-assert.ok(shown && shown.find((e) => e.className === 'spop-sub spop-closing-note'));
+assert.ok(shown && shown.find((e) => e.className === 'wt-closing'));
 const keep = shown.find((e) => e.textContent === 'Close & keep worktree');
 assert.ok(keep);
 calls = [];
@@ -1238,7 +1238,7 @@ wt = { ...base, ahead: 1, commits: [], repo_root: '' }; calls = []; shown = null
 await requestCloseTab('wt');
 assert.ok(!calls.some((c) => c.startsWith('close')), calls.join());
 assert.ok(shown.find((e) => e.textContent === 'Close & keep worktree'));
-assert.equal(shown.find((e) => e.textContent === 'Close & remove'), null);
+assert.equal(shown.find((e) => e.attrs?.['aria-label'] === 'Close the tab and remove the worktree'), null);
 """ % {"state": json.dumps(os.path.join(app_dir, "state.js")), "feed": json.dumps(os.path.join(app_dir, "feed.js")), "wt": json.dumps(os.path.join(app_dir, "worktrees.js"))}
         p = run_node_script(js, cwd=ROOT, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)

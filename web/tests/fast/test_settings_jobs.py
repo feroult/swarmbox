@@ -207,7 +207,7 @@ const armed = { focused: document.activeElement === byId('packages-remove-jq'), 
 await document.activeElement.click(); await tick(5);
 const posted = asked();
 const footer = document.querySelector('[role="status"]');
-console.log(JSON.stringify({ armed, posted, status: footer && [footer.textContent, footer.getAttribute('aria-live')] }));
+console.log(JSON.stringify({ armed, posted, status: footer && [footer.all().map((e) => e.textContent).join(''), footer.getAttribute('aria-live')] }));
 """)
         self.assertEqual(got["armed"], {"focused": True, "text": "Confirm"})
         self.assertEqual(got["posted"], [["packages.remove", None, {"packages": ["jq"]}]])
@@ -267,7 +267,7 @@ const during = redraws - start;
 await step(); await step();
 await follow; await tick(5);
 const msg = document.querySelector('[role="status"]');
-console.log(JSON.stringify({ seen, during, msg: msg && [msg.textContent, msg.getAttribute('aria-live')] }));
+console.log(JSON.stringify({ seen, during, msg: msg && [msg.all().map((e) => e.textContent).join(''), msg.getAttribute('aria-live')] }));
 """)
         self.assertEqual(got["seen"], [[True, "step 1"], [True, "step 2"], [True, "step 3"]])
         self.assertEqual(got["during"], 0)

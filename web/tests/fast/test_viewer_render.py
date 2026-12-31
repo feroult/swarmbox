@@ -201,7 +201,7 @@ const body = container.querySelector('[data-role="body"]');
 const badge = container.querySelector('[data-role="badge"]');
 const crumbs = container.querySelector('[data-role="crumbs"]');
 const subbar = container.querySelector('[data-role="subbar"]');
-const pill = (words) => container.querySelectorAll('.sbv-pill-btn').find((b) => b.textContent === words);
+const pill = (words) => container.querySelectorAll('button').find((b) => b.textContent === words);
 const rows = () => body.querySelectorAll('tr').length;
 const out = {};
 """

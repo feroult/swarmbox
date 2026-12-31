@@ -3,43 +3,15 @@
 // panel itself when the Studio may frame it, ↗ in a browser tab, and Esc closes the panel.
 
 import { copyText, el } from './app/dom.js';
+import { pageNote, winIcon } from './app/window.js';
 import { applyI18n, errorText, has, t } from './app/i18n.js';
-import { actGroup, readGroup, readSetting } from './app/box-api.js';
+import { actGroup, readGroup } from './app/box-api.js';
 import { initPageBox, pageRead } from './app/page-box.js';
+import { followTheme, syncPageTheme } from './app/page-theme.js';
 import { addressHere, previewsHere } from './app/previews-here.js';
 
 const POLL_MS = 5000;
 const EMBED = typeof document !== 'undefined' && document.body?.classList.contains('embed');
-export const THEME_COLORS = {
-  catppuccin: '#11111b',
-  'purple-glow': '#0c0b10',
-  'tokyo-night': '#16161e',
-  nord: '#242933',
-  'rose-pine': '#191724',
-  'catppuccin-latte': '#eff1f5',
-  'rose-pine-dawn': '#faf4ed',
-  'tokyo-night-day': '#e6e7ed',
-};
-
-export function applyTheme(name, doc = typeof document !== 'undefined' ? document : null) {
-  const key = Object.prototype.hasOwnProperty.call(THEME_COLORS, name) ? name : 'catppuccin';
-  if (doc?.documentElement?.dataset) doc.documentElement.dataset.theme = key;
-  const meta = doc?.querySelector?.('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', THEME_COLORS[key]);
-  try { localStorage.setItem('swarmbox-herdr-theme', key); } catch (_) {}
-  return key;
-}
-
-export async function syncTheme(
-  doc = typeof document !== 'undefined' ? document : null,
-  read = () => readSetting('theme'),
-) {
-  try {
-    const theme = await read();
-    if (theme) return applyTheme(theme, doc);
-  } catch (_) {}
-  return null;
-}
 // Whether the Studio may show a preview in its panel: else Open keeps its browser tab.
 let inPanel = false;
 let lastOk = 0;
@@ -90,10 +62,14 @@ function disarmLater() {
     armed = { port: 0, until: 0 };
     const b = document.querySelector(`.card[data-port="${port}"] [data-act="remove"]`);
     if (b) {
-      b.textContent = t('previews.remove');
-      b.classList.remove('confirm');
+      armButton(b, false);
     }
   }, Math.max(50, armed.until - Date.now() + 50));
+}
+
+function armButton(b, on) {
+  b.textContent = t(on ? 'previews.remove_confirm' : 'previews.remove');
+  b.className = `sbtn-ghost ${on ? 'sbtn-danger' : 's-quiet'}`;
 }
 
 const by = (background) => (url, init) => pageRead(url, init, { background });
@@ -115,14 +91,13 @@ async function change(action, port, failed, vars = {}) {
 
 function removeButton(p) {
   const on = armed.port === p.port;
-  const b = el('button', { type: 'button', class: `btn danger${on ? ' confirm' : ''}`, 'data-act': 'remove',
-    title: t('previews.remove_title', { port: p.port }) }, on ? t('previews.remove_confirm') : t('previews.remove'));
+  const b = el('button', { type: 'button', 'data-act': 'remove', title: t('previews.remove_title', { port: p.port }) });
+  armButton(b, on);
   if (busy) b.disabled = true;
   b.addEventListener('click', () => {
     if (p.status !== 'down' && armed.port !== p.port) {
       armed = { port: p.port, until: Date.now() + ARM_MS };
-      b.textContent = t('previews.remove_confirm');
-      b.classList.add('confirm');
+      armButton(b, true);
       b.closest('.card')?.setAttribute('data-key', cardKey(p)); // the refresh keeps this card as it is now
       disarmLater();
       return;
@@ -147,20 +122,24 @@ function healthText(p) {
 }
 
 export function card(p) {
-  const head = el('div', { class: 'head' },
-    el('span', { class: 'port' }, `:${p.port}`),
-    p.name ? el('span', { class: 'name' }, p.name) : null,
-    el('span', { class: 'title', title: p.title || '' }, p.title || ''));
-  const sub = el('div', { class: 'sub' }, el('span', { 'data-role': 'health' }, healthText(p)));
+  const label = t('previews.status_label', { status: statusText(p.status) });
+  const name = p.name || p.title || '';
+  const head = el('div', { class: 'p-head' },
+    name ? el('span', { class: 'p-name', title: name }, name) : null,
+    el('span', { class: name ? 'p-port' : 'p-name' }, `:${p.port}`),
+    p.title && p.title !== name ? el('span', { class: 'p-title', title: p.title }, p.title) : null);
+  const sub = el('div', { class: 'p-sub' }, el('span', { class: 'p-state' },
+    el('span', { class: 'dot', 'data-status': p.status, title: label, role: 'img', 'aria-label': label }),
+    el('span', { 'data-role': 'health' }, healthText(p))));
   if (p.repository) {
     sub.append(el('span', { title: p.repository.path }, p.repository.name + (p.repository.branch ? ` @ ${p.repository.branch}` : '')));
-    if (p.repository.worktree) sub.append(el('span', { class: 'badge' }, t('previews.worktree')));
+    if (p.repository.worktree) sub.append(el('span', {}, t('previews.worktree')));
   }
   if (p.command) sub.append(el('code', { class: 'cmd', title: p.command }, p.command));
-  const actions = el('div', { class: 'actions' });
+  const actions = el('div', { class: 'p-acts' });
   if (p.shared) {
     const url = addressHere(p);
-    const open = el('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener', 'data-act': 'open' }, t('previews.open'));
+    const open = el('a', { class: 'sbtn-ghost', href: url, target: '_blank', rel: 'noopener', 'data-act': 'open' }, t('previews.open'));
     if (EMBED && inPanel && p.framed !== false) {
       // A plain click opens it in the panel; a Ctrl/Cmd/Shift or middle click keeps the link's own browser tab.
       open.addEventListener('click', (ev) => {
@@ -172,22 +151,21 @@ export function card(p) {
     // Down: nothing to open, Remove is what is left to do.
     if (p.status !== 'down') actions.append(open);
     if (EMBED && p.status !== 'down') {
-      actions.append(el('a', { class: 'btn tab', href: url, target: '_blank', rel: 'noopener', 'data-act': 'tab', title: t('previews.open_tab'),
+      actions.append(el('a', { class: 'sbtn-ghost p-tab', href: url, target: '_blank', rel: 'noopener', 'data-act': 'tab', title: t('previews.open_tab'),
         'aria-label': t('previews.open_tab') }, '↗'));
     }
-    actions.append(el('button', { type: 'button', 'data-act': 'copy', onclick: (ev) => copy(url, ev.currentTarget) }, t('previews.copy_link')));
+    actions.append(el('button', { type: 'button', class: 'sbtn-ghost s-quiet', 'data-act': 'copy', onclick: (ev) => copy(url, ev.currentTarget) }, t('previews.copy_link')));
     actions.append(removeButton(p));
   } else {
     // It moves to Shared, with its addresses, at the next refresh.
-    const share = el('button', { type: 'button', class: 'btn primary', 'data-act': 'share', title: t('previews.share_title', { port: p.port }),
+    const share = el('button', { type: 'button', class: 'sbtn-ghost', 'data-act': 'share', title: t('previews.share_title', { port: p.port }),
       onclick: () => change('share', p.port, 'previews.share_failed', { port: p.port }) }, t('previews.share'));
     if (busy) share.disabled = true;
     actions.append(share);
   }
-  const label = t('previews.status_label', { status: statusText(p.status) });
-  return el('div', { class: `card${p.shared && p.status === 'down' ? ' down' : ''}`, 'data-port': String(p.port), 'data-key': cardKey(p) },
-    el('span', { class: 'dot', 'data-status': p.status, title: label, role: 'img', 'aria-label': label }),
-    el('div', { class: 'body' }, head, sub), actions);
+  return el('div', { class: `card p-row${p.shared && p.status === 'down' ? ' down' : ''}`, 'data-port': String(p.port), 'data-key': cardKey(p) },
+    el('span', { class: 'p-face', 'aria-hidden': 'true' }, winIcon('globe')),
+    el('div', { class: 'p-body' }, head, sub), actions);
 }
 
 // Draws a section's cards by port: a card whose key did not change stays (its health line rewritten), any other is drawn again,
@@ -262,14 +240,15 @@ function render(state) {
   const shared = data.previews.filter((p) => p.shared);
   const detected = data.previews.filter((p) => !p.shared);
   patchCards(document.getElementById('shared'), shared,
-    () => el('div', { class: 'empty' }, t('previews.none_shared'), ' ', el('code', {}, t('previews.none_shared_cmd'))));
+    () => pageNote({ icon: 'globe', title: t('previews.none_shared'), text: t('previews.none_shared_text'),
+      actions: el('code', { class: 'code-box' }, t('previews.none_shared_cmd')) }));
   const down = shared.filter((p) => p.status === 'down').length;
   const prune = document.getElementById('prune');
   prune.classList.toggle('hidden', down === 0);
   prune.textContent = t('previews.remove_down', { n: down });
   prune.title = t('previews.remove_down_title');
   prune.disabled = busy;
-  patchCards(document.getElementById('detected'), detected, () => el('div', { class: 'hint' }, t('previews.none_detected')));
+  patchCards(document.getElementById('detected'), detected, () => pageNote({ icon: 'globe', title: t('previews.none_detected'), text: t('previews.none_detected_text') }));
   announceChanges(data.previews);
 }
 
@@ -307,10 +286,7 @@ async function poll({ background = false } = {}) {
 if (typeof document !== 'undefined' && document.getElementById?.('prune')) {
   applyI18n(document);
   initPageBox({ retry: () => poll() });
-  syncTheme();
-  window.addEventListener('storage', (ev) => {
-    if (ev.key === 'swarmbox-herdr-theme' && ev.newValue) applyTheme(ev.newValue);
-  });
+  followTheme();
   document.getElementById('prune').addEventListener('click', () => change('prune', null, 'previews.prune_failed'));
   if (EMBED) {
     window.addEventListener('keydown', (e) => {
@@ -322,7 +298,7 @@ if (typeof document !== 'undefined' && document.getElementById?.('prune')) {
   setInterval(() => { if (lastOk && !lastErr) tickMeta(); }, 1000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
-      syncTheme();
+      syncPageTheme();
       poll();
     }
   });

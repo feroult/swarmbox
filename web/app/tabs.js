@@ -11,6 +11,7 @@ import {
   ICO_PLUS_SM_SVG,
   ICO_MB_DOTS_SVG,
   ICO_MB_X_SVG,
+  ICO_PENCIL_SVG,
   ICO_T3_SPINNER_SVG,
   REPO_GROUP_ACCENTS,
   shortDisplayPath,
@@ -57,6 +58,7 @@ import {
   openItemsMenu,
   keepMenuAnchor,
 } from './ui-chrome.js';
+import { makeWindow, winButton, winCard, winGroup, winRow } from './window.js';
 import { openNewAgentPopover } from './new-agent.js';
 import {
   orderTabs,
@@ -551,6 +553,18 @@ function onAgentListKeydown(e) {
   }
 }
 
+// The signs of the menus' items
+const MI = (d) => `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const MI_UP = MI('<path d="M8 13V3.2M4 7.2l4-4 4 4"/>');
+const MI_DOWN = MI('<path d="M8 3v9.8M4 8.8l4 4 4-4"/>');
+const MI_TOP = MI('<path d="M3.5 2.8h9M8 13.4V6M4.6 9.4 8 6l3.4 3.4"/>');
+const MI_AWAKE = MI('<circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.2M8 13.2v1.2M1.6 8h1.2M13.2 8h1.2M3.5 3.5l.8.8M11.7 11.7l.8.8M12.5 3.5l-.8.8M4.3 11.7l-.8.8"/>');
+const MI_REST = MI('<path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z"/>');
+const MI_FOLD = MI('<path d="M8 1.8v4M5.8 3.9 8 6.1l2.2-2.2M8 14.2v-4M5.8 12.1 8 9.9l2.2 2.2M2.6 8h10.8"/>');
+const MI_OPEN = MI('<path d="M8 6V1.8M5.8 4 8 1.8 10.2 4M8 10v4.2M5.8 12 8 14.2l2.2-2.2M2.6 8h10.8"/>');
+const MI_PARK = MI('<path d="M5.8 3.4v9.2M10.2 3.4v9.2"/>');
+const MI_LOOK = MI('<path d="M8 1.8a6.2 6.2 0 1 0 0 12.4c1.2 0 1.5-.8 1.2-1.6-.4-1.1.2-2 1.4-2h1.7c1.2 0 1.9-.9 1.9-2A6.5 6.5 0 0 0 8 1.8Z"/><path d="M5 8.2h.01M6.6 5.2h.01M10 5.2h.01"/>');
+
 // The order items of a sidebar card's ⋯ menu (ui-chrome.js openCardMenu): move it, fold or open it
 function cardMenuExtras(term, cardEl) {
   if (!cardEl || !cardEl.dataset.cardKey || !state.layout || !cardEl.parentElement) return [];
@@ -558,15 +572,16 @@ function cardMenuExtras(term, cardEl) {
   const i = keys.indexOf(cardEl.dataset.cardKey);
   const items = [];
   if (i > 0) {
-    items.push({ label: tr('tabs.menu_move_up'), kbd: 'Alt+↑', onClick: () => moveCardEl(cardEl, -1) });
-    items.push({ label: tr('tabs.menu_move_top'), kbd: 'Alt+Shift+↑', onClick: () => moveCardEl(cardEl, 'top') });
+    items.push({ label: tr('tabs.menu_move_up'), ico: MI_UP, kbd: 'Alt+↑', onClick: () => moveCardEl(cardEl, -1) });
+    items.push({ label: tr('tabs.menu_move_top'), ico: MI_TOP, kbd: 'Alt+Shift+↑', onClick: () => moveCardEl(cardEl, 'top') });
   }
-  if (i >= 0 && i < keys.length - 1) items.push({ label: tr('tabs.menu_move_down'), kbd: 'Alt+↓', onClick: () => moveCardEl(cardEl, 1) });
+  if (i >= 0 && i < keys.length - 1) items.push({ label: tr('tabs.menu_move_down'), ico: MI_DOWN, kbd: 'Alt+↓', onClick: () => moveCardEl(cardEl, 1) });
   // a quiet card can be kept awake (out of the tide until it works again)
   const ov = foldOverride(term);
   if (ov === false || (ov === null && isQuiet(axisOf(term)))) {
     items.push({
       label: ov === false ? tr('tabs.menu_back_to_tide') : tr('tabs.menu_keep_awake'),
+      ico: ov === false ? MI_REST : MI_AWAKE,
       onClick: () => setAwake(term, ov !== false, cardEl.dataset.cardName || ''),
     });
   }
@@ -665,7 +680,6 @@ function projectTile(grp, tileFor, news) {
 
 // A project's menu (a press on its tile, a right click on its collapsed line): a new agent in it, its git and worktrees, its context, then
 // what it does to the list
-const MI = (d) => `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 function openProjectMenu(grp, anchor, owner = null) {
   const g = grp.key;
   const groupEl = [...dom.sidebarAgentsEl.children].find((x) => x.dataset.group === g) || null;
@@ -697,46 +711,41 @@ function openProjectMenu(grp, anchor, owner = null) {
   const pill = ctxRepo && typeof actions.makeRepoCtxPill === 'function' ? actions.makeRepoCtxPill(ctxRepo) : null;
   if (pill) items.push({ label: tr('tabs.group_menu_context'), ico: ICO_BOOK_SVG, kbd: pill.textContent, title: pill.title, onClick: () => pill.click() });
   items.push({ sep: true });
-  if (asleep.length) items.push({ label: tr('tabs.group_menu_wake'), kbd: String(asleep.length), onClick: () => wakeGroup(g, grp.name) });
+  if (asleep.length) items.push({ label: tr('tabs.group_menu_wake'), ico: MI_AWAKE, kbd: String(asleep.length), onClick: () => wakeGroup(g, grp.name) });
   if (groupEl) {
-    items.push({ label: tr(collapsed ? 'tabs.group_menu_expand' : 'tabs.group_menu_collapse'), kbd: collapsed ? '→' : '←', onClick: () => collapseGroup(g, !collapsed) });
-    if (shown.length > 1) items.push({ label: tr('tabs.group_menu_collapse_others'), onClick: () => setCollapsedMany(Object.fromEntries(shown.map((k) => [k, k !== g]))) });
-    if (shown.some((k) => isCollapsed(k))) items.push({ label: tr('tabs.group_menu_expand_all'), kbd: 'Alt+]', onClick: () => setCollapsedMany(Object.fromEntries(shown.map((k) => [k, false]))) });
+    items.push({ label: tr(collapsed ? 'tabs.group_menu_expand' : 'tabs.group_menu_collapse'), ico: collapsed ? MI_OPEN : MI_FOLD, kbd: collapsed ? '→' : '←', onClick: () => collapseGroup(g, !collapsed) });
+    if (shown.length > 1) items.push({ label: tr('tabs.group_menu_collapse_others'), ico: MI_FOLD, onClick: () => setCollapsedMany(Object.fromEntries(shown.map((k) => [k, k !== g]))) });
+    if (shown.some((k) => isCollapsed(k))) items.push({ label: tr('tabs.group_menu_expand_all'), ico: MI_OPEN, kbd: 'Alt+]', onClick: () => setCollapsedMany(Object.fromEntries(shown.map((k) => [k, false]))) });
   }
-  items.push({ label: tr('tabs.project_look'), onClick: () => openProjectLook(grp) });
+  items.push({ label: tr('tabs.project_look'), ico: MI_LOOK, onClick: () => openProjectLook(grp) });
   if (i >= 0 && shown.length > 1) {
     items.push({ sep: true });
     if (i > 0) {
-      items.push({ label: tr('tabs.menu_move_up'), kbd: 'Alt+↑', onClick: () => moveGroupEl(groupEl, -1) });
-      items.push({ label: tr('tabs.menu_move_top'), kbd: 'Alt+Shift+↑', onClick: () => moveGroupEl(groupEl, 'top') });
+      items.push({ label: tr('tabs.menu_move_up'), ico: MI_UP, kbd: 'Alt+↑', onClick: () => moveGroupEl(groupEl, -1) });
+      items.push({ label: tr('tabs.menu_move_top'), ico: MI_TOP, kbd: 'Alt+Shift+↑', onClick: () => moveGroupEl(groupEl, 'top') });
     }
-    if (i < shown.length - 1) items.push({ label: tr('tabs.menu_move_down'), kbd: 'Alt+↓', onClick: () => moveGroupEl(groupEl, 1) });
+    if (i < shown.length - 1) items.push({ label: tr('tabs.menu_move_down'), ico: MI_DOWN, kbd: 'Alt+↓', onClick: () => moveGroupEl(groupEl, 1) });
   }
   openItemsMenu(items, anchor, owner, { label: grp.name, under: Boolean(owner) });
 }
 
 // The color and the drawing of a project's tile: a press on one shows it at once, on every page
 function openProjectLook(grp) {
-  const wrap = document.createElement('div');
-  wrap.className = 'proj-look';
-  const head = document.createElement('div');
-  head.className = 'spop-head';
   const tile = document.createElement('span');
   tile.className = 'proj-tile';
-  tile.setAttribute('aria-hidden', 'true');
-  const name = document.createElement('span');
-  name.className = 'proj-look-name';
-  name.textContent = grp.name;
-  head.append(tile, name);
   const row = (label, cls) => {
-    const el = document.createElement('div');
-    el.className = `proj-look-row ${cls}`;
-    el.setAttribute('role', 'group');
-    el.setAttribute('aria-label', label);
-    return el;
+    const box = winCard();
+    box.classList.add('proj-look-row', cls);
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', label);
+    return box;
   };
   const colors = row(tr('tabs.project_color'), 'is-colors');
   const icons = row(tr('tabs.project_icon'), 'is-icons');
+  const wrap = makeWindow({
+    icon: tile, title: grp.name, sub: tr('tabs.project_look_sub'), cls: 'proj-look',
+    body: [winGroup(tr('tabs.project_color'), colors), winGroup(tr('tabs.project_icon'), icons)],
+  });
   const pick = (host, on, label, run) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -763,7 +772,6 @@ function openProjectLook(grp) {
     pick(icons, () => projectIcon(grp.key) === n, tr(`tabs.project_icon_${n}`), () => setProjectLook(grp.key, { icon: n })).innerHTML = PROJECT_ICONS[n];
   }
   sync();
-  wrap.append(head, colors, icons);
   openPopover(wrap, null, { label: tr('tabs.project_look') });
 }
 
@@ -781,7 +789,7 @@ function openListMenu(btn) {
       label: tr(`tabs.tide_${d}`), checked: cur === d, data: { density: d }, title: tr(`tabs.tide_${d}_title`, { n: foldAfterMin() || 15 }),
       onClick: () => { if (cur !== d) setPrefs({ density: d }); },
     })),
-    ...(n ? [{ sep: true }, { label: tr('tabs.view_wake_all'), kbd: 'Alt+W', onClick: () => wakeAll() }] : []),
+    ...(n ? [{ sep: true }, { label: tr('tabs.view_wake_all'), ico: MI_AWAKE, kbd: 'Alt+W', onClick: () => wakeAll() }] : []),
   ], btn, btn, { under: true });
 }
 
@@ -1895,89 +1903,43 @@ export function openMobileSessionSheet() {
   const wtBase = (active.labels && active.labels['swarmbox.base']) || 'main';
   const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(active) : null;
 
-  const wrap = document.createElement('div');
-  wrap.className = 'ms-action-sheet';
-
-  const head = document.createElement('div');
-  head.className = 'spop-head';
-  const hLeft = document.createElement('span');
-  hLeft.className = 'ms-as-head-l';
-  const ico = document.createElement('span');
-  ico.className = 'ms-as-ico';
-  ico.innerHTML = pixelIconHtml(aKind);
-  const meta = document.createElement('span');
-  meta.className = 'ms-as-meta';
-  const tEl = document.createElement('span');
-  tEl.className = 'ms-as-title';
-  tEl.textContent = label;
-  const sEl = document.createElement('span');
-  sEl.className = 'ms-as-sub';
   const cwd = shortDisplayPath((active.foreground && active.foreground.cwd) || active.cwd || '');
-  sEl.textContent = [cwd, isAgent ? agentLabel(aKind) : 'shell', stateWord(aState)].filter(Boolean).join(' · ');
-  meta.append(tEl, sEl);
-  hLeft.append(ico, meta);
-  head.appendChild(hLeft);
-  wrap.appendChild(head);
-
-  if (wtBranch) {
-    const wtCard = document.createElement('div');
-    wtCard.className = 'ms-as-wt';
-    const wtInfo = document.createElement('div');
-    wtInfo.className = 'ms-as-wt-branch';
-    wtInfo.innerHTML = `${ICO_BRANCH_SVG}<span></span>`;
-    wtInfo.querySelector('span').textContent = `${wtBranch} → ${wtBase}`;
-    const wtBtn = document.createElement('button');
-    wtBtn.type = 'button';
-    wtBtn.className = 'spop-btn primary';
-    wtBtn.textContent = tr('chrome.menu_merge_status');
-    wtBtn.addEventListener('click', () => {
-      closePopover();
-      openWorktreePopover(active.address);
-    });
-    wtCard.append(wtInfo, wtBtn);
-    wrap.appendChild(wtCard);
-  }
-
-  const list = document.createElement('div');
-  list.className = 'ms-as-list';
-  const addItem = (text, onClick, { danger = false, hint = '' } = {}) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = `ms-as-item${danger ? ' is-danger' : ''}`;
-    const l = document.createElement('span');
-    l.textContent = text;
-    b.appendChild(l);
-    if (hint) {
-      const h = document.createElement('span');
-      h.className = 'ms-as-hint';
-      h.textContent = hint;
-      b.appendChild(h);
-    }
-    b.addEventListener('click', () => {
-      closePopover();
-      onClick();
-    });
-    list.appendChild(b);
-  };
-
+  const face = document.createElement('span');
+  face.className = 'win-svg';
+  face.innerHTML = pixelIconHtml(aKind);
+  const sign = (svg) => { const s = document.createElement('span'); s.className = 'win-svg'; s.innerHTML = svg; return s; };
+  const item = (title, ico, onClick, { danger = false, desc = null } = {}) => winRow({
+    lead: sign(ico), title, desc, cls: danger ? 'is-danger' : '', onClick: () => { closePopover(); onClick(); },
+  });
+  const items = [];
   if (ctxSess && typeof actions.openSessionContextPopover === 'function') {
-    addItem(tr('sysop.ctx_repo_context'), () => actions.openSessionContextPopover(active.address));
+    items.push(item(tr('sysop.ctx_repo_context'), ICO_BOOK_SVG, () => actions.openSessionContextPopover(active.address)));
   }
   if (isAgent) {
     const ov = foldOverride(active);
-    addItem(
+    items.push(item(
       ov === false ? tr('tabs.menu_back_to_tide') : tr('tabs.menu_keep_awake'),
+      ov === false ? MI_REST : MI_AWAKE,
       () => setAwake(active, ov !== false, label),
-      { hint: ov === false ? 'on' : 'auto' },
-    );
+    ));
   }
-  addItem(tr('chrome.menu_rename'), () => openRenamePopover(active.address));
+  items.push(item(tr('chrome.menu_rename'), ICO_PENCIL_SVG, () => openRenamePopover(active.address)));
   if (typeof actions.parkTab === 'function') {
-    addItem(tr('palette.park', { title: label }), () => actions.parkTab(active.address));
+    items.push(item(tr('tabs.menu_park'), MI_PARK, () => actions.parkTab(active.address), { desc: tr('palette.park_sub') }));
   }
-  addItem(tr('chrome.menu_close_tab'), () => requestCloseTab(active.address), { danger: true });
+  items.push(item(tr('chrome.menu_close_tab'), ICO_MB_X_SVG, () => requestCloseTab(active.address), { danger: true }));
 
-  wrap.appendChild(list);
+  const wrap = makeWindow({
+    icon: face, title: label, cls: 'ms-actions',
+    sub: [cwd, isAgent ? agentLabel(aKind) : 'shell', stateWord(aState)].filter(Boolean).join(' · '),
+    body: [
+      wtBranch ? winCard(winRow({
+        lead: 'branch', title: wtBranch, desc: `→ ${wtBase}`,
+        control: winButton(tr('chrome.menu_merge_status'), { onClick: () => { closePopover(); openWorktreePopover(active.address); } }),
+      })) : null,
+      winCard(...items),
+    ],
+  });
   if (dom.mobileSessionBtn) dom.mobileSessionBtn.setAttribute('aria-expanded', 'true');
   openPopover(wrap, null, {
     label,

@@ -8,20 +8,18 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css">
 <script src="/previews-boot.js"></script>
-<style>
-  body { display: grid; place-items: center; min-height: 100vh; padding: 16px; box-sizing: border-box; overflow: auto; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
-  main { max-width: 30rem; }
-  h1 { font-size: 1.3rem; margin: 0 0 .5rem; }
-  code { display: block; margin: .5rem 0 1.5rem; color: var(--text-muted); font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
-  a { color: var(--accent); }
-</style>
 </head>
-<body>
-<main>
-  <h1 data-i18n="lost.head">Page not found</h1>
-  <span data-i18n="lost.text">Nothing here answers to</span>
-  <code id="lost-address"></code>
-  <a href="/" data-i18n="lost.back">Back to the Web Studio</a>
+<body class="page-one">
+<main class="win">
+  <div class="win-head"><div class="win-id">
+    <span class="win-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M9 9l4 4M13 9l-4 4"/></svg></span>
+    <div class="win-words">
+      <h1 class="win-title" data-i18n="lost.head">Page not found</h1>
+      <div class="win-sub" data-i18n="lost.text">Nothing here answers to this address:</div>
+    </div>
+  </div></div>
+  <div class="win-body"><code class="code-box page-value" id="lost-address"></code></div>
+  <div class="win-foot"><a class="sbtn-primary" href="/" data-i18n="lost.back">Back to the Web Studio</a></div>
 </main>
 <script type="module" src="/not-found.js"></script>
 </body>

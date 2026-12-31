@@ -6,8 +6,10 @@ import { agoText } from './ago.js';
 import { state } from './state.js';
 import { t } from './i18n.js';
 import { el, flashSettingsFeedback, makeGroup, makeSettingRow, makeSkeleton, makeSwitch, renderSettingsBody } from './settings.js';
+import { makeEmptyCard, makeUnread } from './settings-parts.js';
 
 const MAY = ['talk', 'approve', 'files', 'terminals', 'manage']; // `see` comes with being paired: without it a device has nothing
+const PLATFORMS = { ios: 'iOS', android: 'Android' };
 const POLL_MS = 5000;
 const S = { devices: null, error: '', busy: '', armed: '', timer: null };
 const shown = () => state.settingsOpen && state.settingsSection === 'devices';
@@ -57,7 +59,7 @@ function renderDevice(d) {
   });
   const seen = d.online ? t('settings.devices_online') : d.seen_at ? t('settings.devices_seen', { ago: agoText(Date.parse(d.seen_at)) }) : t('settings.devices_never');
   const card = el('div', { class: 's-card' }, [
-    makeSettingRow({ title: t('settings.devices_name'), desc: `${d.platform} · ${seen}`, control: name, said: true }),
+    makeSettingRow({ title: t('settings.devices_name'), desc: PLATFORMS[d.platform] || d.platform, control: name }),
     ...MAY.map((p) => {
       const title = t(`settings.devices_may_${p}`);
       const sw = makeSwitch(d.permissions.includes(p), title, (on) => change(d, { permissions: ['see', ...MAY].filter((x) => (x === p ? on : x === 'see' || d.permissions.includes(x))) }));
@@ -67,12 +69,13 @@ function renderDevice(d) {
     }),
     makeSettingRow({
       title: t('settings.devices_notices'),
-      said: true,
       desc: t(d.notices ? 'settings.devices_notices_on' : 'settings.devices_notices_off'),
-      control: el('div', { class: 's-row-actions' }, [
-        d.notices ? button('device-try', 'sbtn-ghost', t('settings.devices_try'), () => does(d, 'POST', '/actions', { action: 'try_notice' }, t('settings.devices_tried'))) : null,
-        button('device-remove', S.armed === d.id ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost', t(S.armed === d.id ? 'settings.devices_remove_sure' : 'settings.devices_remove'), () => remove(d)),
-      ]),
+      control: d.notices ? button('device-try', 'sbtn-ghost', t('settings.devices_try'), () => does(d, 'POST', '/actions', { action: 'try_notice' }, t('settings.devices_tried'))) : null,
+    }),
+    makeSettingRow({
+      title: t('settings.devices_remove_title'),
+      desc: t('settings.devices_remove_desc'),
+      control: button('device-remove', S.armed === d.id ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost', t(S.armed === d.id ? 'settings.devices_remove_sure' : 'settings.devices_remove'), () => remove(d)),
     }),
   ]);
   return makeGroup(d.name, el('span', { class: `s-badge ${d.online ? 'ok' : 'muted'}`, text: seen }), card);
@@ -80,13 +83,10 @@ function renderDevice(d) {
 
 export function renderDevicesSection() {
   const frag = document.createDocumentFragment();
-  if (S.error) {
-    frag.appendChild(el('div', { class: 's-note', 'data-tone': 'warn', role: 'alert' }, [
-      el('span', { text: S.error }), el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.browser_retry'), onClick: () => loadDevices() }),
-    ]));
-  }
-  if (!S.devices) { if (!S.error) frag.appendChild(makeSkeleton(t('settings.devices_loading'), [2])); return frag; }
-  if (!S.devices.length) frag.appendChild(el('div', { class: 's-note', role: 'note', id: 'devices-none', text: t('settings.devices_none') }));
+  if (S.error) frag.appendChild(makeUnread(t('settings.devices_failed'), S.error === t('settings.devices_failed') ? '' : S.error, () => loadDevices()));
+  if (!S.devices) { if (!S.error) frag.appendChild(makeSkeleton(t('settings.devices_loading'), [4])); return frag; }
+  if (!S.devices.length) { frag.appendChild(makeEmptyCard({ id: 'devices-none', title: t('settings.devices_none'), desc: t('settings.devices_how') })); return frag; }
   for (const d of S.devices) frag.appendChild(renderDevice(d));
+  frag.appendChild(makeGroup(t('settings.devices_another'), null, el('div', { class: 's-card' }, [el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: t('settings.devices_how') })])])));
   return frag;
 }

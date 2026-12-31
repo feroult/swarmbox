@@ -6,6 +6,9 @@ import { state, actions } from './state.js';
 import { t, errorText } from './i18n.js';
 import { openDialog, closeDialog, isDialogOpen } from './dialog-focus.js';
 import { pixelIconHtml } from './icons.js';
+import { el } from './dom.js';
+import { makeEscClose } from './ui-chrome.js';
+import { makeWindow, setWindow, winButton, winCard, winGroup, winLead, winRow, winStep, winVeil } from './window.js';
 
 const DISMISSED_KEY = 'swarmbox-herdr-auth-dismissed';
 const ACTIVE_STATES = new Set(['starting', 'waiting', 'checking']);
@@ -31,9 +34,7 @@ let sheetSkipBtn = null;
 let sheetDoneBtn = null;
 
 let modalRoot = null;
-let modalIco = null;
-let modalTitle = null;
-let modalBody = null;
+let modalWin = null;
 
 let activeAgentId = '';
 let activeMethod = 'account'; // 'account' | 'key'
@@ -44,18 +45,10 @@ let activeLocalError = '';
 let activeCodeValue = '';
 let pollTimer = null;
 
-function h(tag, attrs = {}, kids = []) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k === 'text') e.textContent = v;
-    else if (k === 'class') e.className = v;
-    else if (k === 'html') e.innerHTML = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2).toLowerCase(), v);
-    else e.setAttribute(k, v === true ? '' : String(v));
-  }
-  for (const c of [].concat(kids)) if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
-  return e;
+function face(agentId) {
+  const node = el('span', { class: 'aauth-face' });
+  node.innerHTML = pixelIconHtml(agentId);
+  return node;
 }
 
 function siteOf(url) {
@@ -130,33 +123,16 @@ export async function disconnectAgentAuth(agentId) {
 
 // ── Connect Agents Sheet ────────────────────────────────────────────
 
-function makeEscClose(onClick) {
-  return h('button', { type: 'button', class: 'esc-close', 'aria-label': t('auth.close'), title: `${t('auth.close')} (Esc)`, onClick }, [
-    h('span', { class: 'esc-close-key', text: 'Esc' }),
-    h('span', { class: 'esc-close-x', 'aria-hidden': 'true', text: '×' }),
-  ]);
-}
-
 function buildSheet() {
-  const title = h('h2', { class: 'aauth-title', id: 'aauth-sheet-title', text: t('auth.sheet_title') });
-  const close = makeEscClose(() => closeAgentAuthSheet({ dismiss: true }));
-  const head = h('div', { class: 'aauth-head' }, [title, close]);
-
-  sheetGrid = h('div', { class: 'aauth-grid' });
-  const body = h('div', { class: 'aauth-scroll' }, [sheetGrid]);
-
-  sheetFootHint = h('span', { class: 'aauth-foot-hint' });
-  sheetSkipBtn = h('button', { type: 'button', class: 'sbtn-ghost', text: t('auth.btn_not_now'), onClick: () => closeAgentAuthSheet({ dismiss: true }) });
-  sheetDoneBtn = h('button', { type: 'button', class: 'sbtn-primary', text: t('auth.btn_continue'), onClick: () => closeAgentAuthSheet({ dismiss: true }) });
-  const foot = h('div', { class: 'aauth-foot' }, [sheetFootHint, h('div', { class: 'aauth-foot-actions' }, [sheetSkipBtn, sheetDoneBtn])]);
-
-  const card = h('div', { class: 'aauth-sheet' }, [head, body, foot]);
-  sheetRoot = h('div', { class: 'aauth-backdrop', id: 'agent-auth-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'aauth-sheet-title' }, [card]);
-  sheetRoot.addEventListener('mousedown', (e) => { if (e.target === sheetRoot) closeAgentAuthSheet({ dismiss: true }); });
-  sheetRoot.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAgentAuthSheet({ dismiss: true }); }
+  const dismiss = () => closeAgentAuthSheet({ dismiss: true });
+  sheetGrid = winCard();
+  sheetFootHint = el('span', { class: 'aauth-hint' });
+  sheetSkipBtn = winButton(t('auth.btn_not_now'), { kind: 'quiet', onClick: dismiss });
+  sheetDoneBtn = winButton(t('auth.btn_continue'), { kind: 'primary', onClick: dismiss });
+  const win = makeWindow({
+    icon: 'key', title: t('auth.sheet_title'), sub: t('auth.sheet_sub'), aside: makeEscClose(dismiss), body: [sheetGrid], hint: sheetFootHint, actions: [sheetSkipBtn, sheetDoneBtn],
   });
-  document.body.appendChild(sheetRoot);
+  sheetRoot = winVeil(win, 'agent-auth-sheet', dismiss);
   closeDialog(sheetRoot);
 }
 
@@ -187,32 +163,23 @@ function renderSheet() {
   sheetDoneBtn.hidden = connected.length === 0;
 
   if (!installed.length) {
-    sheetGrid.replaceChildren(h('p', { class: 'aauth-empty', text: t('auth.empty') }));
+    sheetGrid.replaceChildren(el('p', { class: 'win-empty', text: t('auth.empty') }));
     return;
   }
 
-  const cards = installed.map((a) => {
-    const ico = h('div', { class: 'aauth-ico', html: pixelIconHtml(a.id) });
-    const top = h('div', { class: 'aauth-card-top' }, [
-      ico,
-      h('div', { class: 'aauth-card-id' }, [h('div', { class: 'aauth-card-name', text: a.label })]),
-    ]);
-    const st = h('span', { class: 'aauth-status' }, [
-      h('span', { class: 'aauth-dot', 'aria-hidden': 'true' }),
-      h('span', { text: statusLabelOf(a) }),
-    ]);
-    const act = !a.installed
-      ? null
-      : a.connected && a.via !== 'env'
-      ? h('button', { type: 'button', class: 'sbtn-ghost aauth-btn-sm', text: t('auth.btn_disconnect'), onClick: () => disconnectAgentAuth(a.id) })
-      : a.connected
-        ? h('span', { class: 'aauth-ok-tag', text: t('auth.connected') })
-        : h('button', { type: 'button', class: 'sbtn-primary aauth-btn-sm', text: t('auth.btn_connect'), onClick: () => openAgentConnect(a.id) });
-    const foot = h('div', { class: 'aauth-card-foot' }, [st, act]);
-    const cls = a.connected ? ' is-connected' : !a.installed ? ` is-${a.install === 'failed' ? 'failed' : 'pending'}` : '';
-    return h('div', { class: `aauth-card${cls}`, 'data-agent': a.id }, [top, foot]);
+  const rows = installed.map((a) => {
+    const act = !a.installed || (a.connected && a.via === 'env') ? null
+      : a.connected ? winButton(t('auth.btn_disconnect'), { kind: 'quiet', onClick: () => disconnectAgentAuth(a.id) })
+        : winButton(t('auth.btn_connect'), { onClick: () => openAgentConnect(a.id) });
+    const cls = a.connected ? 'is-connected' : !a.installed ? `is-${a.install === 'failed' ? 'failed' : 'pending'}` : '';
+    const row = winRow({
+      lead: face(a.id), title: a.label, control: act, cls,
+      desc: el('span', { class: 'aauth-status' }, [el('span', { class: 'aauth-dot', 'aria-hidden': 'true' }), statusLabelOf(a)]),
+    });
+    row.dataset.agent = a.id;
+    return row;
   });
-  sheetGrid.replaceChildren(...cards);
+  sheetGrid.replaceChildren(...rows);
   // while an agent is still being installed, read the list again: its card gets its Connect button when the install ends
   clearTimeout(pendingTimer);
   if (installed.some(onItsWay)) {
@@ -227,7 +194,7 @@ export async function openAgentAuthSheet() {
   renderSheet();
   if (!isDialogOpen(sheetRoot)) {
     sheetRoot.classList.add('open');
-    openDialog(sheetRoot, { initial: () => sheetRoot.querySelector('.aauth-title') });
+    openDialog(sheetRoot, { initial: () => sheetRoot.querySelector('.win-title') });
   }
 }
 
@@ -266,18 +233,8 @@ function startPoll() {
 }
 
 function buildModal() {
-  modalIco = h('div', { class: 'aauth-ico aauth-ico-sm' });
-  modalTitle = h('h2', { class: 'sconn-title', id: 'aauth-modal-title' });
-  const close = makeEscClose(() => closeAgentConnect());
-  const head = h('div', { class: 'sconn-head' }, [h('div', { class: 'aauth-modal-title-wrap' }, [modalIco, modalTitle]), close]);
-  modalBody = h('div', { class: 'sconn-main' });
-  const card = h('div', { class: 'sconn-card aauth-modal-card' }, [head, modalBody]);
-  modalRoot = h('div', { class: 'sconn-backdrop aauth-modal-backdrop', id: 'agent-auth-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'aauth-modal-title' }, [card]);
-  modalRoot.addEventListener('mousedown', (e) => { if (e.target === modalRoot) closeAgentConnect(); });
-  modalRoot.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAgentConnect(); }
-  });
-  document.body.appendChild(modalRoot);
+  modalWin = makeWindow({ icon: 'key', title: ' ', sub: ' ', aside: makeEscClose(() => closeAgentConnect()), hint: ' ' });
+  modalRoot = winVeil(modalWin, 'agent-auth-modal', () => closeAgentConnect());
   closeDialog(modalRoot);
 }
 
@@ -384,76 +341,68 @@ async function saveCustomEndpoint(urlVal, modelVal, keyVal) {
 
 function renderMethodSwitch(ag) {
   if (!hasBrowserFlow(ag) || !(ag.flows && ag.flows.api_key)) return null;
-  return h('div', { class: 'aauth-method-switch' }, [
-    h('button', {
-      type: 'button',
-      class: `aauth-method-btn${activeMethod === 'account' ? ' is-on' : ''}`,
-      text: t('auth.method_account'),
-      onClick: () => {
-        if (activeMethod === 'account') return;
-        activeMethod = 'account';
-        activeLocalError = '';
-        startBrowserSession();
-      },
+  const choice = (method, label, choose) => el('button', {
+    type: 'button', 'aria-pressed': String(activeMethod === method), text: label,
+    onClick: () => {
+      if (activeMethod === method) return;
+      choose();
+    },
+  });
+  return el('div', { class: 's-seg win-seg' }, [
+    choice('account', t('auth.method_account'), () => {
+      activeMethod = 'account';
+      activeLocalError = '';
+      startBrowserSession();
     }),
-    h('button', {
-      type: 'button',
-      class: `aauth-method-btn${activeMethod === 'key' ? ' is-on' : ''}`,
-      text: t('auth.method_key'),
-      onClick: () => {
-        if (activeMethod === 'key') return;
-        if (activeSession && ACTIVE_STATES.has(activeSession.state)) {
-          stopPoll();
-          login(activeAgentId, 'cancel');
-        }
-        activeMethod = 'key';
-        activeSession = null;
-        activeLocalError = '';
-        renderModal();
-      },
+    choice('key', t('auth.method_key'), () => {
+      if (activeSession && ACTIVE_STATES.has(activeSession.state)) {
+        stopPoll();
+        login(activeAgentId, 'cancel');
+      }
+      activeMethod = 'key';
+      activeSession = null;
+      activeLocalError = '';
+      renderModal();
     }),
   ]);
 }
+
+const FORM = 'aauth-form';
+const errorNote = () => (activeLocalError ? el('p', { class: 'win-error', role: 'alert', text: activeLocalError }) : null);
+const fieldOf = (attrs) => el('input', { class: 's-input wide win-code', autocomplete: 'off', spellcheck: 'false', ...attrs });
+// a name over its field: a row of a card
+const fieldRow = (title, field) => el('label', { class: 'win-row win-field' }, [el('span', { class: 'win-row-title', text: title }), field]);
+// the main button of the window sends the form its card is
+const submitButton = (label, attrs = {}) => winButton(label, { kind: 'primary', type: 'submit', form: FORM, disabled: true, ...attrs });
 
 function renderModal() {
   if (!modalRoot) return;
   const ag = agentAuthStatus(activeAgentId);
   if (!ag) return;
-  modalIco.innerHTML = pixelIconHtml(ag.id);
-  modalTitle.textContent = t('auth.connect_title', { agent: ag.label });
-
   const s = activeSession;
   if (s && s.state === 'done') {
-    const end = h('div', { class: 'sconn-end', 'data-kind': 'done' }, [
-      h('div', { class: 'sconn-end-mark', 'aria-hidden': 'true' }),
-      h('div', { class: 'sconn-end-title', text: t('auth.done_title', { agent: ag.label }) }),
-      h('p', { class: 'sconn-end-body', text: ag.shares_brain ? t('auth.done_body_sysop') : t('auth.done_body') }),
-      h('div', { class: 'sconn-end-actions' }, [
-        h('button', { type: 'button', class: 'sconn-primary', text: t('auth.btn_continue'), onClick: () => closeAgentConnect() }),
-      ]),
-    ]);
-    modalBody.replaceChildren(end);
+    setWindow(modalWin, {
+      icon: 'check', tone: 'ok', title: t('auth.done_title', { agent: ag.label }), sub: ag.shares_brain ? t('auth.done_body_sysop') : t('auth.done_body'), body: [],
+      actions: winButton(t('auth.btn_continue'), { kind: 'primary', onClick: () => closeAgentConnect() }),
+    });
     return;
   }
 
   if (activeMethod === 'account' && s && s.state === 'failed') {
     const fixable = s.error !== 'no_program' && s.error !== 'not_supported';
-    const end = h('div', { class: 'sconn-end', 'data-kind': 'failed' }, [
-      h('div', { class: 'sconn-end-mark', 'aria-hidden': 'true' }),
-      h('div', { class: 'sconn-end-title', text: t('auth.failed_title') }),
-      h('p', { class: 'sconn-end-body', text: errWords(s.error) }),
-      h('div', { class: 'sconn-end-actions' }, [
-        fixable ? h('button', { type: 'button', class: 'sconn-primary', text: t('auth.try_again'), onClick: () => startBrowserSession() }) : null,
-        h('button', { type: 'button', class: 'sconn-secondary', text: t('auth.close'), onClick: () => closeAgentConnect() }),
-      ]),
-    ]);
-    modalBody.replaceChildren(renderMethodSwitch(ag), end);
+    setWindow(modalWin, {
+      icon: 'alert', tone: 'warn', title: t('auth.failed_title'), sub: errWords(s.error), body: renderMethodSwitch(ag) || [],
+      actions: [
+        winButton(t('auth.close'), { kind: 'quiet', onClick: () => closeAgentConnect() }),
+        fixable ? winButton(t('auth.try_again'), { kind: 'primary', onClick: () => startBrowserSession() }) : null,
+      ],
+    });
     return;
   }
 
-  const kids = [];
-  const sw = renderMethodSwitch(ag);
-  if (sw) kids.push(sw);
+  const show = (sub, body, actions = []) => setWindow(modalWin, {
+    icon: face(ag.id), tone: '', title: t('auth.connect_title', { agent: ag.label }), sub, body: [renderMethodSwitch(ag), body, errorNote()], actions,
+  });
 
   if (activeMethod === 'key' || !hasBrowserFlow(ag)) {
     const envs = Array.isArray(ag.api_envs) && ag.api_envs.length ? ag.api_envs : (ag.api_env ? [ag.api_env] : []);
@@ -463,116 +412,84 @@ function renderModal() {
       activeKeyEnv = ag.saved_via === 'custom' && hasCustom ? '__custom__'
         : (ag.saved_env && envs.includes(ag.saved_env)) ? ag.saved_env : (options[0] || '');
     }
-    if (options.length > 1) {
-      const pills = h('div', { class: 'aauth-provider-row', role: 'radiogroup', 'aria-label': t('auth.provider_label') }, options.map((ev) => h('button', {
-        type: 'button',
-        class: `aauth-provider-pill${activeKeyEnv === ev ? ' is-on' : ''}`,
-        text: ev === '__custom__' ? t('auth.provider_custom') : (PROVIDER_LABELS[ev] || ev),
-        onClick: () => { if (activeKeyEnv !== ev) { activeKeyEnv = ev; activeLocalError = ''; renderModal(); } },
-      })));
-      kids.push(pills);
-    }
+    const providers = options.length > 1 ? winGroup(t('auth.provider_label'), el('div', { class: 's-subtabs', role: 'group', 'aria-label': t('auth.provider_label') }, options.map((ev) => el('button', {
+      type: 'button',
+      class: activeKeyEnv === ev ? 'active' : null,
+      'aria-pressed': String(activeKeyEnv === ev),
+      text: ev === '__custom__' ? t('auth.provider_custom') : (PROVIDER_LABELS[ev] || ev),
+      onClick: () => { if (activeKeyEnv !== ev) { activeKeyEnv = ev; activeLocalError = ''; renderModal(); } },
+    })))) : null;
+    const submit = submitButton(activeBusy ? t('auth.checking') : t('auth.btn_save'));
     if (activeKeyEnv === '__custom__') {
-      const urlInp = h('input', {
-        class: 'sconn-code', type: 'url', autocomplete: 'off', spellcheck: 'false',
-        placeholder: t('auth.custom_url_placeholder'),
-      });
-      const modelInp = h('input', {
-        class: 'sconn-code', type: 'text', autocomplete: 'off', spellcheck: 'false',
-        placeholder: t('auth.custom_model_placeholder'),
-      });
-      const keyInp = h('input', {
-        class: 'sconn-code', type: 'password', autocomplete: 'off', spellcheck: 'false',
-        placeholder: t('auth.custom_key_placeholder'),
-      });
-      const submit = h('button', { type: 'submit', class: 'sconn-submit', text: activeBusy ? t('auth.checking') : t('auth.btn_save'), disabled: true });
+      const urlInp = fieldOf({ type: 'url', placeholder: t('auth.custom_url_placeholder') });
+      const modelInp = fieldOf({ type: 'text', placeholder: t('auth.custom_model_placeholder') });
+      const keyInp = fieldOf({ type: 'password', placeholder: t('auth.custom_key_placeholder') });
       const syncBtn = () => { submit.disabled = activeBusy || !urlInp.value.trim() || !modelInp.value.trim(); };
       urlInp.addEventListener('input', syncBtn);
       modelInp.addEventListener('input', syncBtn);
-      const form = h('form', {
-        class: 'aauth-custom-form',
-        onSubmit: (e) => { e.preventDefault(); saveCustomEndpoint(urlInp.value, modelInp.value, keyInp.value); },
-      }, [urlInp, modelInp, h('div', { class: 'sconn-form' }, [keyInp, submit])]);
-      kids.push(h('p', { class: 'sconn-lead', text: t('auth.custom_lead') }), form);
-      if (activeLocalError) kids.push(h('p', { class: 'sconn-status', 'data-error': '1', text: activeLocalError }));
-      modalBody.replaceChildren(...kids);
+      const form = el('form', {
+        id: FORM, class: 'win-card', onSubmit: (e) => { e.preventDefault(); saveCustomEndpoint(urlInp.value, modelInp.value, keyInp.value); },
+      }, [fieldRow(t('auth.custom_url'), urlInp), fieldRow(t('auth.custom_model'), modelInp), fieldRow(t('auth.method_key'), keyInp)]);
+      show(t('auth.custom_lead'), [providers, form], submit);
       setTimeout(() => urlInp.focus({ preventScroll: true }), 0);
       return;
     }
-    const inp = h('input', {
-      class: 'sconn-code', type: 'password', autocomplete: 'off', spellcheck: 'false',
-      placeholder: t('auth.key_placeholder'),
-    });
-    const submit = h('button', { type: 'submit', class: 'sconn-submit', text: activeBusy ? t('auth.checking') : t('auth.btn_save'), disabled: true });
+    const inp = fieldOf({ type: 'password', placeholder: t('auth.key_placeholder') });
     inp.addEventListener('input', () => { submit.disabled = activeBusy || !inp.value.trim(); });
-    const form = h('form', { class: 'sconn-form', onSubmit: (e) => { e.preventDefault(); saveApiKey(inp.value, activeKeyEnv); } }, [inp, submit]);
-    kids.push(h('p', { class: 'sconn-lead', text: t('auth.key_lead', { env: activeKeyEnv || 'API' }) }), form);
-    if (activeLocalError) kids.push(h('p', { class: 'sconn-status', 'data-error': '1', text: activeLocalError }));
-    modalBody.replaceChildren(...kids);
+    const form = el('form', { id: FORM, class: 'win-card', onSubmit: (e) => { e.preventDefault(); saveApiKey(inp.value, activeKeyEnv); } }, [
+      fieldRow(t('auth.method_key'), inp),
+    ]);
+    show(t('auth.key_lead', { env: activeKeyEnv || 'API' }), [providers, form], submit);
     setTimeout(() => inp.focus({ preventScroll: true }), 0);
     return;
   }
 
+  const url = s && s.url ? s.url : '';
+  const linkTo = (label, onClick) => el('a', {
+    class: 'sbtn-primary win-link', target: '_blank', rel: 'noopener noreferrer', href: url || null, 'aria-disabled': url ? null : 'true',
+    text: url ? `${label} ↗` : t('auth.preparing'),
+    onClick: (e) => {
+      if (!url) { e.preventDefault(); return; }
+      onClick();
+    },
+  });
+
   // Device code flow (e.g. Codex)
   if (ag.flows && ag.flows.device_code && (!ag.flows.oauth_code)) {
-    const url = s && s.url ? s.url : '';
     const ucode = s && s.user_code ? s.user_code : '';
-    const copyBtn = h('a', {
-      class: 'sconn-open',
-      target: '_blank',
-      rel: 'noopener noreferrer',
-      href: url || null,
-      'aria-disabled': url ? null : 'true',
-      text: url ? `${t('auth.copy_and_open', { site: siteOf(url) })} ↗` : t('auth.preparing'),
-      onClick: (e) => {
-        if (!url) { e.preventDefault(); return; }
-        if (ucode && navigator.clipboard) navigator.clipboard.writeText(ucode).catch(() => {});
-        copyBtn.textContent = `${t('auth.copied')} · ${siteOf(url)} ↗`;
-      },
+    const copyBtn = linkTo(t('auth.copy_and_open', { site: siteOf(url) }), () => {
+      if (ucode && navigator.clipboard) navigator.clipboard.writeText(ucode).catch(() => {});
+      copyBtn.textContent = `${t('auth.copied')} · ${siteOf(url)} ↗`;
     });
-    const codeBox = ucode ? h('div', { class: 'aauth-device-box' }, [
-      h('span', { class: 'aauth-device-code', text: ucode }),
-      copyBtn,
-    ]) : copyBtn;
-    kids.push(
-      h('p', { class: 'sconn-lead', text: t('auth.device_lead', { site: url ? siteOf(url) : ag.label }) }),
-      h('ol', { class: 'sconn-steps' }, [
-        h('li', { class: 'sconn-step', 'data-done': url ? '1' : '0' }, [
-          h('span', { class: 'sconn-num', 'aria-hidden': 'true', text: '1' }),
-          h('div', { class: 'sconn-step-body' }, [h('div', { class: 'sconn-step-title', text: t('auth.device_code_label') }), codeBox]),
-        ]),
-        h('li', { class: 'sconn-step' }, [
-          h('span', { class: 'sconn-num', 'aria-hidden': 'true', text: '2' }),
-          h('div', { class: 'sconn-step-body' }, [
-            h('div', { class: 'sconn-step-title', text: t('auth.step_confirm') }),
-            h('span', { class: 'aauth-waiting', text: t('auth.device_waiting') }),
-          ]),
-        ]),
-      ]),
-    );
-    if (activeLocalError) kids.push(h('p', { class: 'sconn-status', 'data-error': '1', text: activeLocalError }));
-    modalBody.replaceChildren(...kids);
+    show(t('auth.device_lead', { site: url ? siteOf(url) : ag.label }), el('ol', { class: 'win-card' }, [
+      winStep('1', t('auth.device_code_label'), { field: ucode ? el('span', { class: 'aauth-device-code', text: ucode }) : null, control: copyBtn }),
+      winStep('2', t('auth.step_confirm'), { desc: t('auth.device_waiting') }),
+    ]));
     return;
   }
 
   // OAuth link + paste code flow (e.g. Claude Code)
-  const url = s && s.url ? s.url : '';
   const checking = (s && s.state === 'checking') || (activeBusy && Boolean(url));
-  const codeInp = h('input', {
-    class: 'sconn-code', type: 'text', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
-    placeholder: t('auth.code_placeholder'),
+  const codeInp = fieldOf({
+    type: 'text', autocapitalize: 'off', autocorrect: 'off', placeholder: t('auth.code_placeholder'), 'aria-label': t('auth.step_code'),
     value: activeCodeValue || '',
     disabled: !url && !checking,
     readOnly: checking,
   });
-  const submit = h('button', {
-    type: 'submit', class: 'sconn-submit', 'data-busy': checking ? '1' : '0',
-    text: checking ? t('auth.checking') : t('auth.btn_connect'),
-    disabled: checking || !url || !activeCodeValue.trim(),
+  const submit = submitButton(checking ? t('auth.checking') : t('auth.btn_connect'), { 'data-busy': checking ? '1' : '0' });
+  const openBtn = linkTo(t('auth.open_site', { site: siteOf(url) }), () => {
+    setTimeout(() => { if (!codeInp.disabled) codeInp.focus({ preventScroll: true }); }, 0);
   });
+  // the link leads until there is a code to send
+  const sync = () => {
+    const code = codeInp.value.trim();
+    submit.disabled = checking || !url || !code;
+    if (code) winLead(submit, openBtn); else winLead(openBtn, submit);
+  };
+  sync();
   codeInp.addEventListener('input', () => {
     activeCodeValue = codeInp.value;
-    submit.disabled = checking || !url || !codeInp.value.trim();
+    sync();
   });
   codeInp.addEventListener('paste', (e) => {
     const text = (e.clipboardData && e.clipboardData.getData('text')) || '';
@@ -581,33 +498,13 @@ function renderModal() {
     e.preventDefault();
     codeInp.value = clean;
     activeCodeValue = clean;
-    submit.disabled = checking || !url || !clean;
+    sync();
   });
-  const openBtn = h('a', {
-    class: 'sconn-open', target: '_blank', rel: 'noopener noreferrer',
-    href: url || null, 'aria-disabled': url ? null : 'true',
-    text: url ? `${t('auth.open_site', { site: siteOf(url) })} ↗` : t('auth.preparing'),
-    onClick: (e) => {
-      if (!url) { e.preventDefault(); return; }
-      setTimeout(() => { if (!codeInp.disabled) codeInp.focus({ preventScroll: true }); }, 0);
-    },
-  });
-  const form = h('form', { class: 'sconn-form', onSubmit: (e) => { e.preventDefault(); sendOAuthCode(codeInp.value); } }, [codeInp, submit]);
-  kids.push(
-    h('p', { class: 'sconn-lead', text: t('auth.oauth_lead') }),
-    h('ol', { class: 'sconn-steps' }, [
-      h('li', { class: 'sconn-step', 'data-done': url ? '1' : '0' }, [
-        h('span', { class: 'sconn-num', 'aria-hidden': 'true', text: '1' }),
-        h('div', { class: 'sconn-step-body' }, [h('div', { class: 'sconn-step-title', text: t('auth.step_open') }), openBtn]),
-      ]),
-      h('li', { class: 'sconn-step' }, [
-        h('span', { class: 'sconn-num', 'aria-hidden': 'true', text: '2' }),
-        h('div', { class: 'sconn-step-body' }, [h('div', { class: 'sconn-step-title', text: t('auth.step_code') }), form]),
-      ]),
-    ]),
-  );
-  if (activeLocalError) kids.push(h('p', { class: 'sconn-status', 'data-error': '1', text: activeLocalError }));
-  modalBody.replaceChildren(...kids);
+  const form = el('form', { id: FORM, onSubmit: (e) => { e.preventDefault(); sendOAuthCode(codeInp.value); } }, [codeInp]);
+  show(t('auth.oauth_lead'), el('ol', { class: 'win-card' }, [
+    winStep('1', t('auth.step_open'), { control: openBtn }),
+    winStep('2', t('auth.step_code'), { field: form }),
+  ]), submit);
 }
 
 export async function openAgentConnect(agentId) {
@@ -624,7 +521,7 @@ export async function openAgentConnect(agentId) {
   activeSession = ag.session && ACTIVE_STATES.has(ag.session.state) ? ag.session : null;
 
   modalRoot.classList.add('open');
-  openDialog(modalRoot, { initial: () => modalRoot.querySelector('.sconn-title') });
+  openDialog(modalRoot, { initial: () => modalRoot.querySelector('.win-title') });
   if (activeMethod === 'account') {
     if (activeSession) {
       if (!((activeSession.flow === 'oauth_code' || activeSession.flow === 'oauth_file') && activeSession.state === 'waiting' && activeSession.url)) startPoll();

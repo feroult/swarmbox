@@ -427,7 +427,7 @@ for (const [name, extra] of Object.entries({ landed: {}, diverged: { main_ahead_
   await w.openWorktreePopover('t1', { status: st });
   const label = (n) => (n.innerHTML || '') + n.textContent;
   out[name] = { buttons: made.filter((n) => n.tag === 'button').map(label).filter((x) => /Pull|merge|Merge/.test(x)),
-    note: (made.find((n) => n.attrs.role === 'note') || {}).textContent || '' };
+    words: made.flatMap((n) => n.children).filter((c) => typeof c === 'string').join('\n'), note: (made.find((n) => n.attrs.role === 'note') || {}).textContent || '' };
   const rm = made.find((n) => n.tag === 'button' && label(n).includes('Close & remove worktree'));
   (out.removable = out.removable || []).push(Boolean(rm));
   if (name === 'diverged' && rm) { calls.length = 0; await click(rm); out.removed = calls.filter((c) => c[0] === 'POST').map((c) => c.slice(1)); }
@@ -441,7 +441,8 @@ console.log(JSON.stringify(out));
 """)
         self.assertEqual(len(got["landed"]["buttons"]), 1, got)
         self.assertIn("Pull main from origin/main", got["landed"]["buttons"][0])
-        self.assertIn("2 commits", got["landed"]["buttons"][0])
+        self.assertIn("Already in origin/main", got["landed"]["words"])
+        self.assertIn("2 commits", got["landed"]["words"])
         self.assertEqual(got["posted"], [["/box/v1/repositories/actions", "pull", "/r", {}]])
         self.assertEqual(got["diverged"]["buttons"], [], "no merge, which would fork main from origin, and no pull")
         self.assertIn("rebase", got["diverged"]["note"])

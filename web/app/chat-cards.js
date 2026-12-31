@@ -647,14 +647,13 @@ export function askEl(ask, ctx, answer) {
       });
     }
     ask.options.forEach((o, i) => opts.append(el('button', {
-      type: 'button', class: `c-btn${isNo(o) ? '' : i === 0 ? ' is-yes' : ' is-also'}`, 'data-role': o.code || o.role, text: optionWords(o, ask.options),
+      type: 'button', class: `c-btn${isNo(o) ? '' : i === 0 ? ' is-yes' : ''}`, 'data-role': o.code || o.role, text: optionWords(o, ask.options),
       onClick: () => give({ option: o.id, ...(isNo(o) && words && words.value.trim() ? { note: words.value.trim() } : {}) }),
     })));
-    e.append(opts);
-    if (words) e.append(el('div', { class: 'c-deny-row' }, words, el('span', { class: 'c-deny-hint', 'aria-hidden': 'true', text: 'Enter ↵' })));
+    e.append(el('div', { class: 'c-ask-foot' }, opts, words ? el('div', { class: 'c-deny-row' }, words, el('span', { class: 'c-deny-hint', 'aria-hidden': 'true', text: 'Enter ↵' })) : null));
     return e;
   }
-  e.append(opts);
+  e.append(el('div', { class: 'c-ask-foot' }, opts));
   return e;
 }
 

@@ -2,6 +2,11 @@
 // (tests/fast/test_ui_i18n.py); en-US is the fallback of a missing key.
 export default {
   'en-US': {
+    options: 'How it starts',
+    sub: 'Choose who works, and where.',
+    view_chat_sub: 'a page of messages, without the terminal',
+    view_terminal_sub: 'its own screen, in a terminal',
+    where: 'Where',
     agent: 'Agent',
     back_title: 'Back (←)',
     browse_from_home: 'browse from ~',
@@ -97,6 +102,11 @@ export default {
     workspace: 'Workspace',
   },
   'pt-BR': {
+    options: 'Como ele começa',
+    sub: 'Escolha quem trabalha, e onde.',
+    view_chat_sub: 'uma página de mensagens, sem o terminal',
+    view_terminal_sub: 'a tela dele, num terminal',
+    where: 'Onde',
     agent: 'Agente',
     back_title: 'Voltar (←)',
     browse_from_home: 'navegar a partir de ~',

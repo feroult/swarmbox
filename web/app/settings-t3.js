@@ -7,7 +7,7 @@ import { addressHere, previewsHere } from './previews-here.js';
 import { qrSvg } from './qr.js';
 import { state } from './state.js';
 import { t } from './i18n.js';
-import { addonInstalled, copyTextWithFeedback, el, flashSettingsFeedback, makeGroup, makeSettingRow, makeSkeleton, renderAddonCard, renderAddonPreview, renderLoadingOrError, renderSettingsBody } from './settings.js';
+import { addonGroup, addonInstalled, copyTextWithFeedback, el, flashSettingsFeedback, makeGroup, makeSettingRow, makeSkeleton, renderAddonCard, renderAddonPreview, renderLoadingOrError, renderSettingsBody } from './settings.js';
 
 const POLL_MS = 5000;
 const CONNECT_MS = 20000;
@@ -73,12 +73,13 @@ function otherDevice(now, button) {
   const url = now.urls && now.urls.public[0]; // the address at home is of no use to another device
   const rows = [];
   if (S.code && S.code.until < Date.now()) S.code = null;
+  const codeOn = (kind) => (S.code && S.code.kind === kind ? 'sbtn-ghost s-on' : 'sbtn-ghost');
   if (now.urls) {
     rows.push(makeSettingRow({
-      title: t('settings.t3_browser'), said: true, desc: url ? t('settings.t3_browser_desc') : t('settings.t3_home_only'),
+      title: t('settings.t3_browser'), desc: url ? t('settings.t3_browser_desc') : t('settings.t3_home_only'),
       control: !url ? null : el('div', { class: 's-row-actions' }, [
-        button('t3-qr', 'sbtn-ghost', t('settings.t3_qr'), () => showCode('address')),
-        button('t3-pair', 'sbtn-ghost', t('settings.t3_pair'), () => showCode('pair')),
+        button('t3-qr', codeOn('address'), t('settings.t3_qr'), () => showCode('address')),
+        button('t3-pair', codeOn('pair'), t('settings.t3_pair'), () => showCode('pair')),
       ]),
     }));
     if (url && S.code) {
@@ -95,19 +96,19 @@ function otherDevice(now, button) {
     }
   }
   if (now.connects) rows.push(...connectRows(button));
-  return rows.length ? makeGroup(t('settings.t3_other_group'), null, el('div', { class: 's-card' }, rows)) : null;
+  return rows.length ? makeGroup(t('settings.t3_other_group'), null, el('div', { class: 's-card' }, rows), { desc: t('settings.t3_other_desc') }) : null;
 }
 
 function connectRows(button) {
   const c = S.connect;
   const title = t('settings.t3_connect');
-  if (!c) return [makeSettingRow({ title, said: true, desc: S.connectError || t('settings.t3_connect_asking'), control: S.connectError ? button('t3-connect-retry', 'sbtn-ghost', t('settings.browser_retry'), () => loadT3Connect()) : null })];
+  if (!c) return [makeSettingRow({ title, desc: S.connectError || t('settings.t3_connect_asking'), control: S.connectError ? button('t3-connect-retry', 'sbtn-ghost', t('settings.browser_retry'), () => loadT3Connect()) : null })];
   // i18n-keys: t3_connect_off t3_connect_preparing t3_connect_signing_in t3_connect_starting t3_connect_on t3_connect_unreachable
   // i18n-keys: t3_connect_off_desc t3_connect_preparing_desc t3_connect_signing_in_desc t3_connect_starting_desc t3_connect_on_desc t3_connect_unreachable_desc
   const off = c.state === 'off';
   const asking = c.state === 'preparing' || c.state === 'signing_in';
   const rows = [makeSettingRow({
-    title, said: true, desc: [t(`settings.t3_connect_${c.state}_desc`), c.account ? t('settings.t3_connect_account', { account: c.account }) : ''].filter(Boolean).join(' '),
+    title, desc: [t(`settings.t3_connect_${c.state}_desc`), c.account ? t('settings.t3_connect_account', { account: c.account }) : ''].filter(Boolean).join(' '),
     badge: { text: t(`settings.t3_connect_${c.state}`), tone: { on: 'ok', unreachable: 'warn' }[c.state] || '' },
     control: off ? button('t3-connect', 'sbtn-primary', t('settings.t3_connect_btn'), () => does('connect'))
       : button('t3-disconnect', 'sbtn-ghost', t(asking ? 'settings.t3_connect_cancel' : 'settings.t3_connect_off_btn'), () => does('disconnect')),
@@ -138,7 +139,7 @@ export function renderT3Section() {
   const now = installed && S.now && S.now.installed ? S.now : null;
   // i18n-keys: up starting
   const card = renderAddonCard('t3', { after: () => loadT3(), ...(now ? { statusText: t(`settings.t3_${now.state}`), statusDot: now.state === 'up' ? 'done' : 'working' } : {}) });
-  if (card) frag.appendChild(card);
+  if (card) frag.appendChild(addonGroup(card, installed));
   if (!installed) { frag.appendChild(renderAddonPreview('settings.t3_preview')); return frag; }
   if (!now) {
     if (S.error) frag.appendChild(el('div', { class: 's-note', 'data-tone': 'warn', role: 'alert' }, [el('span', { text: S.error }), el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.browser_retry'), onClick: () => loadT3() })]));
@@ -152,7 +153,6 @@ export function renderT3Section() {
   frag.appendChild(makeGroup(t('settings.t3_open_group'), null, el('div', { class: 's-card' }, [
     makeSettingRow({
       title: url || t('settings.t3_no_address'),
-      said: true,
       desc: url ? (now.urls.public.length ? t('settings.t3_address_phone') : t('settings.t3_address_desc')) : t('settings.t3_no_address_desc'),
       control: el('div', { class: 's-row-actions' }, url ? [
         button('t3-copy', 'sbtn-ghost', copy, (e) => copyTextWithFeedback(url, e.currentTarget, copy)),
@@ -161,7 +161,7 @@ export function renderT3Section() {
       ] : [button('t3-share', 'sbtn-primary', t('settings.t3_share'), () => does('share', t('settings.saved')))]),
     }),
     makeSettingRow({ title: t('settings.t3_restart'), desc: t('settings.t3_restart_desc'), control: button('t3-restart', 'sbtn-ghost', t('settings.t3_restart_btn'), () => does('restart', t('settings.t3_restarting'))) }),
-  ])));
+  ]), { desc: t('settings.t3_open_desc') }));
   const other = otherDevice(now, button);
   if (other) frag.appendChild(other);
   return frag;

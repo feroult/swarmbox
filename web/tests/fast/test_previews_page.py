@@ -31,10 +31,10 @@ class PreviewsPage(unittest.TestCase):
         got = run_node(self, r"""
 const meta = { content: '#11111b', setAttribute(k, v) { if (k === 'content') this.content = v; } };
 const doc = {
-  documentElement: { dataset: {} },
+  documentElement: { dataset: {}, style: { setProperty() {} } },
   querySelector: (sel) => (sel === 'meta[name="theme-color"]' ? meta : null),
 };
-const { syncTheme, applyTheme } = await import('./previews.js');
+const { syncPageTheme: syncTheme, applyPageTheme: applyTheme } = await import('./app/page-theme.js');
 const fakeRead = (theme) => async () => theme;
 await syncTheme(doc, fakeRead('nord'));
 const nord = { theme: doc.documentElement.dataset.theme, color: meta.content };
@@ -50,6 +50,25 @@ console.log(JSON.stringify({ nord, cat, latte, fallback }));
         self.assertEqual(got["cat"], {"theme": "catppuccin", "color": "#11111b"})
         self.assertEqual(got["latte"], {"theme": "catppuccin-latte", "color": "#eff1f5"})
         self.assertEqual(got["fallback"], {"theme": "catppuccin", "color": "#11111b"})
+
+    def test_the_first_script_of_the_pages_has_the_ground_of_every_theme(self):
+        got = run_node(self, r"""
+import fs from 'node:fs';
+import vm from 'node:vm';
+const { THEMES } = await import('./app/themes.js');
+const src = fs.readFileSync('previews-boot.js', 'utf8');
+const bad = [];
+for (const [name, { css }] of Object.entries(THEMES)) {
+  const set = {};
+  const root = { dataset: {}, style: { setProperty: (k, v) => { set[k] = v; } } };
+  const window = {};
+  window.parent = window;
+  vm.runInNewContext(src, { window, location: { search: '' }, URLSearchParams, localStorage: { getItem: () => name }, document: { documentElement: root, querySelector: () => null } });
+  if (set['--bg'] !== css['--bg'] || root.dataset.colorScheme !== css['color-scheme']) bad.push(name);
+}
+console.log(JSON.stringify(bad));
+""")
+        self.assertEqual(got, [])
 
     def test_status_dot_carries_accessible_name_and_title(self):
         got = run_node(self, r"""

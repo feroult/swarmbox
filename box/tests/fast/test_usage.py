@@ -455,11 +455,11 @@ PUBLIC = WEB
 
 class Page:
     """web/usage.js in one node for all its tests: each line it reads is the body of a test, which says one JSON with console.log."""
-    MAIN = """const m = await import('./usage.js'), th = await import('./app/themes.js');
+    MAIN = """const m = await import('./usage.js');
 const Body = (async () => {}).constructor;
 for await (const line of (await import('node:readline')).createInterface({ input: process.stdin })) {
   let said = null;
-  try { await new Body('m', 'th', 'console', JSON.parse(line))(m, th, { log: (x) => { said = x; } }); console.log(JSON.stringify({ said })); }
+  try { await new Body('m', 'console', JSON.parse(line))(m, { log: (x) => { said = x; } }); console.log(JSON.stringify({ said })); }
   catch (e) { console.log(JSON.stringify({ error: String(e.stack) })); }
 }"""
 
@@ -582,11 +582,6 @@ console.log(JSON.stringify(['24h', '7d', '30d', ''].map((s) => m.emptyHint(data,
         self.assertEqual(got[0], {"agents": ["Claude Code", "codex"], "wider": "30d", "cli": "swarmbox usage --since 24h"})
         self.assertEqual([(h["wider"], h["cli"]) for h in got[1:]],
                          [("30d", "swarmbox usage --since 7d"), ("", "swarmbox usage --since 30d"), (None, "swarmbox usage")])
-
-    def test_the_page_takes_the_studio_s_theme_and_an_unknown_one_is_the_default(self):
-        got = page_js(self, "console.log(JSON.stringify([m.themeOf('nord').css['--bg'] === th.THEMES.nord.css['--bg'],"
-                            " m.themeOf('nord').key, m.themeOf('nope').key]))")
-        self.assertEqual(got, [True, "nord", "catppuccin"])
 
 
 if __name__ == "__main__":

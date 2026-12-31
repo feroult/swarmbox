@@ -14,7 +14,7 @@ export const FINDABLE = {
     ['settings.cursor_blink_title', 'settings.cursor_blink_desc'],
     ['settings.scrollback_title', 'settings.scrollback_desc'],
     ['settings.tour_title', 'settings.tour_desc'],
-    ['settings.reset_appearance', 'settings.section_appearance_sub'],
+    ['settings.reset_appearance', 'settings.reset_appearance_desc'],
   ],
   box: [
     ['settings.restore_sessions_title', 'settings.restore_sessions_desc'],
@@ -33,7 +33,8 @@ export const FINDABLE = {
     ['settings.field_box_hostname_title', 'settings.field_box_hostname_desc'],
   ],
   browser: [
-    ['settings.browser_mode_title', 'settings.browser_mode_isolated_desc'],
+    ['settings.browser_mode_isolated', 'settings.browser_mode_isolated_desc'],
+    ['settings.browser_mode_shared', 'settings.browser_mode_shared_desc'],
     ['settings.field_box_browser_url_title', 'settings.field_box_browser_url_desc'],
   ],
   system: [['settings.box_auto_check_title', 'settings.box_auto_check_desc']],

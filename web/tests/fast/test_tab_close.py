@@ -120,12 +120,14 @@ state.terminals.push({ address: 'wtsh', name: 'shell-2', labels });
 theFeed().facts.screens.set('wtsh', { tab: 'wtsh', session: 'ses_wtsh', worktree: { path: '/w/shop-x' } });
 await press('wtsh');
 const shell = take();
-let asked = false;
-await press('wt').catch(() => { asked = true; }); // the agent, with only the shell beside it: the worktree is asked about
+const made = [];
+document.createElement = () => { const n = node(); made.push(n); return n; };
+await press('wt'); // the agent, with only the shell beside it: the worktree is asked about
+const asked = made.some((n) => n.textContent === 'Close this agent?');
 console.log(JSON.stringify({ shell, asked, agent: take() }));
 """)
         self.assertEqual(got["shell"], ["close sessions/ses_wtsh", "tidy worktrees"])
-        self.assertTrue(got["asked"], "its popover (there is no page here to draw it in)")
+        self.assertTrue(got["asked"], "its window")
         self.assertEqual(got["agent"], ["worktrees/status?worktree=%2Fw%2Fshop-x"])
 
 
