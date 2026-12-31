@@ -1,0 +1,1 @@
+- Fixed: in the Web Studio, a terminal that finishes opening, after the page loads or connects again, no longer takes the keyboard from the agent list while you move in it.

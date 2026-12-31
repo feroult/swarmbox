@@ -658,6 +658,19 @@ export function focusTerminalIfDesktop({ user = false } = {}) {
   if (view) view.focus(); else if (sess) sess.term.focus();
 }
 
+// The row of the agent list (an agent, or the line of a collapsed project) that has the keys; '' when they are elsewhere
+function listRow() {
+  const el = document.activeElement;
+  return el && el.matches && el.matches('#sidebar-agents :is(.agent-card, .repo-group-fold)') ? el.dataset.rowFor || el.dataset.groupFold || '' : '';
+}
+
+// A terminal that has just opened takes the keys, unless the user went to the agent list meanwhile. sess.openedFrom: the row they opened
+// it from (Alt+2 with the focus on a row), which lets go of them
+function focusOpened(sess) {
+  const row = listRow();
+  if (!row || row === sess.openedFrom) focusTerminalIfDesktop();
+}
+
 const MOUSE_MOTION_INPUT_RE = /^(?:\x1b\[<[0-9;]+[Mm]|\x1b\[M[\s\S]{3})+$/;
 
 export function sendPtyInput(data, targetSession = null) {
@@ -1527,7 +1540,7 @@ export function finishHydration(sess, ws) {
           dom.termWrapEl.classList.remove('term-loading');
           syncStageLoader();
           syncJumpLive();
-          focusTerminalIfDesktop();
+          focusOpened(sess);
         }
         dismissBoot();
       });
@@ -1550,6 +1563,7 @@ export function openSessionSocket(sess, opts = {}) {
     clearTimeout(sess.fallbackTimer);
     sess.fallbackTimer = null;
   }
+  if (opts.silent) sess.openedFrom = ''; // a reconnect: nobody opened it from a row
   const prevWs = sess.ws;
   sess.ws = null;
   if (prevWs) {
@@ -1637,7 +1651,7 @@ export function openSessionSocket(sess, opts = {}) {
         sess.pendingInput = [];
         for (const msg of queued) ws.send(sayOf(msg));
       }
-      if (!sess.hydrating && state.activeId === sess.address) focusTerminalIfDesktop();
+      if (!sess.hydrating && state.activeId === sess.address) focusOpened(sess);
     };
 
     ws.onmessage = (ev) => {
@@ -1819,6 +1833,7 @@ export function connectPty(address, opts = {}) {
   sess.lastUsed = Date.now();
   // Also allow explicit user-initiated tab clicks when the browser window is just gaining focus.
   if (!opts.passive) sess.passiveAttach = false;
+  sess.openedFrom = opts.passive || opts.silent ? '' : listRow();
   sess.paneEl.classList.add('active');
   sess.paneEl.inert = false;
 
@@ -1860,7 +1875,7 @@ export function connectPty(address, opts = {}) {
       claimSessionViewport(sess);
     }
     syncJumpLive();
-    focusTerminalIfDesktop();
+    focusOpened(sess);
   }
 
   // this tab's socket, or the box's, may be dead without a word; and a box that answers tells a new socket that hangs (watchSocket)

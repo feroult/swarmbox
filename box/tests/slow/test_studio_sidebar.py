@@ -103,9 +103,6 @@ class AgentListCase(unittest.TestCase):
     def load(self, page):
         page.navigate(self.stack.url + "/")
         page.wait_for("document.querySelectorAll('#sidebar-agents > .repo-group').length >= 3", 20, "the repository groups")
-        # a terminal takes the keys when it has opened: the focus a test sets before that would be lost
-        page.wait_for("!!document.querySelector('.term-pane.active:not(.hydrating)') && document.activeElement.matches('.term-pane.active textarea')",
-                      20, "the open tab's terminal has the keys")
 
     def served(self, page, key):
         """the server names this tab as the open one: until then the page keeps to its own switch, but only for 1.2 s of its clock, which
@@ -496,6 +493,50 @@ class TheAgentList(AgentListCase):
             page.wait_for("%s[0] === %s" % (rows, js(last)), 5, "the repository on top")
             self.assertTrue(studio_support.wait_until(
                 lambda: self.stack.layout()["groups"][0].endswith("/" + last), 5), "kept by the server")
+
+    def test_6_a_terminal_that_opens_leaves_the_keys_in_the_list(self):
+        page = self.stack.browser.new_page(*DESK)
+        self.addCleanup(page.close)
+        self.pages.append(page)
+        page.add_init_script("try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); } catch (_) {}")
+        # what the terminals' sockets say waits for window.__go()
+        page.add_init_script(
+            "(() => { const set = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage').set; let held = [];"
+            " window.__socks = []; window.__hold = true; window.__go = () => { window.__hold = false; const h = held; held = []; h.forEach((f) => f()); };"
+            " Object.defineProperty(WebSocket.prototype, 'onmessage', { configurable: true, set(fn) {"
+            " if (!this.url.includes('/terminal?')) return set.call(this, fn); window.__socks.push(this);"
+            " set.call(this, (e) => { if (window.__hold) held.push(() => fn(e)); else fn(e); }); } }); })()")
+        opening = "!!document.querySelector('.term-pane.active.hydrating')"
+        there = "document.activeElement === %s"
+        keys = "!!document.activeElement.closest('.term-pane.active')"
+
+        def opened():
+            page.eval("window.__go()")
+            page.wait_for("!!document.querySelector('.term-pane.active') && !(%s)" % opening, 10, "the terminal open")
+
+        self.load(page)
+        with self.step(page, "keys-first-load"):
+            page.wait_for("window.__socks.length > 0 && %s" % opening, 10, "the terminal still opening")
+            page.eval("%s.focus()" % self.card("g2"))
+            opened()
+            self.assertTrue(page.eval(there % self.card("g2")), "the page loaded: the row the user went to keeps the keys")
+        with self.step(page, "keys-reconnect"):
+            page.eval("(() => { window.__hold = true; window.__n = window.__socks.length; window.__socks.at(-1).close(); })()")
+            page.wait_for("window.__socks.length > window.__n && %s" % opening, 15, "the terminal connects again")
+            opened()
+            self.assertTrue(page.eval(there % self.card("g2")), "a reconnect does not take them either")
+        with self.step(page, "keys-picked"):
+            # a tab the user opens has them, from a row too: with Enter, and with Alt and its number
+            other = next(k for k in ("g1", "b1") if not page.eval("%s.classList.contains('active')" % self.card(k)))
+            page.eval("%s.focus()" % self.card(other))
+            self.press(page, "Enter")
+            opened()
+            page.wait_for("%s.classList.contains('active') && %s" % (self.card(other), keys), 5, "Enter: the terminal has the keys")
+            n = page.eval("[...document.querySelectorAll('#sidebar-agents .agent-card')].findIndex((c) => !c.classList.contains('active')) + 1")
+            page.eval("%s.focus()" % self.card(other))
+            page.eval("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '%d', code: 'Digit%d', altKey: true, bubbles: true, cancelable: true })), true" % (n, n))
+            opened()
+            page.wait_for("!%s.classList.contains('active') && %s" % (self.card(other), keys), 5, "Alt and a number: the terminal has the keys")
 
     def test_5_a_name_being_written_stays_while_another_agent_changes(self):
         page = self.open()
