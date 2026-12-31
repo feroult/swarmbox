@@ -1,4 +1,5 @@
 // The standalone viewer's boot (/view, view.html), a file so the page's CSP needs no inline script.
+import './viewer.js'; // SwarmBoxViewer
 import { initPageBox } from './app/page-box.js';
 
 initPageBox();   // before the viewer asks for its file

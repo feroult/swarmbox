@@ -21,10 +21,9 @@
 <link rel="stylesheet" href="/conn-card.css">
 <link rel="stylesheet" href="/viewer.css">
 <link rel="stylesheet" href="/chat.css">
-<!-- The two page modules, fetched (and parsed) while the classic scripts at the end of the body still load. Only the entries:
-     the image has each as one bundle (build.mjs), so preloading their imports would download files it never runs. -->
+<!-- The page's module, fetched (and parsed) while the classic scripts at the end of the body still load. Only the entry:
+     the image has it as one bundle (build.mjs), so preloading its imports would download files it never runs. -->
 <link rel="modulepreload" href="/app.js">
-<link rel="modulepreload" href="/viewer.js">
 </head>
 <body>
 <a class="skip-link" id="skip-to-terminal" href="#term-wrap" data-i18n="chrome.skip_to_terminal">Skip to the terminal</a>
@@ -710,7 +709,6 @@
 <script src="/tabrefs.js"></script>
 <script src="/sysoplive.js"></script>
 <script src="/pathlinks.js"></script>
-<script type="module" src="/viewer.js"></script>
 <script type="module" src="/app.js"></script>
 </body>
 </html>

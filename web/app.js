@@ -1,5 +1,6 @@
 // Web Studio composition root: wires all ES modules under ./app/, layout controls, shortcuts, gestures, and events WebSocket.
 
+import './viewer.js'; // here and not a script of its own: a page has one module script (build.mjs, entriesOf)
 import { t } from './app/i18n.js';
 import { getActiveSessionId, initActiveSessionId, cycleSysopSession } from './app/sysop-sessions.js';
 import {
