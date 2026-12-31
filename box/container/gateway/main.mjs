@@ -10,6 +10,7 @@ import { serve } from '../api/service.mjs';
 import { createApi } from './api.mjs';
 import { createBlocks, socketsOf } from './blocks.mjs';
 import { Devices } from './devices.mjs';
+import { createConnect, serveConnect } from './connect.mjs';
 import { createDoor } from './door.mjs';
 import { EVENTS, EXPO, Notices } from './notices.mjs';
 import { createPreviewProxy } from './previews.mjs';
@@ -18,7 +19,8 @@ import { createStudio } from './studio.mjs';
 
 const { env } = process;
 const run = env.SB_RUN_DIR || '/tmp/swarmbox';
-const dir = path.join(env.SB_STATE_DIR || path.join(env.HOME, '.local', 'state', 'swarmbox'), 'gateway');
+const state = env.SB_STATE_DIR || path.join(env.HOME, '.local', 'state', 'swarmbox');
+const dir = path.join(state, 'gateway');
 const port = Number(env.SWARMBOX_TEST_WEB_PORT) || 7681 /* inside the box, whatever the host calls it */;
 const iface = env.SWARMBOX_TEST_WEB_IFACE || '0.0.0.0';
 const pages = env.SWARMBOX_WEB === '0' ? null : env.SWARMBOX_TEST_STUDIO || '/usr/local/share/swarmbox/studio';
@@ -49,6 +51,8 @@ await serve({
       core.say({ op: 'here', id: 'preview', what: 'preview', state: 'foreground', quiet: false });
     };
     const door = createDoor({ blocks, devices, api, check, previews, studio: createStudio({ dir: pages }), visited, log });
+    const connect = createConnect({ door, log });
+    let outside = null;
     const server = createServer({ answer: ({ method, parts, body }) => api({ method, parts, body, by: { as: 'owner', device: null } }), check, log });
 
     const learn = async () => {
@@ -101,8 +105,9 @@ await serve({
         follow(core, 'box', () => { learn().catch((err) => log(`the name of the box is not known: ${err.message}`)); routes.read(); },
           (events) => { if (events.some((e) => e.type === 'group.changed' && e.data.group === 'previews')) routes.read(); });
         follow(bots, 'bots');
+        outside = serveConnect({ dir: path.join(state, 'connect'), connect, changed: () => { routes.read(); }, log });
       },
-      stop() { notices.close(); core.close(); bots.close(); door.close(); door.closeAllConnections(); },
+      stop() { outside?.stop(); notices.close(); core.close(); bots.close(); door.close(); door.closeAllConnections(); },
       about: () => `${devices.all.size} devices`,
     };
   },

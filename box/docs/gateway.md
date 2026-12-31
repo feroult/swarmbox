@@ -73,6 +73,7 @@ told and the place in the journals of the core and of the bots. A `devices.json`
 |---|---|
 | `door.mjs` | the port: which of the four a request is, and who asks |
 | `keys.mjs`, `devices.mjs` | the signature, the paired devices |
+| `connect.mjs` | the second door, for who comes through `swarmbox connect` ([connect.md](connect.md)) |
 | `rights.mjs` | the permission each call needs, and which need the person |
 | `blocks.mjs` | the sockets of the blocks, asked and joined |
 | `api.mjs`, `contract/` | what the gateway itself answers; copies of its schemas |

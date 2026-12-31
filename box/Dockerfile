@@ -275,6 +275,7 @@ COPY container/scripts/swarmbox_enclose.py /usr/local/lib/swarmbox/swarmbox_encl
 COPY container/scripts/swarmbox-box.py /usr/local/lib/swarmbox/bin/swarmbox-box
 COPY container/scripts/swarmbox-worktree.py /usr/local/lib/swarmbox/bin/swarmbox-worktree
 # The pass / warn / fail report of the box (`swarmbox doctor` on the host runs it after its own checks).
+COPY container/scripts/swarmbox-connector.sh /usr/local/lib/swarmbox/bin/swarmbox-connector
 COPY container/scripts/swarmbox-doctor.py /usr/local/lib/swarmbox/bin/swarmbox-doctor
 COPY container/scripts/swarmbox-state.py /usr/local/lib/swarmbox/bin/swarmbox-state
 # The command of the box, `swarmbox GROUP ACTION` (docs/commands.md): a client of the APIs of the box.
