@@ -849,9 +849,11 @@ class TheTideOnAPhone(AgentListCase):
         page.wait_for("!!%s && !!%s" % (self.row("a1"), self.row("b1")), 20, "the drawer's lines")
         opened = "document.getElementById('app').dataset.mobileSessions === '1'"
 
-        def finger(target, held=0.0):
+        def finger(target, held=0.0, meanwhile=""):
             x, y = self.center(page, target)
             page.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            if meanwhile:
+                page.wait_for(meanwhile, held, "what shows while it is held")
             if held:
                 page.wait_for("!!document.querySelector('.card-ctx-menu.is-sheet')", held, "the menu, the finger still down")
             page.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
@@ -872,6 +874,36 @@ class TheTideOnAPhone(AgentListCase):
             page.wait_for("!document.querySelector('.card-ctx-menu')", 5, "the menu closed")
             finger("%s.querySelector('.agent-card-name')" % self.row("b1"))
             page.wait_for("%s.classList.contains('active') && !(%s)" % (self.row("b1"), opened), 10, "its tab, the drawer closed")
+        with self.step(page, "phone-held-project"):
+            page.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 620, "deviceScaleFactor": 2, "mobile": True})   # the menu covers the last line
+            page.eval("document.getElementById('btn-mobile-switcher').click()")
+            page.wait_for("%s && document.getElementById('sessions-sheet').getAnimations().length === 0 && %s.getBoundingClientRect().left >= 0" % (opened, self.row("b1")), 5, "at rest")
+            heads = "[...document.querySelectorAll('#sessions-sheet .repo-group-head')]"
+            last, menu = heads + ".at(-1)", "document.querySelector('.card-ctx-menu.is-sheet')"
+            lit = "%s.dataset.menuOpen === '1'" % last
+            # one whose menu covers the end of the list: it moves up
+            page.eval("(() => { const b = document.getElementById('sessions-sheet-body'); b.scrollTop = b.scrollHeight; window.__top = b.scrollTop; })()")
+            finger(last + ".querySelector('.repo-group-title')", held=3, meanwhile="%s.getAnimations({ subtree: true }).some((a) => a.animationName === 'head-fill' && a.currentTime > 200)" % last)
+            page.wait_for("%s && %s.getBoundingClientRect().bottom < innerHeight - %s.offsetHeight" % (lit, last, menu), 5, "lit, and over its menu")
+            self.assertTrue(page.eval("%s.getAttribute('data-head-for') === %s.closest('.repo-group').dataset.group && !%s.closest('.is-collapsed')" % ((last,) * 3)), "lifting the finger collapses nothing")
+            page.eval("import('/app/tabs.js').then((m) => { m.renderTabs(true); return true; })")
+            page.wait_for(lit, 5, "a redraw leaves it lit")
+            page.eval("new Promise((r) => setTimeout(r, 400))")   # the click of the lifted finger is over, and the list at rest
+        with self.step(page, "phone-lit-project-closes"):
+            self.assertEqual(page.eval("[%s, document.getElementById('btn-mobile-switcher')].map((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, Math.max(2, r.top + r.height / 2)).className; })" % last),
+                             ["card-ctx-shade has-line"] * 2, "the shade takes a press on the line, and on what is dark")
+            finger(last)
+            page.wait_for("!%s && !%s.dataset.menuOpen && document.getElementById('sessions-sheet-body').scrollTop === window.__top" % (menu, last), 5, "closed, the list where it was")
+            finger(last + ".querySelector('.proj-tile')", held=3)
+            page.wait_for(lit, 5, "its tile held is the line held")
+            page.eval("new Promise((r) => setTimeout(r, 200))")
+            page.key("Escape")
+            page.wait_for("!" + menu, 5, "the menu closed")
+            finger(last + ".querySelector('.repo-group-title')")
+            page.wait_for("!!%s.closest('.is-collapsed')" % last, 5, "a tap collapses it")
+            finger(last + ".querySelector('.repo-group-title')")
+            page.wait_for("!%s.closest('.is-collapsed')" % last, 5, "and opens it, as the other tests have it")
+            page.eval("new Promise((r) => setTimeout(r, 300))")   # saved on the server
 
 
 if __name__ == "__main__":

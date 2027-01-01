@@ -3309,7 +3309,24 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     user-select: none;
     -webkit-touch-callout: none;
   }
-  .sessions-sheet .repo-group-head { height: 44px; }
+  .sessions-sheet .repo-group-head { height: 44px; position: relative; isolation: isolate; }
+  /* the line of a project held: its color fills it until its menu opens (HOLD_MENU_MS: 450), after a moment, so a tap shows little of it. Then it keeps the color */
+  .sessions-sheet .repo-group-head.is-held { background: color-mix(in srgb, var(--rg-accent, var(--accent)) 8%, transparent); }
+  .sessions-sheet .repo-group-head.is-held::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: color-mix(in srgb, var(--rg-accent, var(--accent)) 30%, transparent);
+    animation: head-fill 380ms 70ms linear both;
+  }
+  @keyframes head-fill { from { clip-path: inset(0 100% 0 0 round 9px); } to { clip-path: inset(0 0 0 0 round 9px); } }
+  .sessions-sheet .repo-group-head:is([data-menu-open="1"], :has(> [data-menu-open="1"])) {
+    background: color-mix(in srgb, var(--rg-accent, var(--accent)) 24%, transparent);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--rg-accent, var(--accent)) 60%, transparent);
+    color: var(--text);
+  }
+  .sessions-sheet .repo-group-head > .proj-tile[data-menu-open="1"] { outline: none; }
   .ms-row.is-held { background: var(--surface-hover); }
   .ms-row .agent-card-name { font-size: calc(14.5px * var(--ui, 1)); }
   .sessions-sheet .repo-group-title { font-size: calc(13.5px * var(--ui, 1)); }
@@ -3358,6 +3375,8 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
 
   /* a menu from the bottom of the screen */
   .card-ctx-shade { position: fixed; inset: 0; z-index: 139; background: rgba(0, 0, 0, 0.5); animation: ctx-shade-in var(--dur-slow) ease; }
+  .card-ctx-shade.has-line { background: none; }
+  .card-ctx-dark { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); pointer-events: none; }
   .card-ctx-menu.is-sheet {
     left: 0;
     right: 0;
