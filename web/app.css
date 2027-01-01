@@ -116,6 +116,8 @@
 
 * { box-sizing: border-box; }
 
+/* a phone on its side: Safari makes the text of wide blocks larger by itself, and may keep it so once upright again. The sizes are ours */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body {
   margin: 0;
   padding: 0;
@@ -6501,6 +6503,7 @@ button.wt-name:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring);
 .nag-agent.is-failed .nag-agent-inst { color: var(--error); }
 .nag-opt .is-warn { color: var(--warn); }
 
+@media (max-width: 860px) { .app #question-input { font-size: 16px; } }   /* no zoom on focus (iOS) */
 @media (max-width: 860px) {
   .nag-list { max-height: 58vh; }
   .nag[data-stage="where"] .win-foot { display: none; }   /* only keys */
