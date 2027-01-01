@@ -202,9 +202,27 @@ test('a box the service does not know any more lets nobody in; another setting p
 
 test('the service may change its keys, and says so to who asks', async (t) => {
   const w = await box(t, { standing: () => ({ standing: ['s1'], keys: { keys: [...jwks(pair).keys, ...jwks(other, 'k2').keys] } }) });
-  assert.equal((await w.get('/box/v1/sessions', { by: other, head: { kid: 'k2' } })).status, 401);
   assert.equal((await w.get('/box/v1/sessions')).status, 200);
   assert.equal((await w.get('/box/v1/sessions', { by: other, head: { kid: 'k2' } })).status, 200);
+  assert.equal(w.calls.filter((c) => !c.body.sessions.length).length, 0, 'it came with the answer about who is in');
+  assert.equal((await w.get('/box/v1/sessions', { by: pair, head: { kid: 'k2' } })).status, 401, 'the name of a key is not the key');
+});
+
+test('a key changed while nobody was in is learned from the service, not from who comes', async (t) => {
+  let keys = jwks(pair);
+  const w = await box(t, { standing: ({ sessions }) => ({ standing: sessions, keys }), trade: () => ({ session: token(w.at, { by: other, head: { kid: 'k2' }, jti: 's2' }) }) });
+  const fresh = { by: other, head: { kid: 'k2' } };
+  const learned = () => w.calls.filter((c) => c.call === 'sessions/check' && !c.body.sessions.length).length;
+  assert.equal((await w.get('/box/v1/sessions', fresh)).status, 401, 'the service does not know that key');
+  for (let i = 0; i < 5; i++) assert.equal((await w.get('/box/v1/sessions', { ...fresh, head: { kid: `x${i}` } })).status, 401);
+  assert.equal(learned(), 1, 'tokens made up do not make the box ask each time');
+  keys = jwks(other, 'k2');
+  w.at += 31000;
+  const enter = await send(w.sock, 'POST', '/__swarmbox/connect', { headers: { 'x-swarmbox-host': HOST, origin: SERVICE }, body: 'ticket=t' });
+  assert.equal(enter.status, 303, 'who signs in after the change gets in');
+  assert.equal(learned(), 2);
+  assert.equal((await w.get('/box/v1/sessions', fresh)).status, 200);
+  assert.equal((await w.get('/box/v1/sessions')).status, 401, 'and the old key is good for nothing');
 });
 
 test('the check says that the box is up, and opens nothing else', async (t) => {
