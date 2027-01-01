@@ -746,6 +746,19 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   text-box: trim-both cap alphabetic;
   padding-block: 5px;
 }
+/* an agent being opened whose name is not known yet: a quiet bar where it will be */
+.is-unnamed { position: relative; min-width: 5em; color: transparent !important; }
+.is-unnamed::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 5em;
+  height: 0.55em;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-muted) 24%, transparent);
+}
 .agent-card-name.is-editing {
   max-width: none;
   overflow: visible;

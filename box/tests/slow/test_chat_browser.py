@@ -8,6 +8,7 @@ scene, and of a step that failed.
 """
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -94,6 +95,26 @@ class TheChatPage(unittest.TestCase):
 
     def overflow(self, page):
         self.assertEqual(page.eval("[document.documentElement.scrollWidth <= innerWidth, %s.scrollWidth <= %s.clientWidth]" % (SCROLL, SCROLL)), [True, True])
+
+    def test_a_new_chat_has_its_line_all_along_and_one_name(self):
+        repo = os.path.join(self.stack.dir, "work", "shop")
+        for args in (["init", "-q", "-b", "main", repo], ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "one"]):
+            subprocess.run(["git", *args], check=True, env=self.stack.env)
+        here = self.stack.open("demo", repo, view="chat")["tab"]
+        page = self.open()
+        rows = "[...document.querySelectorAll('#sidebar-agents .agent-card')]"
+        page.wait_for("%s.some((r) => r.dataset.rowFor === %s) && import('/app/state.js').then((m) => m.state.bootDismissed)" % (rows, js(here)), 15, "the list")
+        for where, name in (("same", "shop"), ("new", "sb-wt-")):
+            page.eval("""(() => { const known = %s.map((r) => r.dataset.rowFor); window.__said = []; window.__eye?.disconnect();
+              window.__eye = new MutationObserver(() => { const r = %s.find((x) => !known.includes(x.dataset.rowFor)), n = r?.querySelector('.agent-card-name-text');
+                const said = !r ? 'no line' : n.classList.contains('is-unnamed') ? '' : n.textContent; if (said !== window.__said.at(-1)) window.__said.push(said); window.__row = r?.dataset.rowFor; });
+              window.__eye.observe(document.getElementById('sidebar-agents'), { childList: true, subtree: true });
+              import('/app/state.js').then((m) => m.actions.spawnTab('agent', { agent: 'demo', cwd: %s, worktree_choice: '%s', view: 'chat' })); })()""" % (rows, rows, js(repo), where))
+            page.wait_for("/^c\\d+$/.test(window.__row)", 15, "its session")
+            said = [x for x in page.eval("window.__said")]
+            self.assertEqual(len(said), 1 if where == "same" else 2, "its name, once it is known: %s" % said)
+            self.assertTrue(said[-1].startswith(name) and "no line" not in said and (where == "same" or said[0] == ""), said)
+            page.eval("window.__eye.disconnect()")
 
     # ---- a conversation, at both sizes
 
