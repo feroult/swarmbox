@@ -1546,10 +1546,10 @@ const asks = as(st('blocked', 'Run it?'))[1];
 const quiet = as(st('idle', 'x'))[1];
 console.log(JSON.stringify({ line, works: works.includes('reading'), branch: works.includes('Main folder · main'), asks: asks.includes('Run it?'), quiet: quiet.join().includes('All done') }));
 """)
-        self.assertEqual(got, {"line": ["proj-tile", "agent-card-name", "agent-card-right", "agent-card-where", "pixel-stage", "agent-card-top-acts"],
+        self.assertEqual(got, {"line": ["pixel-stage", "agent-card-name", "agent-card-where", "agent-card-right", "agent-card-top-acts"],
                                "works": True, "branch": True, "asks": True, "quiet": False})
 
-    def test_a_line_and_the_bar_say_whether_the_agent_is_in_the_main_folder_or_in_a_worktree(self):
+    def test_a_line_has_the_sign_of_a_worktree_and_the_bar_says_the_main_folder_too(self):
         got = run_studio(self, r"""
 for (const k of ['topbarWtBtnEl', 'mobileActiveWtEl']) dom[k] = root.appendChild(new El('button'));
 state.activeId = 't1';
@@ -1563,10 +1563,10 @@ console.log(JSON.stringify({
   other: at({ repo: repo(true, 'fix') }), folder: at({}),
 }));
 """)
-        self.assertEqual(got, {"main": ["main"] * 3 + ["Main folder · main"], "ours": ["worktree"] * 3 + ["Worktree sb/x → main"],
-                               "left": ["main"] * 3 + ["Main folder · main"], "other": ["worktree"] * 3 + ["Worktree · fix"], "folder": [""] * 4})
+        self.assertEqual(got, {"main": ["", "", "main", "Main folder · main"], "ours": ["worktree"] * 3 + ["Worktree sb/x → main"],
+                               "left": ["", "", "main", "Main folder · main"], "other": ["worktree"] * 3 + ["Worktree · fix"], "folder": [""] * 4})
 
-    def test_a_line_says_the_work_that_waits_and_the_foot_the_git_of_every_project(self):
+    def test_a_line_says_the_work_that_waits_and_the_foot_and_the_project_their_git(self):
         got = run_studio(self, r"""
 const { noteWtStatus } = await import('./card-status.js');
 const chip = (s, st) => { state.terminals = [{ ...agent('t1', 'api', ''), labels: { 'swarmbox.worktree': '1', 'swarmbox.branch': 'sb/x' }, status: { app: 'claude-code', state: s } }];
@@ -1584,12 +1584,15 @@ const git = (rs) => { state.repoStatuses = { '/w/shop': { branch: 'main', ...rs 
 git({});
 foot.querySelector('[data-git-toggle]').click();
 out.git = [git({ ahead_origin: 2 }), git({ ahead_origin: 2, dirty: true, uncommitted_count: 1 }), git({})];
+const head = (rs, folded = false) => { state.layout = { groups: [], cards: {}, collapsed: folded ? ['repo:/w/shop'] : [], folded: {}, accents: {}, icons: {}, prefs: {}, seen: {}, woke: {} }; git(rs); const b = dom.sidebarAgentsEl.querySelector('.repo-group-git'); return b && [b.dataset.kind, b.querySelector('.dock-badge').textContent]; };
+out.head = [head({ ahead_origin: 2 }), head({}), head({}, true)];
 console.log(JSON.stringify(out));
 """)
         self.assertEqual(got, {"idle": ["dirty", ""], "works": ["dirty", "1"], "conflict": ["conflict", ""], "merged": None, "git": [
             ["2", "ready", [["push", "main", "↑2", "Push"], ["merge", "fix", "↑2", "Merge…"]]],
             ["2", "ready", [["push", "main", "↑2", "Open…"], ["merge", "fix", "↑2", "Merge…"]]],
-            ["1", "ready", [["", "main", "up to date", ""], ["merge", "fix", "↑2", "Merge…"]]]]})
+            ["1", "ready", [["", "main", "up to date", ""], ["merge", "fix", "↑2", "Merge…"]]]],
+            "head": [["push", "2"], None, ["merge", "2"]]})
 
     def test_by_state_the_agents_go_in_three_sections_and_the_keys_follow_them(self):
         got = run_studio(self, r"""
@@ -1635,7 +1638,7 @@ console.log(JSON.stringify({
   kind: sheet.dataset.kindLabel,
 }));
 """)
-        self.assertEqual(got["line"], ["proj-tile", "agent-card-name", "stuck-ask", "agent-card-right", "agent-card-where", "pixel-stage", "agent-card-top-acts"])
+        self.assertEqual(got["line"], ["pixel-stage", "agent-card-name", "agent-card-where", "stuck-ask", "agent-card-right", "agent-card-top-acts"])
         self.assertEqual(got["minutes"], "◷ 5m")
         self.assertEqual(got["kind"], "Claude")
 

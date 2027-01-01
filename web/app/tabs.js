@@ -75,7 +75,7 @@ import {
   projectLetters,
   PROJECT_ICON_NAMES,
 } from './sidebar-order.js';
-import { gitFootEl, gitPanelOpen, initGitPanel, placesOf, pushesSent, setGitPanel } from './git-panel.js';
+import { GIT_SVG, gitFootEl, gitMenuItems, headGitOf, gitPanelOpen, initGitPanel, placesOf, pushesSent, setGitPanel, spinEl } from './git-panel.js';
 import {
   initSidebarLayout,
   isCollapsed,
@@ -283,6 +283,7 @@ function focusKey(el) {
   if (ds.attnToggle) return `attn|toggle|${ds.place}`;
   if (ds.attnFor) return `attn|${ds.attnFor}|${ds.place}`;
   if (ds.tileFor) return `tile|${ds.tileFor}|${ds.place}`;
+  if (ds.groupAdd) return `gadd|${ds.groupAdd}|${ds.place}`;
   // a group's own buttons share its chevron's key: when one goes with a redraw, the focus comes back to the chevron
   if (ds.groupFold || ds.groupFocus) return `gfold|${ds.groupFold || ds.groupFocus}|${ds.place}`;
   return '';
@@ -617,7 +618,7 @@ function projectNews(grp) {
   if (check && check.state === 'failed') return [{ words: tr('tabs.head_check_failed'), tone: 'failed', title: tr('tabs.check_failed_title', { branch }) }];
   const out = [];
   if (rs.ahead_origin > 0) out.push({ words: tr('tabs.head_ahead', { n: rs.ahead_origin }), tone: 'ahead', push: true, n: rs.ahead_origin, title: tr('tabs.ahead_title', { branch, n: rs.ahead_origin, upstream: rs.upstream || 'origin' }) });
-  if (rs.dirty) out.push({ words: tr('tabs.head_dirty', { n: rs.uncommitted_count || 1 }), tone: 'dirty', title: tr('tabs.dirty_title', { branch }) });
+  if (rs.dirty) out.push({ words: tr('tabs.head_dirty', { n: rs.uncommitted_count || 1 }), tone: 'dirty', n: rs.uncommitted_count || 0, title: tr('tabs.dirty_title', { branch }) });
   return out;
 }
 
@@ -675,7 +676,7 @@ initGitPanel({
 // What a tile shows in place of its letters under the pointer: it opens a menu
 const MENU_SIGN = '<svg viewBox="0 0 14 14" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="2.8" cy="7" r="1.35"/><circle cx="7" cy="7" r="1.35"/><circle cx="11.2" cy="7" r="1.35"/></svg>';
 
-// The tile of a project, before the name of each of its agents and on its line while it is collapsed: its color and its two letters (or the
+// The tile of a project, on its line and, by state, before each of its agents: its color and its two letters (or the
 // drawing the user gave it). A press opens the project's menu, a drag moves the project; the rest of the row is the agent's
 function projectTile(grp, tileFor) {
   const b = document.createElement('button');
@@ -700,7 +701,12 @@ function projectTile(grp, tileFor) {
   return b;
 }
 
-// A project's menu (a press on its tile, a right click on its collapsed line): a new agent in it, its git and worktrees, its context, then
+function newAgentIn(grp) {
+  if (drawerOpen()) actions.setMobileSessions(false);
+  openNewAgentPopover(false, grp.cwd);
+}
+
+// A project's menu (a press on its tile, a right click on its line): a new agent in it, its git and worktrees, its context, then
 // what it does to the list
 function openProjectMenu(grp, anchor, owner = null) {
   const g = grp.key;
@@ -711,7 +717,7 @@ function openProjectMenu(grp, anchor, owner = null) {
   const asleep = sleepersOf(groupTerms(g));
   const items = [{
     label: tr('tabs.project_new_agent'), ico: MI('<path d="M8 3.2v9.6M3.2 8h9.6"/>'),
-    onClick: () => { if (drawerOpen()) actions.setMobileSessions(false); openNewAgentPopover(false, grp.cwd); },
+    onClick: () => newAgentIn(grp),
   }];
   if (grp.isGit) {
     const news = projectNews(grp);
@@ -1290,55 +1296,98 @@ function zzzEl() {
   return el;
 }
 
-// A project in the sidebar: its agents, with nothing above them (each row has the project's tile); collapsed, one line with its tile, its
-// name, how many agents it has and who needs the user, which a click opens. As a folder, that line stays over its agents, which have no tile. `sheet`: in the phone's drawer; `open`: whole, as a search shows it
+// What the git of a project waits for, on its line: a press opens what to do about it
+function headGitEl(grp, collapsed, sheet) {
+  const places = (grp.git && grp.git.places) || [];
+  const g = headGitOf(places, collapsed);
+  if (!g) return null;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'repo-group-git';
+  b.dataset.kind = g.kind;
+  b.dataset.tileFor = `${sheet ? 'sheet:' : ''}git:${grp.key}`;
+  b.dataset.place = sheet ? 'sheet' : 'card';
+  b.dataset.menuAnchor = '1';
+  b.innerHTML = GIT_SVG;
+  const n = document.createElement('span');
+  n.className = 'dock-badge';
+  n.setAttribute('aria-hidden', 'true');
+  if (g.n) n.textContent = g.n;
+  else { n.classList.add('is-ring'); n.appendChild(spinEl()); }
+  b.appendChild(n);
+  b.title = g.words;
+  b.setAttribute('aria-label', tr('tabs.group_git', { repo: grp.name, words: g.words }));
+  b.setAttribute('aria-haspopup', 'menu');
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (b.dataset.menuOpen === '1') closeCardMenu();
+    else openItemsMenu(gitMenuItems(grp, places), b, b, { label: tr('tabs.git_in', { repo: grp.name }), under: true });
+  });
+  return b;
+}
+
+// A project in the sidebar: its line (its tile, its name, what its git waits for, a new agent in it), and its agents under it. A press on the line
+// collapses it: it says then how many of its agents need the user. `sheet`: in the phone's drawer; `open`: whole, as a search shows it
 function projectEl(grp, { sheet = false, open = false } = {}) {
   const collapsed = isCollapsed(grp.key) && !open;
-  const folder = groupBy() === 'folder';
   const groupEl = document.createElement('div');
-  groupEl.className = `repo-group${sheet ? ' ms-group' : ''}${collapsed ? ' is-collapsed' : ''}${folder ? ' is-folder' : ''}`;
+  groupEl.className = `repo-group${sheet ? ' ms-group' : ''}${collapsed ? ' is-collapsed' : ''}`;
   groupEl.dataset.group = grp.key;
   groupEl.dataset.groupName = grp.name;
   groupEl.style.setProperty('--rg-accent', grp.accent);
-  if (collapsed || folder) {
-    const head = document.createElement('div');
-    head.className = 'repo-group-head';
-    const name = document.createElement('span');
-    name.className = 'repo-group-title';
-    name.textContent = grp.name;
-    const count = (st) => grp.terms.filter((x) => tabState(x) === st).length;
-    const needs = count('blocked');
-    const working = count('working');
-    const words = [tr('tabs.group_summary', { n: grp.terms.length })];
-    if (needs) words.push(tr('tabs.group_summary_needs', { n: needs }));
-    if (working) words.push(tr('tabs.group_summary_working', { n: working }));
+  const head = document.createElement('div');
+  head.className = 'repo-group-head';
+  const name = document.createElement('span');
+  name.className = 'repo-group-title';
+  name.textContent = grp.name;
+  const count = (st) => grp.terms.filter((x) => tabState(x) === st).length;
+  const needs = count('blocked');
+  const working = count('working');
+  const words = [tr('tabs.group_summary', { n: grp.terms.length })];
+  if (needs) words.push(tr('tabs.group_summary_needs', { n: needs }));
+  if (working) words.push(tr('tabs.group_summary_working', { n: working }));
+  const ends = document.createElement('span');
+  ends.className = 'repo-group-ends';
+  const git = headGitEl(grp, collapsed, sheet);
+  if (git) ends.appendChild(git);
+  if (collapsed && needs) { // open, the lines of the agents say it
     const sum = document.createElement('span');
     sum.className = 'repo-group-count';
-    if (needs && collapsed) sum.dataset.needs = '1'; // open, the line of the agent says it
-    sum.textContent = String((collapsed && needs) || grp.terms.length);
-    const fold = document.createElement('button');
-    fold.type = 'button';
-    fold.className = 'repo-group-fold';
-    fold.innerHTML = CHEVRON_SVG;
-    fold.dataset.groupFold = grp.key;
-    fold.dataset.place = 'card';
-    fold.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-    fold.setAttribute('aria-label', `${tr(collapsed ? 'tabs.group_expand' : 'tabs.group_collapse', { repo: grp.name })}: ${words.join(', ')}`);
-    head.title = [grp.name, words.join(' · ')].join('\n');
-    fold.addEventListener('click', (e) => { e.stopPropagation(); closeCardMenu(); collapseGroup(grp.key, !collapsed); });
-    head.append(projectTile(grp, `${sheet ? 'sheet:' : ''}head:${grp.key}`), name, sum, fold);
-    head.addEventListener('click', (e) => {
-      if (e.target && e.target.closest('button')) return;
-      closeCardMenu();
-      setCollapsed(grp.key, !collapsed);
-    });
-    head.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      if (!isDragging()) openProjectMenu(grp, { x: e.clientX, y: e.clientY });
-    });
-    groupEl.appendChild(head);
-    if (collapsed) return groupEl;
+    sum.textContent = String(needs);
+    ends.appendChild(sum);
   }
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'repo-group-add';
+  add.innerHTML = MI('<path d="M8 3.2v9.6M3.2 8h9.6"/>');
+  add.dataset.groupAdd = grp.key;
+  add.dataset.place = sheet ? 'sheet' : 'card';
+  add.title = tr('tabs.project_new_agent_in', { repo: grp.name });
+  add.setAttribute('aria-label', add.title);
+  add.addEventListener('click', (e) => { e.stopPropagation(); closeCardMenu(); newAgentIn(grp); });
+  const fold = document.createElement('button');
+  fold.type = 'button';
+  fold.className = 'repo-group-fold';
+  fold.innerHTML = CHEVRON_SVG;
+  fold.dataset.groupFold = grp.key;
+  fold.dataset.place = 'card';
+  fold.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  fold.setAttribute('aria-label', `${tr(collapsed ? 'tabs.group_expand' : 'tabs.group_collapse', { repo: grp.name })}: ${words.join(', ')}`);
+  head.title = [grp.name, words.join(' · ')].join('\n');
+  fold.addEventListener('click', (e) => { e.stopPropagation(); closeCardMenu(); collapseGroup(grp.key, !collapsed); });
+  ends.append(fold, add);
+  head.append(projectTile(grp, `${sheet ? 'sheet:' : ''}head:${grp.key}`), name, ends);
+  head.addEventListener('click', (e) => {
+    if (e.target && e.target.closest('button')) return;
+    closeCardMenu();
+    setCollapsed(grp.key, !collapsed);
+  });
+  head.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (!isDragging()) openProjectMenu(grp, { x: e.clientX, y: e.clientY });
+  });
+  groupEl.appendChild(head);
+  if (collapsed) return groupEl;
   const wrap = document.createElement('div');
   wrap.className = 'repo-group-cards';
   wrap.dataset.group = grp.key;
@@ -1615,13 +1664,13 @@ export function placeOfAgent(t) {
 }
 const placeSvg = (place) => (place.wt ? ICO_BRANCH_SVG : ICO_FOLDER_SVG);
 
-// The sign of it on a line, in a column of its own before the avatar: a folder or a branch; empty without git, so the column holds
+// The sign of a worktree, after the name; empty in the main folder, where most are. It takes the room up to the state
 function whereEl(place) {
   const el = document.createElement('span');
   el.className = 'agent-card-where';
   el.setAttribute('aria-hidden', 'true'); // the line says it in words
-  if (place) {
-    el.dataset.where = place.wt ? 'worktree' : 'main';
+  if (place && place.wt) {
+    el.dataset.where = 'worktree';
     el.title = place.words;
     el.innerHTML = placeSvg(place);
   }
@@ -1748,8 +1797,9 @@ export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 
     if (isUnseen) row.dataset.unseen = '1';
     if (foldOverride(t) === false) row.dataset.awake = '1';
     if (level === 'doze') row.classList.add('is-folded');
-    if (groupBy() !== 'folder') row.append(projectTile(grp, `sheet:${t.address}`));
-    row.append(nm);
+    const place = placeOfAgent(t);
+    if (groupBy() === 'state') row.append(projectTile(grp, `sheet:${t.address}`));
+    row.append(lineFace(kind), nm, whereEl(place));
     if (cs.work && waitingWork(cs)) row.appendChild(workChip(cs, true, true));
     const stuck = stuckBadge(t);
     if (stuck) {
@@ -1768,8 +1818,7 @@ export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 
       right.appendChild(sign);
     }
     if (!t.coming) fadeSign('sheet', t.address, waiting, [right.lastElementChild]);
-    const place = placeOfAgent(t);
-    row.append(right, whereEl(place), lineFace(kind), acts);
+    row.append(right, acts);
     if (stuck) wireStuckBadge(stuck, t, row, row, 'sheet');
     const pct = right.querySelector('.agent-elapsed-pct');
     onStatusTick(t, (nt) => {
@@ -2282,9 +2331,9 @@ export function renderTabs(force = false) {
         attnInfo.set(t.address, { name: label, repo: gInfo.name, t, kind: agentKind, accent: grp.accent });
       }
 
-      // One line: its project's tile, its name, its state at the end and its agent, small. On hover the
-      // buttons take the place of the state and the agent
-      const tile = groupBy() === 'folder' ? null : projectTile(grp, t.address);
+      // One line: its agent, small, its name and its state at the end (by state, the tile of its project first). On hover the buttons take the
+      // place of the state
+      const tile = byState ? projectTile(grp, t.address) : null;
       const stage = document.createElement('div');
       stage.className = 'pixel-stage';
       stage.setAttribute('aria-hidden', 'true');
@@ -2396,10 +2445,10 @@ export function renderTabs(force = false) {
         cActs.appendChild(ask);
       }
       if (tile) card.append(tile);
-      card.append(cName);
+      card.append(stage, cName, whereEl(place));
       if (cWork) card.appendChild(cWork);
       if (cActs.children.length) card.appendChild(cActs);
-      card.append(cRight, whereEl(place), stage, cTopActs);
+      card.append(cRight, cTopActs);
       if (cStuck) wireStuckBadge(cStuck, t, card, card, 'card');
 
       let waitBar = null;
@@ -2699,6 +2748,7 @@ export function renderTabs(force = false) {
 
   lastAttention = attentionOf(attnEntries);
   const pWts = Array.isArray(state.pendingWorktrees) ? state.pendingWorktrees : [];
+  let places = null;
   if (dom.sidebarAgentsEl && repoGroups.length > 0) {
     for (const grp of repoGroups) {
       if (grp.isGit) {
@@ -2708,6 +2758,8 @@ export function renderTabs(force = false) {
         );
       }
     }
+    places = gitPlaces(repoGroups, pWts);
+    for (const grp of repoGroups) grp.git = places.find((x) => x.grp.key === grp.key) || null;
     if (byState) {
       for (const k of SECTIONS) {
         const cards = shown.filter((t) => sectionBefore.get(t.address) === k).map((t) => cardOf.get(t.address));
@@ -2720,7 +2772,7 @@ export function renderTabs(force = false) {
     }
   }
 
-  const places = gitPlaces(repoGroups, pWts);
+  places = places || gitPlaces(repoGroups, pWts);
   for (const [el, prefix] of [[dom.sidebarInboxEl, ''], [dom.sessionsInboxEl, 'm-']]) {
     if (el) el.replaceChildren(...[gitFootEl(places, el, prefix), inboxEl(lastAttention, attnInfo, el, prefix)].filter(Boolean));
   }

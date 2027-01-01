@@ -41,7 +41,7 @@ export function density() {
   const v = state.layout && state.layout.prefs && state.layout.prefs.density;
   return typeof v === 'string' ? v : DENSITY_DEFAULT;
 }
-// groupBy(): what the sidebar's list is grouped by, 'project', 'folder' or 'state'
+// groupBy(): what the sidebar's list is grouped by, 'project' or 'state'
 export function groupBy() {
   const v = state.layout && state.layout.prefs && state.layout.prefs.group_by;
   return typeof v === 'string' ? v : GROUPING_DEFAULT;

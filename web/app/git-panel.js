@@ -4,7 +4,7 @@ import { t as tr } from './i18n.js';
 import { ICO_BRANCH_SVG, ICO_FOLDER_SVG } from './icons.js';
 import { followPush, openPendingWorktreesPopover, openRepoWorktreesPopover, openWorktreePopover, runMainRepoAction } from './worktrees.js';
 
-const GIT_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.500" cy="5" r="2.500"/><circle cx="6.500" cy="19" r="2.500"/><circle cx="17.500" cy="8" r="2.500"/><path d="M6.500 7.500v9M17.500 10.500c0 4-11 2.500-11 6"/></svg>';
+export const GIT_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.500" cy="5" r="2.500"/><circle cx="6.500" cy="19" r="2.500"/><circle cx="17.500" cy="8" r="2.500"/><path d="M6.500 7.500v9M17.500 10.500c0 4-11 2.500-11 6"/></svg>';
 const SIGN = { push: '↑', merge: '↑', dirty: '●', failed: '⚠', conflict: '⚠', running: '' };
 
 // placesOf(groups, { news, work, busy, sent }) -> the projects with a git: [{ grp, places }], a place being { key, wt, name, kind, n, words, waits, tab, path }.
@@ -99,7 +99,7 @@ const button = (cls, text, onClick) => {
 
 // spinEl() -> the ring of what runs; each redraw makes a new one, which goes on from where the other was
 const SPIN_MS = 850; // --dur-spin
-function spinEl() {
+export function spinEl() {
   const ring = document.createElement('span');
   ring.className = 'git-spin';
   ring.setAttribute('aria-hidden', 'true');
@@ -112,6 +112,31 @@ function stateWords(places) {
   const n = places.filter((p) => p.waits).length;
   const runs = places.find((p) => p.kind === 'running');
   return n ? tr('tabs.git_wait', { n }) : runs ? runs.says || runs.words : tr('tabs.git_calm');
+}
+
+// What a place says in few signs: ↑3, ●4, ⚠
+const shortOf = (p) => (p.kind === 'running' || p.kind === 'failed' ? p.says || p.words : p.kind ? [SIGN[p.kind], p.n || ''].join('') : tr('tabs.git_calm'));
+// What its button does: Push at once, the others in their window
+const verbOf = (p) => ((p.kind === 'push' && !p.ready) || p.path ? 'open' : p.kind);
+const runPlace = (grp, p) => (verbOf(p) === 'push' ? push(grp.root) : openPlace(grp, p));
+
+// headGitOf(places, collapsed) -> what the line of a project says of its git: { kind, n, words } of its main folder when it waits or a push runs; of
+// a worktree only while the project is collapsed, as the line of its agent says it otherwise; null with nothing to say
+export function headGitOf(places, collapsed) {
+  const p = places.find((x) => (x.waits || x.kind === 'running') && (!x.wt || collapsed));
+  return p ? { kind: p.kind, n: p.kind === 'running' ? '' : p.kind === 'failed' ? '!' : String(p.n || 1), words: p.words || shortOf(p) } : null;
+}
+
+// gitMenuItems(grp, places) -> the menu of that sign: what each place waits for, then the window of the repository
+export function gitMenuItems(grp, places) {
+  const waits = places.filter((p) => p.waits);
+  return [
+    ...waits.map((p) => ({
+      label: p.name, ico: p.wt ? ICO_BRANCH_SVG : ICO_FOLDER_SVG, kbd: p.kind === 'failed' ? tr('tabs.git_do_failed') : `${shortOf(p)} · ${tr(`tabs.git_do_${verbOf(p)}`)}`, title: p.words, onClick: () => runPlace(grp, p),
+    })),
+    ...(waits.length ? [{ sep: true }] : []),
+    { label: tr('tabs.group_menu_git'), onClick: () => openPlace(grp) },
+  ];
 }
 
 function placeEl(grp, p, prefix) {
@@ -127,7 +152,7 @@ function placeEl(grp, p, prefix) {
   name.textContent = p.name;
   const says = document.createElement('span');
   says.className = 'git-says';
-  const short = p.kind === 'running' || p.kind === 'failed' ? p.says || p.words : p.kind ? [SIGN[p.kind], p.n || ''].join('') : tr('tabs.git_calm');
+  const short = shortOf(p);
   says.textContent = p.kind === 'running' ? short.replace(/…$/, '') : short; // the ring says that it goes on
   if (p.kind === 'running') says.prepend(spinEl());
   open.append(name, says);
@@ -135,8 +160,7 @@ function placeEl(grp, p, prefix) {
   open.setAttribute('aria-label', [grp.name, p.name, p.words || short].join(', '));
   row.appendChild(open);
   if (p.waits) {
-    const key = p.kind === 'push' && !p.ready ? 'open' : p.path ? 'open' : p.kind;
-    const act = button('git-act', tr(`tabs.git_do_${key}`), () => (key === 'push' ? push(grp.root) : openPlace(grp, p)));
+    const act = button('git-act', tr(`tabs.git_do_${verbOf(p)}`), () => runPlace(grp, p));
     act.dataset.gitAct = p.key;
     act.dataset.place = `${prefix}git`;
     act.setAttribute('aria-label', `${act.textContent}: ${grp.name}, ${p.name}`);
