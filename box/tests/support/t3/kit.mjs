@@ -13,7 +13,7 @@ export { ask, assert, fs, path, sleep, tempDir, until } from '../api/kit.mjs';
 const STDIO = path.join(blockOf('t3'), 'stdio.mjs');
 
 class Thread {
-  constructor(t3, id, { model = null, cwd, title = '', ...picks } = {}) { Object.assign(this, { t3, id, model, ...picksOf(picks), cwd, home: cwd, title, settled: false, turns: [], queue: [], session: null, sessions: 0, waits: new Map(), n: 0 }); }
+  constructor(t3, id, { model = null, cwd, title = '', access = 'full-access', plan = false, ...picks } = {}) { Object.assign(this, { t3, id, model, ...picksOf(picks), access, plan, cwd, home: cwd, title, settled: false, turns: [], queue: [], session: null, sessions: 0, waits: new Map(), n: 0 }); }
 
   get turn() { return this.turns.at(-1); }
   get reply() { return texts(this.turn); }
@@ -45,7 +45,7 @@ class Thread {
     if (r.sessionId) { this.session = r.sessionId; this.sessions += 1; }
     this.options = r.configOptions;
     if (this.model && this.options.length && this.options[0].options.length > 1) this.options = (await this.call('session/set_config_option', { sessionId: this.session, configId: 'model', value: this.model })).configOptions;
-    for (const [k, { id: configId }] of Object.entries(PICKS)) if (this[k]) this.options = (await this.call('session/set_config_option', { sessionId: this.session, configId, value: this[k] })).configOptions;
+    for (const [k, { id: configId }] of Object.entries(PICKS)) if (configId && this[k]) this.options = (await this.call('session/set_config_option', { sessionId: this.session, configId, value: this[k] })).configOptions;
   }
 
   call(method, params) {
@@ -86,10 +86,12 @@ class Thread {
     try {
       await this.agent();
       this.turns.push({ given, text: given.text, updates: [], rows: new Map(), forms: [], form: null, over: null });
-      await this.call('session/prompt', { sessionId: this.session, prompt: [{ type: 'text', text: this.t3.wrap(given.text) }, ...given.images] });
+      await this.call('session/prompt', { sessionId: this.session, prompt: [{ type: 'text', text: this.t3.wrap(this.before(given.text)) }, ...given.images] });
     } finally { this.busy = false; }
     this.next(); // it was over before its answer came
   }
+
+  before(text) { const had = this.handoff; this.handoff = null; return had ? `Context handoff (full_thread_summary):\nThread: x.\n\n${had}\n\nUser message:\n${text}` : text; }
 
   answer(content) {
     const { form } = this.turn;
@@ -98,6 +100,8 @@ class Thread {
   }
 
   async clear() { this.session = null; if (this.proc) await this.join(); }
+  /** A person goes back to an earlier message: another session, whose first message brings what was said until then. */
+  async rewind(kept) { await this.clear(); this.handoff = kept.map(([who, text]) => `[Historical ${who}; ${who}_message; thread=x; item=y]\n${text}`).join('\n\n'); }
   async stop() { this.turn.over = 'stopped'; await this.call('session/close', { sessionId: this.session }); }
   /** An agent at rest is let go, with all it was given read: what was on its way to one that is killed is in no turn. */
   leave() { const p = this.proc; if (p) p.stdin.end(); return until(() => !this.proc, 'the end of its agent'); }
@@ -112,11 +116,12 @@ export class FakeT3 {
   constructor(dir) { Object.assign(this, { dir, threads: new Map(), sent: [], persons: [], down: false, n: 0 }); }
 
   wrap(text) { return `<t3_code_instructions>Be nice.</t3_code_instructions>\n<user_request>\n${text}\n</user_request>`; }
-  thread(more) { const t = new Thread(this, `th-${(this.n += 1)}`, more); this.threads.set(t.id, t); return t; }
+  thread(more) { const t = new Thread(this, `th-${(this.n += 1)}`, more); this.threads.set(t.id, t); if (this.told) this.told(this.view(t)); return t; }
   up() { if (this.down) throw new Error('T3 Code is not running'); }
 
-  async start({ folder, owner, model, title, words, person, at = null }) {
+  async start({ folder, owner, model, title, words, person, at = null, pictures = [] }) {
     this.up();
+    if (pictures.length) (this.pictures ||= []).push([words, pictures]);
     const t = this.thread({ model, cwd: at ? at.folder : folder || path.join(this.dir, 'bots', owner), title });
     if (at) Object.assign(t, { place: at, born: at, home: folder });
     this.sent.push([t.id, words]);
@@ -126,8 +131,9 @@ export class FakeT3 {
     return t.id;
   }
 
-  async send(id, words, { person = false } = {}) {
+  async send(id, words, { person = false, pictures = [] } = {}) {
     this.up();
+    if (pictures.length) (this.pictures ||= []).push([words, pictures]);
     if (this.held) await this.held; // a command takes a while
     const t = this.threads.get(id);
     if (!t) return false;
@@ -163,9 +169,12 @@ export class FakeT3 {
   /** A person names a thread on the page of T3, or T3 itself does (`naming`). */
   names(id, title, { naming = false, sequence = this.seq = (this.seq || 0) + 1 } = {}) { this.threads.get(id).title = title; this.told({ ...this.view(this.threads.get(id)), naming, sequence }); }
 
-  async choose(id, model, picks) { this.up(); (this.chosen ||= []).push([id, model, picks]); return this.picks(id, model, picks); }
+  async choose(id, model, picks, way) { this.up(); (this.chosen ||= []).push([id, model, picks]); Object.assign(this.threads.get(id), way); return this.picks(id, model, picks); }
   /** A person chooses for a thread on the page of T3. */
-  picks(id, model, picks) { const t = this.threads.get(id); const all = { model, ...picksOf(picks) }; Object.assign(t, all); this.seq = (this.seq || 0) + 1; this.told({ ...this.view(t), chosen: all }); return this.seq; }
+  picks(id, model, picks) { const t = this.threads.get(id); const all = { model, ...picksOf(picks), mode: null }; Object.assign(t, all); this.seq = (this.seq || 0) + 1; this.told({ ...this.view(t), chosen: all }); return this.seq; }
+
+  /** A person changes its Permissions or its Plan on the page of T3. */
+  lets(id, way) { const t = this.threads.get(id); Object.assign(t, way); this.seq = (this.seq || 0) + 1; this.told({ ...this.view(t), chosen: { model: t.model, ...picksOf(t), mode: null } }); }
 
   async archive(id) { this.up(); return this.puts(id, 'archived'); }
   async unarchive(id) { this.up(); if (!this.threads.get(id).left) throw new Error(`Thread ${id} is not archived.`); return this.puts(id, null); }
@@ -189,6 +198,7 @@ export class FakeT3 {
   }
   async based(folder, base) { (this.bases ||= []).push([folder, base]); }
   async made(folder) { return (this.makes || {})[folder] || null; }
+  async rescue(id, place) { (this.rescued ||= []).push([id, place.folder]); return null; }
   async settle(id) { this.up(); return this.rests(id, true); }
   async unsettle(id) { this.up(); return this.rests(id, false); }
   /** A person settles a thread on the page of T3, or takes it back. */
@@ -201,7 +211,7 @@ export class FakeT3 {
     this.told(this.view(t));
     return this.seq;
   }
-  view(t) { return { id: t.id, title: t.title, naming: false, settled: t.settled, folder: t.place === undefined ? undefined : t.place && t.place.folder, sequence: this.seq || 0 }; }
+  view(t) { return { id: t.id, title: t.title, naming: false, way: { access: t.access, plan: t.plan }, settled: t.settled, folder: t.place === undefined ? undefined : t.place && t.place.folder, sequence: this.seq || 0 }; }
   folderOf(cwd) { return cwd.startsWith(path.join(this.dir, 'bots')) ? null : cwd; }
   /** The thread of what was said elsewhere. */
   of(words) { return until(() => [...this.threads.values()].find((t) => t.turns.some((x) => x.text === words)), `a thread with ${words}`); }

@@ -15,7 +15,8 @@ import fs from 'node:fs';
 import { readJson, writeJson } from '../api/files.mjs';
 import { commandIn } from './commands.mjs';
 import { said } from './said.mjs';
-import { formsOf, images, PICKS, picked, pickOptions, picksOf } from './shape.mjs';
+import { fits, formsOf, FREE, images, modeFor, nameOfWay, PICKS, picked, pickOptions, picksOf, wayOf } from './shape.mjs';
+import { written } from './writes.mjs';
 
 const TOGETHER_MS = 80;     // what comes this close goes to T3 at once
 const STEER_MS = 4000;      // after a steer its message comes
@@ -31,6 +32,7 @@ const PLACES = 20;         // tries to tell T3 where a thread is, or that it is 
 const OVER_DAYS = 90;      // the thread of a closed session is known this long: more than the box keeps its conversation
 const STRAYS = 5;          // times a thread is put back: T3 may have its own idea of a folder's name
 const KNOWN = 50;           // names kept for a room
+const TOLD_MS = 3000;      // T3 tells how a new thread is before its first message comes
 const REST = 'Here is the rest of that answer.';
 const OPENED = 'Opened in SwarmBox';
 const OWN = new Set(['clear']); // T3 has one of its own
@@ -63,7 +65,7 @@ export class Bridge {
   /** `t3`: its commands (t3.mjs). `sides`: where conversations come from. `file`: what is remembered. */
   constructor({ sides, t3, file, log = () => {}, times = {} }) {
     const memory = readJson(file) || {};
-    Object.assign(this, { sides, t3, file, log, times: { together: TOGETHER_MS, steer: STEER_MS, retry: RETRY_MS, arrives: ARRIVES_MS, busy: BUSY_MS, rest: REST_MS, opened: OPENED_MS, gone: GONE_MS, look: LOOK_MS, ...times }, rooms: new Map(), peers: new Set(), waiting: [], starts: Promise.resolve(), stopped: false, lost: new Set() });
+    Object.assign(this, { sides, t3, file, log, times: { together: TOGETHER_MS, steer: STEER_MS, retry: RETRY_MS, arrives: ARRIVES_MS, busy: BUSY_MS, rest: REST_MS, opened: OPENED_MS, gone: GONE_MS, look: LOOK_MS, told: TOLD_MS, ...times }, rooms: new Map(), ways: new Map(), news: new EventEmitter().setMaxListeners(0), peers: new Set(), waiting: [], starts: Promise.resolve(), stopped: false, lost: new Set(), replaced: new Set() });
     this.memory = { rooms: memory.rooms || {}, mine: memory.mine || [], blank: memory.blank || [], known: memory.known || Object.fromEntries(Object.entries(memory.efforts || {}).map(([agent, efforts]) => [agent, { efforts }])) };
     for (const mem of Object.values(this.memory.rooms)) if ('effort' in mem) { mem.picks = picksOf(mem); delete mem.effort; }
     for (const [key, mem] of Object.entries(this.memory.rooms)) if (mem.over && Date.now() - mem.over > OVER_DAYS * 86400000) delete this.memory.rooms[key];
@@ -96,6 +98,7 @@ export class Bridge {
   talkFree(key) { return !(this.memory.rooms[key] || {}).thread; }
 
   changed(talk) {
+    if (this.replaced.has(talk.key)) return; // its thread went on with another
     if (talk.gone && (this.rooms.get(talk.key) || {}).talk !== talk) return; // a late word of one that is over: its conversation may be open again, as another
     const r = this.roomOf(talk);
     if (talk.gone) { this.over(r); return; }
@@ -173,8 +176,10 @@ export class Bridge {
   }
 
   /** What T3 says of a thread (server.mjs). */
-  named({ id, title, naming, chosen: choice, settled = false, folder, sequence, left = null }) {
+  named({ id, title, naming, chosen: choice, way = null, settled = false, folder, sequence, left = null }) {
     const r = this.roomIn(id);
+    if (left === 'deleted') this.ways.delete(id); else if (way && !(r && sequence < (r.choices || 0))) { this.ways.set(id, way); this.news.emit('way'); }
+    if (!r && left === 'deleted') { const mem = Object.values(this.memory.rooms).find((m) => m.thread === id && /^\{/.test(m.place || '')); if (mem) this.rescue(id, JSON.parse(mem.place)); }
     if (!r) return;
     if (sequence > (r.shelved || 0)) this.putAway(r, left); // not what the bridge did itself
     if (left) return;
@@ -193,6 +198,8 @@ export class Bridge {
   putAway(r, how) {
     const { mem } = r;
     if (how ? mem.out === how : !mem.out) return;
+    const { place } = r.talk;
+    if (how === 'deleted' && place) this.rescue(mem.thread, place);
     Object.assign(mem, { out: how, park: Boolean(how && r.talk.park && !r.talk.asleep) });
     if (how === 'deleted') Object.assign(mem, { thread: null, session: null, place: null, title: null, picks: null });
     if (how === 'deleted') { Object.assign(r, { theirs: null, chosen: null, open: [] }); r.sent.clear(); }
@@ -203,6 +210,9 @@ export class Bridge {
     r.news.emit('news');
     if (how) this.shelve(r); else this.changed(r.talk);
   }
+
+  /** The worktree of a deleted thread may go with it, with what nobody committed there. */
+  rescue(thread, place) { this.t3.rescue(thread, place).then((commit) => { if (commit) this.log(`what was not committed in ${place.folder} is on ${place.branch}`); }, (err) => this.log(`what was not committed in ${place.folder}: ${err.message}`)); }
 
   /** What is put away on one side is so on the other, when the agent rests. */
   shelve(r) {
@@ -248,7 +258,8 @@ export class Bridge {
   }
 
   /** The agent T3 shows for a thread, and its picks: the model, the mode, the effort. The agent stays the one it began with: T3 cannot lock its list, so another
-   * is put back. A pick is one for both sides, as the name: `mem.picks` is what both had, and when both changed one, that of the box stays. */
+   * is put back. A pick is one for both sides, as the name: `mem.picks` is what both had, and when both changed one, that of the box stays. The mode is T3's
+   * Permissions and Plan: `mem.ways` says that T3 was told it once. */
   keep(r) {
     const act = !r.keeping && !r.mem.out && r.mem.thread && !r.talk.gone && !this.stopped && this.choice(r);
     if (!act) return;
@@ -263,29 +274,52 @@ export class Bridge {
     const had = picksOf(mem.picks);
     const ours = picksOf(talk.picks);
     const theirs = chosen && chosen.model === talk.model ? picksOf(chosen) : null; // null: nothing said, or of another agent
+    const modes = talk.modes || [];
+    const of = (id) => modes.find((m) => m.id === id);
+    const way = this.ways.get(mem.thread);
+    if (theirs) {
+      const old = !mem.ways && way && way.access === FREE && !way.plan; // from when its mode was not told to T3: it says nothing
+      if (!had.mode && !mem.ways && way && !old) had.mode = ours.mode; // but another one was chosen by a person
+      const mode = had.mode && way && !old ? modeFor(modes, way, had.mode) : null; // until the box says its mode there is none to change
+      theirs.mode = mode ? mode.id : had.mode;
+      if (mode) this.fell(r, mode, way);
+    }
+    const shown = (picks) => theirs && same({ ...theirs, mode: null }, { ...picks, mode: null }) && (!of(picks.mode) || fits(of(picks.mode), way));
     const show = async (picks) => {
-      const n = await this.t3.choose(mem.thread, talk.model, picks);
+      const now = wayOf(of(picks.mode));
+      const n = await this.t3.choose(thread, talk.model, picks, { plan: Boolean((now || way || {}).plan), ...(now && now.access && !(way && way.access === now.access) ? { access: now.access } : {}) });
+      if (mem.thread !== thread) return;
+      if (now) { this.ways.set(thread, { ...way, ...now }); mem.ways = true; }
       r.choices = n;
       if ((r.chosenAt || 0) <= n) r.chosen = { model: talk.model, ...picks };
     };
-    const both = (now) => { mem.picks = { ...had, ...now }; this.save(); };
+    const { thread } = mem;
+    const both = (now) => { if (mem.thread !== thread) return; mem.picks = { ...had, ...now }; this.save(); }; // it may be another by then
     const moved = Object.fromEntries(Object.entries(ours).filter(([k, v]) => v && v !== had[k]));
-    if (Object.keys(moved).length) return async () => { const now = { ...(theirs || had), ...moved }; if (!theirs || !same(theirs, now)) await show(now); both(moved); };
+    if (Object.keys(moved).length) return async () => { const now = { ...(theirs || had), ...moved }; if (!shown(now)) await show(now); both(moved); };
     if (!chosen) return null;
     if (!theirs) return () => show(had);
     const k = Object.keys(PICKS).find((x) => theirs[x] !== had[x]); // the model first: it says which efforts there are
-    if (!k || talk.asleep) return null; // one that is put away takes it when it wakes
+    if (!k) return shown(had) ? null : () => show(had);
+    if (talk.asleep) return null; // one that is put away takes it when it wakes
     const back = () => show({ ...theirs, [k]: had[k] });
     // an agent does not go back to a choice of its own, and not every model takes each effort
     const takes = theirs[k] && talk.pick && !talk.away ? talk.takes(k) : null;
     if (!takes || (takes.length && !takes.includes(theirs[k]))) return back;
     return async () => {
-      try { await talk.pick(k, theirs[k]); both({ [k]: theirs[k] }); } catch (err) {
+      try { await talk.pick(k, theirs[k]); if (k === 'mode') mem.ways = true; both({ [k]: theirs[k] }); } catch (err) {
         if (err.code === 'busy') throw err; // when its turn is over
         this.log(`${talk.key}: its ${PICKS[k].name.toLowerCase()}: ${err.message}`);
         await back();
       }
     };
+  }
+
+  /** Not every agent has every way of T3: the person hears once which one it has instead. */
+  fell(r, mode, way) {
+    const wanted = fits(mode, way) ? null : nameOfWay(way);
+    if (wanted && wanted !== r.wanted) r.fell = `${this.nameOf(r.talk.model)} has no “${wanted}” in SwarmBox: it works in “${mode.name}”.`;
+    r.wanted = wanted;
   }
 
   /** How full the memory of the agent is, and what it costs so far: T3 draws it beside the message box. */
@@ -404,10 +438,11 @@ export class Bridge {
       const drop = () => { const i = this.waiting.indexOf(w); if (i >= 0) this.waiting.splice(i, 1); };
       try {
         if (r.mem.out) await this.unshelve(r);
-        if (r.mem.thread && !await this.t3.send(r.mem.thread, x.words, { person: Boolean(x.person) })) r.mem.thread = null; // T3 has it no more: a new one
+        const pictures = x.person && x.pictures ? await x.pictures() : [];
+        if (r.mem.thread && !await this.t3.send(r.mem.thread, x.words, { person: Boolean(x.person), pictures })) r.mem.thread = null; // T3 has it no more: a new one
         Object.assign(r, { settled: false }); // a message brings a thread back, also one that was settled
         r.mem.settled = false;
-        if (!r.mem.thread) await this.begin(r, x, came);
+        if (!r.mem.thread) await this.begin(r, { ...x, pictures }, came);
         if (!x.rest && !x.opening) r.knows(x);
         this.log(`${r.talk.key}: given to T3`);
       } catch (err) {
@@ -423,8 +458,9 @@ export class Bridge {
   // A thread is known only by its words until T3 says its name: one begins at a time
   begin(r, x, came) {
     const mine = this.starts.then(async () => {
-      r.mem.thread = await this.t3.start({ folder: r.talk.folder, owner: r.talk.name || '', model: r.talk.model, title: r.talk.title || (x.opening ? this.nameOf(r.talk.model) : ''), words: x.words, person: Boolean(x.person), at: r.talk.place || null });
-      r.mem.session = null;
+      r.mem.thread = await this.t3.start({ folder: r.talk.folder, owner: r.talk.name || '', model: r.talk.model, title: r.talk.title || (x.opening ? this.nameOf(r.talk.model) : ''), words: x.words, person: Boolean(x.person), at: r.talk.place || null, pictures: x.pictures });
+      Object.assign(r.mem, { session: null, ways: true, picks: null }); // what is chosen is that of the box, whatever T3 began it with
+      r.chosen = null;
       if (r.talk.place) r.mem.place = 'elsewhere'; // it may be born there, which is not said: it is told, also when the worktree goes meanwhile
       this.save();
       let timer;
@@ -482,19 +518,28 @@ export class Bridge {
 
   prompt(peer, sid, blocks) {
     const mark = peer.begin(sid);
-    this.turn(peer, sid, mark, said(blocks, !this.roomIn(peer.thread)), images(blocks)).catch((err) => {
+    if (!peer.thread) { // T3 itself asks
+      const text = written(blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n'));
+      if (text) peer.say(sid, text);
+      peer.end(sid, text ? 'end_turn' : 'refusal');
+      return;
+    }
+    const r = this.roomIn(peer.thread);
+    this.turn(peer, sid, mark, said(blocks), said(blocks, r ? 'before' : 'another'), images(blocks)).catch((err) => {
       this.log(`a turn of T3: ${err.code || err.stack}`);
       if (!peer.during(sid, mark)) return;
       peer.say(sid, `_SwarmBox did not take it: ${err.message}_`);
       peer.end(sid, 'refusal');
-    }).finally(() => { const r = this.roomIn(peer.thread); if (r && !this.stopped) { this.shelve(r); this.place(r); this.name(r); this.keep(r); } });
+    }).finally(() => { const room = this.roomIn(peer.thread); if (room && !this.stopped) { this.shelve(room); this.place(room); this.name(room); this.keep(room); } });
   }
 
-  async turn(peer, sid, mark, words, pictures) {
+  /** `whole`: the words, with what was said before them when the conversation does not know it. */
+  async turn(peer, sid, mark, words, whole, pictures) {
     let r = this.roomIn(peer.thread);
     const i = this.waiting.findIndex((w) => flat(w.words) === flat(words) && (r ? w.room === r : !w.room.mem.thread));
     let target = null;
     let name = null;
+    let title = null;
     let opening = false;
     const ours = i < 0 && !pictures.length && this.ours(words, r ? r.talk.model : peer.model || (this.models()[0] || {}).id);
     const blank = (ours || this.memory.blank.includes(peer.thread)) && !Object.values(this.memory.rooms).some((m) => m.over && m.thread === peer.thread); // only the box was spoken to
@@ -520,13 +565,18 @@ export class Bridge {
         delete made.newer;
         delete made.by;
       }
-      const o = await side.open({ model, picks: peer.picks || {}, folder, made, text: words, images: pictures, free: (key) => this.talkFree(key), crowd: (agents) => this.crowd(peer, sid, mark, agents) });
+      const picks = picksOf(peer.picks);
+      const mode = await this.modeIn(peer, model);
+      if (mode) picks.mode = mode.id;
+      const o = await side.open({ model, picks, folder, made, text: whole, images: pictures, free: (key) => this.talkFree(key), crowd: (agents) => this.crowd(peer, sid, mark, agents) });
       if (!o) { if (peer.during(sid, mark)) { peer.say(sid, '_Not sent._'); peer.end(sid); } return; }
       r = this.roomOf(o.talk);
       r.seen = true;
       r.mem.at = r.mem.at || Math.max(0, ...o.talk.exchanges().map((x) => x.at)); // what it had before T3 came
       name = o.name;
-      r.mem.picks = picksOf(peer.picks);
+      if (whole !== words) title = flat(words).slice(0, TITLE);
+      Object.assign(r.mem, { picks, ways: true });
+      if (mode) this.fell(r, mode, this.ways.get(peer.thread));
       if (peer.thread) r.mem.thread = peer.thread;
       if (made && made.onto) await this.t3.based(folder, made.base);
       if (o.talk.folder === folder) r.mem.place = placeOf(o.talk); // T3 has it there already
@@ -538,19 +588,21 @@ export class Bridge {
       return;
     } else {
       if (r.talk.asleep) await r.talk.wake();
-      if (peer.fresh === sid && r.mem.session) await r.talk.clear(); // T3's own /clear: the same thread, another session
+      const again = Boolean(peer.fresh === sid && r.mem.session); // the same thread, another session: T3's own /clear, or the person went back to an earlier message and what was before it stays
+      if (again && !r.talk.afresh) await r.talk.clear();
       await r.stopping;
       this.keep(r);
       while (r.keeping) await r.keeping; // what was chosen with this message is for it
       for (const end = Date.now() + this.times.busy; !name;) {
         if (r.talk.asleep) await r.talk.wake();
         if (r.talk.away && !await this.back(peer, sid, mark, r)) return;
-        try { name = await r.talk.say(words, pictures); } catch (err) {
+        try { name = again && r.talk.afresh ? await this.afresh(r, whole, pictures) : await r.talk.say(again ? whole : words, pictures); } catch (err) {
           if (err.code !== 'busy' || Date.now() > end) throw err;
           await r.wait(300); // it is on its way to a terminal or back
         }
       }
     }
+    if (title && r.talk.rename) await r.talk.rename(title, 'program').catch((err) => this.log(`${r.talk.key}: its name: ${err.message}`)); // not after all that was said before
     peer.fresh = null;
     r.other = null;
     r.mem.session = sid;
@@ -563,11 +615,40 @@ export class Bridge {
     }
     if (r.before) { peer.say(sid, `_What was said before (${r.before}) is in SwarmBox._`); r.before = 0; }
     if (r.talk.note) { peer.say(sid, `_${r.talk.note}_`); r.talk.note = null; }
+    if (r.fell) { peer.say(sid, `_${r.fell}_`); r.fell = null; }
     clearTimeout(r.steered);
     clearTimeout(r.rest);
     r.turn = { sid, target, name };
     this.meter(r);
     await this.show(peer, sid, mark, r, target, name);
+  }
+
+  /** The thread goes on with another conversation, which begins with these words. The one it had is closed. */
+  async afresh(r, text, images) {
+    const old = r.talk;
+    const { talk, name } = await old.afresh(text, images);
+    clearTimeout((this.rooms.get(talk.key) || {}).opens);
+    this.replaced.add(old.key);
+    this.rooms.delete(old.key);
+    delete this.memory.rooms[old.key];
+    r.sent.clear();
+    Object.assign(r, { talk, before: 0, seen: true });
+    Object.assign(r.mem, { known: [], at: 0, open: [] });
+    this.rooms.set(talk.key, r);
+    this.memory.rooms[talk.key] = r.mem;
+    this.save();
+    old.close().catch((err) => this.log(`${old.key}: its thread went on with another, and it is not closed: ${err.message}`)).finally(() => this.replaced.delete(old.key));
+    return name;
+  }
+
+  /** The mode a new conversation begins in, as its thread has it in T3; undefined for that of the box, which is what T3 begins with. */
+  async modeIn(peer, model) {
+    const { modes = [] } = this.models().find((m) => m.id === model) || {};
+    if (!modes.length || !peer.thread) return undefined;
+    for (const end = Date.now() + this.times.told; !this.ways.has(peer.thread) && Date.now() < end;) await new Promise((ok) => { const over = () => { clearTimeout(timer); this.news.off('way', over); ok(); }; const timer = setTimeout(over, 100); this.news.once('way', over); });
+    if (!this.ways.has(peer.thread)) { this.log('T3 does not say what a new thread may do: it asks'); this.ways.set(peer.thread, wayOf({ role: 'ask' })); }
+    const way = this.ways.get(peer.thread);
+    return way.access === FREE && !way.plan ? undefined : modeFor(modes, way);
   }
 
   /** A command of the box in these words: one that the agent has too is the agent's. */

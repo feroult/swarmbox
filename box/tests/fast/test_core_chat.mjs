@@ -26,7 +26,7 @@ test('hello says what the box is, what it serves and its agents', async () => {
   const h = await api.get('/v1');
   assert.deepEqual([h.draft, h.box.name, Object.keys(h.capabilities).slice(0, 4)], [true, 'swarmbox-test-core', ['events', 'sessions', 'conversations', 'jobs']]);
   assert.ok(['box', 'settings', 'usage'].every((k) => h.capabilities[k]), 'the administration is told too');
-  assert.deepEqual(h.agents.map((a) => [a.id, a.installed, a.views, a.modes.map((m) => m.role)]), [['demo', true, ['chat', 'terminal'], ['bypass']], ['plain', false, ['terminal'], []]]);
+  assert.deepEqual(h.agents.map((a) => [a.id, a.installed, a.views, a.modes.map((m) => m.role)]), [['demo', true, ['chat', 'terminal'], ['ask', 'bypass']], ['plain', false, ['terminal'], []]]);
   assert.equal((await api.get('/v1')).box.id, h.box.id);
 });
 
@@ -318,7 +318,7 @@ test('who follows a conversation is told when its engine stays away, and goes on
   assert.equal((await api.session(s.id)).state, 'idle', 'the session stays');
   await E.again();
   const agents = await until(async () => { const { agents: a } = await api.group('agents'); return a[0].views.includes('chat') && a; }, 'an agent with a Chat again');
-  assert.deepEqual([agents[0].modes.map((m) => m.role), agents[1].views], [['bypass'], ['terminal']]);
+  assert.deepEqual([agents[0].modes.map((m) => m.role), agents[1].views], [['ask', 'bypass'], ['terminal']]);
   l.talk(s.id);
   await api.act(s.id, 'messages', say('again'));
   await until(() => JSON.stringify(l.of('c').slice(-3)).includes('again'), 'the message');

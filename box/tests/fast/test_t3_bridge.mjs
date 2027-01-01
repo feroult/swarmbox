@@ -42,12 +42,13 @@ class Talk {
 
 class Side extends EventEmitter {
   talks = [];
-  models() { return [{ id: 'm1', name: 'One' }, { id: 'm2', name: 'Two' }]; }
+  models() { return [{ id: 'm1', name: 'One', modes: this.modes }, { id: 'm2', name: 'Two' }]; }
   start() { for (const t of this.talks) this.emit('change', t); }
   stop() { this.removeAllListeners(); }
   talk(key, more) { const t = new Talk(this, key, more); this.talks.push(t); return t; }
-  async open({ model, text, folder, made, crowd }) {
+  async open({ model, text, folder, made, crowd, picks }) {
     this.asked = { folder, made };
+    this.mode = picks.mode;
     const where = this.others ? await crowd(this.others) : 'same';
     if (!where) return null;
     this.asked.where = where;
@@ -318,11 +319,13 @@ test('a thread is in the worktree of its conversation, told between two turns', 
 });
 
 /** What is chosen for a talk of this test, as its session has it. */
+const MODES = ['ask', 'edits', 'plan', 'bypass'].map((role) => ({ id: role, name: role.toUpperCase(), role }));
 const choosing = (picks) => ({
+  modes: MODES,
   picks: { ...picks },
   given: [],
   async pick(k, v) { const err = this.refuses.shift(); if (err) throw err; this.given.push([k, v]); this.picks[k] = v; },
-  takes(k) { return { runs: ['small', 'big'], mode: ['ask', 'plan'], effort: this.picks.runs === 'small' ? ['low'] : ['low', 'high'] }[k]; },
+  takes(k) { return { runs: ['small', 'big'], mode: MODES.map((m) => m.id), effort: this.picks.runs === 'small' ? ['low'] : ['low', 'high'] }[k]; },
 });
 const shows = (W, th, k, v) => until(() => th[k] === v && !W.bridge.roomIn(th.id).keeping, `${k} ${v} in T3`);
 
@@ -355,21 +358,22 @@ test('the model, the mode and the effort go together: each side may change anoth
   const { t3, W, begun } = await world(t);
   const { talk, th } = await begun('a', choosing({ runs: 'small', mode: 'ask' }));
   await shows(W, th, 'runs', 'small');
-  assert.deepEqual([th.mode, t3.chosen.length], ['ask', 1], 'said at once');
+  assert.deepEqual([th.access, th.plan, t3.chosen.length], ['approval-required', false, 1], 'said at once');
   talk.picks.mode = 'plan';
-  t3.picks(th.id, 'm1', { runs: 'big', mode: 'ask', effort: 'high' });
+  t3.picks(th.id, 'm1', { runs: 'big', effort: 'high' });
   await until(() => talk.picks.effort === 'high');
-  await shows(W, th, 'mode', 'plan');
+  await shows(W, th, 'plan', true);
   assert.deepEqual([talk.given, talk.picks, [th.runs, th.effort]], [[['runs', 'big'], ['effort', 'high']], { runs: 'big', mode: 'plan', effort: 'high' }, ['big', 'high']]);
 });
 
 test('what is chosen with a message holds for it, also in a conversation that was put away', async (t) => {
   const { W, t3, begun } = await world(t);
-  const { talk, th } = await begun('a', choosing({ runs: 'small' }));
+  const { talk, th } = await begun('a', choosing({ runs: 'small', mode: 'bypass' }));
   await shows(W, th, 'runs', 'small');
   await talk.park();
   await until(() => th.settled);
-  t3.picks(th.id, 'm1', { runs: 'big', mode: 'plan' });
+  t3.picks(th.id, 'm1', { runs: 'big' });
+  t3.lets(th.id, { plan: true });
   await sleep(20);
   assert.deepEqual([talk.given, th.runs], [[], 'big'], 'it waits');
   let at;
@@ -377,6 +381,91 @@ test('what is chosen with a message holds for it, also in a conversation that wa
   talk.say = (words) => { at = { ...talk.picks }; return say(words); };
   await th.over(await th.say('with it'));
   assert.deepEqual(at, { runs: 'big', mode: 'plan' });
+});
+
+test('its mode is the Permissions and the Plan of T3, both ways; for one the agent does not have it gets the nearest that asks more, and the person hears it once', async (t) => {
+  const { t3, W, begun } = await world(t);
+  const { talk, th } = await begun('a', choosing({ mode: 'bypass' }));
+  const is = (mode) => until(() => talk.picks.mode === mode && !W.bridge.roomIn(th.id).keeping, mode);
+  for (const [way, mode] of [[{ access: 'approval-required' }, 'ask'], [{ plan: true }, 'plan'], [{ plan: false }, 'ask'], [{ access: 'full-access' }, 'bypass']]) { t3.lets(th.id, way); await is(mode); }
+  talk.picks.mode = 'plan';
+  talk.now();
+  await shows(W, th, 'plan', true);
+  assert.equal(th.access, 'full-access', 'what it may do after the plan');
+  talk.picks.mode = 'ask';
+  talk.now();
+  await shows(W, th, 'access', 'approval-required');
+  assert.equal(th.plan, false);
+  for (let n = 0; n < 2; n += 1) {
+    t3.lets(th.id, { access: 'auto' });
+    await is('edits');
+    await shows(W, th, 'access', 'auto-accept-edits');
+  }
+  await th.over(await th.say('one'));
+  await th.over(await th.say('two'));
+  assert.deepEqual(th.turns.slice(1).map(texts), ['_One has no “Auto” in SwarmBox: it works in “EDITS”._\nre: one', 're: two']);
+});
+
+test('a thread of before, when T3 knew no mode, shows the one its session has and changes nothing in it', async (t) => {
+  const { W, begun } = await world(t);
+  const { talk, th } = await begun('a', choosing({ mode: 'ask' }));
+  await shows(W, th, 'access', 'approval-required');
+  await W.again(() => { const file = `${W.bridge.file}`; const m = JSON.parse(fs.readFileSync(file, 'utf8')); delete m.rooms.a.ways; fs.writeFileSync(file, JSON.stringify(m)); th.access = 'full-access'; });
+  W.t3.lets(th.id, {});
+  await shows(W, th, 'access', 'approval-required');
+  assert.deepEqual([talk.picks.mode, talk.given], ['ask', []]);
+});
+
+test('a thread that is made again shows the mode of its session, and T3 that begins it free frees nobody', async (t) => {
+  const { t3, W, begun } = await world(t);
+  const { talk, th } = await begun('a', choosing({ mode: 'ask' }));
+  await shows(W, th, 'access', 'approval-required');
+  let go;
+  const { choose } = t3;
+  t3.choose = async (...a) => { const n = await choose.apply(t3, a); await new Promise((ok) => { go = ok; }); return n; };
+  talk.picks.effort = 'high';
+  talk.now();
+  await until(() => go);
+  t3.choose = choose;
+  t3.puts(th.id, 'deleted'); // while T3 is told of another choice
+  go();
+  talk.add('once more');
+  const other = await t3.of('once more');
+  await until(() => other.access === 'approval-required', 'its mode in T3');
+  t3.threads.delete(other.id); // and nobody told
+  talk.add('and again');
+  const third = await t3.of('and again');
+  await until(() => third.access === 'approval-required', 'its mode in T3 again');
+  assert.deepEqual([talk.picks.mode, talk.given], ['ask', []]);
+});
+
+test('until the box says the mode of a session nothing is asked of it; then what a person chose meanwhile in a thread of before is', async (t) => {
+  const { t3, W, begun } = await world(t);
+  const { talk, th } = await begun('a', choosing({}));
+  delete W.bridge.roomIn(th.id).mem.ways;
+  talk.refuses = Array.from({ length: 20 }, () => refusal('unavailable'));
+  t3.lets(th.id, { access: 'approval-required' });
+  await sleep(30);
+  assert.deepEqual([talk.given, talk.refuses.length, th.access], [[], 20, 'approval-required']);
+  talk.refuses = [];
+  talk.picks.mode = 'bypass';
+  talk.now();
+  await until(() => talk.picks.mode === 'ask', 'the choice');
+  assert.equal(th.access, 'approval-required');
+});
+
+test('a new thread begins in the mode chosen for it in T3; that of the box when T3 has its usual one, and the one that asks when T3 does not say', async (t) => {
+  const { side, t3, begin } = await world(t, (s) => { s.modes = MODES; }, { told: 20 });
+  const first = async (more, before = () => {}) => { const th = begin(more); before(th); const turn = await th.over(await th.say('hello')); return [side.mode, texts(turn)]; };
+  assert.deepEqual(await first({ access: 'approval-required' }), ['ask', 're: hello']);
+  assert.deepEqual(await first({ plan: true }), ['plan', 're: hello']);
+  assert.deepEqual(await first({}), [null, 're: hello']);
+  assert.deepEqual(await first({ access: 'auto' }), ['edits', '_One has no “Auto” in SwarmBox: it works in “EDITS”._\nre: hello']);
+  const { told } = t3;
+  t3.told = () => {};
+  const [mode] = await first({});
+  t3.told = told;
+  assert.equal(mode, 'ask');
 });
 
 test('T3 that does not take a choice is asked again with the next change, and the log says it once', async (t) => {
@@ -611,6 +700,20 @@ test('T3 that comes back to a thread goes on in it: only its own /clear forgets'
   assert.deepEqual(talk.did.slice(2), [['clear'], ['say', 'three']]);
 });
 
+test('who goes back to an earlier message in T3 goes on with what was said before it, and a message of the box that comes then is still of the box', async (t) => {
+  const { begun } = await world(t);
+  const { talk, th } = await begun('a', { async rename(title) { this.title = title; } });
+  for (const words of ['one', 'two']) await th.over(await th.say(words));
+  await th.rewind([['user', 'begin a'], ['assistant', 're: begin a']]);
+  await th.over(await th.say('another one'));
+  assert.deepEqual(talk.did.slice(2), [['clear'], ['say', 'another one\n\n[what was said before, in this conversation]\nPerson: begin a\n\nAgent: re: begin a']]);
+  assert.equal(talk.title, 'a');
+  await th.rewind([['user', 'begin a']]);
+  talk.add('from the box');
+  await until(() => th.turn.text === 'from the box' && th.turn.over, 'its turn');
+  assert.deepEqual([talk.did.length, th.reply], [4, 're: from the box']);
+});
+
 test('a turn that others joined ends when all of them end, and each says only what is new', async (t) => {
   const { begun } = await world(t);
   const { talk, th } = await begun();
@@ -708,6 +811,28 @@ test('a thread deleted in T3 parks its session and stays away; what is written i
   const other = await t3.of('later');
   await other.over();
   assert.deepEqual([other.turns.length, other.reply], [1, 're: later']);
+});
+
+test('a worktree that may go with its deleted thread has its work looked at, and T3 that asks for a text of its own opens no session', async (t) => {
+  const { side, t3, W, begun, begin } = await world(t);
+  const place = { folder: '/wt', branch: 'sb/x', base: 'main' };
+  const [a, b] = [await begun('a', { place }), await begun('b')];
+  for (const { th } of [a, b]) t3.puts(th.id, 'deleted');
+  const c = await begun('c', { place: { ...place, folder: '/wt2' } });
+  c.talk.side = Object.assign(side, { reopen() {}, owns: () => true }); // a closed session of it may be opened again
+  await until(() => W.bridge.roomIn(c.th.id).mem.place, 'its place');
+  c.talk.gone = true;
+  c.talk.now();
+  await until(() => c.th.left === 'archived', 'the archive');
+  t3.puts(c.th.id, 'deleted');
+  assert.deepEqual(t3.rescued, [[a.th.id, '/wt'], [c.th.id, '/wt2']]);
+  const th = begin();
+  th.id = ''; // as T3 starts an agent for itself
+  t3.wrap = (text) => text;
+  await th.over(await th.say('You generate concise git branch names.\n\nUser message:\nfix the door'));
+  assert.equal(th.reply, '{"branch":"fix-the-door"}');
+  assert.equal((await th.over(await th.say('Generate a title'))).over, 'refusal');
+  assert.equal(side.talks.length, 3);
 });
 
 test('settled is one thing on both sides, whoever does it and whoever takes it back; one that was only interrupted is not', async (t) => {

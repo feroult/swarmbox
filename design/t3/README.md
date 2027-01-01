@@ -135,6 +135,16 @@ The last value both sides had is kept. One side changed: the other takes it. Bot
 
 T3's pins, tags, order and snooze stay in T3: they are how one person looks at a list.
 
+### What a person of T3 found (2027-01-01)
+
+A day in a test box as a person of T3, and then the other way round. What was wrong, and the rule it left:
+
+- Supervised and Plan were drawn by T3 and ignored by the agents. **A control T3 shows has to hold.** The mode of a session is T3's Permissions. Plan is an option of ours in the menu of the agent: T3 has its own button only for the agents it runs itself, and for any other its page hides it and says "no plan" with each message. Read as a choice, that took a planning agent to full access. What an agent lacks falls to what asks more, never to less.
+- A thread made again begins with Full access in T3. It says nothing of the session: the box tells T3, or an agent that asks would be freed by a default.
+- "Edit from here" looks like `/clear` to an agent: a new session in the same thread. The words T3 puts before the message tell them apart. Neither is sent to the agent as `/clear`: only Claude Code knows it, and there it also wiped the message that came right after. The thread moves to a new session of the box instead, and the old one is closed.
+- T3 removes a worktree by git itself, a moment after the thread. The box cannot stop it, so the work goes to the branch.
+- T3 asks an agent for small texts of its own. Without one it shows an error for each new worktree, so the bridge is that agent.
+
 ### The order
 
 1. Contract, then core: the reason of `parked`, a message that wakes, no parking of an agent at work.

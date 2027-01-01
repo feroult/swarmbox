@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { httpRequest } from '../api/http.mjs';
 import { connect } from '../api/ws.mjs';
+import { plans } from './shape.mjs';
 
 const PROTOCOL = 2;
 const ANSWER_MS = 10000;
@@ -34,8 +35,8 @@ export class Server {
     return ws;
   }
 
-  /** `told({ id, title, naming, model, settled, folder, sequence })`: each thread as it is, and again when it changes; `told({ id, left, sequence })` when it is 'archived' or
-   * 'deleted', and the first form again when it comes back from the archive. `naming`: T3 is finding a title by itself. `model`: { instanceId, model }. `folder`: the worktree
+  /** `told({ id, title, naming, model, way, settled, folder, sequence })`: each thread as it is, and again when it changes; `told({ id, left, sequence })` when it is 'archived' or
+   * 'deleted', and the first form again when it comes back from the archive. `naming`: T3 is finding a title by itself. `model`: { instanceId, model }. `way`: its Permissions and its Plan (shape.mjs). `folder`: the worktree
    * it is in; null: its project. */
   async follow(told) {
     const on = (m, ws) => {
@@ -48,7 +49,7 @@ export class Server {
         for (const x of projects) this.projects.set(x.workspaceRoot, x.id);
         if (v.kind === 'project.removed') for (const [dir, id] of this.projects) if (id === v.projectId) this.projects.delete(dir);
         const [threads, sequence] = v.kind === 'snapshot' ? [v.snapshot.threads || [], v.snapshot.snapshotSequence] : [v.thread ? [v.thread] : [], v.sequence];
-        for (const x of threads) told({ id: x.id, title: x.title, naming: Boolean(x.titleRegeneration), model: x.modelSelection, settled: x.settledOverride === 'settled', folder: x.worktreePath || null, sequence });
+        for (const x of threads) told({ id: x.id, title: x.title, naming: Boolean(x.titleRegeneration), model: x.modelSelection, way: { access: x.runtimeMode, plan: plans((x.modelSelection || {}).options) }, settled: x.settledOverride === 'settled', folder: x.worktreePath || null, sequence });
       }
     };
     while (!this.closed) {

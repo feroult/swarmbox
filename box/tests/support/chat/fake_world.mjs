@@ -20,6 +20,7 @@ const ADAPTER = `import fs from 'node:fs';
 export default ({ acp, env }) => Object.assign(acp({
   can: { tasks: true },
   bypass: 'default',
+  modes: [{ id: 'default', name: 'Ask', role: 'ask' }],
   processMode: { id: 'free', name: 'Free', role: 'bypass' },
   command: (S) => ({ args: S.info.mode === 'free' ? ['--free'] : [] }),
   terminal: (S) => ({ yolo: S.info.mode === 'free', args: S.info.nativeId ? ['--resume', S.info.nativeId] : [] }),

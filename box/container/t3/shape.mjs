@@ -84,27 +84,54 @@ export function formsOf(ask) {
       return form(q.id, q.text, { title: ask.title || 'Question', ...field });
     });
   }
-  const text = [ask.title, ask.command, ask.input, ask.text, ask.more].filter(Boolean).join('\n');
+  const text = [ask.title, ask.command, ask.input, ask.text, ask.more].filter((s, i, all) => s && !all.slice(0, i).some((x) => x && x.includes(s))).join('\n'); // a title is often the command itself
   const options = ask.options.map((o) => (typeof o === 'string' ? { value: o, label: o } : { value: o.id, label: o.label }));
   return [form('choice', text || 'It waits for you', { title: ask.kind === 'question' ? 'Question' : 'Approval', type: 'string', ...(options.length ? ONE(options) : {}) })];
 }
 
-/** What is chosen for a session beside its agent, as options of T3: the model it runs, its mode, and how much it thinks. T3 keeps each list, with its value, for
+/** What is chosen for a session beside its agent: the model it runs, its mode, and how much it thinks. Those with an `id` are options of T3; for the mode T3 has
+ * its Permissions, and here is Plan (`wayOf`). T3 keeps each list, with its value, for
  * all the threads of the agent: the value is always that nothing was chosen, and what a thread has is said by T3's own choice for it (t3.mjs). `unset` is that
  * value: an agent may have a model or a mode named "default". */
 export const PICKS = {
   runs: { id: 'agent_model', name: 'Model', category: 'model_config', unset: 'unset', none: 'As in SwarmBox' },
-  mode: { id: 'agent_mode', name: 'Mode', category: 'model_config', unset: 'unset', none: 'As in SwarmBox' },
+  mode: { name: 'Mode' },
   effort: { id: 'effort', name: 'Effort', category: 'thought_level', unset: 'default', none: 'Default' },
 };
 const EFFORTS = { none: 'None', xhigh: 'Very high', max: 'Maximum' };
-const list = ({ runs = [], modes = [], efforts = [] }) => ({ runs, mode: modes, effort: efforts.map((v) => ({ id: v, name: EFFORTS[v] || v[0].toUpperCase() + v.slice(1) })) });
+const list = ({ runs = [], efforts = [] }) => ({ runs, effort: efforts.map((v) => ({ id: v, name: EFFORTS[v] || v[0].toUpperCase() + v.slice(1) })) });
 /** Of an agent, as `models` of a side has it. What has nothing to choose is left out. */
-export const pickOptions = (agent) => Object.entries(list(agent)).filter(([, all]) => all.length).map(([k, all]) => {
+export const pickOptions = (agent) => [...Object.entries(list(agent)).filter(([, all]) => all.length).map(([k, all]) => {
   const { id, name, category, unset, none } = PICKS[k];
   return { configId: id, name, category, type: 'select', currentValue: unset, options: [{ value: unset, name: none }, ...all.map((o) => ({ value: o.id, name: o.name }))] };
-});
+}), ...((agent.modes || []).some((m) => m.role === 'plan') ? [planOption] : [])];
 /** { runs, mode, effort } of anything that has some of them; null for what was not chosen. */
 export const picksOf = (o) => Object.fromEntries(Object.keys(PICKS).map((k) => [k, (o && o[k]) || null]));
 /** One option of T3 as [which, value]. */
-export const picked = (id, value) => { const k = Object.keys(PICKS).find((x) => PICKS[x].id === id); return k && [k, value === PICKS[k].unset ? null : value]; };
+/** Plan is an option too. T3 has a control of its own for it only with the agents it runs itself: with any other its page hides it, and says "no plan" with each
+ * message (its interactionMode), which is nobody's choice. */
+const PLAN = { id: 'plan', on: 'on', off: 'off' };
+const planOption = { configId: PLAN.id, name: 'Plan', category: 'model_config', type: 'select', currentValue: PLAN.off, options: [{ value: PLAN.off, name: 'Off' }, { value: PLAN.on, name: 'On' }] };
+/** Options of T3, as a choice of an agent has them, and back. */
+export const plans = (options) => (options || []).some((o) => o.id === PLAN.id && o.value === PLAN.on);
+export const optionsOf = (picks, plan) => [...Object.entries(picksOf(picks)).filter(([k, v]) => v && PICKS[k].id).map(([k, value]) => ({ id: PICKS[k].id, value })), ...(plan ? [{ id: PLAN.id, value: PLAN.on }] : [])];
+export const picked = (id, value) => { const k = Object.keys(PICKS).find((x) => PICKS[x].id && PICKS[x].id === id); return k && [k, value === PICKS[k].unset ? null : value]; };
+
+// The mode of an agent in T3 is two things, its Permissions and its Plan: { access, plan }. What the agent does in a mode is its `role` in box-v1, and T3
+// has the same ones under other names, here from the one that asks most.
+const ACCESS = { ask: 'approval-required', edits: 'auto-accept-edits', auto: 'auto', bypass: 'full-access' };
+const ROLES = Object.keys(ACCESS);
+const WAYS = { 'approval-required': 'Supervised', 'auto-accept-edits': 'Auto-accept edits', auto: 'Auto', 'full-access': 'Full access' };
+export const FREE = ACCESS.bypass;
+/** A mode ({ id, role }) as T3 has it; null for none. Plan says nothing of the access: what the agent may do after it is what it was. */
+export const wayOf = (mode) => mode ? (mode.role === 'plan' ? { plan: true } : { access: ACCESS[mode.role] || ACCESS.ask, plan: false }) : null;
+/** T3 shows this mode. */
+export const fits = (mode, way) => { const w = wayOf(mode); return Boolean(w && way && w.plan === way.plan && (w.plan || w.access === way.access)); };
+/** The mode of an agent for what is chosen in T3: `had` when it is that already, or else the first that is, or the nearest that asks more. undefined for none. */
+export function modeFor(modes, way, had) {
+  const same = modes.find((m) => m.id === had && fits(m, way)) || modes.find((m) => fits(m, way));
+  if (same) return same;
+  for (let i = way.plan ? 0 : ROLES.findIndex((r) => ACCESS[r] === way.access) - 1; i >= 0; i -= 1) { const m = modes.find((x) => x.role === ROLES[i]); if (m) return m; }
+  return undefined;
+}
+export const nameOfWay = (way) => way.plan ? 'Plan' : WAYS[way.access];

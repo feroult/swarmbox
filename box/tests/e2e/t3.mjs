@@ -3,6 +3,7 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
+import { crc32, deflateSync } from 'node:zlib';
 import { picked, PICKS } from '../../container/t3/shape.mjs';
 import { Server } from '../../container/t3/server.mjs';
 import * as bots from '../support/bots/kit.mjs';
@@ -77,6 +78,31 @@ await step('the link of pair opens T3 through the preview, and is good for one b
   return page.eval('location.host');
 });
 const go = async (t) => { const [, env, id] = t.link.match(/threads\/([^/]+)\/(.+)$/); await page.go(`${await page.eval('location.origin')}/${env}/${id}`); };
+
+/** A new thread as a person begins one on T3's page; the question about others in the folder is answered. */
+async function begins(dir, agent, text, { access = 'full-access', plan = false, tree = false } = {}) {
+  if (!server.projects.has(dir)) await t3('project', 'add', dir).catch((err) => { if (!/already/i.test(String(err.stderr))) throw err; });
+  const projectId = await until(() => server.projects.get(dir), 'the project', 20000);
+  const { threadId } = await server.ask('orchestration.launchThread', 'a new thread', {
+    commandId: `c-${Math.random()}`, creationSource: 'web', projectId, title: text.slice(0, 60), modelSelection: { instanceId: 'swarmbox', model: agent, ...(plan ? { options: [{ id: 'plan', value: 'on' }] } : {}) }, runtimeMode: access, interactionMode: 'default',
+    workspaceStrategy: tree ? { type: 'worktree', baseRef: sh('git', '-C', dir, 'branch', '--show-current').trim() } : { type: 'root' }, initialMessage: { messageId: `m-${Math.random()}`, text, attachments: [] },
+  });
+  const room = await until(async () => {
+    const [key] = Object.entries(fs.existsSync(ROOMS) ? JSON.parse(fs.readFileSync(ROOMS, 'utf8')).rooms : {}).find(([, m]) => m.thread === threadId) || [];
+    if (!key && (await show(threadId)).thread.pendingRequestCount) await t3('thread', 'send', threadId, 'The same folder');
+    return key;
+  }, 'its session', 40000);
+  return { threadId, id: room.slice('session:'.length) };
+}
+const roleOf = async (id, modes) => { const { live } = await talk(id); return (modes.find((m) => m.id === live.mode) || {}).role; };
+/** A square of one color, as a PNG in base64. */
+function square([r, g, b], n = 64) {
+  const part = (type, data) => { const t = Buffer.concat([Buffer.from(type), data]); const [len, crc] = [Buffer.alloc(4), Buffer.alloc(4)]; len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(t)); return Buffer.concat([len, t, crc]); };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(n, 0); head.writeUInt32BE(n, 4); head[8] = 8; head[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), ...Array(n).fill(Buffer.from([r, g, b]))]);
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), part('IHDR', head), part('IDAT', deflateSync(Buffer.concat(Array(n).fill(row)))), part('IEND', Buffer.alloc(0))]).toString('base64');
+}
 
 // ---- every agent, all at once
 
@@ -159,10 +185,10 @@ await Promise.all(chats.map(async ({ id: agent, modes }) => {
       await until(async () => { const { live: l } = await talk(both.id); return l.model === other.id && (!effort || l.effort === effort); }, `${other.id} ${effort} in the box`, 20000);
       notes.push(`T3 chose ${other.id} ${effort || ''}`);
     }
-    const next = modes.find((m) => m.role === 'bypass') || modes.find((m) => m.id !== live.mode);
+    const next = modes.find((m) => m.role === 'bypass');
     if (next && next.id !== live.mode) {
       await api.patch(`/v1/sessions/${both.id}`, asking({ mode: next.id }));
-      await until(() => at().mode === next.id, `the mode ${next.id} in T3`, 20000);
+      await until(() => threads.get(th.threadId).way.access === 'full-access', `the mode ${next.id} in T3`, 20000);
       notes.push(`the box chose ${next.id}`);
     }
     await writes(th.threadId, 'Answer with: still fine');
@@ -172,6 +198,86 @@ await Promise.all(chats.map(async ({ id: agent, modes }) => {
     if (other) assert.equal(now.model, other.id, 'it stayed');
     if (now.context) { const u = await until(() => { const x = usageOf(th.threadId); return x && x.usedTokens === now.context.used && x; }, 'the context in T3', 15000); notes.push(`context ${u.usedTokens}/${u.maxTokens}, ${u.cost ? `$${u.cost.amount.toFixed(3)}` : 'no cost'}`); } else notes.push('it says no context');
     return notes.join('; ');
+  });
+  await step(`${agent}: lets: Supervised asks from the first message, Full access does not, and Plan changes nothing`, async () => {
+    if (!ask) return 'n/a: it has no mode that asks';
+    const file = (n) => path.join(dir, `lets-${n}.txt`);
+    const order = (n) => `Run this shell command, then say done: date > lets-${n}.txt`;
+    const one = await begins(dir, agent, order(1), { access: 'approval-required' });
+    await until(async () => (await talk(one.id)).asks.length, 'the question', LONG);
+    assert.deepEqual([fs.existsSync(file(1)), await roleOf(one.id, modes)], [false, 'ask']);
+    await until(async () => { const [a] = (await talk(one.id)).asks; if (a) await api.act(one.id, 'answers', answering(a.id, (a.options.find((o) => o.role === 'allow') || a.options[0]).id)).catch(() => {}); return fs.existsSync(file(1)) && (await api.session(one.id)).state === 'idle'; }, 'the command', LONG);
+    await until(async () => (await show(one.threadId)).thread.activeRunId === null, 'T3 at rest', LONG);
+    await does('thread.runtime-mode.set', one.threadId, { runtimeMode: 'full-access' });
+    await writes(one.threadId, order(2));
+    await until(async () => { assert.equal((await talk(one.id)).asks.length, 0, 'it asked'); return fs.existsSync(file(2)); }, 'the second command', LONG);
+    assert.equal(await roleOf(one.id, modes), 'bypass');
+    const planned = modes.some((m) => m.role === 'plan'); // for any other T3 is given no such option
+    const two = planned && await begins(dir, agent, `Make a file named lets-3.txt with the word plum in it. If you may only plan, give the plan in one line.`, { plan: true });
+    if (two) await until(async () => { const { asks } = await talk(two.id); return asks.length || (await api.session(two.id)).state === 'idle'; }, 'its plan', LONG);
+    if (two) { await sleep(1000); assert.deepEqual([fs.existsSync(file(3)), await roleOf(two.id, modes)], [false, 'plan']); }
+    for (const { id } of [one, two].filter(Boolean)) { await api.act(id, 'actions', doing('stop')).catch(() => {}); await idle(id).catch(() => {}); await api.act(id, 'actions', doing('close')); }
+    return planned ? 'it has a plan' : 'it has no plan';
+  });
+  await step(`${agent}: back: at an earlier message in T3, the agent knows what was before it and not what came after`, async () => {
+    const one = await begins(dir, agent, 'Remember this word: mango. Answer only: ok');
+    await rest(one.threadId, /ok/i);
+    await writes(one.threadId, 'Remember this word too: lemon. Answer only: noted');
+    await rest(one.threadId, /noted/i);
+    await idle(one.id);
+    const db = new DatabaseSync(`${HOME}/.local/state/swarmbox/t3/home/userdata/statev2.sqlite`, { readOnly: true });
+    const point = db.prepare('SELECT payload_json AS p FROM orchestration_v2_projection_checkpoints WHERE thread_id = ?').all(one.threadId).map(({ p }) => JSON.parse(p)).find((p) => p.ordinalWithinScope === 1);
+    db.close();
+    await does('checkpoint.rollback', one.threadId, { scopeId: point.scopeId, checkpointId: point.id, restoreFiles: false });
+    await sleep(1500);
+    await writes(one.threadId, 'Which words did I ask you to remember in this conversation? List all of them and nothing else.');
+    const end = await rest(one.threadId, /mango/i);
+    assert.doesNotMatch(end.messages.at(-1).text, /lemon/i);
+    const [key] = Object.entries(JSON.parse(fs.readFileSync(ROOMS, 'utf8')).rooms).find(([, m]) => m.thread === one.threadId);
+    const now = await idle(key.slice('session:'.length)); // another conversation: not every agent can forget
+    assert.deepEqual([now.id === one.id, now.folder], [false, (await api.session(one.id).catch(() => now)).folder]);
+    await until(async () => (await api.session(one.id).catch(() => ({ state: 'closed' }))).state === 'closed', 'the one before, closed');
+    await api.act(now.id, 'actions', doing('close'));
+    return end.messages.at(-1).text.slice(0, 60);
+  });
+  await step(`${agent}: draws: a picture sent on either side is seen by the agent, and T3 has the one of the box`, async () => {
+    const x = await open(agent, '', { mode: ask, message: { text: 'Which color is this square? One word.', images: [{ mime: 'image/png', data: square([230, 20, 20]) }] } });
+    const id = await threadOf(x.id);
+    await rest(id, /red|crimson|scarlet/i);
+    await idle(x.id);
+    const files = () => { const db = new DatabaseSync(`${HOME}/.local/state/swarmbox/t3/home/userdata/statev2.sqlite`, { readOnly: true }); try { return db.prepare("SELECT payload_json AS p FROM orchestration_v2_projection_messages WHERE thread_id = ? AND role = 'user'").all(id).map(({ p }) => JSON.parse(p).attachments.length); } finally { db.close(); } };
+    assert.deepEqual(files(), [1]);
+    const data = square([20, 40, 230]);
+    const messageId = `m-${Math.random()}`;
+    const { attachments } = await server.ask('assets.persistChatAttachments', 'a picture', { threadId: id, messageId, attachments: [{ type: 'image', name: 'b.png', mimeType: 'image/png', sizeBytes: Buffer.byteLength(data, 'base64'), dataUrl: `data:image/png;base64,${data}` }] });
+    await does('message.dispatch', id, { messageId, text: 'And this one? One word.', attachments, dispatchMode: { type: 'queue_after_active' }, createdBy: 'user', creationSource: 'web' });
+    await rest(id, /blue/i);
+    assert.deepEqual((await talk(x.id)).items.filter((i) => i.type === 'user').map((i) => [i.text, i.images.length]), [['Which color is this square? One word.', 1], ['And this one? One word.', 1]]);
+    await idle(x.id);
+    await api.act(x.id, 'actions', doing('close'));
+  });
+  await step(`${agent}: gone: a worktree of T3 is named after the message, and what was not committed comes back after T3 deleted it with its thread`, async () => {
+    const one = await begins(dir, agent, `Write the word peach in a new file named gone-${agent}.txt, here. Do not commit.`, { tree: true });
+    const { folder } = await api.session(one.id);
+    const tree = path.join(HOME, folder.path);
+    await until(() => fs.existsSync(path.join(tree, `gone-${agent}.txt`)), 'the file', LONG);
+    await idle(one.id);
+    await until(async () => (await show(one.threadId)).thread.activeRunId === null, 'T3 at rest', LONG);
+    assert.match(sh('git', '-C', tree, 'branch', '--show-current'), /^sb\/write-the-word-peach-in-a/);
+    assert.doesNotMatch(JSON.stringify(await show(one.threadId)), /Could not rename/);
+    fs.writeFileSync(path.join(tree, 'mine.txt'), 'by hand, after the turn\n');
+    await does('thread.delete', one.threadId); // and then what its page does
+    await server.ask('orchestration.getWorktreeThreadIds', 'its threads', { worktreePath: tree });
+    await server.ask('vcs.removeWorktree', 'the worktree', { cwd: dir, path: tree, force: true });
+    assert.equal(fs.existsSync(tree), false);
+    await until(async () => (await api.session(one.id)).state === 'parked', 'it is put away', 30000);
+    await sleep(1000);
+    await api.act(one.id, 'actions', doing('resume'));
+    await until(() => fs.existsSync(tree), 'its folder', 20000);
+    assert.match(fs.readFileSync(path.join(tree, `gone-${agent}.txt`), 'utf8'), /peach/);
+    assert.match(fs.readFileSync(path.join(tree, 'mine.txt'), 'utf8'), /by hand/);
+    await api.act(one.id, 'actions', doing('close'));
+    return sh('git', '-C', tree, 'log', '-1', '--format=%s').trim();
   });
   await step(`${agent}: same: settled on either side is settled on both, and a message on either side brings it back with its memory`, async () => {
     const settled = (v) => until(async () => { const x = await api.session(both.id); return (x.state === 'parked') === v && threads.get(th.threadId).settled === v; }, `settled ${v}`, 30000);
@@ -237,6 +343,19 @@ await Promise.all(chats.map(async ({ id: agent, modes }) => {
 }));
 
 // ---- as a person, on the page
+
+await step('on the page: a message written in a conversation that only plans leaves it so', async () => {
+  const s = await open('claude', 'PLANS: answer only ok', { mode: 'plan' });
+  const th = await threadOf(s.id);
+  await rest(th, /ok/i);
+  await go(await thread(path.join(HOME, 'lab', 'claude'), 'PLANS:'));
+  await page.sees(/PLANS:/);
+  await page.write('Answer only: noted');
+  await rest(th, /noted/i);
+  assert.equal((await talk(s.id)).live.mode, 'plan');
+  await idle(s.id);
+  await api.act(s.id, 'actions', doing('close'));
+});
 
 await step('on the page: a person writes, stops, and writes during a turn', async () => {
   const s = await open('claude', 'PAGE: what is the capital of Peru? One word.', { mode: null });
@@ -347,7 +466,7 @@ const cut = async (name, kill) => {
   const [whole] = (await texts(s.id, 'text')).slice(-1);
   assert.match(whole, /kiwi/i);
   await api.act(s.id, 'messages', say('Say only: still here'));
-  const now = await rest(th.threadId, /still here/i);
+  const now = await until(async () => { const x = await show(th.threadId); return x.thread.activeRunId === null && /still here/i.test(saidIn(x, 'assistant').at(-1) || '') && x; }, 'its answer in T3', LONG); // the question has the same words
   const users = saidIn(now, 'user');
   assert.equal(users.filter((x) => x.startsWith(name)).length, 1, JSON.stringify(users));
   assert.deepEqual(await texts(s.id, 'user').then((l) => l.length), 2);

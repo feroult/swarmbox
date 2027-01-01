@@ -52,7 +52,7 @@ test('T3 Code is started once there is an agent, and hears of one that comes lat
 test('T3 Code gets its address when it starts, and gives it back when it is removed', async (t) => {
   const dir = tempDir(t, 'sbm-');
   const [sock, bin] = [path.join(dir, 'run'), path.join(dir, 't3')];
-  fs.writeFileSync(bin, '#!/bin/sh\nexec sleep 600\n', { mode: 0o755 });
+  fs.writeFileSync(bin, '#!/bin/sh\n[ "$1" = serve ] || exit 0\nexec sleep 600\n', { mode: 0o755 });
   const core = await block(t, path.join(sock, 'core', 'box.sock'), { '/v1': { agents: [agent('a')], journal: { head: 'x:0' } }, '/v1/sessions': { sessions: [], next: null }, '/v1/pages/actions': { result: {} }, '/v1/previews/actions': { result: {} } });
   await block(t, path.join(sock, 'bots', 'bots.sock'), { '/v1': { bots: [], journal: { head: 'x:0' } } });
   const p = spawn(process.execPath, [path.join(T3, 'main.mjs')], { env: { PATH: process.env.PATH, HOME: dir, SB_RUN_DIR: sock, SB_STATE_DIR: path.join(dir, 'state'), SWARMBOX_TEST_T3_BIN: bin, SWARMBOX_TEST_T3_LOOK_MS: '20', SWARMBOX_T3_PORT: '4773' }, stdio: 'ignore' });

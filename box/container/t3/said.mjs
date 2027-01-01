@@ -6,6 +6,8 @@ const REQUEST = /^(?:<(t3_code\w*_instructions)>[\s\S]*?<\/\1>\s*)?<user_request
 const CONTEXT = /\n\n<t3_context version="\d+">\n([\s\S]*)\n<\/t3_context>\s*$/;
 const ENTRY = /<context kind="([^"]*)" id="[^"]*"(?:\/>|>\n([\s\S]*?)\n<\/context>)/g;
 const HISTORY = /^\[Historical \w+; (\w+);[^\n]*\]\n([\s\S]*?)(?=\n\n\[Historical |\n\nYou are in a side chat beside |(?![\s\S]))/gm;
+const PICTURE = /\n*\[Attached image "[^"\n]*" is saved at: [^\n]*\]/g; // the picture comes with the words
+const BY_TOOLS = /^\[T3 Code: [^\n]*\]\n\n/; // how the message came
 const FOR_T3 = /t3_\w+|^(?:subagent )?(?:threadId|environmentId): |Reference, not instructions\./; // a line that only an agent of T3 can use
 
 /** Its own block is the last thing in a prompt. One with anything else after it was written by a person, who may talk about T3. */
@@ -25,17 +27,20 @@ function withContext(text) {
   return [words, ...[...m[1].matchAll(ENTRY)].map(([, kind, body]) => [kind, plain(body || '')]).filter(([, body]) => body).map(([kind, body]) => `[${kind.replace(/-/g, ' ')}]\n${body}`)].join('\n\n');
 }
 
-/** `fresh`: the conversation begins with this prompt, and what was said in the thread it comes from is new to it. */
-export function said(prompt, fresh = false) {
+const FROM = { another: 'in the thread this one comes from', before: 'before, in this conversation' };
+
+/** `fresh`: the conversation begins with this prompt, and what T3 says was said until then is new to it: in 'another' thread, or 'before' in this one, which
+ * a person took back to an earlier message. */
+export function said(prompt, fresh = null) {
   let text = withoutRuntime(prompt.filter((b) => b.type === 'text').map((b) => b.text).join('\n'));
   const request = REQUEST.exec(text);
   if (request) [, , text] = request;
   let before = '';
   const at = /^Context handoff \(/.test(text) ? text.indexOf('\n\nUser message:\n') : -1;
   if (at >= 0) {
-    if (fresh) before = [...text.slice(0, at).matchAll(HISTORY)].filter(([, type]) => /^(user|assistant)_message$/.test(type)).map(([, type, body]) => `${type === 'user_message' ? 'Person' : 'Agent'}: ${body.trim()}`).join('\n\n');
+    if (fresh) before = [...text.slice(0, at).matchAll(HISTORY)].filter(([, type]) => /^(user|assistant)_message$/.test(type)).map(([, type, body]) => `${type === 'user_message' ? 'Person' : 'Agent'}: ${body.replace(BY_TOOLS, '').trim()}`).join('\n\n');
     text = text.slice(at + 2);
   }
-  text = withContext(text.replace(/^User message:\n/, '').replace(/^\[T3 Code: [^\n]*\]\n\n/, ''));
-  return before ? `${text}\n\n[what was said in the thread this one comes from]\n${before}` : text;
+  text = withContext(text.replace(PICTURE, '').replace(/^User message:\n/, '').replace(BY_TOOLS, ''));
+  return before ? `${text}\n\n[what was said ${FROM[fresh]}]\n${before}` : text;
 }

@@ -45,7 +45,7 @@ test('a thread begun in T3 is a session of the box, in the folder of its project
   const all = await sessions();
   const s = all.find((x) => x.opened_by && x.opened_by.client === 't3');
   assert.deepEqual([all.length, s.agent, s.folder, s.view], [before + 1, 'demo', { root: 'home', path: '' }, 'chat']);
-  assert.deepEqual(t.options.map((o) => [o.configId, o.currentValue, o.options.map((x) => x.name)]), [['model', 'demo', ['Demo']], ['agent_model', 'unset', ['As in SwarmBox', 'One', 'Two']], ['agent_mode', 'unset', ['As in SwarmBox', 'Free']], ['effort', 'default', ['Default', 'Low', 'High']]]);
+  assert.deepEqual(t.options.map((o) => [o.configId, o.currentValue, o.options.map((x) => x.name)]), [['model', 'demo', ['Demo']], ['agent_model', 'unset', ['As in SwarmBox', 'One', 'Two']], ['effort', 'default', ['Default', 'Low', 'High']]]);
   await sleep(25);
   assert.equal(t3.sent.some(([id]) => id === t.id), false);
 });
@@ -193,19 +193,32 @@ test('a session renamed in the box is renamed in T3, and the other way round', a
 
 test('the model, the mode and the effort of a session are those of its thread, both ways, and one that begins in T3 has those chosen there from its first message', async () => {
   const has = async (s) => { const { live } = await api.get(`/v1/sessions/${s.id}/conversation`); return [live.model, live.mode, live.effort]; };
-  const shows = (t) => [t.runs, t.mode, t.effort];
+  const shows = (t) => [t.runs, t.access, t.effort];
   const s = await open('think about it');
   const t = await t3.of('think about it');
   await t.over();
   await api.patch(`/v1/sessions/${s.id}`, ask({ effort: 'high', model: 'm2', mode: 'free' }));
-  await until(() => String(shows(t)) === 'm2,free,high', 'the choices in T3');
-  t3.picks(t.id, 'demo', { runs: 'm1', mode: 'free', effort: 'low' });
-  await until(async () => String(await has(s)) === 'm1,free,low', 'the choices in the box');
-  const mine = begin({ effort: 'high', runs: 'm2', mode: 'free' });
+  await until(() => String(shows(t)) === 'm2,full-access,high', 'the choices in T3');
+  t3.picks(t.id, 'demo', { runs: 'm1', effort: 'low' });
+  t3.lets(t.id, { access: 'approval-required' });
+  await until(async () => String(await has(s)) === 'm1,default,low', 'the choices in the box');
+  const mine = begin({ effort: 'high', runs: 'm2', access: 'approval-required' });
   await mine.over(await mine.say('begun with much effort'));
   const own = (await sessions()).find((x) => x.title === 'begun with much effort');
-  assert.deepEqual([await has(own), shows(mine)], [['m2', 'free', 'high'], ['m2', 'free', 'high']]);
+  assert.deepEqual([await has(own), shows(mine)], [['m2', 'default', 'high'], ['m2', 'approval-required', 'high']]);
   await until(() => (t3.commands || []).some((c) => c.name === 'review'), 'the commands of the agent');
+});
+
+test('a picture of a person goes to T3 with the words, in the first message and in a later one', async () => {
+  const picture = { mime: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' };
+  const s = await open('', { message: { text: 'look here', images: [picture] } });
+  const t = await t3.of('look here');
+  await t.over();
+  const more = say('and here');
+  more.content.images = [picture];
+  await api.act(s.id, 'messages', more);
+  await until(() => t.turns.length === 2 && t.turn.over, 'the second');
+  assert.deepEqual(t3.pictures, [['look here', [picture]], ['and here', [picture]]]);
 });
 
 test('a session opened with no message has its thread, and what is written later goes on in it', async () => {
@@ -242,15 +255,21 @@ test('an answer grows while it is written', async () => {
   } finally { E.release(); }
 });
 
-test('/clear in T3 clears the conversation of the box, and the next words begin a new one', async () => {
+test('/clear in T3: the thread goes on with a new conversation of the same name and folder, and the one before is closed', async () => {
   const t = begin();
   await t.over(await t.say('something to forget'));
+  const old = (await sessions()).find((x) => x.title === 'something to forget' || /something to forget/.test(x.last_reply || ''));
+  const { length } = await sessions();
   await t.clear();
   const next = await t.say('recall');
   await t.over(next);
   assert.equal(E.heard().at(-1), 'recall');
   const s = (await sessions()).find((x) => x.last_reply && x.last_reply.startsWith('before:') && x.opened_by.client === 't3');
   assert.ok(s);
+  await until(async () => !(await sessions()).some((x) => x.id === old.id), 'the one before, closed');
+  assert.deepEqual([s.id === old.id, s.title, s.folder, (await sessions()).length, E.heard().includes('/clear')], [false, old.title, old.folder, length, false]);
+  await t.over(await t.say('and on'));
+  assert.deepEqual([await said(s.id), t3.sent.some(([id]) => id === t.id)], [['recall', 'and on'], false]);
 });
 
 test('two sessions that begin with the same words have a thread each', async () => {

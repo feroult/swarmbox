@@ -44,13 +44,14 @@ const server = net.createServer((sock) => new Peer(sock, bridge, log));
 const core = new Client({ socketPath: path.join(run, 'core', 'box.sock'), name });
 let models = '';
 for (const s of [box, bots]) {
-  s.on('models', () => {
+  s.on('models', async () => {
     const now = JSON.stringify(bridge.models());
     if (now === models || !bridge.models().length) return;
     const first = !models;
     models = now;
     if (first || !bridge.tellModels()) t3.configure(createHash('sha256').update(now).digest('hex').slice(0, 12), box.worktrees);
     if (!first) return;
+    await t3.welcome(env.HOME);
     t3.serve(); // T3 asks for the agents when it starts: it starts once they are known
     t3.follow((x) => bridge.named(x));
     log(`T3 Code on 127.0.0.1:${t3.port}`);

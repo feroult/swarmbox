@@ -38,11 +38,14 @@ export class Session {
     return picksOf({ runs: models.some((m) => m.id === model) ? model : null, mode: this.takes('mode').includes(mode) ? mode : null, effort, ...this.wants });
   }
 
+  /** Its modes: { id, name, role }. */
+  get modes() { return this.side.modesOf(this.row.agent); }
+
   /** What one of them takes now; none when that is not known. */
   takes(what) {
     const { models = [], efforts = [] } = (this.conv && this.conv.live) || {};
     if (what === 'runs') return models.map((m) => m.id);
-    if (what === 'mode') return this.side.modesOf(this.row.agent).map((m) => m.id);
+    if (what === 'mode') return this.modes.map((m) => m.id);
     const next = this.wants.runs && models.find((m) => m.id === this.wants.runs); // the agent did not say yet what goes with it
     return next ? next.efforts : efforts;
   }
@@ -68,7 +71,7 @@ export class Session {
     const out = [];
     for (const i of c.items) {
       if (i.parent) continue;
-      if (i.type === 'user') out.push({ id: i.message_id || i.id, at: Date.parse(i.at), words: i.text || '(a picture)', person: !(i.by && (i.by.actor || PROGRAMS.has(i.by.client))), mine: Boolean(i.by && i.by.client === this.side.name), ready: true, items: [] });
+      if (i.type === 'user') out.push({ id: i.message_id || i.id, at: Date.parse(i.at), words: i.text || '(a picture)', ...(i.images && i.images.length ? { pictures: () => this.pictures(i.images) } : {}), person: !(i.by && (i.by.actor || PROGRAMS.has(i.by.client))), mine: Boolean(i.by && i.by.client === this.side.name), ready: true, items: [] });
       else if (out.length) out.at(-1).items.push(i);
     }
     const last = out.at(-1);
@@ -81,6 +84,12 @@ export class Session {
       x.updates = () => x.items.flatMap((i) => updatesOf(i, { home: this.side.home, folder: this.folder }));
     }
     return out;
+  }
+
+  /** Those of a message: [{ mime, data }], data in base64. One that is not there any more is left out. */
+  async pictures(list) {
+    const all = await Promise.all(list.map(({ id, mime }) => this.side.api.get(`/v1/sessions/${this.row.id}/images/${id}`, { raw: true }).then((b) => ({ mime, data: b.toString('base64') }), (err) => { this.side.log(`a picture: ${err.message}`); return null; })));
+    return all.filter(Boolean);
   }
 
   // no turn came of it for a while
@@ -148,7 +157,10 @@ export class Session {
   /** Asked by T3's page and by the message that comes with it: once. */
   wake() { this.waking ||= this.act('resume').then((o) => this.side.row(o.session)).finally(() => { this.waking = null; }); return this.waking; }
   async stop(x) { this.stopped = x && x.id; await this.act('stop'); }
-  async clear() { await this.say('/clear', []); }
+  /** Another conversation in the place of this one: the same agent, folder, name and choices, and nothing of what was said. Not every agent has a /clear, and
+   * the one before can be opened again. { talk, name }, as `open` of its side; who asks closes this one. */
+  async afresh(text, images) { return this.side.open({ model: this.model, picks: this.picks, folder: this.folder, title: this.title, text, images }); }
+  async close() { await this.act('close'); }
   async back() { await this.act('to_chat'); this.side.follow(this); }
 
   async answer(ask, given) {
@@ -212,7 +224,7 @@ export class BoxSide extends EventEmitter {
   stop() { this.api.close(); }
 
   models() { return this.agents.filter((a) => a.installed && a.views.includes('chat')).map((a) => { const { runs = [], efforts = [] } = this.known[a.id] || {}; return { id: a.id, name: a.name, runs, modes: this.modesOf(a.id), efforts }; }); }
-  modesOf(agent) { return ((this.agents.find((a) => a.id === agent) || {}).modes || []).map((m) => ({ id: m.id, name: m.name })); }
+  modesOf(agent) { return ((this.agents.find((a) => a.id === agent) || {}).modes || []).map((m) => ({ id: m.id, name: m.name, role: m.role })); }
 
   /** An agent says what it takes only in a conversation: it is kept for those that begin (`known`, which who made this side remembers). Of each conversation
    * only what is new in it counts: two that differ would take turns otherwise. */
@@ -343,15 +355,15 @@ export class BoxSide extends EventEmitter {
 
   /** A new session, with its first message. `made`: the folder is a worktree another program made, from the branch `base`. `crowd(agents)` asks the person
    * whether it works apart from them: 'own', 'same', or null, and then nothing is opened. */
-  async open({ model, picks = {}, folder, text, images, made = null, crowd = () => 'same' }) {
+  async open({ model, picks = {}, folder, title = null, text, images, made = null, crowd = null }) {
     let where = 'same';
     if (made && made.onto) await this.act('worktrees', 'adopt', folder, made); // where the person said it begins, or it does not
     else if (made) await this.act('worktrees', 'adopt', folder, made).catch((err) => this.log(`${folder} is not of the box: ${err.message}`));
-    else if (folder) where = await this.apart(folder, crowd);
+    else if (folder && crowd) where = await this.apart(folder, crowd);
     if (!where) return null;
     folder ||= this.home;
     const place = `${folder}/`.startsWith(`${this.home}/`) ? { root: 'home', path: folder.slice(this.home.length + 1) } : { root: 'box', path: folder.slice(1) };
-    const r = await this.api.ask('/v1/sessions', { agent: model, view: 'chat', folder: place, worktree: where === 'own' ? { base: null } : null, mode: picks.mode || null, model: picks.runs || null, ...(picks.effort ? { effort: picks.effort } : {}), title: null, resume: null, context: true, keep: true, message: { text, images } });
+    const r = await this.api.ask('/v1/sessions', { agent: model, view: 'chat', folder: place, worktree: where === 'own' ? { base: null } : null, mode: picks.mode || null, model: picks.runs || null, ...(picks.effort ? { effort: picks.effort } : {}), title, resume: null, context: true, keep: true, message: { text, images } });
     this.row(r.session);
     const t = this.talks.get(r.session.id);
     this.follow(t);

@@ -8,9 +8,11 @@ import { Client } from '../../container/api/client.mjs';
 import { accept, connect } from '../../container/api/ws.mjs';
 import { BoxSide } from '../../container/t3/box.mjs';
 import { said } from '../../container/t3/said.mjs';
-import { actionTitle, formsOf, images, updatesOf } from '../../container/t3/shape.mjs';
+import { actionTitle, formsOf, images, optionsOf, pickOptions, updatesOf } from '../../container/t3/shape.mjs';
 import { Server } from '../../container/t3/server.mjs';
+import { checkpointsOf, keepWork, workOf } from '../../container/t3/rescue.mjs';
 import { T3, settingsWith, WAYS } from '../../container/t3/t3.mjs';
+import { written } from '../../container/t3/writes.mjs';
 import { assert, fs, path, tempDir, until } from '../support/t3/kit.mjs';
 
 const AT = { home: '/home/agent', folder: '/home/agent/work' };
@@ -90,8 +92,50 @@ test('what a person quotes or attaches in T3 is there in plain words', () => {
 
 test('a side chat of T3 begins with the words of the person, and then what was said before it; one that goes on has only the words', () => {
   const p = [{ type: 'text', text: `${HANDOFF}and why?` }, { type: 'text', text: RUNTIME }];
-  assert.equal(said(p, true), 'and why?\n\n[what was said in the thread this one comes from]\nPerson: which port?\n\nAgent: Port 3000.\n\nIt is free.');
+  assert.ok(said(p, 'before').startsWith('and why?\n\n[what was said before, in this conversation]\nPerson: which port?'));
+  assert.equal(said(p, 'another'), 'and why?\n\n[what was said in the thread this one comes from]\nPerson: which port?\n\nAgent: Port 3000.\n\nIt is free.');
   assert.equal(said(p), 'and why?');
+  assert.equal(said([{ type: 'text', text: 'look\n\n[Attached image "a b.png" is saved at: /x/a b.png]\n\n[Attached image "c.png" is saved at: /x/c.png]' }]), 'look');
+});
+
+test('the box writes the name of a branch and a commit message for T3 from what is there, and nothing else', () => {
+  const branch = (message, rule = '- Keep it short') => JSON.parse(written(`You generate concise git branch names.\nReturn a JSON object with key: branch.\nRules:\n${rule}\n\nUser message:\n${message}\n\nAttachment metadata:\n- a.png`)).branch;
+  assert.deepEqual([branch('Arruma a página de login, por favor, hoje'), branch('日本語'), branch(`${'x'.repeat(50)} y`), branch('fix it', '- Return the complete branch name, as told.')], ['arruma-a-pagina-de-login-por', 'new-work', 'new-work', 'sb/fix-it']);
+  const commit = (files) => JSON.parse(written(`You write concise git commit messages.\nRules:\n\nBranch: main\n\nStaged files:\n${files}\n\nStaged patch:\n+x`)).subject;
+  assert.deepEqual([commit('M\tsrc/a.js'), commit('M\ta.js\nA\tb.js\nD\tc.js'), commit('')], ['Update src/a.js', 'Update a.js and 2 more', 'Update the files']);
+  assert.equal(written('Generate a title that will help the user'), null);
+});
+
+test('what nobody committed in a worktree is a commit of its branch once the folder is gone; a folder that stays, and a branch that went on, are left alone', async (t) => {
+  const dir = tempDir(t);
+  const [repo, wt] = ['repo', 'wt'].map((x) => path.join(dir, x));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  const git = (at, ...a) => execFileSync('git', ['-C', at, ...a], { env, encoding: 'utf8' }).trim();
+  fs.mkdirSync(repo);
+  git(repo, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(repo, 'a'), 'one\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'one');
+  git(repo, 'worktree', 'add', '-q', '-b', 'sb/x', wt);
+  const about = { repo, branch: 'sb/x', thread: 'th:1' };
+  const quick = { goes: 30, look: 5 };
+  assert.equal(await workOf(wt, about), null, 'nothing to keep');
+  fs.writeFileSync(path.join(wt, 'a'), 'two\n');
+  fs.writeFileSync(path.join(wt, 'b'), 'new\n');
+  const work = await workOf(wt, about);
+  assert.deepEqual([git(wt, 'status', '--porcelain').split('\n').length, await keepWork(wt, work, quick)], [2, null], 'it is only looked at');
+  git(wt, 'add', '-A'); // what T3 keeps of a turn
+  const tree = git(wt, 'write-tree');
+  git(repo, 'update-ref', `${checkpointsOf('th:1')}/ordinal/2`, git(repo, 'commit-tree', tree, '-m', 'x'));
+  git(repo, 'update-ref', `${checkpointsOf('th:1')}/ordinal/10`, git(repo, 'commit-tree', tree, '-m', 'y'));
+  git(repo, 'update-ref', `${checkpointsOf('th:1')}/ordinal/9`, git(repo, 'commit-tree', git(repo, 'rev-parse', 'main^{tree}'), '-m', 'z'));
+  fs.rmSync(path.join(wt, 'b')); // its folder is going
+  assert.equal((await workOf(wt, about)).tree, tree, 'what T3 has is whole');
+  git(repo, 'worktree', 'remove', '--force', wt);
+  const late = await workOf(wt, about);
+  assert.ok(await keepWork(wt, late, quick));
+  assert.deepEqual([git(repo, 'show', 'sb/x:a'), git(repo, 'show', 'sb/x:b'), git(repo, 'rev-parse', 'sb/x^')], ['two', 'new', git(repo, 'rev-parse', 'main')]);
+  assert.equal(await keepWork(wt, late, quick), null, 'the branch is another now');
 });
 
 test('each question is a form of its own; more than one answer and free words are possible', () => {
@@ -104,6 +148,7 @@ test('each question is a form of its own; more than one answer and free words ar
     { type: 'array', minItems: 1, items: { anyOf: [{ const: 'A', title: 'A' }, { const: 'B', title: 'B' }] } }, { type: 'string' }]);
   const [p] = formsOf({ kind: 'permission', title: 'Run a command', command: 'rm -r build', options: [{ id: 'y', label: 'Allow' }, { id: 'n', label: 'Deny' }] });
   assert.equal(p.params.message, 'Run a command\nrm -r build');
+  assert.equal(formsOf({ kind: 'permission', title: 'rm -r build', command: 'rm -r build', more: 'why', options: [] })[0].params.message, 'rm -r build\nwhy', 'once');
   assert.deepEqual(p.params.requestedSchema.properties.choice.oneOf, [{ const: 'y', title: 'Allow' }, { const: 'n', title: 'Deny' }]);
 });
 
@@ -214,7 +259,7 @@ test('the threads T3 tells of are followed, over a connection that is lost', asy
   server.on('upgrade', (req, socket) => {
     const ws = accept(req, socket);
     n += 1;
-    const thread = { id: 'th', title: `name ${n}`, modelSelection: { instanceId: 'swarmbox', model: 'a' }, titleRegeneration: n === 1 ? { requestId: 'r' } : null, settledOverride: n === 1 ? null : 'settled', worktreePath: n === 1 ? null : '/wt' };
+    const thread = { id: 'th', title: `name ${n}`, modelSelection: { instanceId: 'swarmbox', model: 'a', ...(n === 1 ? {} : { options: optionsOf(null, true) }) }, titleRegeneration: n === 1 ? { requestId: 'r' } : null, settledOverride: n === 1 ? null : 'settled', worktreePath: n === 1 ? null : '/wt', runtimeMode: n === 1 ? 'full-access' : 'approval-required', interactionMode: n === 1 ? 'plan' : 'default' }; // what T3's page says of Plan is not a choice
     ws.on('message', (m) => {
       const { _tag: tag } = JSON.parse(m);
       if (tag === 'Ack') { acks.push(n); if (n === 1) socket.destroy(); return; }
@@ -229,7 +274,12 @@ test('the threads T3 tells of are followed, over a connection that is lost', asy
   await until(() => acks.length === 2);
   s.close();
   await over;
-  assert.deepEqual(told, [{ id: 'th', title: 'name 1', naming: true, model: { instanceId: 'swarmbox', model: 'a' }, settled: false, folder: null, sequence: 5 }, { id: 'th', title: 'name 2', naming: false, model: { instanceId: 'swarmbox', model: 'a' }, settled: true, folder: '/wt', sequence: 9 }]);
+  assert.deepEqual(told, [{ id: 'th', title: 'name 1', naming: true, model: { instanceId: 'swarmbox', model: 'a' }, way: { access: 'full-access', plan: false }, settled: false, folder: null, sequence: 5 }, { id: 'th', title: 'name 2', naming: false, model: { instanceId: 'swarmbox', model: 'a', options: [{ id: 'plan', value: 'on' }] }, way: { access: 'approval-required', plan: true }, settled: true, folder: '/wt', sequence: 9 }]);
+});
+
+test('Plan is an option of the agents that have it', () => {
+  const of = (...roles) => pickOptions({ modes: roles.map((role) => ({ id: role, role })) }).map((o) => [o.configId, o.currentValue, o.options.map((x) => x.value)]);
+  assert.deepEqual([of('ask', 'bypass'), of('ask', 'plan')], [[], [['plan', 'off', ['off', 'on']]]]);
 });
 
 test('a plan keeps how far each step is, and what a bot did is a line with what it was about', () => {

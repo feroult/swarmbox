@@ -1,14 +1,17 @@
 // What the bridge uses of T3 Code that T3 did not make for others, on the real program with an agent of ours: no box, no model, no login (t3_api.sh). To be
 // run before another VERSION in container/addons/t3/addon.conf.
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import net from 'node:net';
 import readline from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { LEAVES_MS } from '../../container/t3/acp.mjs';
-import { picked, pickOptions } from '../../container/t3/shape.mjs';
+import { said as spoken } from '../../container/t3/said.mjs';
+import { images, picked, pickOptions } from '../../container/t3/shape.mjs';
+import { checkpointsOf } from '../../container/t3/rescue.mjs';
 import { T3, WAYS } from '../../container/t3/t3.mjs';
+import { written } from '../../container/t3/writes.mjs';
 import { assert, fs, path, sleep, until } from '../support/api/kit.mjs';
 
 const ME = fileURLToPath(import.meta.url);
@@ -24,10 +27,10 @@ async function agent(log) {
   readline.createInterface({ input: process.stdin }).on('line', (l) => {
     const { id, method, params: p = {} } = JSON.parse(l);
     if (!method) return;
-    fs.appendFileSync(log, `${JSON.stringify([process.env.T3CODE_THREAD_ID || null, method, p.cwd || null, Date.now()])}\n`);
+    fs.appendFileSync(log, `${JSON.stringify([process.env.T3CODE_THREAD_ID || null, method, p.cwd || null, Date.now(), ...(method === 'session/prompt' ? [p.prompt] : [])])}\n`);
     const up = (update) => out({ method: 'session/update', params: { sessionId: p.sessionId, update } });
     if (method === 'session/set_config_option') { const [k, v] = picked(p.configId, p.value) || []; if (k) picks[k] = v; else model = p.value; }
-    const options = { configOptions: [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: model, options: [{ value: 'one', name: 'One' }, { value: 'two', name: 'Two' }] }, ...pickOptions(model === 'one' ? { runs: [{ id: 'default', name: 'Small' }, { id: 'big', name: 'Big' }], modes: [{ id: 'default', name: 'Asks' }, { id: 'plan', name: 'Plan' }], efforts: ['low', 'high'] } : { efforts: ['max'] })] };
+    const options = { configOptions: [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: model, options: [{ value: 'one', name: 'One' }, { value: 'two', name: 'Two' }] }, ...pickOptions(model === 'one' ? { runs: [{ id: 'default', name: 'Small' }, { id: 'big', name: 'Big' }], efforts: ['low', 'high'] } : { efforts: ['max'] })] };
     let result = {};
     if (method === 'initialize') result = { protocolVersion: 2, info: { name: 'probe', title: 'Probe', version: '1' }, capabilities: { session: { prompt: { image: {} } } } };
     if (method === 'session/new') { const sessionId = `s-${process.pid}-${(n += 1)}`; cwd.set(sessionId, p.cwd); result = { sessionId, ...options }; }
@@ -37,10 +40,11 @@ async function agent(log) {
     if (id !== undefined) out({ id, result });
     if (method === 'session/new') out({ method: 'session/update', params: { sessionId: result.sessionId, update: { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'compact', description: 'Shorten it' }] } } });
     if (method !== 'session/prompt') return;
+    const own = process.env.T3CODE_THREAD_ID ? null : written(p.prompt.map((b) => b.text || '').join('\n'));
     const slow = p.prompt.some((b) => /slowly/.test(b.text || ''));
     setImmediate(() => { up({ sessionUpdate: 'user_message', messageId: `u-${Date.now()}`, content: p.prompt }); up({ sessionUpdate: 'state_update', state: 'running' }); });
     setTimeout(() => {
-      up({ sessionUpdate: 'agent_message', messageId: `m-${Date.now()}`, content: [{ type: 'text', text: `${Object.values(picks).some(Boolean) ? `With ${picks.runs} ${picks.mode} ${picks.effort} ` : ''}I work in ${cwd.get(p.sessionId)}` }] });
+      up({ sessionUpdate: 'agent_message', messageId: `m-${Date.now()}`, content: [{ type: 'text', text: own || `${Object.values(picks).some(Boolean) ? `With ${picks.runs} ${picks.effort} ` : ''}I work in ${cwd.get(p.sessionId)}` }] });
       up({ sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
       up({ sessionUpdate: 'usage_update', used: 21400, size: 200000, cost: { amount: 0.12, currency: 'USD' } }); // also between two turns
     }, slow ? 4000 : 50);
@@ -59,6 +63,8 @@ async function main(bin) {
   const port = await new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => ok(p)); }); });
   const t3 = new T3({ bin, dir: path.join(dir, 't3'), socketPath: 'x', port, env, log: (l) => console.log('LOG', l) });
   t3.configure('x', worktrees);
+  const home = path.join(dir, 'mine');
+  fs.mkdirSync(home);
   const file = path.join(t3.home, 'userdata', 'settings.json');
   const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
   settings.providerInstances.swarmbox.config.commandArgs = [ME, log, 'agent'];
@@ -66,14 +72,21 @@ async function main(bin) {
   let failed = 0;
   const step = async (name, f) => { const at = Date.now(); try { await f(); console.log('PASS', name, `${Date.now() - at} ms`); } catch (err) { failed += 1; console.log('FAIL', name, String(err.stack).slice(0, 900)); } };
   const threads = new Map();
+  const firsts = new Map(); // when each was told first
   const start = (words, title, person) => until(() => t3.start({ folder: repo, owner: '', model: 'one', title, words, person }).catch(() => null), 'a thread', 30000);
   const show = async (id) => JSON.parse(await t3.run(['thread', 'show', id, '--json']));
   const said = (id, what) => until(async () => { const s = await show(id); return s.thread.activeRunId === null && what.test(s.messages.at(-1)?.text || '') && s; }, `${what}`, 20000);
+  const heard = (x, what) => fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter(([thread, m]) => thread === x && m === what);
+  const branches = () => git('-C', repo, 'branch', '--format=%(refname:short)').split('\n');
   const placed = (id, at) => until(() => t3.place(id, at).then(() => true, () => false), 'the folder', 15000);
   try {
+    const at = Date.now();
+    await t3.welcome(home);
+    console.log('its first project took', Date.now() - at, 'ms');
     t3.serve();
-    t3.follow((x) => threads.set(x.id, { ...x, heard: Date.now() }));
+    t3.follow((x) => { const had = threads.get(x.id); if (!firsts.has(x.id)) firsts.set(x.id, Date.now()); threads.set(x.id, { ...x, heard: Date.now(), since: had && JSON.stringify(had.way) === JSON.stringify(x.way) ? had.since : Date.now() }); });
     await until(() => threads.size || t3.server.ws, 'T3', 30000);
+    await step('a new T3 has the home folder to begin in', () => until(() => t3.server.projects.has(home), 'the project'));
     const id = await start('slowly', 'First');
     await step('a folder is refused during a turn, which goes on to its end', async () => {
       await until(() => fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes(`"${id}","session/prompt"`), 'the turn');
@@ -108,15 +121,15 @@ async function main(bin) {
       await is('one');
       await said(id, /I work in /);
     });
-    await step('T3 has the model, the mode and the effort of each agent apart, and those of a thread reach the agent and are of no other thread', async () => {
+    await step('T3 has the model and the effort of each agent apart, and those of a thread reach the agent and are of no other thread', async () => {
       const kept = path.join(t3.home, 'caches');
       const levels = () => { const f = fs.readdirSync(kept).find((x) => x.startsWith('acp-model-options')); return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(kept, f), 'utf8')).models).map(([k, all]) => [k, all.map((o) => [o.id, o.currentValue, ...o.options.map((x) => x.id)])])); };
-      await t3.choose(id, 'one', { runs: 'default', mode: 'plan', effort: 'high' });
+      await t3.choose(id, 'one', { runs: 'default', effort: 'high' });
       await until(() => threads.get(id).chosen.effort === 'high', 'the effort');
-      assert.deepEqual(threads.get(id).chosen, { model: 'one', runs: 'default', mode: 'plan', effort: 'high' });
+      assert.deepEqual(threads.get(id).chosen, { model: 'one', runs: 'default', mode: null, effort: 'high' });
       await t3.send(id, 'think');
-      await said(id, /^With default plan high I work/);
-      assert.deepEqual(levels(), { one: [['agent_model', 'unset', 'unset', 'default', 'big'], ['agent_mode', 'unset', 'unset', 'default', 'plan'], ['effort', 'default', 'default', 'low', 'high']], two: [['effort', 'default', 'default', 'max']] });
+      await said(id, /^With default high I work/);
+      assert.deepEqual(levels(), { one: [['agent_model', 'unset', 'unset', 'default', 'big'], ['effort', 'default', 'default', 'low', 'high']], two: [['effort', 'default', 'default', 'max']] });
       await t3.choose(id, 'one', null);
       await until(() => threads.get(id).chosen.effort === null, 'no effort');
     });
@@ -125,6 +138,80 @@ async function main(bin) {
       assert.deepEqual(await until(usage, 'the context'), { usedTokens: 21400, maxTokens: 200000, cost: { amount: 0.12, currency: 'USD' } });
       const { providers } = await t3.server.ask('server.getConfig', 'its agents', {});
       assert.deepEqual(providers.find((p) => p.instanceId === 'swarmbox').slashCommands, [{ name: 'compact', description: 'Shorten it' }]);
+    });
+    await step('Permissions and Plan are told before the message that comes with them, a new thread too, and the bridge sets both', async () => {
+      const way = (x, access, plan) => until(() => { const w = threads.get(x)?.way; return w && w.access === access && w.plan === plan && threads.get(x); }, `${access} ${plan}`);
+      const { threadId } = await t3.server.ask('orchestration.launchThread', 'a new thread', {
+        commandId: randomUUID(), creationSource: 'web', projectId: t3.server.projects.get(repo), title: 'Asks', modelSelection: { instanceId: 'swarmbox', model: 'one', options: [{ id: 'plan', value: 'on' }] }, runtimeMode: 'approval-required', interactionMode: 'default',
+        workspaceStrategy: { type: 'root' }, initialMessage: { messageId: randomUUID(), text: 'hello', attachments: [] },
+      });
+      const first = await way(threadId, 'approval-required', true);
+      await said(threadId, /I work in/);
+      const gaps = [heard(threadId, 'session/prompt')[0][3] - firsts.get(threadId)];
+      assert.ok(first);
+      const n = await t3.choose(threadId, 'one', null, { access: 'auto', plan: false });
+      assert.ok((await way(threadId, 'auto', false)).sequence >= n);
+      for (const access of ['approval-required', 'full-access']) {
+        const had = heard(threadId, 'session/prompt').length;
+        t3.server.dispatch('thread.runtime-mode.set', { threadId, runtimeMode: access });
+        await t3.send(threadId, `as ${access}`, { person: true });
+        const x = await way(threadId, access, false);
+        const prompt = await until(() => heard(threadId, 'session/prompt')[had], 'the message');
+        gaps.push(prompt[3] - x.since);
+        await said(threadId, /I work in/);
+      }
+      console.log('told before the message, ms:', gaps.join(' '));
+      assert.ok(gaps.every((ms) => ms >= 0), String(gaps));
+    });
+    await step('a picture of the box is in the message, whose words the bridge knows again, in a new thread too', async () => {
+      const pictures = [{ mime: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }];
+      const large = [{ mime: 'image/png', data: Buffer.concat([Buffer.from(pictures[0].data, 'base64'), randomBytes(3 << 20)]).toString('base64') }];
+      const it = await t3.start({ folder: repo, owner: '', model: 'one', title: 'Drawn', words: 'look at this', person: true, pictures });
+      await said(it, /I work in/);
+      assert.equal(await t3.send(it, 'and this', { person: true, pictures: large }), true);
+      const prompts = await until(() => { const l = heard(it, 'session/prompt').map((x) => x[4]); return l.length === 2 && l; }, 'both');
+      assert.deepEqual(prompts.map((p) => spoken(p)), ['look at this', 'and this']);
+      assert.ok(images(prompts[0])[0].data === pictures[0].data && images(prompts[1])[0].data === large[0].data, 'the same bytes');
+      await said(it, /I work in/);
+    });
+    await step('back at an earlier message, the next one brings what was said before it', async () => {
+      const it = await t3.start({ folder: repo, owner: '', model: 'one', title: 'Back', words: 'the first', person: true });
+      await said(it, /I work in/);
+      await t3.send(it, 'the second', { person: true });
+      await until(() => heard(it, 'session/prompt').length === 2, 'the second');
+      await said(it, /I work in/);
+      const db = new DatabaseSync(path.join(t3.home, 'userdata', 'statev2.sqlite'), { readOnly: true });
+      const points = () => db.prepare('SELECT payload_json AS p FROM orchestration_v2_projection_checkpoints WHERE thread_id = ?').all(it).map(({ p }) => JSON.parse(p));
+      const point = await until(() => points().length === 3 && points().find((p) => p.ordinalWithinScope === 1), 'the points');
+      db.close();
+      await t3.server.dispatch('checkpoint.rollback', { threadId: it, scopeId: point.scopeId, checkpointId: point.id, restoreFiles: false });
+      await sleep(1000);
+      await t3.send(it, 'another second', { person: true });
+      const [, , third] = await until(() => { const l = heard(it, 'session/prompt').map((x) => x[4]); return l.length === 3 && l; }, 'the third');
+      assert.equal(spoken(third), 'another second');
+      assert.match(spoken(third, 'before'), /^another second\n\n\[what was said before, in this conversation\]\nPerson: the first\n\nAgent: I work in [^\n]*$/);
+      assert.equal(heard(it, 'session/new').length, 2);
+    });
+    await step('the branch of a worktree T3 makes is named after the message, before the agent begins; what nobody committed in it is on that branch once T3 removed it', async () => {
+      const { threadId } = await t3.server.ask('orchestration.launchThread', 'a new thread', {
+        commandId: randomUUID(), creationSource: 'web', projectId: t3.server.projects.get(repo), title: 'Named', modelSelection: { instanceId: 'swarmbox', model: 'one' }, runtimeMode: 'full-access', interactionMode: 'default',
+        workspaceStrategy: { type: 'worktree', baseRef: 'develop' }, initialMessage: { messageId: randomUUID(), text: 'Arruma a página de login', attachments: [] },
+      });
+      const { folder } = await until(() => threads.get(threadId)?.folder && threads.get(threadId), 'the worktree', 20000);
+      await said(threadId, /I work in/);
+      const branch = 'sb/arruma-a-pagina-de-login';
+      assert.deepEqual([git('-C', folder, 'branch', '--show-current'), await t3.made(folder), JSON.stringify(await show(threadId)).includes('Could not rename')], [branch, { base: 'develop' }, false]);
+      fs.writeFileSync(path.join(folder, 'work.txt'), 'not committed\n');
+      const kept = t3.rescue(threadId, { folder, branch });
+      await t3.server.dispatch('thread.delete', { threadId });
+      await t3.server.ask('vcs.removeWorktree', 'the worktree', { cwd: repo, path: folder, force: true });
+      assert.ok(await kept);
+      assert.deepEqual([fs.existsSync(folder), git('-C', repo, 'show', `${branch}:work.txt`), branches().includes(branch)], [false, 'not committed', true]);
+      git('-C', repo, 'branch', '-D', branch);
+    });
+    await step('what T3 kept of the last turn is found by the name of its thread', async () => {
+      const refs = git('-C', repo, 'for-each-ref', '--format=%(refname)', checkpointsOf(id)).split('\n');
+      assert.ok(refs.some((r) => /\/ordinal\/1$/.test(r)), String(refs));
     });
     await step('a thread goes back to its project', async () => { await placed(id, null); await t3.send(id, 'back'); await said(id, new RegExp(`I work in ${repo}$`)); });
     await step('out of the list and back in it is told, by whoever did it, and an archived thread takes no message', async () => {

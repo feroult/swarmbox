@@ -1,0 +1,7 @@
+- Fixed: Supervised, Auto-accept edits, Auto and Plan, chosen in T3 Code, now hold for the agent from its first message. They were shown and ignored. They are the mode of the session in the box, and change with it. Plan is in the menu of the agent, beside Effort.
+- Fixed: "Edit from here" in T3 Code made the agent forget the whole conversation. It now knows what was said before that message.
+- Fixed: `/clear` and "Edit from here" in T3 Code did nothing with Codex and Antigravity, which went on remembering everything, and with Claude Code the next answer could be missing in T3. The thread now goes on with a new conversation, and the one before is closed.
+- Fixed: a worktree deleted with its thread in T3 Code took work with it that nobody had committed. That work is now a commit of its branch.
+- Fixed: a new worktree of T3 Code said that its branch could not be renamed. The branch is now named after the message.
+- Fixed: a picture sent in the box reaches T3 Code with its message, and a fork has its own words as its name.
+- Changed: a new T3 Code opens in the home folder, not on the page that offers agents of its own.
