@@ -2123,7 +2123,7 @@ export function openMobileSessionSheet() {
 }
 
 // a looping animation keeps its phase across redraws (sidebar cards and the running sysop turn are drawn again on events): start it where the clock is
-export const phase = (el, ms) => { if (el) el.style.animationDelay = `-${Date.now() % ms}ms`; return el; };
+export function phase(el, ms) { if (el) el.style.animationDelay = `-${Date.now() % ms}ms`; return el; }
 
 let lastTabsRenderKey = '';
 let lastAgentReg = null;
