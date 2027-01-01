@@ -47,9 +47,9 @@ Read in T3's settings, not tried: `worktreesDirectory` says where T3 creates its
 | New agent in a worktree | T3 makes one the box does not manage | a worktree of the box |
 | Two agents in one folder | nobody warns | the box's `worktrees.when` is followed |
 | Commit, sync, merge, resolve | only by asking the agent | commands, with the box's checks |
-| Model, mode, effort | changed in the box | chosen in T3 |
-| Context and cost of a session | no | context meter; `/usage` |
-| Commands and skills of the agent | typed blind | in the `/` menu |
+| Model, mode, effort | chosen in T3 or in the box | keep |
+| Context and cost of a session | context meter, with the cost | `/usage` |
+| Commands and skills of the agent | in the `/` menu, one list for all agents | keep |
 | Agent not signed in | an error | the link to sign in, in the thread |
 | Previews | no | a link in the thread; `/previews` |
 | Administration of the box | no | the Sysop in plain words; a link to the Studio |
@@ -82,7 +82,7 @@ A command of the agent with the same name wins, and ours is then `/box-NAME`. Th
 
 ## Settled: one concept for the box and T3
 
-**Agreed 2026-12-31: what the box calls parked is what T3 calls settled.** Steps 1 to 3 of the order below are built, except T3's worktree scripts; the rest is not. The box may change for it, as long as the Studio stays whole.
+**Agreed 2026-12-31: what the box calls parked is what T3 calls settled.** The order below is built, except T3's worktree scripts and the box's own commands (`/merge`...). The box may change for it, as long as the Studio stays whole.
 
 ### What was found in real use (2026-12-30 and 31)
 
@@ -207,5 +207,6 @@ Terminals of the box's sessions, addons, stacks, settings, updates and the galle
 
 1. **One provider for each agent, or one "SwarmBox".** Today the agent takes the place of the model, which leaves no natural place for the real model.
    Agreed 2026-12-30: one for each agent, with its own models, if it is proved and old threads survive.
+   Found 2027-01-01: not needed for the models. T3 shows options of the category `model_config` beside the agent, so the model and the mode are there, and no old thread changes.
 2. **Default for a new agent from T3.** Agreed: follow `worktrees.when`, so that all clients behave alike.
 3. **Which client is offered first.** Agreed: the Studio until stage 3 is done, then T3 as the first choice of a new install.

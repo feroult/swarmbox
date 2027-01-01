@@ -14,7 +14,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { readJson, writeJson } from '../api/files.mjs';
 import { said } from './said.mjs';
-import { EFFORT, effortOption, formsOf, images, UNSET } from './shape.mjs';
+import { formsOf, images, PICKS, picked, pickOptions, picksOf } from './shape.mjs';
 
 const TOGETHER_MS = 80;     // what comes this close goes to T3 at once
 const STEER_MS = 4000;      // after a steer its message comes
@@ -31,9 +31,11 @@ const STRAYS = 5;          // times a thread is put back: T3 may have its own id
 const KNOWN = 50;           // names kept for a room
 const REST = 'Here is the rest of that answer.';
 const OPENED = 'Opened in SwarmBox';
+const OWN = new Set(['clear']); // T3 has one of its own
 const GOES_ON = /^Continue where you left off/; // T3 after a restart in the middle of a turn
 
 const placeOf = (talk) => JSON.stringify(talk.place || null);
+const same = (a, b) => Object.keys(PICKS).every((k) => (a[k] || null) === (b[k] || null));
 const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -60,9 +62,10 @@ export class Bridge {
   constructor({ sides, t3, file, log = () => {}, times = {} }) {
     const memory = readJson(file) || {};
     Object.assign(this, { sides, t3, file, log, times: { together: TOGETHER_MS, steer: STEER_MS, retry: RETRY_MS, arrives: ARRIVES_MS, busy: BUSY_MS, rest: REST_MS, opened: OPENED_MS, gone: GONE_MS, ...times }, rooms: new Map(), peers: new Set(), waiting: [], starts: Promise.resolve(), stopped: false });
-    this.memory = { rooms: memory.rooms || {}, mine: memory.mine || [], efforts: memory.efforts || {} };
+    this.memory = { rooms: memory.rooms || {}, mine: memory.mine || [], known: memory.known || Object.fromEntries(Object.entries(memory.efforts || {}).map(([agent, efforts]) => [agent, { efforts }])) };
+    for (const mem of Object.values(this.memory.rooms)) if ('effort' in mem) { mem.picks = picksOf(mem); delete mem.effort; }
     for (const [key, mem] of Object.entries(this.memory.rooms)) if (mem.over && Date.now() - mem.over > OVER_DAYS * 86400000) delete this.memory.rooms[key];
-    for (const s of sides) { s.on('change', (talk) => this.changed(talk)); s.on('all', (keys) => this.missed(s, keys)); s.on('places', () => this.moved()); }
+    for (const s of sides) { s.on('change', (talk) => this.changed(talk)); s.on('all', (keys) => this.missed(s, keys)); s.on('places', () => this.moved()); s.on('commands', () => this.tellCommands()); }
   }
 
   save() { writeJson(this.file, this.memory); }
@@ -96,6 +99,7 @@ export class Bridge {
     this.place(r);
     this.name(r);
     this.keep(r);
+    this.meter(r);
     if (!r.seen) {
       const all = talk.exchanges().filter((x) => x.ready || x.over);
       if (all.length) r.seen = true; else if (!this.bare(r)) return;
@@ -175,7 +179,7 @@ export class Bridge {
     const { mem } = r;
     if (how ? mem.out === how : !mem.out) return;
     Object.assign(mem, { out: how, park: Boolean(how && r.talk.park && !r.talk.asleep) });
-    if (how === 'deleted') Object.assign(mem, { thread: null, session: null, place: null, title: null, effort: null });
+    if (how === 'deleted') Object.assign(mem, { thread: null, session: null, place: null, title: null, picks: null });
     if (how === 'deleted') { Object.assign(r, { theirs: null, chosen: null, open: [] }); r.sent.clear(); }
     if (!how) mem.settled = Boolean(r.talk.settled); // as the box has it: what T3 says now is what the person wants
     if (!how && r.open.length) r.due = true; // what is left of the answer it was put away in
@@ -228,8 +232,8 @@ export class Bridge {
     this.save();
   }
 
-  /** The agent and the effort T3 shows for a thread. The agent stays the one it began with: T3 cannot lock its list, so another is put back. The effort
-   * is one for both sides, as the name: `mem.effort` is what both had, and when both changed, that of the box stays. */
+  /** The agent T3 shows for a thread, and its picks: the model, the mode, the effort. The agent stays the one it began with: T3 cannot lock its list, so another
+   * is put back. A pick is one for both sides, as the name: `mem.picks` is what both had, and when both changed one, that of the box stays. */
   keep(r) {
     const act = !r.keeping && !r.mem.out && r.mem.thread && !r.talk.gone && !this.stopped && this.choice(r);
     if (!act) return;
@@ -241,20 +245,41 @@ export class Bridge {
 
   choice(r) {
     const { talk, mem, chosen } = r;
-    const had = mem.effort || null;
-    const show = async (effort) => {
-      const n = await this.t3.choose(mem.thread, talk.model, effort);
+    const had = picksOf(mem.picks);
+    const ours = picksOf(talk.picks);
+    const theirs = chosen && chosen.model === talk.model ? picksOf(chosen) : null; // null: nothing said, or of another agent
+    const show = async (picks) => {
+      const n = await this.t3.choose(mem.thread, talk.model, picks);
       r.choices = n;
-      if ((r.chosenAt || 0) <= n) r.chosen = { model: talk.model, effort };
+      if ((r.chosenAt || 0) <= n) r.chosen = { model: talk.model, ...picks };
     };
-    const both = (effort) => { mem.effort = effort; this.save(); };
-    if (talk.effort && talk.effort !== had) return async () => { if (!chosen || chosen.model !== talk.model || chosen.effort !== talk.effort) await show(talk.effort); both(talk.effort); };
+    const both = (now) => { mem.picks = { ...had, ...now }; this.save(); };
+    const moved = Object.fromEntries(Object.entries(ours).filter(([k, v]) => v && v !== had[k]));
+    if (Object.keys(moved).length) return async () => { const now = { ...(theirs || had), ...moved }; if (!theirs || !same(theirs, now)) await show(now); both(moved); };
     if (!chosen) return null;
-    if (chosen.model !== talk.model) return () => show(had);
-    if (chosen.effort === had) return null;
-    // an agent does not go back to an effort of its own, and not every model takes each
-    if (!chosen.effort || !talk.setEffort || talk.away || talk.asleep || (talk.efforts.length && !talk.efforts.includes(chosen.effort))) return () => show(had);
-    return async () => { try { await talk.setEffort(chosen.effort); both(chosen.effort); } catch (err) { this.log(`${talk.key}: its effort: ${err.message}`); await show(had); } };
+    if (!theirs) return () => show(had);
+    const k = Object.keys(PICKS).find((x) => theirs[x] !== had[x]); // the model first: it says which efforts there are
+    if (!k || talk.asleep) return null; // one that is put away takes it when it wakes
+    const back = () => show({ ...theirs, [k]: had[k] });
+    // an agent does not go back to a choice of its own, and not every model takes each effort
+    const takes = theirs[k] && talk.pick && !talk.away ? talk.takes(k) : null;
+    if (!takes || (takes.length && !takes.includes(theirs[k]))) return back;
+    return async () => {
+      try { await talk.pick(k, theirs[k]); both({ [k]: theirs[k] }); } catch (err) {
+        if (err.code === 'busy') throw err; // when its turn is over
+        this.log(`${talk.key}: its ${PICKS[k].name.toLowerCase()}: ${err.message}`);
+        await back();
+      }
+    };
+  }
+
+  /** How full the memory of the agent is, and what it costs so far: T3 draws it beside the message box. */
+  meter(r) {
+    const { usage } = r.talk;
+    const { peer } = r;
+    if (!usage || !peer || peer.closed || peer.sid !== r.mem.session) return;
+    const now = `${peer.sid} ${JSON.stringify(usage)}`;
+    if (r.metered !== now) { r.metered = now; peer.up(peer.sid, { sessionUpdate: 'usage_update', ...usage }); }
   }
 
   /** A name given on one side is that of the other. Both have `mem.title`; when both changed, that of the box stays. */
@@ -384,6 +409,7 @@ export class Bridge {
     const mine = this.starts.then(async () => {
       r.mem.thread = await this.t3.start({ folder: r.talk.folder, owner: r.talk.name || '', model: r.talk.model, title: r.talk.title || (x.opening ? this.nameOf(r.talk.model) : ''), words: x.words, person: Boolean(x.person), at: r.talk.place || null });
       r.mem.session = null;
+      if (r.talk.place) r.mem.place = 'elsewhere'; // it may be born there, which is not said: it is told, also when the worktree goes meanwhile
       this.save();
       let timer;
       await Promise.race([came, new Promise((ok) => { timer = setTimeout(ok, this.times.arrives); })]);
@@ -402,22 +428,32 @@ export class Bridge {
   options(peer, sid, chosen) {
     const r = this.roomIn(peer.thread);
     const all = this.models();
-    if (chosen && chosen.configId === EFFORT) {
-      const effort = chosen.value === UNSET ? null : chosen.value;
-      peer.effort = effort;
-      if (r && effort) { r.chosen = { model: r.talk.model, effort }; this.keep(r); }
+    const pick = chosen && picked(chosen.configId, chosen.value);
+    if (pick) {
+      const [k, value] = pick;
+      peer.picks = { ...peer.picks, [k]: value };
+      if (r && value) { r.chosen = { ...picksOf(r.chosen || r.mem.picks), model: r.talk.model, [k]: value }; this.keep(r); }
     }
     if (chosen && chosen.configId === 'model' && all.some((m) => m.id === chosen.value)) {
-      if (peer.model !== chosen.value) peer.effort = null;
+      if (peer.model !== chosen.value) peer.picks = {};
       peer.model = chosen.value;
       if (r) r.other = chosen.value === r.talk.model ? null : chosen.value;
     }
     const now = (r && r.talk.model) || peer.model || (all[0] || {}).id;
-    const { efforts = [] } = all.find((m) => m.id === now) || {};
-    return { configOptions: all.length ? [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: now, options: all.map((m) => ({ value: m.id, name: m.name })) }, ...(efforts.length ? [effortOption(efforts)] : [])] : [] };
+    return { configOptions: all.length ? [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: now, options: all.map((m) => ({ value: m.id, name: m.name })) }, ...pickOptions(all.find((m) => m.id === now) || {})] : [] };
   }
 
-  opened(peer, sid, fresh) { for (const s of this.sides) if (s.again) s.again(); this.peers.add(peer); peer.sid = sid; peer.fresh = fresh ? sid : null; }
+  opened(peer, sid, fresh) { for (const s of this.sides) if (s.again) s.again(); this.peers.add(peer); peer.sid = sid; peer.fresh = fresh ? sid : null; setImmediate(() => this.tellCommands([peer])); }
+
+  /** What can be written after a /, of every agent: T3 has one list for all of them. What only some have says whose it is. */
+  tellCommands(peers = this.peers) {
+    const agents = this.models().length;
+    const all = new Map();
+    for (const s of this.sides) for (const c of s.commands ? s.commands() : []) if (!OWN.has(c.name)) all.set(c.name, [...(all.get(c.name) || []), c]);
+    if (!all.size) return;
+    const availableCommands = [...all].map(([name, of]) => ({ name, description: [of.length < agents && of.map((c) => this.nameOf(c.agent)).join(', '), of[0].about].filter(Boolean).join(': ') }));
+    for (const p of peers) p.up(p.sid, { sessionUpdate: 'available_commands_update', availableCommands });
+  }
 
   /** The agents are others now: T3 hears it from any thread. False when it has none open. */
   tellModels() {
@@ -464,19 +500,19 @@ export class Bridge {
         delete made.newer;
         delete made.by;
       }
-      const o = await side.open({ model, effort: peer.effort || null, folder, made, text: words, images: pictures, free: (key) => this.talkFree(key), crowd: (agents) => this.crowd(peer, sid, mark, agents) });
+      const o = await side.open({ model, picks: peer.picks || {}, folder, made, text: words, images: pictures, free: (key) => this.talkFree(key), crowd: (agents) => this.crowd(peer, sid, mark, agents) });
       if (!o) { if (peer.during(sid, mark)) { peer.say(sid, '_Not sent._'); peer.end(sid); } return; }
       r = this.roomOf(o.talk);
       r.seen = true;
       r.mem.at = r.mem.at || Math.max(0, ...o.talk.exchanges().map((x) => x.at)); // what it had before T3 came
       name = o.name;
-      r.mem.effort = peer.effort || null;
+      r.mem.picks = picksOf(peer.picks);
       if (peer.thread) r.mem.thread = peer.thread;
       if (made && made.onto) await this.t3.based(folder, made.base);
       if (o.talk.folder === folder) r.mem.place = placeOf(o.talk); // T3 has it there already
     } else if (r.other) { // sent before the choice was put back: nobody gets what was meant for another
       const [mine, other] = [r.talk.model, r.other].map((m) => this.nameOf(m));
-      Object.assign(r, { chosen: { model: r.other, effort: null }, other: null });
+      Object.assign(r, { chosen: { model: r.other }, other: null });
       peer.say(sid, `_Not sent: this conversation is with ${mine}. To talk to ${other}, begin a new thread. To go on with ${mine}, send it again._`);
       peer.end(sid);
       return;
@@ -484,7 +520,8 @@ export class Bridge {
       if (r.talk.asleep) await r.talk.wake();
       if (peer.fresh === sid && r.mem.session) await r.talk.clear(); // T3's own /clear: the same thread, another session
       await r.stopping;
-      await r.keeping; // an effort chosen with this message is for it
+      this.keep(r);
+      while (r.keeping) await r.keeping; // what was chosen with this message is for it
       for (const end = Date.now() + this.times.busy; !name;) {
         if (r.talk.asleep) await r.talk.wake();
         if (r.talk.away && !await this.back(peer, sid, mark, r)) return;
@@ -509,6 +546,7 @@ export class Bridge {
     clearTimeout(r.steered);
     clearTimeout(r.rest);
     r.turn = { sid, target, name };
+    this.meter(r);
     await this.show(peer, sid, mark, r, target, name);
   }
 
@@ -576,13 +614,20 @@ export class Bridge {
         this.asks(peer, sid, mark, r);
         const x = id && all.find((e) => e.id === id);
         if (id && !x) break; // the conversation was cleared
-        if (x && x.over && !left) { r.open = []; r.sent.clear(); await this.closed(r); if (peer.during(sid, mark)) peer.end(sid, x.stop); return; }
+        if (x && x.over && !left) { r.open = []; r.sent.clear(); await this.closed(r); if (peer.during(sid, mark)) { this.leftRunning(peer, sid, r); peer.end(sid, x.stop); } return; }
         await r.wait(1000);
         await sleep(this.times.together);
       }
       r.open = [];
       peer.end(sid);
     } finally { if (talk.watch) talk.watch(-1); }
+  }
+
+  /** What the agent left in the background is said once, at the end of the turn. */
+  leftRunning(peer, sid, r) {
+    const now = (r.talk.tasks || []).join(', ');
+    if (now && now !== r.tasks) peer.say(sid, `_Still running in the background: ${now}._`);
+    r.tasks = now;
   }
 
   give(peer, sid, mark, r, x) {

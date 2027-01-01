@@ -45,7 +45,7 @@ test('a thread begun in T3 is a session of the box, in the folder of its project
   const all = await sessions();
   const s = all.find((x) => x.opened_by && x.opened_by.client === 't3');
   assert.deepEqual([all.length, s.agent, s.folder, s.view], [before + 1, 'demo', { root: 'home', path: '' }, 'chat']);
-  assert.deepEqual(t.options.map((o) => [o.configId, o.currentValue, o.options.map((x) => x.name)]), [['model', 'demo', ['Demo']], ['effort', 'default', ['Default', 'Low', 'High']]]);
+  assert.deepEqual(t.options.map((o) => [o.configId, o.currentValue, o.options.map((x) => x.name)]), [['model', 'demo', ['Demo']], ['agent_model', 'unset', ['As in SwarmBox', 'One', 'Two']], ['agent_mode', 'unset', ['As in SwarmBox', 'Free']], ['effort', 'default', ['Default', 'Low', 'High']]]);
   await sleep(25);
   assert.equal(t3.sent.some(([id]) => id === t.id), false);
 });
@@ -191,19 +191,21 @@ test('a session renamed in the box is renamed in T3, and the other way round', a
   await until(async () => (await api.session(s.id)).title === 'Third name', 'the name in the box');
 });
 
-test('the effort of a session is that of its thread, both ways, and one that begins in T3 has the one chosen there from its first message', async () => {
-  const effort = async (s) => (await api.get(`/v1/sessions/${s.id}/conversation`)).live.effort;
+test('the model, the mode and the effort of a session are those of its thread, both ways, and one that begins in T3 has those chosen there from its first message', async () => {
+  const has = async (s) => { const { live } = await api.get(`/v1/sessions/${s.id}/conversation`); return [live.model, live.mode, live.effort]; };
+  const shows = (t) => [t.runs, t.mode, t.effort];
   const s = await open('think about it');
   const t = await t3.of('think about it');
   await t.over();
-  await api.patch(`/v1/sessions/${s.id}`, ask({ effort: 'high' }));
-  await until(() => t.effort === 'high', 'the effort in T3');
-  t3.picks(t.id, 'demo', 'low');
-  await until(async () => await effort(s) === 'low', 'the effort in the box');
-  const mine = begin({ effort: 'high' });
+  await api.patch(`/v1/sessions/${s.id}`, ask({ effort: 'high', model: 'm2', mode: 'free' }));
+  await until(() => String(shows(t)) === 'm2,free,high', 'the choices in T3');
+  t3.picks(t.id, 'demo', { runs: 'm1', mode: 'free', effort: 'low' });
+  await until(async () => String(await has(s)) === 'm1,free,low', 'the choices in the box');
+  const mine = begin({ effort: 'high', runs: 'm2', mode: 'free' });
   await mine.over(await mine.say('begun with much effort'));
   const own = (await sessions()).find((x) => x.title === 'begun with much effort');
-  assert.deepEqual([await effort(own), mine.effort], ['high', 'high']);
+  assert.deepEqual([await has(own), shows(mine)], [['m2', 'free', 'high'], ['m2', 'free', 'high']]);
+  await until(() => (t3.commands || []).some((c) => c.name === 'review'), 'the commands of the agent');
 });
 
 test('a session opened with no message has its thread, and what is written later goes on in it', async () => {

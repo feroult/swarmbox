@@ -89,9 +89,22 @@ export function formsOf(ask) {
   return [form('choice', text || 'It waits for you', { title: ask.kind === 'question' ? 'Question' : 'Approval', type: 'string', ...(options.length ? ONE(options) : {}) })];
 }
 
-/** The levels of effort of an agent as an option of T3, which shows them beside its name. T3 keeps the list, with its value, for all the threads of the
- * agent: the value is always that nothing was chosen, and what a thread has is said by T3's own choice for it (t3.mjs). */
-export const EFFORT = 'effort';
-export const UNSET = 'default';
+/** What is chosen for a session beside its agent, as options of T3: the model it runs, its mode, and how much it thinks. T3 keeps each list, with its value, for
+ * all the threads of the agent: the value is always that nothing was chosen, and what a thread has is said by T3's own choice for it (t3.mjs). `unset` is that
+ * value: an agent may have a model or a mode named "default". */
+export const PICKS = {
+  runs: { id: 'agent_model', name: 'Model', category: 'model_config', unset: 'unset', none: 'As in SwarmBox' },
+  mode: { id: 'agent_mode', name: 'Mode', category: 'model_config', unset: 'unset', none: 'As in SwarmBox' },
+  effort: { id: 'effort', name: 'Effort', category: 'thought_level', unset: 'default', none: 'Default' },
+};
 const EFFORTS = { none: 'None', xhigh: 'Very high', max: 'Maximum' };
-export const effortOption = (levels) => ({ configId: EFFORT, name: 'Effort', category: 'thought_level', type: 'select', currentValue: UNSET, options: [{ value: UNSET, name: 'Default' }, ...levels.map((v) => ({ value: v, name: EFFORTS[v] || v[0].toUpperCase() + v.slice(1) }))] });
+const list = ({ runs = [], modes = [], efforts = [] }) => ({ runs, mode: modes, effort: efforts.map((v) => ({ id: v, name: EFFORTS[v] || v[0].toUpperCase() + v.slice(1) })) });
+/** Of an agent, as `models` of a side has it. What has nothing to choose is left out. */
+export const pickOptions = (agent) => Object.entries(list(agent)).filter(([, all]) => all.length).map(([k, all]) => {
+  const { id, name, category, unset, none } = PICKS[k];
+  return { configId: id, name, category, type: 'select', currentValue: unset, options: [{ value: unset, name: none }, ...all.map((o) => ({ value: o.id, name: o.name }))] };
+});
+/** { runs, mode, effort } of anything that has some of them; null for what was not chosen. */
+export const picksOf = (o) => Object.fromEntries(Object.keys(PICKS).map((k) => [k, (o && o[k]) || null]));
+/** One option of T3 as [which, value]. */
+export const picked = (id, value) => { const k = Object.keys(PICKS).find((x) => PICKS[x].id === id); return k && [k, value === PICKS[k].unset ? null : value]; };

@@ -6,7 +6,7 @@ import readline from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { LEAVES_MS } from '../../container/t3/acp.mjs';
-import { effortOption } from '../../container/t3/shape.mjs';
+import { picked, pickOptions } from '../../container/t3/shape.mjs';
 import { T3, WAYS } from '../../container/t3/t3.mjs';
 import { assert, fs, path, sleep, until } from '../support/api/kit.mjs';
 
@@ -19,14 +19,14 @@ async function agent(log) {
   const cwd = new Map();
   let n = 0;
   let model = 'one';
-  let effort = null;
+  const picks = {};
   readline.createInterface({ input: process.stdin }).on('line', (l) => {
     const { id, method, params: p = {} } = JSON.parse(l);
     if (!method) return;
     fs.appendFileSync(log, `${JSON.stringify([process.env.T3CODE_THREAD_ID || null, method, p.cwd || null, Date.now()])}\n`);
     const up = (update) => out({ method: 'session/update', params: { sessionId: p.sessionId, update } });
-    if (method === 'session/set_config_option') { if (p.configId === 'model') model = p.value; else effort = p.value; }
-    const options = { configOptions: [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: model, options: [{ value: 'one', name: 'One' }, { value: 'two', name: 'Two' }] }, effortOption(model === 'one' ? ['low', 'high'] : ['max'])] };
+    if (method === 'session/set_config_option') { const [k, v] = picked(p.configId, p.value) || []; if (k) picks[k] = v; else model = p.value; }
+    const options = { configOptions: [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: model, options: [{ value: 'one', name: 'One' }, { value: 'two', name: 'Two' }] }, ...pickOptions(model === 'one' ? { runs: [{ id: 'default', name: 'Small' }, { id: 'big', name: 'Big' }], modes: [{ id: 'default', name: 'Asks' }, { id: 'plan', name: 'Plan' }], efforts: ['low', 'high'] } : { efforts: ['max'] })] };
     let result = {};
     if (method === 'initialize') result = { protocolVersion: 2, info: { name: 'probe', title: 'Probe', version: '1' }, capabilities: { session: { prompt: { image: {} } } } };
     if (method === 'session/new') { const sessionId = `s-${process.pid}-${(n += 1)}`; cwd.set(sessionId, p.cwd); result = { sessionId, ...options }; }
@@ -34,12 +34,14 @@ async function agent(log) {
     if (method === 'session/set_config_option') result = options;
     if (method === 'session/list') result = { sessions: [] };
     if (id !== undefined) out({ id, result });
+    if (method === 'session/new') out({ method: 'session/update', params: { sessionId: result.sessionId, update: { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'compact', description: 'Shorten it' }] } } });
     if (method !== 'session/prompt') return;
     const slow = p.prompt.some((b) => /slowly/.test(b.text || ''));
     setImmediate(() => { up({ sessionUpdate: 'user_message', messageId: `u-${Date.now()}`, content: p.prompt }); up({ sessionUpdate: 'state_update', state: 'running' }); });
     setTimeout(() => {
-      up({ sessionUpdate: 'agent_message', messageId: `m-${Date.now()}`, content: [{ type: 'text', text: `${effort ? `With effort ${effort} ` : ''}I work in ${cwd.get(p.sessionId)}` }] });
+      up({ sessionUpdate: 'agent_message', messageId: `m-${Date.now()}`, content: [{ type: 'text', text: `${Object.values(picks).some(Boolean) ? `With ${picks.runs} ${picks.mode} ${picks.effort} ` : ''}I work in ${cwd.get(p.sessionId)}` }] });
       up({ sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
+      up({ sessionUpdate: 'usage_update', used: 21400, size: 200000, cost: { amount: 0.12, currency: 'USD' } }); // also between two turns
     }, slow ? 4000 : 50);
   });
 }
@@ -105,16 +107,23 @@ async function main(bin) {
       await is('one');
       await said(id, /I work in /);
     });
-    await step('T3 has the effort of each agent apart, and that of a thread reaches the agent and is of no other thread', async () => {
+    await step('T3 has the model, the mode and the effort of each agent apart, and those of a thread reach the agent and are of no other thread', async () => {
       const kept = path.join(t3.home, 'caches');
-      const levels = () => { const f = fs.readdirSync(kept).find((x) => x.startsWith('acp-model-options')); return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(kept, f), 'utf8')).models).map(([k, [o]]) => [k, [o.currentValue, ...o.options.map((x) => x.id)]])); };
-      await t3.choose(id, 'one', 'high');
+      const levels = () => { const f = fs.readdirSync(kept).find((x) => x.startsWith('acp-model-options')); return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(kept, f), 'utf8')).models).map(([k, all]) => [k, all.map((o) => [o.id, o.currentValue, ...o.options.map((x) => x.id)])])); };
+      await t3.choose(id, 'one', { runs: 'default', mode: 'plan', effort: 'high' });
       await until(() => threads.get(id).chosen.effort === 'high', 'the effort');
+      assert.deepEqual(threads.get(id).chosen, { model: 'one', runs: 'default', mode: 'plan', effort: 'high' });
       await t3.send(id, 'think');
-      await said(id, /^With effort high I work/);
-      assert.deepEqual(levels(), { one: ['default', 'default', 'low', 'high'], two: ['default', 'default', 'max'] });
+      await said(id, /^With default plan high I work/);
+      assert.deepEqual(levels(), { one: [['agent_model', 'unset', 'unset', 'default', 'big'], ['agent_mode', 'unset', 'unset', 'default', 'plan'], ['effort', 'default', 'default', 'low', 'high']], two: [['effort', 'default', 'default', 'max']] });
       await t3.choose(id, 'one', null);
       await until(() => threads.get(id).chosen.effort === null, 'no effort');
+    });
+    await step('T3 has how full the memory of a thread is and what it costs, and the commands of the agents', async () => {
+      const usage = () => { const db = new DatabaseSync(path.join(t3.home, 'userdata', 'statev2.sqlite'), { readOnly: true }); try { return db.prepare('SELECT payload_json AS p FROM orchestration_v2_projection_provider_threads WHERE thread_id = ?').all(id).map(({ p }) => JSON.parse(p).contextUsage).find(Boolean); } finally { db.close(); } };
+      assert.deepEqual(await until(usage, 'the context'), { usedTokens: 21400, maxTokens: 200000, cost: { amount: 0.12, currency: 'USD' } });
+      const { providers } = await t3.server.ask('server.getConfig', 'its agents', {});
+      assert.deepEqual(providers.find((p) => p.instanceId === 'swarmbox').slashCommands, [{ name: 'compact', description: 'Shorten it' }]);
     });
     await step('a thread goes back to its project', async () => { await placed(id, null); await t3.send(id, 'back'); await said(id, new RegExp(`I work in ${repo}$`)); });
     await step('out of the list and back in it is told, by whoever did it, and an archived thread takes no message', async () => {

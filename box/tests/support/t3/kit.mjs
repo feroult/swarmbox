@@ -6,13 +6,14 @@ import { Bridge } from '../../../container/t3/bridge.mjs';
 import { BotsSide } from '../../../container/t3/bots.mjs';
 import { BoxSide } from '../../../container/t3/box.mjs';
 import { Peer } from '../../../container/t3/acp.mjs';
+import { PICKS, picksOf } from '../../../container/t3/shape.mjs';
 import { assert, blockOf, path, sleep, until } from '../api/kit.mjs';
 
 export { ask, assert, fs, path, sleep, tempDir, until } from '../api/kit.mjs';
 const STDIO = path.join(blockOf('t3'), 'stdio.mjs');
 
 class Thread {
-  constructor(t3, id, { model = null, effort = null, cwd, title = '' } = {}) { Object.assign(this, { t3, id, model, effort, cwd, home: cwd, title, settled: false, turns: [], queue: [], session: null, sessions: 0, waits: new Map(), n: 0 }); }
+  constructor(t3, id, { model = null, cwd, title = '', ...picks } = {}) { Object.assign(this, { t3, id, model, ...picksOf(picks), cwd, home: cwd, title, settled: false, turns: [], queue: [], session: null, sessions: 0, waits: new Map(), n: 0 }); }
 
   get turn() { return this.turns.at(-1); }
   get reply() { return texts(this.turn); }
@@ -44,7 +45,7 @@ class Thread {
     if (r.sessionId) { this.session = r.sessionId; this.sessions += 1; }
     this.options = r.configOptions;
     if (this.model && this.options.length && this.options[0].options.length > 1) this.options = (await this.call('session/set_config_option', { sessionId: this.session, configId: 'model', value: this.model })).configOptions;
-    if (this.effort) this.options = (await this.call('session/set_config_option', { sessionId: this.session, configId: 'effort', value: this.effort })).configOptions;
+    for (const [k, { id: configId }] of Object.entries(PICKS)) if (this[k]) this.options = (await this.call('session/set_config_option', { sessionId: this.session, configId, value: this[k] })).configOptions;
   }
 
   call(method, params) {
@@ -59,6 +60,8 @@ class Thread {
     const t = this.turn;
     if (m.method === 'elicitation/create') { t.form = { id: m.id, ...m.params, fields: m.params.requestedSchema.properties }; t.forms.push(t.form); return; }
     const u = m.params.update;
+    if (u.sessionUpdate === 'usage_update') this.usage = u;
+    if (u.sessionUpdate === 'available_commands_update') { this.t3.commands = u.availableCommands; return; } // it may come with the answer that names the session
     assert.equal(m.params.sessionId, this.session);
     if (!t || t.over) { this.stray = u; return; }
     t.updates.push(u);
@@ -160,9 +163,9 @@ export class FakeT3 {
   /** A person names a thread on the page of T3, or T3 itself does (`naming`). */
   names(id, title, { naming = false, sequence = this.seq = (this.seq || 0) + 1 } = {}) { this.threads.get(id).title = title; this.told({ ...this.view(this.threads.get(id)), naming, sequence }); }
 
-  async choose(id, model, effort) { this.up(); (this.chosen ||= []).push([id, model, effort]); return this.picks(id, model, effort); }
+  async choose(id, model, picks) { this.up(); (this.chosen ||= []).push([id, model, picks]); return this.picks(id, model, picks); }
   /** A person chooses for a thread on the page of T3. */
-  picks(id, model, effort = null) { const t = this.threads.get(id); Object.assign(t, { model, effort }); this.seq = (this.seq || 0) + 1; this.told({ ...this.view(t), chosen: { model, effort } }); return this.seq; }
+  picks(id, model, picks) { const t = this.threads.get(id); const all = { model, ...picksOf(picks) }; Object.assign(t, all); this.seq = (this.seq || 0) + 1; this.told({ ...this.view(t), chosen: all }); return this.seq; }
 
   async archive(id) { this.up(); return this.puts(id, 'archived'); }
   async unarchive(id) { this.up(); if (!this.threads.get(id).left) throw new Error(`Thread ${id} is not archived.`); return this.puts(id, null); }
@@ -221,7 +224,7 @@ export async function serve(t, dir, { core, bots, side, home, times, direct = Bo
     W.bridge = new Bridge({ sides, t3, file: path.join(dir, 'bridge.json'), log, times: { together: 5, steer: 400, retry: 30, rest: 300, opened: 60, gone: 20, ...times } });
     t3.told = (x) => W.bridge.named(x);
     if (b) { b.mine = W.bridge.memory.mine; b.on('owns', () => W.bridge.save()); }
-    for (const s of sides) if (s.learn) { s.efforts = W.bridge.memory.efforts; s.on('learned', () => W.bridge.save()); s.on('models', () => W.bridge.tellModels()); }
+    for (const s of sides) if (s.learn) { s.known = W.bridge.memory.known; s.on('learned', () => W.bridge.save()); s.on('models', () => W.bridge.tellModels()); }
     const socks = new Set();
     const server = net.createServer((s) => { socks.add(s); s.on('close', () => socks.delete(s)); new Peer(s, W.bridge, log); }); // eslint-disable-line no-new
     await new Promise((ok) => { server.listen(t3.sock, ok); });

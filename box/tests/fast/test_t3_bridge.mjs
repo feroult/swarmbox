@@ -317,36 +317,75 @@ test('a thread is in the worktree of its conversation, told between two turns', 
   assert.deepEqual([th.cwd, th.sessions, talk.did.some(([what]) => what === 'stop' || what === 'clear')], ['/work', 1, false]);
 });
 
-test('an effort chosen on one side is that of the other; one the agent cannot have is put back', async (t) => {
+/** What is chosen for a talk of this test, as its session has it. */
+const choosing = (picks) => ({
+  picks: { ...picks },
+  given: [],
+  async pick(k, v) { const err = this.refuses.shift(); if (err) throw err; this.given.push([k, v]); this.picks[k] = v; },
+  takes(k) { return { runs: ['small', 'big'], mode: ['ask', 'plan'], effort: this.picks.runs === 'small' ? ['low'] : ['low', 'high'] }[k]; },
+});
+const shows = (W, th, k, v) => until(() => th[k] === v && !W.bridge.roomIn(th.id).keeping, `${k} ${v} in T3`);
+
+test('a choice made on one side is that of the other; one the agent cannot have is put back, and one it has no time for waits', async (t) => {
   const { t3, W, begun } = await world(t);
-  const given = [];
-  const { talk, th } = await begun('a', { effort: null, efforts: ['low', 'high'], setEffort: async function set(v) { const err = this.refuses.shift(); if (err) throw err; given.push(v); this.effort = v; } });
-  const shown = (v) => until(() => th.effort === v && !W.bridge.roomIn(th.id).keeping, `the effort ${v} in T3`);
-  t3.picks(th.id, 'm1', 'high');
-  await until(() => talk.effort === 'high');
-  talk.effort = 'low';
+  const { talk, th } = await begun('a', choosing({}));
+  t3.picks(th.id, 'm1', { effort: 'high' });
+  await until(() => talk.picks.effort === 'high');
+  talk.picks.effort = 'low';
   talk.now();
-  await shown('low');
+  await shows(W, th, 'effort', 'low');
   t3.told({ id: th.id, title: 'a', naming: false, chosen: { model: 'm1', effort: 'high' }, sequence: 1 }); // told late
-  for (const v of ['max', null]) { t3.picks(th.id, 'm1', v); await shown('low'); }
-  talk.refuses = [refusal('busy')];
-  t3.picks(th.id, 'm1', 'high');
-  await shown('low');
-  t3.picks(th.id, 'm2', 'high'); // of another agent: neither is taken
+  for (const effort of ['max', null]) { t3.picks(th.id, 'm1', { effort }); await shows(W, th, 'effort', 'low'); }
+  talk.refuses = [refusal('unsupported')];
+  t3.picks(th.id, 'm1', { effort: 'high' });
+  await shows(W, th, 'effort', 'low');
+  t3.picks(th.id, 'm2', { effort: 'high' }); // of another agent: neither is taken
   await until(() => th.model === 'm1');
-  await shown('low');
-  await th.call('session/set_config_option', { sessionId: th.session, configId: 'effort', value: 'high' }); // T3 says it with the message
+  await shows(W, th, 'effort', 'low');
+  talk.refuses = [refusal('busy')];
+  t3.picks(th.id, 'm1', { effort: 'high' });
+  await sleep(20);
+  assert.deepEqual([talk.picks.effort, th.effort], ['low', 'high']);
+  talk.now(); // its turn is over
+  await until(() => talk.picks.effort === 'high');
+  assert.deepEqual([talk.given, W.bridge.roomIn(th.id).mem.picks], [[['effort', 'high'], ['effort', 'high']], { runs: null, mode: null, effort: 'high' }]);
+});
+
+test('the model, the mode and the effort go together: each side may change another one, and the effort is one the new model takes', async (t) => {
+  const { t3, W, begun } = await world(t);
+  const { talk, th } = await begun('a', choosing({ runs: 'small', mode: 'ask' }));
+  await shows(W, th, 'runs', 'small');
+  assert.deepEqual([th.mode, t3.chosen.length], ['ask', 1], 'said at once');
+  talk.picks.mode = 'plan';
+  t3.picks(th.id, 'm1', { runs: 'big', mode: 'ask', effort: 'high' });
+  await until(() => talk.picks.effort === 'high');
+  await shows(W, th, 'mode', 'plan');
+  assert.deepEqual([talk.given, talk.picks, [th.runs, th.effort]], [[['runs', 'big'], ['effort', 'high']], { runs: 'big', mode: 'plan', effort: 'high' }, ['big', 'high']]);
+});
+
+test('what is chosen with a message holds for it, also in a conversation that was put away', async (t) => {
+  const { W, t3, begun } = await world(t);
+  const { talk, th } = await begun('a', choosing({ runs: 'small' }));
+  await shows(W, th, 'runs', 'small');
+  await talk.park();
+  await until(() => th.settled);
+  t3.picks(th.id, 'm1', { runs: 'big', mode: 'plan' });
+  await sleep(20);
+  assert.deepEqual([talk.given, th.runs], [[], 'big'], 'it waits');
+  let at;
+  const say = talk.say.bind(talk);
+  talk.say = (words) => { at = { ...talk.picks }; return say(words); };
   await th.over(await th.say('with it'));
-  assert.deepEqual([given, talk.effort, W.bridge.roomIn(th.id).mem.effort], [['high', 'high'], 'high', 'high']);
+  assert.deepEqual(at, { runs: 'big', mode: 'plan' });
 });
 
 test('T3 that does not take a choice is asked again with the next change, and the log says it once', async (t) => {
   const { t3, W, begun } = await world(t);
-  const { talk, th } = await begun('a', { effort: 'low', efforts: ['low', 'high'] });
+  const { talk, th } = await begun('a', choosing({ effort: 'low' }));
   await until(() => th.effort === 'low');
   const { choose } = t3;
   t3.choose = async () => { throw new Error('no such command'); };
-  talk.effort = 'high';
+  talk.picks.effort = 'high';
   talk.now();
   await sleep(10);
   talk.now();
@@ -355,6 +394,37 @@ test('T3 that does not take a choice is asked again with the next change, and th
   t3.choose = choose;
   talk.now();
   await until(() => th.effort === 'high');
+});
+
+test('T3 hears how full the memory is, what it costs and what is left running, each once', async (t) => {
+  const { begun } = await world(t);
+  const { talk, th } = await begun('a', { usage: { used: 10, size: 100 } });
+  const two = await th.say('long work');
+  await until(() => th.usage?.used === 10, 'the context');
+  talk.usage = { used: 60, size: 100, cost: { amount: 0.2, currency: 'USD' } };
+  talk.tasks = ['npm run dev'];
+  const x = talk.all.at(-1);
+  talk.now();
+  talk.now();
+  await until(() => th.usage.used === 60, 'more of it');
+  talk.says(x, 'done', true);
+  await th.over(two);
+  await th.over(await th.say('and now'));
+  assert.deepEqual([th.usage.cost, two.updates.filter((u) => u.sessionUpdate === 'usage_update').length], [{ amount: 0.2, currency: 'USD' }, 1]);
+  assert.deepEqual(th.turns.map((y) => /running in the background: npm run dev/.test(texts(y))), [false, true, false]);
+  talk.usage = { used: 5, size: 100 }; // between two turns
+  talk.now();
+  await until(() => th.usage.used === 5, 'after the turn');
+});
+
+test('T3 has the commands of all the agents, and says whose one is when not every agent has it', async (t) => {
+  const { W, t3, side, begun } = await world(t);
+  side.commands = () => [{ agent: 'm1', name: 'clear', about: 'x' }, { agent: 'm1', name: 'compact', about: 'Shorten it' }, { agent: 'm2', name: 'compact', about: '' }, { agent: 'm2', name: 'plan', about: '' }];
+  await begun('a', {});
+  side.emit('commands');
+  await until(() => t3.commands, 'the commands');
+  assert.deepEqual(t3.commands, [{ name: 'compact', description: 'Shorten it' }, { name: 'plan', description: 'Two' }]);
+  assert.ok(W);
 });
 
 test('a name given on one side is that of the other, once', async (t) => {

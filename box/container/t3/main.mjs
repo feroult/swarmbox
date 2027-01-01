@@ -34,7 +34,7 @@ const bots = new BotsSide({ socketPath: path.join(run, 'bots', 'bots.sock'), nam
 const bridge = new Bridge({ sides: [box, bots], t3, file: path.join(dir, 'bridge.json'), log });
 bots.mine = bridge.memory.mine;
 bots.on('owns', () => bridge.save());
-box.efforts = bridge.memory.efforts;
+box.known = bridge.memory.known;
 box.on('learned', () => bridge.save());
 
 t3.clear();
