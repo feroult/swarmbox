@@ -132,7 +132,13 @@ const afterMergeRow = (current, onChange, desc = null) => choiceRow({
   items: [['none', t('worktrees.after_none')], ['verify', t('worktrees.after_verify')], ['verify_push', t('worktrees.after_verify_push')]],
 });
 
-const spinner = () => el('span', { class: 's-spin' });
+// The ring turns by the clock of the page: what it is in is drawn again each second of a push, and the new ring goes on from the angle of the old one.
+// It is set once the ring is in the page and before it is painted
+function spinner() {
+  const ring = el('span', { class: 's-spin' });
+  queueMicrotask(() => { for (const turn of ring.getAnimations?.({ subtree: true }) || []) turn.startTime = 0; });
+  return ring;
+}
 const loadingWindow = (icon, title, text) => makeWindow({ icon, title, body: [winCard(el('div', { class: 'win-row wt-loading', role: 'status' }, [spinner(), text]))] });
 
 // The tab comes to the front, with the keys in it

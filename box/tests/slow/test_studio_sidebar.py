@@ -707,9 +707,28 @@ class TheAgentList(AgentListCase):
             self.click(page, row)
             page.wait_for("!!%s && !%s.querySelector('.git-pop')" % (push, foot), 10, "its row opens the same window, in place of the panel")
             self.assertEqual(page.eval("%s.querySelector('.win-title').textContent" % window), title)
+            hook = os.path.join(repo, ".git", "hooks", "pre-push")
+            os.makedirs(os.path.dirname(hook), exist_ok=True)
+            with open(hook, "w") as f:
+                f.write("#!/bin/sh\nfor i in 1 2 3 4; do echo line $i; sleep 1; done\n")
+            os.chmod(hook, 0o755)
             self.click(page, push)
+            page.wait_for("!!document.querySelector('.wt-push .s-spin')", 10, "the ring of the push")
+            # how far the ring is from the clock of the page, in each frame: the same in all, though the ring is drawn again each second
+            got = page.eval("""new Promise((done) => {
+              const rings = new Set(), off = [], end = performance.now() + 2500;
+              const look = () => {
+                const ring = document.querySelector('.wt-push .s-spin');
+                const turn = ring && ring.getAnimations({ subtree: true })[0];
+                if (turn) { rings.add(ring); const ms = turn.effect.getComputedTiming().duration; off.push(Math.abs((turn.currentTime - document.timeline.currentTime) % ms)); }
+                if (performance.now() < end) requestAnimationFrame(look); else done([rings.size, off.length, Math.max(...off)]);
+              };
+              look();
+            })""")
+            self.assertTrue(got[0] > 1 and got[1] > 10 and got[2] < 1, "the ring does not start again: %s" % got)
             page.wait_for("!%s.querySelector('.git-badge')" % foot, 30, "pushed: nothing waits")
-            self.assertEqual(subprocess.check_output(["git", "-C", up, "log", "-1", "--format=%s", "main"], env=env, text=True).strip(), "two", "the commit is in the upstream")
+            sent = lambda: subprocess.check_output(["git", "-C", up, "log", "-1", "--format=%s", "main"], env=env, text=True).strip() == "two"  # noqa: E731
+            self.assertTrue(studio_support.wait_until(sent, 15), "the commit is in the upstream")
 
     def test_5_a_name_being_written_stays_while_another_agent_changes(self):
         page = self.open()
