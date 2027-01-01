@@ -843,6 +843,7 @@ class TheTideOnAPhone(AgentListCase):
         page.wait_for(opened, 5, "the drawer open")
         page.wait_for("document.getElementById('sessions-sheet').getAnimations().length === 0 && %s.getBoundingClientRect().left >= 0" % self.row("b1"), 5, "at rest")
         with self.step(page, "phone-held"):
+            self.assertEqual(page.eval("getComputedStyle(%s.querySelector('.agent-card-top-acts')).opacity" % self.row("a1")), "0", "no dots on the line of the open tab")
             finger("%s.querySelector('.agent-card-name')" % self.row("b1"), held=3)
             page.eval("new Promise((r) => setTimeout(r, 200))")
             self.assertTrue(page.eval("!!document.querySelector('.card-ctx-menu') && %s && %s.classList.contains('active')" % (opened, self.row("a1"))),

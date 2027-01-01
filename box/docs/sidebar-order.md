@@ -102,8 +102,16 @@ worktrees, each by the avatar and the name of its agent (by its branch when no a
 
 ## By state
 
-The menu beside the search (*Group: By project · By state*) can put the agents in three sections instead, each with the tile of its project before its avatar: *Waiting for you* (it asks, it is
-stuck, it failed, or its answer is not read), *Working* and *Quiet*. *Working* is by time, the one that began last on top, so an agent that waited for you and goes on is the first of it; in
+The menu beside the search (*Group: By project · By state*) can put the agents in three sections instead: *Waiting for you* (it asks, it is
+stuck, it failed, or its answer is not read), *Working* and *Quiet*. A line says what its section needs:
+
+- one that **waits** has a second line: what it asks, why it failed, since when it is stuck, or the first line of its new answer;
+- one at **work** has how long it is at it;
+- a **quiet** one is dimmed until the pointer or the focus is on it, with no `zZz` and no moon, and says what its worktree has to merge or commit. In the other sections that number comes with the
+  pointer; a conflict always shows.
+
+The tile of the project comes after the name, apart from the avatar; with the agents of one project only there is none.
+*Working* is by time, the one that began last on top, so an agent that waited for you and goes on is the first of it; in
 the other two the order is still the user's. Alt+1..9 follow the screen. A
 section closes with a press on its title (kept in the browser). An agent whose state changes while the mouse is on the list stays where it is
 until the mouse leaves.
@@ -114,7 +122,7 @@ The drawer is the same list: the same lines, tiles, sections and sleepers, with 
 its top and the Inbox in its foot. What a finger does:
 
 - a tap on a line opens its tab and closes the drawer; a tap on the tile opens the project's menu;
-- a line held for a moment (0.45 s) opens its menu, as its ⋯ does; the ⋯ stands at the end of the line of the open tab;
+- a line held for a moment (0.45 s) opens its menu; no line draws a ⋯ (a screen reader still finds the button, and a keyboard shows it);
 - the search keeps the lines whose name, project or branch has the words, in their projects, none asleep or collapsed.
 
 On a screen of 860 px or less, these menus come from the bottom of the page over a shade, with the name on top and no keyboard shortcuts.

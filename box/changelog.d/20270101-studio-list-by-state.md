@@ -1,0 +1,1 @@
+- Changed: in the list by state, an agent that waits for you has a second line with what it asks, why it failed or how its new answer begins. Quiet agents are dimmed, and the tile of the project comes after the name instead of beside the avatar; with one project only there is no tile.

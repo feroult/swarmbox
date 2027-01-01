@@ -1631,6 +1631,41 @@ console.log(JSON.stringify({ all, order, closed: secs(), top: dom.topbarTabsEl.q
         self.assertEqual(got["top"], got["order"])
         self.assertEqual(got["closed"][2], ["quiet", []], "a press on its title closes a section")
 
+    def test_by_state_a_line_says_what_its_section_needs_and_the_tile_comes_after_the_name(self):
+        got = run_studio(self, r"""
+const { noteWtStatus } = await import('./card-status.js');
+const at = (a, s, repo, msg = '') => ({ ...agent(a, a, ''), repo: { root: `/w/${repo}`, name: repo, branch: 'main' }, labels: { 'swarmbox.worktree': '/w/' + a, 'swarmbox.branch': 'sb/' + a },
+  status: { app: 'claude-code', state: s, msg }, status_ms: Date.now(), created_ms: Date.now() });
+state.layout = { groups: [], cards: {}, collapsed: [], folded: {}, accents: {}, icons: {}, prefs: { density: 'all', fold_after_min: 15, group_by: 'state' }, seen: {}, woke: {} };
+state.activeId = 'x';
+const all = (repo2) => [at('asks', 'blocked', 'shop', 'Drop the table?'), at('fails', 'error', 'shop'), at('mute', 'working', 'shop'), at('works', 'working', repo2), at('calm', 'idle', repo2), at('new', 'working', 'shop')];
+state.stuck = { mute: { since_ms: Date.now() - 5 * 60000 } };
+state.replies = { new: { text: 'All done.\nMore.' } };
+for (const a of ['asks', 'works', 'calm']) noteWtStatus(a, { base: 'main', ahead: 2, can_merge: true });
+noteWtStatus('new', { base: 'main', ahead: 1, can_merge: false });
+state.terminals = all('docs');
+tabs.renderTabs(true);
+state.terminals = state.terminals.map((t) => (t.address === 'new' ? { ...t, status: { ...t.status, state: 'idle' } } : t));
+tabs.renderTabs(true);
+const look = (place) => Object.fromEntries(['asks', 'fails', 'mute', 'new', 'works', 'calm'].map((a) => { const r = rows()[`${place}:${a}`], chip = r.querySelector('.work-chip');
+  return [a, [r.querySelector('.agent-card-says')?.textContent || '', chip && !chip.dataset.hover ? chip.textContent : '', r.querySelector('.agent-card-right').textContent.replace(/^\d+s$/, 'time')]]; }));
+const card = rows()['card:asks'].children.map((x) => x.className.split(' ')[0]);
+const out = { card, side: look('card'), sheet: look('sheet') };
+tick('asks', 'And the index?');
+tabs.renderTabs();
+out.told = rows()['card:asks'].querySelector('.agent-card-says').textContent;
+state.terminals = all('shop');
+tabs.renderTabs(true);
+out.one = [dom.sidebarAgentsEl, dom.sessionsSheetBodyEl].map((e) => e.querySelectorAll('.proj-tile').length);
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got["card"], ["pixel-stage", "agent-card-name", "agent-card-where", "work-chip", "proj-tile", "agent-card-right", "agent-card-top-acts", "agent-card-says"])
+        self.assertEqual(got["side"], {"asks": ["Drop the table?", "", ""], "fails": ["error", "", ""], "mute": ["No progress for 5 min", "", ""],
+                                       "new": ["All done.", "⚠1", ""], "works": ["", "", "time"], "calm": ["", "↑2", ""]})
+        self.assertEqual(got["sheet"], got["side"], "the drawer says the same")
+        self.assertEqual(got["told"], "And the index?", "what it asks is told in place")
+        self.assertEqual(got["one"], [0, 0], "with one project its tile says nothing")
+
     def test_in_pt_a_stuck_line_wears_the_short_ask_word_so_the_agent_name_is_not_cut(self):
         got = run_studio(self, r"""
 const { setLocale } = await import('./i18n.js');

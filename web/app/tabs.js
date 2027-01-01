@@ -677,7 +677,7 @@ initGitPanel({ tile: tileFace, phase, opening: () => setAttnOpen(false) });
 // What a tile shows in place of its letters under the pointer: it opens a menu
 const MENU_SIGN = '<svg viewBox="0 0 14 14" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="2.8" cy="7" r="1.35"/><circle cx="7" cy="7" r="1.35"/><circle cx="11.2" cy="7" r="1.35"/></svg>';
 
-// The tile of a project, on its line and, by state, before each of its agents: its color and its two letters (or the
+// The tile of a project, on its line and, by state, after the name of each of its agents: its color and its two letters (or the
 // drawing the user gave it). A press opens the project's menu, a drag moves the project; the rest of the row is the agent's
 function projectTile(grp, tileFor) {
   const b = document.createElement('button');
@@ -1046,7 +1046,7 @@ function tickElapsed(el, sinceMs) {
 
 // The state at the end of a line: only what asks for a look. At work, how long; a word when it needs the user or failed; a green dot for an answer
 // not read yet. A quiet agent has nothing: how long ago is in the words on hover
-function axisSignalEl(t, cs, { isUnseen = false } = {}) {
+function axisSignalEl(t, cs, { isUnseen = false, said = false } = {}) {
   if (cs.agent === 'stuck') return null; // rendered as clickable .stuck-badge button
   const wrap = document.createElement('span');
   wrap.className = 'agent-axis-a is-hide-hover';
@@ -1067,6 +1067,7 @@ function axisSignalEl(t, cs, { isUnseen = false } = {}) {
   }
 
   const word = { blocked: ['is-warn', 'tabs.attn_needs'], error: ['is-err', 'chrome.st_error'] }[cs.agent];
+  if (word && said) return wrap; // its second line says it (saysEl)
   if (word) {
     const lbl = document.createElement('span');
     lbl.className = `agent-axis-label ${word[0]}`;
@@ -1079,6 +1080,32 @@ function axisSignalEl(t, cs, { isUnseen = false } = {}) {
   }
   return wrap;
 }
+
+// By state, the second line of an agent that waits for the user: what it asks, why it failed, since when it is stuck (its badge, whose press
+// explains it) or the first line of its new answer. One whose state changed under the pointer keeps the line, so nothing moves there
+function saysEl(t, cs, { isUnseen = false, stuck = null } = {}) {
+  const el = document.createElement('div');
+  el.className = 'agent-card-says';
+  if (stuck) {
+    stuck.textContent = cs.stepText;
+    el.append(stuck);
+    return { el, tell() {} };
+  }
+  const word = { blocked: 'tabs.attn_needs', error: 'chrome.st_error' }[cs.agent];
+  if (word) el.dataset.tone = cs.agent;
+  const tell = (nt) => {
+    const reply = state.replies && state.replies[t.address];
+    const words = word ? tabLive(nt) || tr(word) : (reply && firstLine(reply.text)) || (isUnseen ? tr('tabs.attn_ready') : '');
+    el.textContent = words || '\u00a0';
+    el.title = words;
+  };
+  tell(t);
+  return { el, tell };
+}
+
+// workAtRest(cs, section) -> whether the line of an agent says what changed in its worktree with no pointer on it; by state (`section`), only a
+// quiet one does, and a conflict always
+const workAtRest = (cs, section) => changedWork(cs) && (!section || section === 'quiet' || cs.work.key === 'conflict');
 
 // Whether the Inbox's list is open, and what it lists (the last full render's): a redraw draws it again as it was
 let attnOpen = false;
@@ -1377,7 +1404,7 @@ function sectionEl(k, cards) {
   head.type = 'button';
   head.className = 'state-group-head';
   head.setAttribute('aria-expanded', closed ? 'false' : 'true');
-  head.innerHTML = `${CHEVRON_SVG}<span></span><small></small>`;
+  head.innerHTML = '<span></span><small></small>';
   head.querySelector('span').textContent = tr(`tabs.section_${k}`);
   head.querySelector('small').textContent = String(cards.length);
   head.addEventListener('click', () => { closeCardMenu(); closeSection(k, !closed); });
@@ -1546,8 +1573,6 @@ export function drawerOpening() {
   drawerBefore = null;
   slideFrom(dom.sessionsSheetBodyEl, before, { delay: DRAWER_SLIDE_MS, duration: 420 });
 }
-
-const CHEVRON_SVG = '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>';
 
 // axisOf(t): the agent axis of a tab, as the cards draw it (also what the unseen tracker follows)
 function axisOf(t) {
@@ -1757,8 +1782,9 @@ function lineFace(kind) {
   return face;
 }
 
-// buildMobileSessionRow(t, { grp, level, tideAt }) -> the line of a tab: an agent of the project `grp`, or a shell without one
-export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 0 } = {}) {
+// buildMobileSessionRow(t, { grp, level, tideAt, section, tile }) -> the line of a tab: an agent of the project `grp`, or a shell without one. `section`:
+// the one it is in, by state; `tile`: with the tile of its project
+export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 0, section = '', tile = false } = {}) {
   const tState = tabState(t);
   const { title: label } = tabTitleParts(t);
   const { row, nm, right, acts } = drawerLine(t.address, label, `${t.address === (state.activeId || (comingShown() || {}).address) ? ' active' : ''}${state.leavingSoon.has(t.address) ? ' is-leaving' : ''}`);
@@ -1791,34 +1817,37 @@ export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 
     if (foldOverride(t) === false) row.dataset.awake = '1';
     if (level === 'doze') row.classList.add('is-folded');
     const place = placeOfAgent(t);
-    if (groupBy() === 'state') row.append(projectTile(grp, `sheet:${t.address}`));
     const face = lineFace(kind);
     if (cs.agent === 'working') atWorkOn(face, nm.querySelector('.agent-card-name-text'), kind);
     row.append(face, nm, whereEl(place));
-    if (changedWork(cs)) row.appendChild(workChip(cs, true, true));
+    if (workAtRest(cs, section)) row.appendChild(workChip(cs, true, true));
+    if (tile) row.append(projectTile(grp, `sheet:${t.address}`));
     const stuck = stuckBadge(t);
+    const says = section === 'needs' ? saysEl(t, cs, { isUnseen, stuck }) : null;
     if (stuck) {
       const min = Math.max(1, Math.floor((Date.now() - (cs.silentSince || Date.now())) / 60000));
-      stuck.textContent = `◷ ${min}m`;
+      if (!says) { stuck.textContent = `◷ ${min}m`; right.appendChild(stuck); }
       stuck.setAttribute('aria-label', `${tr('tabs.stuck_badge')} ${min}m`);
-      right.appendChild(stuck);
       const ask = stuckAskButton(t, label, cs.silentSince, { short: true });
       ask.dataset.place = 'sheet';
       row.appendChild(ask);
     } else if (waiting) right.appendChild(waitEl(stackLoad, ctxSess));
     else {
-      const sign = level === 'doze' && !isFolded(t) ? zzzEl() : axisSignalEl(t, cs, { isUnseen });
-      const left = fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
+      const quiet = section === 'quiet'; // all of them are dimmed there: no sign of the tide
+      const sign = level === 'doze' && !isFolded(t) && !quiet ? zzzEl() : axisSignalEl(t, cs, { isUnseen, said: Boolean(says) });
+      const left = quiet ? null : fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
       if (left !== null) sign.prepend(fuseEl(t, left));
       right.appendChild(sign);
     }
     fadeNew('wait-sheet', t.address, waiting, [right.lastElementChild], { first: false });
     fadeName('sheet', t, label, nm.querySelector('.agent-card-name-text'), row.querySelector('.agent-card-where'));
     row.append(right, acts);
+    if (says) { row.append(says.el); row.dataset.says = '1'; }
     if (stuck) wireStuckBadge(stuck, t, row, row, 'sheet');
     const pct = right.querySelector('.agent-elapsed-pct');
     onStatusTick(t, (nt) => {
       row.setAttribute('aria-label', `${grp.name}: ${cardSentence(label, agentLabel(kind), waiting || t.coming ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs)}${place ? `, ${place.words}` : ''}`);
+      if (says) says.tell(nt);
       if (pct && nt.status && typeof nt.status.progress === 'number') pct.textContent = `${nt.status.progress}%`;
     });
   } else {
@@ -1908,7 +1937,7 @@ export function renderMobileSessions(repoGroups, shellTerms, parked, { tideAt = 
       const level = find ? 'card' : tide === 'dock' && (byState || density() !== 'focus') ? 'doze' : tide;
       if (level !== 'card' && !isFolded(t)) g.asleep += 1;
       if (level === 'dock') { g.docked.push(t); continue; }
-      const line = buildMobileSessionRow(t, { grp, level, tideAt });
+      const line = buildMobileSessionRow(t, { grp, level, tideAt, section: byState ? sectionBefore.get(t.address) : '', tile: byState && repoGroups.length > 1 });
       lines.set(t.address, line);
       g.cards.push(line);
     }
@@ -2254,6 +2283,7 @@ export function renderTabs(force = false) {
     sectionBefore = new Map(agents.map((t) => [t.address, sectionNow(t)]));
     sinceBefore = since;
   }
+  const manyProjects = byState && new Set(ordered.filter((t) => tabAgentKind(t)).map((t) => terminalRepoGroupInfo(t).key)).size > 1; // with one, its tile says nothing
   const place = (t) => (byState && sectionBefore.has(t.address) ? SECTIONS.indexOf(sectionBefore.get(t.address)) : SECTIONS.length);
   const shown = byState ? ordered.slice().sort((a, b) => place(a) - place(b) || (atWork.get(a.address) || 0) - (atWork.get(b.address) || 0)) : ordered;
   state.visualOrder = shown.filter((t) => !t.coming).map((t) => t.address);
@@ -2327,9 +2357,11 @@ export function renderTabs(force = false) {
         attnInfo.set(t.address, { name: label, repo: gInfo.name, t, kind: agentKind, accent: grp.accent });
       }
 
-      // One line: its agent, small, its name and its state at the end (by state, the tile of its project first). On hover the buttons take the
+      // One line: its agent, small, its name and its state at the end (by state, the tile of its project after the name, and a second
+      // line for one that waits). On hover the buttons take the
       // place of the state
-      const tile = byState ? projectTile(grp, t.address) : null;
+      const section = byState ? sectionBefore.get(t.address) : '';
+      const tile = manyProjects ? projectTile(grp, t.address) : null;
       const stage = document.createElement('div');
       stage.className = 'pixel-stage';
       stage.setAttribute('aria-hidden', 'true');
@@ -2403,15 +2435,16 @@ export function renderTabs(force = false) {
       if (!t.coming) cTopActs.append(cMore, cClose); // there is nothing to act on yet
 
       const cStuck = stuckBadge(t);
+      const says = section === 'needs' ? saysEl(t, cs, { isUnseen, stuck: cStuck }) : null;
       if (cStuck) {
         const stuckMin = Math.max(1, Math.floor((Date.now() - (cs.silentSince || Date.now())) / 60000));
-        cStuck.textContent = `◷ ${stuckMin}m`;
+        if (!says) { cStuck.textContent = `◷ ${stuckMin}m`; cRight.appendChild(cStuck); }
         cStuck.setAttribute('aria-label', `${tr('tabs.stuck_badge')} ${stuckMin}m`);
-        cRight.appendChild(cStuck);
       }
-      const axisEl = tide === 'doze' && !isFolded(t) ? zzzEl() : axisSignalEl(t, cs, { isUnseen });
+      const quiet = section === 'quiet'; // all of them are dimmed there: no sign of the tide
+      const axisEl = tide === 'doze' && !isFolded(t) && !quiet ? zzzEl() : axisSignalEl(t, cs, { isUnseen, said: Boolean(says) });
       if (axisEl) axisEl.classList.add('is-hide-hover');
-      const left = fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
+      const left = quiet ? null : fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
       if (left !== null && axisEl) axisEl.prepend(fuseEl(t, left));
 
       // while its launcher waits (its environment, the project's first context), those words are in the place of the state
@@ -2428,7 +2461,7 @@ export function renderTabs(force = false) {
         if (cs.work.key === 'merged') placeWords = [placeWords, cs.workTitle].filter(Boolean).join('\n');
         else {
           cWork = workChip(cs, true, true);
-          if (!changedWork(cs)) cWork.dataset.hover = '1';
+          if (!workAtRest(cs, section)) cWork.dataset.hover = '1';
         }
       }
       const cActs = document.createElement('span');
@@ -2442,11 +2475,12 @@ export function renderTabs(force = false) {
         ask.dataset.place = 'card';
         cActs.appendChild(ask);
       }
-      if (tile) card.append(tile);
       card.append(stage, cName, whereEl(place));
       if (cWork) card.appendChild(cWork);
+      if (tile) card.append(tile);
       if (cActs.children.length) card.appendChild(cActs);
       card.append(cRight, cTopActs);
+      if (says) { card.append(says.el); card.dataset.says = '1'; }
       if (cStuck) wireStuckBadge(cStuck, t, card, card, 'card');
 
       let waitBar = null;
@@ -2483,6 +2517,7 @@ export function renderTabs(force = false) {
         const since = ['idle', 'done', 'blocked', 'error'].includes(cs.agent) && (t.status_ms || t.created_ms);
         card.title = [sentence, now, since ? `${cs.agentTitle} · ${ago(since)}` : cs.agentTitle, summaryText, placeWords, tabHint].filter(Boolean).join('\n');
         card.setAttribute('aria-label', place ? `${sentence}, ${place.words}` : sentence);
+        if (says) says.tell(nt);
         const pct = nt.status && nt.status.progress;
         if (typeof pct === 'number') {
           if (pctEl) pctEl.textContent = `${pct}%`;
