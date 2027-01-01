@@ -320,6 +320,26 @@ await import('../sysoplive.js');
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class SysopLabels(unittest.TestCase):
+    def test_the_context_card_of_a_session_follows_its_repository_and_its_mark_goes_when_one_is_written(self):
+        out = run_node(self, """
+        const C = await import('./sysop-context.js');
+        const repo = (st, at) => ({ key: 'k', repo: 'calc', top: '/w/calc', base: at ? 'abcdef0' : '', at, state: st, call: { phase: st === 'writing' ? 'started' : 'made', ts: now, reason: 'new' } });
+        const s = { tab: 'c1', agent: 'claude', key: 'k', repo: 'calc', commit: 'abcdef0', context: false, at: now };
+        state.agentReg.byName.set('claude', 'claude');
+        state.terminals = [{ address: 'c1', agent: 'claude' }];
+        const look = (r, x = s) => { C.syncContext({ context: { on: true, repos: [r], sessions: { c1: x } } }); return [C.ctxNeedsMark(x), body.querySelector('.win-sub') ? body.querySelector('.win-sub').textContent : '']; };
+        const out = [];
+        look(repo('writing', 0));
+        C.openSessionContextPopover('c1');
+        out.push(look(repo('writing', 0)), look(repo('ready', now)), [C.ctxNeedsMark({ ...s, off: true }), C.ctxSessionWhy({ ...s, waiting: true })]);
+        console.log(JSON.stringify(out));
+        """, dom_extra="""
+        for (const id of ['studio-popover-backdrop', 'studio-popover']) { const d = new El0('div'); d.id = id; (id === 'studio-popover' ? body.querySelector('#studio-popover-backdrop') : body).appendChild(d); }
+        """)
+        self.assertEqual(out, [[True, "Started without context: Sysop is writing it; the next session in calc gets it."],
+                               [False, "Started without context. The one of calc is written now: the next sessions start with it."],
+                               [False, "It waits for the first context of calc (about 10 s), then it starts."]])
+
     def test_every_tool_has_words_in_both_languages(self):
         calls = [("box_state", {}), ("box_state", {"section": "system"}), ("read_tab", {"tab": "t1"}), ("read_file", {"path": "/var/log/x"}),
                  ("read_agent_activity", {"tab": "t1"}), ("box_info", {})]

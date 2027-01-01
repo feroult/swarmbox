@@ -87,6 +87,7 @@ import { createDocTitle } from './app/doc-title.js';
 import {
   getLastCtxTabsKey,
   ctxSessionFor,
+  ctxNeedsMark,
   ctxRepoForGroup,
   makeNewAgentCtxRow,
   ctxSessionWhy,
@@ -860,6 +861,7 @@ registerActions({
   connectEvents,
   probeConnection,
   connectPty,
+  ctxNeedsMark,
   ctxRepoForGroup,
   ctxSessionFor,
   ctxSessionWhy,

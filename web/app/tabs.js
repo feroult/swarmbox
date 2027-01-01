@@ -2319,7 +2319,7 @@ export function renderTabs(force = false) {
       const cActs = document.createElement('span');
       cActs.className = 'agent-card-acts';
       // the head of the project tells of its context: a card only when its agent waits for it, or began without it
-      if (ctxSess && (ctxSess.waiting || (!ctxSess.context && !ctxSess.off)) && typeof actions.makeCtxChip === 'function') {
+      if (ctxSess && typeof actions.ctxNeedsMark === 'function' && actions.ctxNeedsMark(ctxSess) && typeof actions.makeCtxChip === 'function') {
         cActs.appendChild(actions.makeCtxChip(t, ctxSess, true));
       }
       if (cs.agent === 'stuck') {
