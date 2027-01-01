@@ -32,6 +32,7 @@ REAL = os.environ.get("SWARMBOX_TEST_REAL") == "1"
 MISSING = studio_support.missing()
 DESK = (1280, 900, False)
 KEYS = {"j": ("KeyJ", 74), "w": ("KeyW", 87), "1": ("Digit1", 49), "z": ("KeyZ", 90), "ArrowLeft": ("ArrowLeft", 37), "ArrowRight": ("ArrowRight", 39)}
+CHOICES = {"fold_after_min": 15, "density": "tide", "group_by": "project"}   # those of a new box
 GROUPS = "[...document.querySelectorAll('#sidebar-agents > .repo-group')].map((g) => g.dataset.groupName)"
 
 
@@ -90,6 +91,13 @@ class AgentListCase(unittest.TestCase):
 
     def setUp(self):
         self.pages = []
+        self.addCleanup(self.as_it_was)   # once the pages are closed
+
+    def as_it_was(self):
+        """The list's own choices for the next test, also when this one stopped halfway: one failure is one failure."""
+        kept = self.stack.layout()
+        if kept and (kept["prefs"] != CHOICES or kept["collapsed"]):
+            self.stack.choose(collapsed=[], **CHOICES)
 
     def open(self):
         page = self.stack.browser.new_page(*DESK)
@@ -156,7 +164,7 @@ class AgentListCase(unittest.TestCase):
         try:
             yield
         except (AssertionError, studio_support.StackError) as e:
-            folder = os.environ.get("SWARMBOX_TEST_SHOTS") or tempfile.mkdtemp(prefix="swarmbox-test-studio-shots-")
+            folder = os.environ.get("SWARMBOX_TEST_SHOTS") or os.environ.get("SWARMBOX_TEST_FAILED_SHOTS") or tempfile.mkdtemp(prefix="swarmbox-test-studio-shots-")
             shot = os.path.join(folder, "%s-%s.png" % (self.id().rsplit(".", 1)[-1], name))
             try:
                 page.screenshot(shot)
@@ -218,7 +226,7 @@ class TheAgentList(AgentListCase):
             self.press(page, "ArrowUp", "alt")
             page.wait_for("%s.querySelector('.agent-card') === %s" % (self.group("gamma"), self.card("g2")), 5, "g2 first in gamma")
             g2 = self.card_key("g2")
-            self.assertTrue(studio_support.wait_until(lambda: any(v[:1] == [g2] for v in self.stack.layout()["cards"].values()), 5),
+            self.assertTrue(studio_support.wait_until(lambda: any(v[:1] == [g2] for v in self.stack.layout()["cards"].values()), studio_support.PATIENCE_S),
                             "the server has the move")
         with self.step(page, "reload-keeps"):
             self.load(page)
@@ -301,12 +309,12 @@ class TheAgentList(AgentListCase):
             page.wait_for("%s === 2" % gamma_dock, 5, "Focus: gamma's quiet agents in its dock")
             self.assertTrue(page.eval("!!%s" % self.card("b1")), "the open tab stays a card")
             self.assertTrue(page.eval("!!document.querySelector('.tide-wake-all')"), "sleepers in two repositories: wake all")
-            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["density"] == "focus", 5),
+            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["density"] == "focus", studio_support.PATIENCE_S),
                             "kept by the server")
             show("data-density=all")
             page.wait_for("%s === 0" % asleep, 5, "All: every card whole")
             show("data-density=tide")
-            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["density"] == "tide", 5))
+            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["density"] == "tide", studio_support.PATIENCE_S))
         with self.step(page, "nothing-changes-under-the-pointer"):
             self.stack.choose(fold_after_min=5)
             page.wait_for("import('/app/state.js').then((m) => m.state.layout.prefs.fold_after_min === 5)", 5, "the page has the new minutes")
@@ -370,7 +378,7 @@ class TheAgentList(AgentListCase):
             sections = "[...document.querySelectorAll('#sidebar-agents .state-group')].map((g) => [g.dataset.section, g.querySelectorAll('.agent-card').length])"
             show("data-group-by=state")
             page.wait_for("JSON.stringify(%s) === '[[\"quiet\",4]]'" % sections, 5, "every agent is quiet")
-            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["group_by"] == "state", 5), "kept by the server")
+            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["group_by"] == "state", studio_support.PATIENCE_S), "kept by the server")
             x, y = self.center(page, "%s.querySelector('.agent-card-name')" % self.card("b1"))
             self.mouse(page, "mouseMoved", x, y, 0)
             self.state(self.tabs["g2"], "blocked")
@@ -411,7 +419,7 @@ class TheAgentList(AgentListCase):
             x, y = self.center(page, self.card("g1"))
             self.mouse(page, "mouseMoved", x, y, 0)
             at = page.eval("Date.now()")
-            self.assertTrue(studio_support.wait_until(lambda: seen() >= at, 5), "read for a moment: g1 is seen now, on the server")
+            self.assertTrue(studio_support.wait_until(lambda: seen() >= at, studio_support.PATIENCE_S), "read for a moment: g1 is seen now, on the server")
             page.wait_for("%s.querySelector('.tide-moon').dataset.left === '100'" % self.card("g1"), 5,
                           "its fuse full again")
             self.away(page)
@@ -467,7 +475,7 @@ class TheAgentList(AgentListCase):
             with open(os.path.join(tabs_dir, "%s.session.json" % self.tabs["b1"]), "w") as f:
                 json.dump({"transcript_path": transcript}, f)
             self.state(self.tabs["b1"], "working")
-            self.assertTrue(studio_support.wait_until(lambda: self.status_of("b1") == "working", 10), "b1 works")
+            self.assertTrue(studio_support.wait_until(lambda: self.status_of("b1") == "working", studio_support.PATIENCE_S), "b1 works")
             page.wait_for("%s.dataset.axis === 'working'" % self.card("b1"), 10, "b1's card works")
             card_h = "%s.getBoundingClientRect().height" % self.card("b1")
             working_h = page.eval(card_h)
@@ -510,7 +518,7 @@ class TheAgentList(AgentListCase):
                       % js("Move to the top"))
             page.wait_for("%s[0] === %s" % (rows, js(last)), 5, "the repository on top")
             self.assertTrue(studio_support.wait_until(
-                lambda: self.stack.layout()["groups"][0].endswith("/" + last), 5), "kept by the server")
+                lambda: self.stack.layout()["groups"][0].endswith("/" + last), studio_support.PATIENCE_S), "kept by the server")
 
     def test_6_a_terminal_that_opens_leaves_the_keys_in_the_list(self):
         page = self.stack.browser.new_page(*DESK)
@@ -670,7 +678,7 @@ class TheAgentList(AgentListCase):
             new = page.eval("%s.map((r) => r.dataset.rowFor).find((a) => !%s.includes(a))" % (rows, js(list(self.tabs.values()))))
             self.assertEqual(page.eval("%s.querySelector('.agent-card-right').textContent" % self.row_of(new)), moved["words"], "the same words as while it was coming")
             page.eval("%s.querySelector('.agent-card-close').click()" % self.row_of(new))
-            self.assertTrue(studio_support.wait_until(lambda: len(self.stack.screens()) == was, 15), "the box closed both")
+            self.assertTrue(studio_support.wait_until(lambda: len(self.stack.screens()) == was, studio_support.PATIENCE_S), "the box closed both")
 
     def test_9_the_git_of_every_project_is_in_the_foot(self):
         repo, env = self.repos["alpha"], self.stack.env
@@ -739,7 +747,7 @@ class TheAgentList(AgentListCase):
             self.assertTrue(got[0] > 1 and got[2] < 1, "the ring does not start again: %s" % got)
             page.wait_for("!%s.querySelector('.git-badge')" % foot, 30, "pushed: nothing waits")
             sent = lambda: subprocess.check_output(["git", "-C", up, "log", "-1", "--format=%s", "main"], env=env, text=True).strip() == "two"  # noqa: E731
-            self.assertTrue(studio_support.wait_until(sent, 15), "the commit is in the upstream")
+            self.assertTrue(studio_support.wait_until(sent, studio_support.PATIENCE_S), "the commit is in the upstream")
 
     def test_5_a_name_being_written_stays_while_another_agent_changes(self):
         page = self.open()

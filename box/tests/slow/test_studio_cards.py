@@ -103,7 +103,7 @@ class TheAgentCard(unittest.TestCase):
         try:
             yield
         except (AssertionError, studio_support.StackError) as e:
-            folder = os.environ.get("SWARMBOX_TEST_SHOTS") or tempfile.mkdtemp(prefix="swarmbox-test-studio-shots-")
+            folder = os.environ.get("SWARMBOX_TEST_SHOTS") or os.environ.get("SWARMBOX_TEST_FAILED_SHOTS") or tempfile.mkdtemp(prefix="swarmbox-test-studio-shots-")
             shot = os.path.join(folder, "%s-%s.png" % (self.id().rsplit(".", 1)[-1], name))
             try:
                 page.screenshot(shot)

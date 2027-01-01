@@ -666,15 +666,15 @@ export function focusTerminalIfDesktop({ user = false } = {}) {
   if (view) view.focus(); else if (sess) sess.term.focus();
 }
 
-// The row of the agent list (an agent, or the line of a collapsed project) that has the keys, or 'foot' (git and the Inbox, under it: Esc is for
+// The row of the sidebar's lists (an agent, a shell, or the line of a collapsed project) that has the keys, or 'foot' (git and the Inbox, under it: Esc is for
 // their panel); '' when they are elsewhere
 function listRow() {
   const el = document.activeElement;
   if (el && el.closest && el.closest('#sidebar-inbox')) return 'foot';
-  return el && el.matches && el.matches('#sidebar-agents :is(.agent-card, .repo-group-fold)') ? el.dataset.rowFor || el.dataset.groupFold || '' : '';
+  return el && el.matches && el.matches('#sidebar-agents :is(.agent-card, .repo-group-fold), #sidebar-tabs .tab-item') ? el.dataset.rowFor || el.dataset.groupFold || '' : '';
 }
 
-// A terminal that has just opened takes the keys, unless the user went to the agent list or its foot meanwhile. sess.openedFrom: the row they opened
+// A terminal that has just opened takes the keys, unless the user went to a list of the sidebar or its foot meanwhile. sess.openedFrom: the row they opened
 // it from (Alt+2 with the focus on a row), which lets go of them
 function focusOpened(sess) {
   const row = listRow();
@@ -1516,6 +1516,15 @@ export function createTabSession(address) {
   term.onRender(() => { touchOffsetOnRender(sess); if (!isTouchActive()) onScrollMaybe(); if (state.activeId === sess.address) scheduleKbShift(); });
   term.onResize(() => clearTouchOffset(sess));
   const vp = paneEl.querySelector('.xterm-viewport');
+  // `clear` makes the scrollback shorter and Chromium moves the scrollbar for it, which it tells a frame later. What was written meanwhile
+  // has made the scrollback long again, and xterm takes the old place for the person's: it stayed at the top and followed no more. A
+  // place at the very end, while the terminal follows, is not somebody who scrolled back.
+  let followed = false;
+  paneEl.addEventListener('scroll', (e) => {
+    const buf = term.buffer.active;
+    followed = e.target === vp && buf.viewportY === buf.baseY && vp.scrollTop + vp.clientHeight >= vp.scrollHeight - 2;
+  }, { passive: true, capture: true });
+  if (vp) vp.addEventListener('scroll', () => { if (followed && term.buffer.active.viewportY < term.buffer.active.baseY) term.scrollToBottom(); }, { passive: true });
   if (vp) vp.addEventListener('scroll', () => { if (!isTouchActive()) { onScrollMaybe(); syncScrollbar(); } }, { passive: true });
 
   state.tabSessions.set(address, sess);

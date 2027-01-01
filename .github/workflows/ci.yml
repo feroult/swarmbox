@@ -190,10 +190,18 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          mkdir -p "$RUNNER_TEMP/shots"
           podman run --rm --network none --userns=keep-id:uid=1000,gid=1000 --entrypoint bash -v "$PWD/..:/src:ro" \
-            -e SWARMBOX_TEST_REAL=1 -e PYTHONDONTWRITEBYTECODE=1 "$SWARMBOX_IMAGE_TAG" \
+            -v "$RUNNER_TEMP/shots:/shots" -e SWARMBOX_TEST_FAILED_SHOTS=/shots -e SWARMBOX_TEST_REAL=1 -e PYTHONDONTWRITEBYTECODE=1 "$SWARMBOX_IMAGE_TAG" \
             -c 'cp -r /src /tmp/repo && cd /tmp/repo/box && exec sh tests/run.sh slow --github' 2>&1 | tee slow.out
           if grep -E '^ran nothing: test_([a-z_]*browser[a-z_]*|studio_[a-z_]*)\.py' slow.out; then echo "a browser file ran no test"; exit 1; fi
+      - name: Keep the pictures of what failed
+        if: failure()
+        uses: actions/upload-artifact@v4.6.0
+        with:
+          name: browser-failures
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
       - name: Remove the image
         if: always()
         run: podman rmi "$SWARMBOX_IMAGE_TAG" || true

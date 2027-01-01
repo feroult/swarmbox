@@ -182,3 +182,23 @@ test('a change of another page heard while this one saves is read once it has sa
   await settled();
   assert.deepEqual([p.layout.get().prefs.density, p.layout.get().prefs.fold_after_min], ['focus', 60]);
 });
+
+test('an answer older than what this page wrote meanwhile does not take the move back', async () => {
+  const b = box();
+  let go = null;
+  const p = b.page({ read: async () => {
+    const was = { revision: b.revision, value: structuredClone(b.value) };
+    if (go) await new Promise((r) => { go = r; });
+    return was;
+  } });
+  await p.load();
+  p.sync([a1]);
+  await settled();
+  go = () => {};
+  const reading = p.heard(); // the other page's word, say: the read is on its way
+  await new Promise((r) => setImmediate(r));
+  assert.equal(await p.patch({ prefs: { density: 'focus' } }), true);
+  go();
+  await reading;
+  assert.equal(p.layout.get().prefs.density, 'focus');
+});

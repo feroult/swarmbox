@@ -246,7 +246,9 @@ export function createKeeper({ read, write, changed = () => {}, layout = createL
   let timer = null;
 
   async function load() {
+    const had = revision;
     const o = await read();
+    if (had !== null && revision !== had && o.revision < revision) return; // read before what this page wrote meanwhile: that one is newer
     revision = o.revision;
     kept = o.value;
     layout.load(kept);

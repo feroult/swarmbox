@@ -427,8 +427,10 @@ function connectEvents({ background = false } = {}) {
   let begun = false;
   ws.onmessage = (msg) => {
     if (state.eventsWs !== ws) return;
-    noteBoxHeard();
-    connProbe.heard();   // any message: the box answers (app/conn-probe.js)
+    if (msg.type !== 'picture') { // the page makes its pictures itself, of a move of the person too: one says nothing of the box
+      noteBoxHeard();
+      connProbe.heard();   // any message of the box: it answers (app/conn-probe.js)
+    }
     if (msg.type === 'beat') return;
     if (msg.type === 'live') { onSysopEvents(msg); return; }
     if (msg.type === 'open_url') { onOpenUrlEvent(msg.url); return; }

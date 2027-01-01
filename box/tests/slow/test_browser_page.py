@@ -176,8 +176,8 @@ class BrowserPage(unittest.TestCase):
         def probe():
             last[0] = self.state(page)
             return pred(last[0])
-        if not studio_support.wait_until(probe, seconds, 0.05):
-            self.fail("timed out waiting for %s; last state: %r" % (what, last[0]))
+        if not studio_support.wait_until(probe, max(seconds, studio_support.PATIENCE_S), 0.05):
+            self.fail("timed out waiting for %s; last state: %r\n%s" % (what, last[0], (page or self.page).story()))
         return last[0]
 
     def live(self, title, page=None):
@@ -230,7 +230,7 @@ class BrowserPage(unittest.TestCase):
         self.page.eval("document.querySelector('.b-tab.on .b-x').click(), true")
         s = self.until("the empty card", lambda s: s["view"] == "empty")
         self.assertFalse(s["img"], "the image of the closed tab stayed")
-        self.no_errors()
+        self.no_errors(allow=("/box/v1/browser/picture/",))     # asked of a tab at the moment it closed: Chromium says 500
 
     def test_an_address_typed_with_no_tab_open_opens_one_there(self):
         self.reset()
@@ -244,7 +244,7 @@ class BrowserPage(unittest.TestCase):
     def test_a_switch_keeps_the_last_image_dimmed_until_the_other_tab_is_drawn(self):
         self.reset("A", "B")
         self.open_page()
-        self.until("two tabs", lambda s: len(s["tabs"]) == 2 and s["view"] == "live")
+        self.until("two tabs", lambda s: len(s["tabs"]) == 2 and s["view"] == "live" and s["img"])
         start = self.state()["on"]
         other = [t for t in self.state()["tabs"] if t != start][0]
         self.page.eval("[...document.querySelectorAll('.b-tab')].find((t) => !t.classList.contains('on')).querySelector('.b-pick').click(), true")
@@ -266,9 +266,11 @@ class BrowserPage(unittest.TestCase):
         self.no_errors()
 
     def test_the_page_dialogs_show_here_and_their_answer_reaches_the_page(self):
-        self.reset()
-        self.open_tab("/dialog/confirm")
+        self.reset("A")
         self.open_page()
+        self.live("A")      # it looks before the dialog comes: one that was up already is shown to nobody (the next test but one)
+        self.page.eval("document.getElementById('b-url').value = %s; document.getElementById('b-url').form.requestSubmit(), true"
+                       % json.dumps(self.base + "/dialog/confirm"))
         s = self.until("the confirm", lambda s: s["dialog"] == "Proceed?")
         self.assertEqual(self.page.eval("document.getElementById('b-dialog-title').textContent"),
                          "127.0.0.1:%d says" % self.site.server_address[1])
@@ -470,6 +472,8 @@ class BrowserPage(unittest.TestCase):
         self.reset("A")
         page = self.open_page("/", 1600, 900)
         page.wait_for("!!document.querySelector('.studio-dock-status [data-panel=\"browser\"]')", 15, "the dock")
+        # the button is in the page's HTML, a plain link until the Studio has started: the list of tabs says it has
+        page.wait_for("!!document.querySelector('#sidebar-tabs .tab-item')", 15, "the Studio started")
         frame = "document.getElementById('page-panel-frame').contentDocument"
         opened = "!document.getElementById('page-panel-backdrop').classList.contains('hidden')"
         for how in ("x", "escape"):

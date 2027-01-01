@@ -1,0 +1,5 @@
+- Fixed: in the Web Studio, a terminal that was cleared while new lines came could jump to the top and stay there, with "Jump to live" on it, though nobody had scrolled.
+- Fixed: with the box away, the page took a drawing of its own for a word of the box, and sent a change at once instead of holding it on the connection card.
+- Fixed: a choice in the list of agents (a project opened, the density) could go back for a moment when the page was reading the list as it was made.
+- Fixed: a terminal that finished opening took the keys from the list of shells.
+- Fixed: in the Browser panel, a page held by a dialog could show as live with no image, instead of the card that offers to reload it.
