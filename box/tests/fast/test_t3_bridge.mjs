@@ -526,6 +526,41 @@ test('a thread moved in T3 is put back where its agent works; one whose folder i
   await until(() => a.th.place, 'made again');
 });
 
+test('a worktree that was removed and nobody told: its threads go to their project, also one whose conversation is over', async (t) => {
+  const { side, begun } = await world(t, () => {}, { look: 25 });
+  side.reopen = () => {};
+  const dir = `${tempDir(t)}/wt`;
+  fs.mkdirSync(dir);
+  const place = { folder: dir, branch: 'x', base: 'main' };
+  const [a, b] = [await begun('a', { place, folder: dir }), await begun('b', { place, folder: dir })];
+  await until(() => a.th.place && b.th.place, 'both in the worktree');
+  b.talk.gone = true;
+  b.talk.now();
+  await sleep(60);
+  assert.equal(b.th.place.folder, dir);
+  fs.rmdirSync(dir);
+  a.talk.place = null;
+  await until(() => !a.th.place, 'its project');
+  await until(() => !b.th.place, 'the project of the one that is over');
+});
+
+test('a late word of a session that was closed does not close the one that is open again', async (t) => {
+  const { side, begun } = await world(t);
+  side.reopen = () => {};
+  const { talk: old, th } = await begun('a');
+  old.gone = true;
+  old.now();
+  await until(() => th.left === 'archived', 'the archive');
+  const talk = side.talk('a');
+  talk.add('again');
+  await until(() => !th.left, 'the thread back');
+  old.now(); // a timer of its last message
+  await sleep(60);
+  assert.equal(th.left || null, null);
+  await th.over(await th.say('two'));
+  assert.deepEqual([th.reply, talk.said], ['re: two', ['two']]);
+});
+
 test('where others work the person says where the new agent does; who gives up opens nothing', async (t) => {
   const { side, begin } = await world(t);
   side.others = [{ agent: 'm2' }, { agent: 'm2' }];

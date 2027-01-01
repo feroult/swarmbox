@@ -115,8 +115,13 @@ class Service(unittest.TestCase):
         os.rename(self.t3 + ".away", self.t3)
         p = self.start(["bash", self.cmd, "run"])
         self.wait(lambda: self.servers())
+        runs = os.path.join(self.run_dir, "t3", "program")  # what prepare.sh of the addon goes by
+        self.assertTrue(os.path.exists(runs))
         os.unlink(self.t3)
         self.assertEqual(p.wait(10), 0)
+        p = self.start(["bash", self.cmd, "run"])
+        self.wait(lambda: self.command_of(p.pid) == ["sleep", "infinity"])
+        self.assertFalse(os.path.exists(runs), "the same version installed again would not start")
 
     def lives(self, pid):
         try:

@@ -24,6 +24,7 @@ const BUSY_MS = 20000;
 const REST_MS = 15000;     // T3 asks for the rest of an answer by itself after it fell; not when it was the bridge that did
 const OPENED_MS = 3000;    // a session with no message for this long has its thread without one
 const GONE_MS = 5000;      // a worktree goes after the last of its agents
+const LOOK_MS = 3000;      // between two looks at whether the folders of the threads are there
 const TITLE = 120;          // of a session
 const PLACES = 20;         // tries to tell T3 where a thread is, or that it is over
 const OVER_DAYS = 90;      // the thread of a closed session is known this long: more than the box keeps its conversation
@@ -61,11 +62,13 @@ export class Bridge {
   /** `t3`: its commands (t3.mjs). `sides`: where conversations come from. `file`: what is remembered. */
   constructor({ sides, t3, file, log = () => {}, times = {} }) {
     const memory = readJson(file) || {};
-    Object.assign(this, { sides, t3, file, log, times: { together: TOGETHER_MS, steer: STEER_MS, retry: RETRY_MS, arrives: ARRIVES_MS, busy: BUSY_MS, rest: REST_MS, opened: OPENED_MS, gone: GONE_MS, ...times }, rooms: new Map(), peers: new Set(), waiting: [], starts: Promise.resolve(), stopped: false });
+    Object.assign(this, { sides, t3, file, log, times: { together: TOGETHER_MS, steer: STEER_MS, retry: RETRY_MS, arrives: ARRIVES_MS, busy: BUSY_MS, rest: REST_MS, opened: OPENED_MS, gone: GONE_MS, look: LOOK_MS, ...times }, rooms: new Map(), peers: new Set(), waiting: [], starts: Promise.resolve(), stopped: false, lost: new Set() });
     this.memory = { rooms: memory.rooms || {}, mine: memory.mine || [], known: memory.known || Object.fromEntries(Object.entries(memory.efforts || {}).map(([agent, efforts]) => [agent, { efforts }])) };
     for (const mem of Object.values(this.memory.rooms)) if ('effort' in mem) { mem.picks = picksOf(mem); delete mem.effort; }
     for (const [key, mem] of Object.entries(this.memory.rooms)) if (mem.over && Date.now() - mem.over > OVER_DAYS * 86400000) delete this.memory.rooms[key];
     for (const s of sides) { s.on('change', (talk) => this.changed(talk)); s.on('all', (keys) => this.missed(s, keys)); s.on('places', () => this.moved()); s.on('commands', () => this.tellCommands()); }
+    this.looks = setInterval(() => this.look(), this.times.look);
+    this.looks.unref();
   }
 
   save() { writeJson(this.file, this.memory); }
@@ -92,6 +95,7 @@ export class Bridge {
   talkFree(key) { return !(this.memory.rooms[key] || {}).thread; }
 
   changed(talk) {
+    if (talk.gone && (this.rooms.get(talk.key) || {}).talk !== talk) return; // a late word of one that is over: its conversation may be open again, as another
     const r = this.roomOf(talk);
     if (talk.gone) { this.over(r); return; }
     r.news.emit('news');
@@ -142,6 +146,16 @@ export class Bridge {
   moved() {
     for (const r of this.rooms.values()) this.place(r);
     for (const [key, mem] of Object.entries(this.memory.rooms)) if (mem.over && !this.rooms.has(key)) this.leave(mem, 0);
+  }
+
+  /** A command in a terminal removes a worktree and tells nobody: the folders themselves say it. One that is over is tried once. */
+  look() {
+    for (const r of this.rooms.values()) this.place(r);
+    for (const [key, mem] of Object.entries(this.memory.rooms)) {
+      if (!mem.over || this.rooms.has(key) || this.lost.has(key) || !/^\{/.test(mem.place || '') || fs.existsSync(JSON.parse(mem.place).folder)) continue;
+      this.lost.add(key);
+      this.leave(mem, 0);
+    }
   }
 
   /** A person moved a thread to another folder in T3. Its agent stays where it works, so the thread is put back: `r.at.folder` is where T3 has it, null in its project. */
@@ -316,6 +330,7 @@ export class Bridge {
   over(r) {
     clearTimeout(r.opens);
     r.news.emit('news');
+    if (r.mem.place === 'elsewhere') r.mem.place = placeOf(r.talk); // closed before T3 was told: the folder is known for when it goes
     this.rooms.delete(r.talk.key);
     this.ended(r.talk.key, Boolean(r.talk.side && r.talk.side.reopen));
   }
@@ -719,5 +734,5 @@ export class Bridge {
     r.steered.unref();
   }
 
-  close() { this.stopped = true; for (const r of this.rooms.values()) r.news.emit('news'); }
+  close() { this.stopped = true; clearInterval(this.looks); for (const r of this.rooms.values()) r.news.emit('news'); }
 }

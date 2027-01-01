@@ -1,6 +1,6 @@
 #!/bin/sh
 # T3 Code itself on the box (docs/t3.md): the addon from the internet, the real agents, the Sysop, and T3's own page in a browser.
-#   E2E_IMAGE=swarmbox-test-NAME sh tests/e2e/t3.sh     KEEP=1 leaves the box; E2E_ONLY=words runs the steps that hold them
+#   E2E_IMAGE=swarmbox-test-NAME sh tests/e2e/t3.sh     KEEP=1 leaves the box; E2E_ONLY="words|others" runs the steps that hold either
 # The screenshots are in $E2E_SHOTS (a new folder of /tmp).
 set -eu
 E2E_WEB=1

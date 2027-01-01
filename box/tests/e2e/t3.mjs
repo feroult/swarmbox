@@ -1,9 +1,12 @@
 // T3 Code itself on the box (t3.sh runs this inside it): the addon as it is installed, every agent and the Sysop with their real models, T3's commands and
 // T3's page in a browser. What is asked of the box goes by its APIs, checked against the contracts.
 import { execFile, execFileSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
+import { picked, PICKS } from '../../container/t3/shape.mjs';
+import { Server } from '../../container/t3/server.mjs';
 import * as bots from '../support/bots/kit.mjs';
-import { answering, assert, client, doing, fs, opening, path, say, sleep, until } from '../support/core/kit.mjs';
+import { answering, ask as asking, assert, client, doing, fs, opening, path, say, sleep, until } from '../support/core/kit.mjs';
 import { Page } from '../support/t3/page.mjs';
 
 const only = process.argv[2] || '';
@@ -16,7 +19,7 @@ const api = Object.fromEntries(Object.entries(client('/tmp/swarmbox/core/box.soc
 const sysop = bots.client('/tmp/swarmbox/bots/bots.sock');
 let failed = 0;
 async function step(name, f) {
-  if (only && !name.includes(only)) return;
+  if (only && !only.split('|').some((w) => name.includes(w))) return;
   const t = Date.now();
   try { const note = await f(); console.log('PASS', name, note ? `(${note})` : '', `${Date.now() - t} ms`); } catch (err) { failed += 1; console.log('FAIL', name, String(err.stack).slice(0, 1200), `${Date.now() - t} ms`); }
 }
@@ -53,6 +56,16 @@ if (!fs.existsSync(T3)) {
 }
 await until(() => fetch('http://127.0.0.1:3773/').then((r) => r.ok, () => false), 'T3', 60000);
 if (!fs.existsSync(`${HOME}/.local/share/swarmbox/addons/sysop/current`)) sh('swarmbox-addon', 'install', 'sysop');
+
+// what a person does on T3's page, by the API the page has; and its threads, as the page has them
+const server = new Server({ port: 3773, login: async () => (await t3('auth', 'session', 'issue', '--ttl', '1h', '--label', 'test', '--token-only')).split('\n').at(-1).trim() });
+const threads = new Map();
+server.follow((x) => threads.set(x.id, { ...x, picks: Object.fromEntries(((x.model && x.model.options) || []).map((o) => picked(o.id, o.value)).filter(Boolean)) }));
+const does = (type, threadId, more = {}) => until(() => server.dispatch(type, { threadId, ...more }).then(() => true, (err) => { if (/still running/.test(err.message)) return false; throw err; }), type, 20000);
+const writes = (threadId, text) => does('message.dispatch', threadId, { messageId: `m-${Date.now()}-${Math.random()}`, text, attachments: [], dispatchMode: { type: 'queue_after_active' }, createdBy: 'user', creationSource: 'web' });
+/** The thread of a session: its title is the agent's to change, and others may have had the same words. */
+const threadOf = (id) => until(() => (JSON.parse(fs.readFileSync(`${HOME}/.local/state/swarmbox/t3/bridge.json`, 'utf8')).rooms[`session:${id}`] || {}).thread, 'its thread', LONG);
+const usageOf = (id) => { const db = new DatabaseSync(`${HOME}/.local/state/swarmbox/t3/home/userdata/statev2.sqlite`, { readOnly: true }); try { return db.prepare('SELECT payload_json AS p FROM orchestration_v2_projection_provider_threads WHERE thread_id = ?').all(id).map((r) => JSON.parse(r.p).contextUsage).find(Boolean) || null; } finally { db.close(); } };
 
 const link = () => sh('sh', '-c', 'swarmbox t3 pair 2>/dev/null').trim();
 const page = await Page.open(link(), { dir: `/tmp/cr-${Date.now()}` });
@@ -103,8 +116,10 @@ await Promise.all(chats.map(async ({ id: agent, modes }) => {
     await until(async () => (await show(th.threadId)).thread.activeRunId === null, 'T3 at rest', LONG);
     await api.act(s.id, 'messages', say('Run this shell command, then say done: touch other-t3.txt && date > other-t3.txt'));
     await until(async () => (await show(th.threadId)).thread.pendingRequestCount, 'the form of T3', LONG);
+    const done = new Set(); // one that is answered stays a moment in the list
     await until(async () => {
-      const [a] = (await talk(s.id)).asks;
+      const a = (await talk(s.id)).asks.find((x) => !done.has(x.id));
+      if (a) done.add(a.id);
       if (a) await api.act(s.id, 'answers', answering(a.id, (a.options.find((o) => o.role === 'allow') || a.options[0]).id));
       return fs.existsSync(path.join(dir, 'other-t3.txt')) && (await api.session(s.id)).state === 'idle';
     }, 'the command', LONG);
@@ -113,6 +128,8 @@ await Promise.all(chats.map(async ({ id: agent, modes }) => {
   });
   await step(`${agent}: a thread begun in T3 is a session of the box`, async () => {
     const id = await t3('thread', 'start', dir, `This is for ${agent} from T3. What is 6 times 7? Answer with the number.`, '--provider', 'swarmbox', '--model', agent, '--local');
+    await until(async () => (await show(id)).thread.pendingRequestCount, 'the question: an agent works in this folder already', 20000);
+    await t3('thread', 'send', id, 'The same folder');
     await rest(id, /42/);
     const mine = (await api.get('/v1/sessions')).sessions.filter((x) => x.agent === agent && x.opened_by?.client === 't3');
     assert.equal(mine.length, 1);
@@ -120,6 +137,85 @@ await Promise.all(chats.map(async ({ id: agent, modes }) => {
     assert.equal((await listOf(dir)).length, 2);
     await api.act(mine[0].id, 'actions', doing('close'));
     await until(async () => !(await listOf(dir)).some((x) => x.threadId === id), 'the thread in the archive', 20000);
+  });
+
+  // what is one thing on both sides
+  let both;
+  await step(`${agent}: same: the model, the mode and the effort chosen on either side, and how full its memory is`, async () => {
+    both = await open(agent, 'SAME: I have one papaya and nothing else to eat. How many pieces of fruit is that? Answer with a number.', { mode: ask });
+    th = { threadId: await threadOf(both.id) };
+    await rest(th.threadId, /1|one/i);
+    await idle(both.id);
+    const { live } = await talk(both.id);
+    const other = live.models.filter((m) => m.id !== live.model).sort((a, b) => /haiku|mini|flash|fast|sonnet/i.test(b.id) - /haiku|mini|flash|fast|sonnet/i.test(a.id))[0];
+    const at = () => threads.get(th.threadId).picks;
+    const notes = [`${live.models.length} models, ${modes.length} modes, ${live.commands.length} commands`];
+    if (live.models.some((m) => m.id === live.model)) await until(() => at().runs === live.model, `the model ${live.model} in T3`); else notes.push(`its model ${live.model} is not in its own list`);
+    if (other) {
+      const effort = other.efforts[0] || null;
+      await does('thread.model-selection.set', th.threadId, { modelSelection: { instanceId: 'swarmbox', model: agent, options: [...Object.entries({ ...at(), runs: other.id, ...(effort ? { effort } : {}) })].filter(([, v]) => v).map(([k, value]) => ({ id: PICKS[k].id, value })) } });
+      await until(async () => { const { live: l } = await talk(both.id); return l.model === other.id && (!effort || l.effort === effort); }, `${other.id} ${effort} in the box`, 20000);
+      notes.push(`T3 chose ${other.id} ${effort || ''}`);
+    }
+    const next = modes.find((m) => m.role === 'bypass') || modes.find((m) => m.id !== live.mode);
+    if (next && next.id !== live.mode) {
+      await api.patch(`/v1/sessions/${both.id}`, asking({ mode: next.id }));
+      await until(() => at().mode === next.id, `the mode ${next.id} in T3`, 20000);
+      notes.push(`the box chose ${next.id}`);
+    }
+    await writes(th.threadId, 'Answer with: still fine');
+    await rest(th.threadId, /still fine/i);
+    await idle(both.id);
+    const { live: now } = await talk(both.id);
+    if (other) assert.equal(now.model, other.id, 'it stayed');
+    if (now.context) { const u = await until(() => { const x = usageOf(th.threadId); return x && x.usedTokens === now.context.used && x; }, 'the context in T3', 15000); notes.push(`context ${u.usedTokens}/${u.maxTokens}, ${u.cost ? `$${u.cost.amount.toFixed(3)}` : 'no cost'}`); } else notes.push('it says no context');
+    return notes.join('; ');
+  });
+  await step(`${agent}: same: settled on either side is settled on both, and a message on either side brings it back with its memory`, async () => {
+    const settled = (v) => until(async () => { const x = await api.session(both.id); return (x.state === 'parked') === v && threads.get(th.threadId).settled === v; }, `settled ${v}`, 30000);
+    await does('thread.settle', th.threadId);
+    await settled(true);
+    assert.equal((await api.session(both.id)).parked_for, 'settled');
+    await api.act(both.id, 'messages', say('Which fruit do I have? Answer in one word.'));
+    await settled(false);
+    await rest(th.threadId, /papaya/i);
+    await idle(both.id);
+    await api.act(both.id, 'actions', doing('park'));
+    await settled(true);
+    await writes(th.threadId, 'Write its name again, in capitals.');
+    await settled(false);
+    await rest(th.threadId, /PAPAYA/);
+    await idle(both.id);
+  });
+  await step(`${agent}: same: a closed one that is written in goes on, the same session with its memory`, async () => {
+    await api.act(both.id, 'actions', doing('close'));
+    await until(() => threads.get(th.threadId).left === 'archived', 'the thread in the archive', 20000);
+    await does('thread.unarchive', th.threadId);
+    await until(() => !threads.get(th.threadId).left, 'the thread back');
+    await writes(th.threadId, 'Spell its name with a dash between the letters.');
+    await rest(th.threadId, /p-a-p-a-y-a/i);
+    assert.notEqual((await api.session(both.id)).state, 'closed');
+    await idle(both.id);
+    await api.act(both.id, 'actions', doing('close'));
+  });
+  await step(`${agent}: same: a cleaned worktree comes back in its folder, and the agent knows what was said there`, async () => {
+    const { session: x } = await api.post('/v1/sessions', opening({ agent, folder: place(agent), worktree: { base: null }, mode: ask, message: { text: 'TREE: I have one guava and nothing else to eat. How many pieces of fruit is that? Answer with a number.', images: [] } }));
+    await idle(x.id);
+    const { folder } = await api.session(x.id);
+    const tree = path.join(HOME, folder.path);
+    const it = await until(() => [...threads.values()].find((y) => y.folder === tree), 'its thread in the worktree', LONG);
+    await rest(it.id, /1|one/i);
+    await api.act(x.id, 'actions', doing('park'));
+    await until(() => threads.get(it.id).settled, 'settled');
+    sh('swarmbox-worktree', 'cleanup', dir, '--days', '0', '--yes');
+    assert.equal(fs.existsSync(tree), false, 'it was not cleaned');
+    await until(() => threads.get(it.id).folder === null, 'the thread in its project', 20000);
+    await writes(it.id, 'Which fruit do I have? Answer in one word.');
+    await rest(it.id, /guava/i);
+    assert.deepEqual([fs.existsSync(tree), (await api.session(x.id)).folder], [true, folder]);
+    await until(() => threads.get(it.id).folder === tree, 'the thread back in the worktree', 20000);
+    await idle(x.id);
+    await api.act(x.id, 'actions', doing('close'));
   });
 }));
 
@@ -224,7 +320,7 @@ const cut = async (name, kill) => {
   const users = saidIn(now, 'user');
   assert.equal(users.filter((x) => x.startsWith(name)).length, 1, JSON.stringify(users));
   assert.deepEqual(await texts(s.id, 'user').then((l) => l.length), 2);
-  return { users: users.length, whole, got: saidIn(now, 'assistant').join('\n') };
+  return { id: s.id, thread: th.threadId, users: users.length, whole, got: saidIn(now, 'assistant').join('\n') };
 };
 await step('T3 is killed in the middle of a turn: the agent goes on, T3 comes back and has the rest', async () => {
   const [was] = pids('t3/t3 serve');
@@ -257,16 +353,15 @@ await step('the bridge is killed in the middle of a turn: the same', async () =>
   assert.equal(pids('t3/t3 serve').length, 1);
   return `${r.users} messages in T3`;
 });
+let last;
 await step('the core is started again in the middle of a turn: T3 does not notice', async () => {
-  const r = await cut('FALL-CORE', () => sh('swarmbox-core', 'restart'));
-  assert.match(r.got, /kiwi/i);
+  last = await cut('FALL-CORE', () => sh('swarmbox-core', 'restart'));
+  assert.match(last.got, /kiwi/i);
 });
 await step('T3 lets go of an agent at rest, and what comes next wakes the same thread', async () => {
-  const s = (await api.get('/v1/sessions')).sessions.find((x) => /^FALL-CORE/.test(x.title));
-  const th = await thread(path.join(HOME, 'lab', 'claude'), 'FALL-CORE:');
   await until(() => pids('t3/stdio.mjs').length === 0, 'T3 to let go', 240000);
-  await api.act(s.id, 'messages', say('Say only: awake'));
-  await rest(th.threadId, /awake/i);
+  await api.act(last.id, 'messages', say('Say only: awake'));
+  await rest(last.thread, /awake/i);
 });
 await step('a phone opens it too', async () => {
   const phone = await Page.open(link(), { dir: `/tmp/cr-${Date.now()}`, width: 390, height: 844, mobile: true });
@@ -277,6 +372,7 @@ await step('a phone opens it too', async () => {
 });
 if (page.errors.length) console.log('errors of the page:', page.errors.slice(0, 5));
 page.close();
+server.close();
 await step('the addon is removed: T3 ends, the sessions stay', async () => {
   sh('swarmbox-addon', 'remove', 't3');
   await until(() => !pids('t3/t3 serve').length && !pids('t3/main.mjs').length, 'the end of T3', 30000);

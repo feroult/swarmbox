@@ -109,7 +109,7 @@ A command of the agent with the same name wins, and ours is then `/box-NAME`. Th
 ### The worktrees of what is settled
 
 - One that is merged and has nothing uncommitted may be cleaned while its session stays settled, with its conversation.
-- When the session wakes, the box makes the worktree again in the same folder, from its branch, or from its base when the branch is gone. The folder has to be the same: agents find a conversation by it. Proved with the false agent and the real T3; to prove for each real agent.
+- When the session wakes, the box makes the worktree again in the same folder, from its branch, or from its base when the branch is gone. The folder has to be the same: agents find a conversation by it. Proved with the real T3 and the real agents (`tests/e2e/t3.sh`).
 - One that is not merged, or has changes, is held as today.
 - Cleaning stays something a person asks for, in the box's own assistant. T3's clean-up stays off.
 
