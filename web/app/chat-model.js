@@ -123,6 +123,60 @@ export function inputOf(it) {
   return s && it.kind === 'execute' ? { command: s } : {};
 }
 
+// Words of a shell that run nothing by themselves, and programs that only run the one after them
+const SHELL_WORDS = new Set(['if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', 'esac', '!', '{', '}', 'time']);
+const WRAPPERS = new Set(['sudo', 'env', 'command', 'exec', 'nohup', 'timeout', 'nice', 'xargs']);
+const QUIET = new Set(['cd', 'set', 'export', 'unset', 'true', 'false', ':', 'echo', 'printf', 'sleep', 'pwd', 'source', '.', 'wait', 'exit', 'local', 'shift', 'trap', '[', '[[', 'test', 'break', 'continue']);
+const MAX_PROGRAMS = 3;
+
+/** The programs a command runs, without what is given to them: `cd /w; git log | tail -1; ls` is `git · ls`. A pipe is told by its first one. */
+export function programsOf(command) {
+  // the text of a heredoc is no command
+  const s = String(command || '').replace(/<<-?\s*(['"]?)([\w.-]+)\1([^\n]*)\n[\s\S]*?(?:\n[ \t]*\2(?=\n|$)|$)/g, '$3\n').replace(/\\\r?\n/g, ' ');
+  const parts = [[]];
+  let word = '';
+  let piped = false; // what comes after a | only filters
+  const endWord = () => { if (word && !piped) parts[parts.length - 1].push(word); word = ''; };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\') word += s[++i] || '';
+    else if (c === "'" || c === '"') {
+      for (i++; i < s.length && s[i] !== c; i++) { if (c === '"' && s[i] === '\\') i++; word += s[i] || ''; }
+    } else if (c === '$' && s[i + 1] === '(') { // one word, whatever it runs
+      let deep = 0;
+      for (i++; i < s.length; i++) { if (s[i] === '(') deep++; else if (s[i] === ')' && --deep === 0) break; }
+      word += '$';
+    } else if (c === '#' && !word) { while (i + 1 < s.length && s[i + 1] !== '\n') i++; }
+    else if (c === '&' && (/[<>]$/.test(word) || s[i + 1] === '>')) word += c; // 2>&1, &>
+    else if (';&|\n()'.includes(c)) {
+      endWord();
+      const pipe = c === '|' && s[i + 1] !== '|';
+      if (c === s[i + 1]) i++;
+      piped = pipe;
+      if (!pipe) parts.push([]);
+    } else if (/\s/.test(c)) endWord();
+    else word += c;
+  }
+  endWord();
+  const names = [];
+  const quiet = [];
+  for (const words of parts) {
+    if (['for', 'case', 'select', 'function'].includes(words[0])) continue;
+    let wrapped = false;
+    const name = words.find((w) => {
+      if (SHELL_WORDS.has(w) || /^\w+\+?=/.test(w) || /^\d*[<>]/.test(w)) return false;
+      if (WRAPPERS.has(w)) { wrapped = true; return false; }
+      return !(wrapped && /^(?:-|\d)/.test(w)); // the options of sudo, the seconds of timeout
+    });
+    const short = name && name.replace(/\/+$/, '').split('/').pop();
+    if (!short || short.includes('$')) continue;
+    const to = QUIET.has(short) ? quiet : names;
+    if (!to.includes(short)) to.push(short);
+  }
+  const all = names.length ? names : quiet.slice(0, 1);
+  return all.slice(0, MAX_PROGRAMS).join(' · ') + (all.length > MAX_PROGRAMS ? ' …' : '');
+}
+
 // The blocks of the conversation, in order: { key, items, steps, end, rows }. Steps (tools and thoughts) that follow each other are one
 // block. `rows` is how it is read: a step by itself ({ it }), or quiet ones in a row as one line that says what they were ({ fold, items }).
 // While the agent is at it the newest ones stay in view. `end` marks the last words of a turn. A helper's own steps: childrenOf.

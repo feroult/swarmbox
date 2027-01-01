@@ -140,7 +140,8 @@ The rules that keep it calm:
 - **A request is one card**, over the composer, never drawn again under a finger, and gone when it is answered in any window.
 - **A lost connection** is told after 1.5 s, and the page goes on from the last change it saw. When the engine itself is away the conversation stays on
   the screen.
-- A step is one line without a frame; only what it shows (a change, an output) has one. Three or more in a row that worked and changed
+- A step is one line without a frame; only what it shows (a change, an output) has one. A command's line names only the programs it runs
+  (`git · grep`); all of it is under the line. Three or more in a row that worked and changed
   nothing become one line that counts them ("5 files read · 1 search") once the work went on; while the agent is at it the newest four stay
   in view, the one that runs included, and a step that went behind the line does not come back by itself. Edits show their change, in the colors of the language; a command that failed keeps its line and says so.
 - **Show the conversation as a chat**, in the card's menu of a terminal of an agent that has one, closes the terminal and goes on with its conversation here

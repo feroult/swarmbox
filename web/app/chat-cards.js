@@ -5,7 +5,7 @@ import { showPicture } from './chat-picture.js';
 import { el, copyText } from './dom.js';
 import { t, has, locale } from './i18n.js';
 import { pathOf } from './box-rows.js';
-import { childrenOf, countDiff, inputOf, isBusy, shortPath, typedOf } from './chat-model.js';
+import { childrenOf, countDiff, inputOf, isBusy, programsOf, shortPath, typedOf } from './chat-model.js';
 import { drawText } from './chat-text.js';
 import { highlightCode, highlightLines } from '../viewer/highlight.js';
 import { escHtml } from '../viewer/utils.js';
@@ -37,7 +37,6 @@ const plain = (s) => String(s || '').replace(ANSI, '').replace(/\r\n?/g, '\n').r
 const DIFF_LINES = 16;       // of a diff before "Show all"
 const NEW_LINES = 10;        // of a file that did not exist: all of it is new
 const MAX_DIFF_LINES = 1500; // drawn at all
-const SHORT_COMMAND = 64;    // characters of a command that has its place beside what it is for
 const MAX_TEXT = 40000;      // characters of a tool's output drawn at once
 
 // The words of a code the engine or an agent sent, else its own English
@@ -61,7 +60,7 @@ export function targetOf(it, ctx) {
   const input = inputOf(it);
   if (it.kind === 'mcp') return nameOf(it);
   if ((it.diffs || []).length) return it.diffs.map((d) => shortPath(fileOf(d, ctx), ctx.cwd, ctx.home)).join(', ');
-  if (it.kind === 'execute' && input.command) return input.command;
+  if (it.kind === 'execute' && it.status !== 'writing') return programsOf(input.command || input.CommandLine || it.title); // all of it is under the row
   const title = it.title && it.title !== it.name ? it.title : '';
   if (!title && it.status === 'writing') { const w = typedOf(it.input); return it.kind === 'agent' ? w.about : shortPath(w.path, ctx.cwd, ctx.home); }
   if (it.kind === 'other' || !it.kind) return title ? `${nameOf(it)} · ${title}` : nameOf(it);
@@ -377,11 +376,10 @@ function drawStep(e, it, ctx) {
   e.dataset.status = it.type === 'thought' ? (it.live ? 'running' : 'done') : it.status;
   e.dataset.kind = it.type === 'thought' ? 'thought' : it.kind || 'other';
   e.dataset.open = open && can ? '1' : '0';
-  let target = it.type === 'thought' ? '' : targetOf(it, ctx);
+  const target = it.type === 'thought' ? '' : targetOf(it, ctx);
   const peek = it.type === 'thought' && !it.live && !(open && can) ? (it.text || '').trim().split('\n')[0].replace(/[*_`#]/g, '') : '';
-  // a command that comes with what it is for is told by that, with the command itself after it
+  // a command that comes with what it is for is told by that, with its programs after it
   const about = it.kind === 'execute' ? it.about || '' : '';
-  if (about && (target.length > SHORT_COMMAND || target.includes('\n'))) target = ''; // a script says little in one line: it is under the row
   const verb = it.type === 'thought' ? t(it.live ? 'chat.thinking' : 'chat.thought') : about || verbOf(it);
   let head = e.__head;
   if (!head) {
