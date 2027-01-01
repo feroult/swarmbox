@@ -51,23 +51,22 @@ so a page a step behind never loses a card: when another page changed the layout
 
 ## A line of the list
 
-A project has a line of its own: its **tile**, with its color and two letters, its name, then the git of its main folder when something waits
-there, a chevron, and **+**, a new agent in it. The letters are the first ones of the first and the last word (*shop-media*: SM), or of the only word (*shop*: SH).
+A project has a line of its own: its **tile**, with its color and two letters, its name, the git of its main folder beside it when something waits
+there, and at the end **+**, a new agent in it, which comes with the pointer or the keyboard (a phone always has it). A press on the line, or Enter on its name, collapses or opens the project. The letters are the first ones of the first and the last word (*shop-media*: SM), or of the only word (*shop*: SH).
 
-Its agents are under it, their avatars in one column that begins under its name: the avatar, the agent's name, the sign of a worktree, and its state at the end.
+Its agents are under it, their avatars in one column that begins under its name: the avatar, the agent's name, where it works, and its state at the end.
 
 While an agent works, its avatar jumps at its desk and a light passes over its name, the one of a step that runs in the Chat.
 
-The state is how long ago, with a sign only when there is something to say: amber with a dot when it needs
-the user, a green check when it finished (on a disc until its answer is read; one that did nothing yet has no check), *error* in red, `◷` and the minutes when it is stuck. What the agent does or asks, its next step and
-its branch are in the words on hover. While its launcher waits (the environment, the project's first context) those words are in the place
+The state is there only when it asks for a look: how long an agent at work is at it; *needs you* in amber; *error* in red; a green dot for an answer not read
+yet; `◷` and the minutes when it is stuck. A dot always means a new answer, and what needs the user is a word, so color alone never tells them apart. One that needs the user, failed or
+has a new answer has a brighter name. A quiet agent whose answer is read has nothing: how long ago, what it does or asks, its next step and its branch are in the words on hover. While its launcher waits (the environment, the project's first context) those words are in the place
 of the state.
 
-An agent in a worktree has a small gray branch after its name; one in the main folder of its repository has no sign. The folder the agent is in now
-decides: one that leaves its worktree loses the sign.
+An agent in the main folder of its repository always has a small gray folder after its name, so it is plain who works in the checkout. The folder the agent is in now decides: one that
+leaves its worktree gets it.
 
-Work that waits in the agent's worktree is before the state, in grey: `↑2` commits to merge, `●3` files to commit. While the agent works it
-shows on hover only. A conflict, `⚠1`, always shows, in red.
+One in a worktree has in that place what changed in the worktree, in gray: `↑2` commits to merge, `●3` files to commit; a conflict, `⚠1`, in red. It shows while the agent works too. With no changes there is nothing.
 
 On hover or focus, ⋯ and ✕ take the place of the state; the branch is in the words on hover. The line, the avatar and the beginning of the name do not move.
 
@@ -93,10 +92,10 @@ merge or files to commit, a conflict, a push or a check that failed. Its count i
 changes as it works is shown and not counted. No agent has a sign of the git of its project: it belongs to the repository.
 
 The line of a project has the same sign for its main folder alone, with how many commits or files wait (collapsed, for its worktrees too, as their lines are
-hidden). A press opens a menu with each place that waits and what to do there, then *Git and worktrees*.
+hidden, and a conflict or a failure goes first). A press opens a menu with each place that waits and what to do there, then *Git and worktrees*.
 
 A press on the one in the foot opens the panel over the list: each repository with its main folder and its worktrees, the ones up to date too, which say nothing. A worktree goes by
-the avatar and the name of its agent, as in the list, with its branch in small after it (by its branch alone when no agent is open in it); the main folder by its branch, with the agents in it. While a push or a check runs, the drawing of git grows and shrinks, in the panel and on the buttons. *Push* pushes at once, as in the window
+the avatar and the name of its agent, as in the list, with its branch in small after it (by its branch alone when no agent is open in it); the main folder by its branch, with the agents in it. While a push or a check runs, the drawing of git grows and shrinks, in no color of its own, in the panel and on the buttons. *Push* pushes at once, as in the window
 of the repository, and with two or more ready one button pushes them all; *Merge…*, *Commit…*, *Resolve…* and *See…* open the window of the worktree or of the repository, where the choices are. Esc or a press outside closes it.
 
 ## By state
@@ -122,8 +121,8 @@ On a screen of 860 px or less, these menus come from the bottom of the page over
 
 A quiet agent (idle, or done with its answer read) goes down a ladder by the clock (`sidebar-order.js` `tideOf`). In the sidebar:
 
-1. **Awake**; in the second half of its way to sleep, a small moon beside its time wanes, full when it shows and gone when the agent sleeps.
-2. **Asleep**, after *Settings › Sessions › Quiet agents doze after* minutes: its line is dimmed where it is, with `zZz` for its time.
+1. **Awake**; in the second half of its way to sleep, a small moon at the end of its line wanes, full when it shows and gone when the agent sleeps.
+2. **Asleep**, after *Settings › Sessions › Quiet agents doze after* minutes: its line is dimmed where it is, with `zZz` at its end.
 
 With the density *Focus*, it is a face in **the dock** instead: a row at the foot of its project, which ends with `zZz` and how many. A face
 says the agent's name and its answer on hover; a press opens its tab.

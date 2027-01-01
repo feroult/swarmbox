@@ -623,12 +623,15 @@ function projectNews(grp) {
   return out;
 }
 
-// waitingWork(cs) -> whether the work of a worktree waits for the user, so its line says it at rest: a conflict always, commits to merge and
+// waitingWork(cs) -> whether the work of a worktree waits for the user, for the signs of git: a conflict always, commits to merge and
 // files to commit only while its agent does not work (they change by the second then)
 function waitingWork(cs) {
   const key = cs.work && cs.work.key;
   return key === 'conflict' || ((key === 'unmerged' || key === 'dirty') && cs.agent !== 'working' && cs.agent !== 'starting');
 }
+
+// changedWork(cs) -> whether a worktree has something of its own: its line always says it then, at work too
+const changedWork = (cs) => Boolean(cs.work) && ['unmerged', 'dirty', 'conflict'].includes(cs.work.key);
 
 // gitPlaces(groups, parked) -> what the panel of git lists (git-panel.js): the projects of the list, then the ones with worktrees that wait and no agent open
 function gitPlaces(groups, parked) {
@@ -1046,8 +1049,8 @@ function tickElapsed(el, sinceMs) {
   }, 1000);
 }
 
-// Quiet Axis A right-hand signal for an agent card (Row 1 right slot)
-const DONE_SIGN = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 7.2l2.2 2.3 4.2-5"/></svg>';
+// The state at the end of a line: only what asks for a look. At work, how long; a word when it needs the user or failed; a green dot for an answer
+// not read yet. A quiet agent has nothing: how long ago is in the words on hover
 function axisSignalEl(t, cs, { isUnseen = false } = {}) {
   if (cs.agent === 'stuck') return null; // rendered as clickable .stuck-badge button
   const wrap = document.createElement('span');
@@ -1068,40 +1071,16 @@ function axisSignalEl(t, cs, { isUnseen = false } = {}) {
     return wrap;
   }
 
-  if (cs.agent === 'blocked') {
+  const word = { blocked: ['is-warn', 'tabs.attn_needs'], error: ['is-err', 'chrome.st_error'] }[cs.agent];
+  if (word) {
     const lbl = document.createElement('span');
-    lbl.className = 'agent-axis-label is-warn';
-    lbl.textContent = ago(t.status_ms || t.created_ms || Date.now());
+    lbl.className = `agent-axis-label ${word[0]}`;
+    lbl.textContent = tr(word[1]);
+    wrap.append(lbl);
+  } else if (isUnseen) {
     const dot = document.createElement('span');
-    dot.className = 'agent-axis-dot is-warn';
-    wrap.append(dot, lbl);
-    return wrap;
-  }
-
-  if (cs.agent === 'error') {
-    const lbl = document.createElement('span');
-    lbl.className = 'agent-axis-label is-err';
-    lbl.textContent = tr('chrome.st_error');
-    const dot = document.createElement('span');
-    dot.className = 'agent-axis-dot is-err';
-    wrap.append(dot, lbl);
-    return wrap;
-  }
-
-  // done / idle: how long ago, and a check when it finished something: on a green disc until its answer is read, then the check alone. One that
-  // did nothing yet has none, as one being opened, which reads from the start as it will once it is there
-  const ts = t.status_ms || t.created_ms || 0;
-  if (ts) {
-    const rel = document.createElement('span');
-    rel.className = 'agent-axis-ago';
-    rel.textContent = ago(ts);
-    wrap.append(rel);
-  }
-  if (isUnseen || cs.agent === 'done' || unseenDone.ended(t.address) || (state.replies && state.replies[t.address])) {
-    const done = document.createElement('span');
-    done.className = `agent-axis-done${isUnseen ? ' is-new' : ''}`;
-    done.innerHTML = DONE_SIGN;
-    wrap.prepend(done);
+    dot.className = 'agent-axis-new';
+    wrap.append(dot);
   }
   return wrap;
 }
@@ -1329,7 +1308,7 @@ function projectEl(grp, { sheet = false, open = false } = {}) {
   const head = document.createElement('div');
   head.className = 'repo-group-head';
   const name = document.createElement('span');
-  name.className = 'repo-group-title';
+  name.className = 'repo-group-title repo-group-fold';
   name.textContent = grp.name;
   const count = (st) => grp.terms.filter((x) => tabState(x) === st).length;
   const needs = count('blocked');
@@ -1340,7 +1319,6 @@ function projectEl(grp, { sheet = false, open = false } = {}) {
   const ends = document.createElement('span');
   ends.className = 'repo-group-ends';
   const git = headGitEl(grp, collapsed, sheet);
-  if (git) ends.appendChild(git);
   if (collapsed && needs) { // open, the lines of the agents say it
     const sum = document.createElement('span');
     sum.className = 'repo-group-count';
@@ -1356,18 +1334,23 @@ function projectEl(grp, { sheet = false, open = false } = {}) {
   add.title = tr('tabs.project_new_agent_in', { repo: grp.name });
   add.setAttribute('aria-label', add.title);
   add.addEventListener('click', (e) => { e.stopPropagation(); closeCardMenu(); newAgentIn(grp); });
-  const fold = document.createElement('button');
-  fold.type = 'button';
-  fold.className = 'repo-group-fold';
-  fold.innerHTML = CHEVRON_SVG;
-  fold.dataset.groupFold = grp.key;
-  fold.dataset.place = 'card';
-  fold.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-  fold.setAttribute('aria-label', `${tr(collapsed ? 'tabs.group_expand' : 'tabs.group_collapse', { repo: grp.name })}: ${words.join(', ')}`);
+  // the name is the control of the line for the keyboard and a screen reader; not a <button>, so a drag may begin on it
+  name.setAttribute('role', 'button');
+  name.tabIndex = 0;
+  name.dataset.groupFold = grp.key;
+  name.dataset.place = 'card';
+  name.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  name.setAttribute('aria-label', `${tr(collapsed ? 'tabs.group_expand' : 'tabs.group_collapse', { repo: grp.name })}: ${words.join(', ')}`);
   head.title = [grp.name, words.join(' · ')].join('\n');
-  fold.addEventListener('click', (e) => { e.stopPropagation(); closeCardMenu(); collapseGroup(grp.key, !collapsed); });
-  ends.append(fold, add);
-  head.append(projectTile(grp, `${sheet ? 'sheet:' : ''}head:${grp.key}`), name, ends);
+  name.addEventListener('mousedown', (e) => e.preventDefault()); // a press leaves the focus where the user types
+  name.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    closeCardMenu();
+    collapseGroup(grp.key, !collapsed);
+  });
+  ends.append(add);
+  head.append(projectTile(grp, `${sheet ? 'sheet:' : ''}head:${grp.key}`), name, ...(git ? [git] : []), ends);
   head.addEventListener('click', (e) => {
     if (e.target && e.target.closest('button')) return;
     closeCardMenu();
@@ -1668,13 +1651,14 @@ export function placeOfAgent(t) {
 }
 const placeSvg = (place) => (place.wt ? ICO_BRANCH_SVG : ICO_FOLDER_SVG);
 
-// The sign of a worktree, after the name; empty in the main folder, where most are. It takes the room up to the state
+// The sign of an agent that works in the main folder of its repository, after the name; empty in a worktree, which says what changed in it
+// (workChip) and no more. It takes the room up to the state
 function whereEl(place) {
   const el = document.createElement('span');
   el.className = 'agent-card-where';
   el.setAttribute('aria-hidden', 'true'); // the line says it in words
-  if (place && place.wt) {
-    el.dataset.where = 'worktree';
+  if (place && !place.wt) {
+    el.dataset.where = 'main';
     el.title = place.words;
     el.innerHTML = placeSvg(place);
   }
@@ -1817,7 +1801,7 @@ export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 
     const face = lineFace(kind);
     if (cs.agent === 'working') atWorkOn(face, nm.querySelector('.agent-card-name-text'), kind);
     row.append(face, nm, whereEl(place));
-    if (cs.work && waitingWork(cs)) row.appendChild(workChip(cs, true, true));
+    if (changedWork(cs)) row.appendChild(workChip(cs, true, true));
     const stuck = stuckBadge(t);
     if (stuck) {
       const min = Math.max(1, Math.floor((Date.now() - (cs.silentSince || Date.now())) / 60000));
@@ -2450,7 +2434,7 @@ export function renderTabs(force = false) {
         if (cs.work.key === 'merged') placeWords = [placeWords, cs.workTitle].filter(Boolean).join('\n');
         else {
           cWork = workChip(cs, true, true);
-          if (!waitingWork(cs)) cWork.dataset.hover = '1';
+          if (!changedWork(cs)) cWork.dataset.hover = '1';
         }
       }
       const cActs = document.createElement('span');
@@ -2502,7 +2486,8 @@ export function renderTabs(force = false) {
       onStatusTick(t, (nt) => {
         const sentence = cardSentence(label, agentLabel(agentKind), ctxWaiting || t.coming ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs);
         const now = ctxWaiting || cs.agent === 'stuck' ? '' : tabLive(nt);
-        card.title = [sentence, now, cs.agentTitle, summaryText, placeWords, tabHint].filter(Boolean).join('\n');
+        const since = ['idle', 'done', 'blocked', 'error'].includes(cs.agent) && (t.status_ms || t.created_ms);
+        card.title = [sentence, now, since ? `${cs.agentTitle} · ${ago(since)}` : cs.agentTitle, summaryText, placeWords, tabHint].filter(Boolean).join('\n');
         card.setAttribute('aria-label', place ? `${sentence}, ${place.words}` : sentence);
         const pct = nt.status && nt.status.progress;
         if (typeof pct === 'number') {
