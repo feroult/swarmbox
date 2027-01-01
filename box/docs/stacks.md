@@ -103,9 +103,15 @@ A newer SwarmBox brings the box's own stack files up to date by itself. A projec
 
 ```bash
 swarmbox stack check              # every check, with the fix
+swarmbox stack setup              # repair the store when files of /nix were deleted
 swarmbox stack build               # build the current project now and show the progress
 swarmbox stack gc                  # free the store from what no project uses
 ```
+
+Never delete files of `/nix` by hand: use `swarmbox stack gc`. When it happened, `swarmbox doctor` says how many paths are gone, and
+`swarmbox stack setup` repairs the store: it installs Nix again and the packages of the whole box at the versions they had, and each
+project gets its programs back at its next build. It sees paths that are gone and emptied folders, not a folder that lost only some
+of its files.
 
 A box created before stacks existed has no store volume: `swarmbox stack` says so, and `swarmbox reset` on the host (the
 workspace is kept) creates the box with it. The store is the volume `<name>-nix`; it survives `reset` and `update`.

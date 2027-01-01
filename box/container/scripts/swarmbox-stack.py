@@ -31,6 +31,7 @@ SWARMBOX_STACK_KVM, SWARMBOX_STACK_HOOK, SWARMBOX_STACK_ALLOW_EPHEMERAL (accept 
 SWARMBOX_STACK_MIN_FREE_GB (the free space below which doctor fails, default 10), SWARMBOX_STACK_CHANNEL (the channel the package
 index comes from).
 """
+import contextlib
 import hashlib
 import io
 import json
@@ -38,11 +39,14 @@ import os
 import platform
 import re
 import shutil
+import sqlite3
+import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 
 LIB = os.environ.get("SWARMBOX_STACK_LIB", "/usr/local/lib/swarmbox/stack")
@@ -217,6 +221,130 @@ def is_set_up(pins=None):
     return marker == pins["_hash"] and all(prog(t) for t in ("nix", "devenv", "direnv"))
 
 
+# ------------------------------------------------------------------ a damaged store
+#
+# Files deleted from /nix by hand leave Nix's database saying they are there: nix may not start (its own libraries are gone), and what
+# it would download again it takes for installed. `setup` takes those records out, so that Nix fetches or builds the paths again.
+
+REPAIRING = os.path.join(STATE, "repairing")   # there from the first change of a repair until all is back: the next setup goes on
+EMPTY_NAR = 96   # narSize of an empty folder: some packages have an output that is empty on purpose
+
+
+def nix_db():
+    return os.path.join(NIX_ROOT, "var", "nix", "db", "db.sqlite")
+
+
+def lost_paths(db):
+    """{id: path} of what the database has and the disk does not: a path that is gone, or a folder emptied of what it held."""
+    lost = {}
+    for i, path, size in db.execute("select id, path, narSize from ValidPaths"):
+        try:
+            if stat.S_ISDIR(os.lstat(path).st_mode) and (size or 0) > EMPTY_NAR and not os.listdir(path):
+                lost[i] = path
+        except FileNotFoundError:
+            lost[i] = path
+    return lost
+
+
+def store_damage():
+    """What is wrong with a store that was set up, in one line, or None."""
+    if not os.path.exists(MARKER):
+        return None
+    if os.path.exists(REPAIRING):
+        return "a repair of the store did not finish"
+    try:
+        with contextlib.closing(sqlite3.connect("file:%s?mode=ro" % urllib.parse.quote(nix_db()), uri=True, timeout=5)) as db:
+            n = len(lost_paths(db))
+        if n:
+            return "%d path%s of the store %s gone from the disk" % (n, "" if n == 1 else "s", "is" if n == 1 else "are")
+    except sqlite3.Error:
+        pass   # no database to read: whether nix starts says the rest
+    nix = prog("nix")
+    if not nix:
+        return "the nix program is gone"
+    try:
+        r = run([nix, "--version"], capture=True, check=False)
+    except Fail as e:
+        return str(e)
+    if r.returncode != 0:
+        return "nix does not start: %s" % ((r.stderr or "").strip().splitlines() or ["exit %d" % r.returncode])[-1]
+    return None
+
+
+def forget_lost_paths():
+    """Take out of Nix's database the paths that are gone and everything that refers to them (Nix makes those again when they are
+    asked for), in one transaction. The files of the store stay, but for folders already empty. The database as it was is kept in
+    <state>/db-before-repair.sqlite."""
+    if not os.path.exists(nix_db()):
+        return
+    try:
+        with contextlib.closing(sqlite3.connect(nix_db(), timeout=30, isolation_level=None)) as db:
+            db.execute("pragma foreign_keys = on")
+            if not lost_paths(db):
+                return
+            os.makedirs(STATE, exist_ok=True)
+            with contextlib.closing(sqlite3.connect(os.path.join(STATE, "db-before-repair.sqlite"))) as copy:
+                db.backup(copy)
+            open(REPAIRING, "w").close()
+            db.execute("begin immediate")
+            try:
+                lost = lost_paths(db)
+                referrers = {}
+                for a, b in db.execute("select referrer, reference from Refs"):
+                    referrers.setdefault(b, []).append(a)
+                out, todo = set(), list(lost)
+                while todo:
+                    i = todo.pop()
+                    if i not in out:
+                        out.add(i)
+                        todo += referrers.get(i, [])
+                for path in lost.values():   # an emptied folder would pass for an installed path
+                    if os.path.isdir(path) and not os.path.islink(path):
+                        os.chmod(path, 0o755)
+                        os.rmdir(path)
+                db.executemany("delete from Refs where referrer = ?", [(i,) for i in out])
+                db.executemany("delete from ValidPaths where id = ?", [(i,) for i in out])
+                db.execute("commit")
+            except BaseException:
+                db.execute("rollback")
+                raise
+    except (sqlite3.Error, OSError) as e:
+        raise Fail("could not repair the database of Nix: %s" % e)
+
+
+def restore_global(packages):
+    """The global packages again, each at the revision it had, when the repair took their profile out of the database."""
+    if os.path.islink(GLOBAL) and not os.path.exists(GLOBAL):   # the list of them went with the files
+        os.unlink(GLOBAL)
+        say("swarmbox-stack: the list of the packages of the whole box is gone: install them again with `swarmbox package add`")
+    if not packages or run(["nix", "path-info", os.path.realpath(GLOBAL)], capture=True, check=False).returncode == 0:
+        return
+    say("swarmbox-stack: installing again the packages of the whole box: %s" % " ".join(p["attr"] for p in packages))
+    ours = re.compile(r"^global(-\d+-link)?$")
+    with tempfile.TemporaryDirectory(prefix="global-before.", dir=STATE) as aside:
+        links = [n for n in os.listdir(STATE) if ours.match(n)]
+        for n in links:
+            os.rename(os.path.join(STATE, n), os.path.join(aside, n))
+        failed = [p["attr"] for p in packages if not p["revision"] or run(
+            ["nix", "profile", "add", "--profile", GLOBAL] + package_args(p["attr"], p["revision"], p["components"]), check=False).returncode != 0]
+        if failed:   # the old profile is the only record of what there was: it goes back whole
+            for n in [n for n in os.listdir(STATE) if ours.match(n)]:
+                os.unlink(os.path.join(STATE, n))
+            for n in links:
+                os.rename(os.path.join(aside, n), os.path.join(STATE, n))
+            raise Fail("could not install again: %s; `swarmbox stack setup` tries again" % " ".join(failed))
+
+
+def forget_evaluations():
+    """devenv keeps what it evaluated, by store path: after a repair those may be gone, and every build would fail on them."""
+    for d in known_projects():
+        for name in ("nix-eval-cache.db", "nix-eval-cache.db-wal", "nix-eval-cache.db-shm"):
+            try:
+                os.unlink(os.path.join(d, ".devenv", name))
+            except OSError:
+                pass
+
+
 def sha256_file(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -264,16 +392,24 @@ def cmd_setup(args):
     if not nix_is_volume():
         raise Fail("%s is not a volume, so the store would vanish with the container. Run `swarmbox reset` on the host "
                    "(the workspace is kept): a new box gets the volume <name>-nix." % NIX_ROOT, 3)
-    if not force and is_set_up(pins):
+    damage = store_damage()
+    if not force and not damage and is_set_up(pins):
         say("swarmbox-stack: already set up (Nix %s, %s)" % (pins["NIX_VERSION"], pins["PROGRAMS"]))
         return 0
+    if damage:
+        say("swarmbox-stack: repairing the store: %s" % damage)
+    forget_lost_paths()
     with tempfile.TemporaryDirectory(prefix="swarmbox-stack-setup.") as tmp:
         # the Nix of the profile is reused when it is the pinned release (a change of the programs pin alone needs no new Nix)
         current = os.path.dirname(os.path.dirname(os.path.realpath(os.path.join(PROFILE, "bin", "nix"))))
-        if force or not prog("nix") or not current.endswith("-nix-" + pins["NIX_VERSION"]):
+        if force or damage or not prog("nix") or not current.endswith("-nix-" + pins["NIX_VERSION"]):
             current = install_nix(pins, a, tmp)
         nix_store_path = current
         install_programs(pins, nix_store_path)
+    if os.path.exists(REPAIRING):
+        restore_global(installed_packages())
+        forget_evaluations()
+        os.unlink(REPAIRING)
     write_direnv_config()
     os.makedirs(STATE, exist_ok=True)
     with open(MARKER + ".tmp", "w", encoding="utf-8") as f:
@@ -576,13 +712,27 @@ def clear_hook_cache():
     shutil.rmtree(hook_cache_dir(), ignore_errors=True)
 
 
+def uses_devenv(pdir):
+    try:
+        with open(os.path.join(pdir, ".envrc"), encoding="utf-8") as f:
+            return bool(re.search(r"^[^#\n]*\buse devenv\b", f.read(), re.M))
+    except (OSError, ValueError):
+        return False
+
+
 def build(pdir):
     if not trusted(pdir):
         raise Fail("%s is not trusted, so its environment does not load; `swarmbox stack info` shows what it declares, "
                    "`swarmbox stack trust` allows it" % pdir)
     say("swarmbox-stack: building the environment of %s (the first time downloads it; later it is instant)" % pdir)
     env = prog_env({"DIRENV_LOG_FORMAT": "direnv: %s", "SWARMBOX_STACK_VERBOSE": "1"})
-    r = subprocess.run(["direnv", "exec", pdir, "true"], cwd=pdir, env=env)
+    probe = ["true"]
+    if uses_devenv(pdir):
+        # devenv's hook for direnv ends with 0 when the build failed: what tells is the variable a loaded environment has. What this
+        # shell has from a project it is already in must not answer for it.
+        env = {k: v for k, v in env.items() if not k.startswith(("DEVENV_", "DIRENV_")) or k == "DIRENV_LOG_FORMAT"}
+        probe = ["sh", "-c", '[ -n "${DEVENV_ROOT:-}" ]']
+    r = subprocess.run(["direnv", "exec", pdir] + probe, cwd=pdir, env=env)
     if r.returncode != 0:
         raise Fail("the environment of %s did not build (exit %d); the lines above say why" % (pdir, r.returncode))
     say("swarmbox-stack: ready")
@@ -742,22 +892,24 @@ def doctor_checks():
         "run `swarmbox reset` on the host (the workspace is kept)")
     hook_ok = os.path.isfile(HOOK)
     add("agent hook installed", hook_ok, HOOK, "the image is incomplete: update SwarmBox")
-    up = False
+    up, damage = False, store_damage()
     try:
         pins = read_pins()
-        up = is_set_up(pins)
+        up = not damage and is_set_up(pins)
         programs = "Nix %s, %s" % (pins["NIX_VERSION"], pins["PROGRAMS"])
     except Fail as e:
         add("pins", False, str(e), "the image is incomplete: update SwarmBox")
         programs = None
     state = "ready" if up else "not-set-up"
+    if damage:
+        add("Nix store", False, damage, "`swarmbox stack setup` repairs it, and keeps the packages of the whole box")
     if programs and up:
         add("set up", True, programs)
         add("agent hook active", os.environ.get("BASH_ENV") == HOOK, "BASH_ENV=%s" % (os.environ.get("BASH_ENV") or ""),
             "open a new shell (`exec bash`): this one started before the setup", bad_status="warn")
         link = os.path.join(config_home(), "direnv", "lib", "swarmbox-nix-direnv.sh")
         add("direnv configured", os.path.exists(link), link, "run `swarmbox-stack setup --force`")
-    elif programs:
+    elif programs and not damage:
         add("set up", False, "not yet: %s are installed on first use" % programs,
             "`swarmbox stack setup`, or just `swarmbox stack init` in a project", bad_status="info")
     free = disk_free(NIX_ROOT if os.path.isdir(NIX_ROOT) else "/")
