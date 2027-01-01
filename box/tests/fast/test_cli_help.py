@@ -33,6 +33,7 @@ OTHERS = {
     "swarmbox-doctor.py": "its command line is being reworked with its log checks",
     "swarmbox-install.sh": "runs as `podman run IMAGE install`, outside the box; it has no `help` word",
     "swarmbox-attach.sh": "sourced by the shell, not a command",
+    "swarmbox-connector.sh": "the entry of the container of `swarmbox connect`, on the host; its arguments are the program to become",
 }
 USAGE_64 = {"swarmbox-addon.sh"}
 # the commands whose subcommands are checked too

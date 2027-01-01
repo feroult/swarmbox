@@ -6,6 +6,8 @@ devbox
 @WS@:/home/agent
 -v
 @STATE@/warden/@BOX@:/run/swarmbox-host:ro
+-v
+@STATE@/connect/@BOX@:/run/swarmbox-connect
 --init
 --tz=Europe/Lisbon
 --tmpfs

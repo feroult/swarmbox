@@ -6,6 +6,8 @@
 @WS@:/home/agent
 -v
 @STATE@/warden/@BOX@:/run/swarmbox-host:ro
+-v
+@STATE@/connect/@BOX@:/run/swarmbox-connect
 --tz=local
 --tmpfs
 /tmp/swarmbox:mode=1777
