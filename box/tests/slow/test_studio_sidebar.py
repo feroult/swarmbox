@@ -636,6 +636,7 @@ class TheAgentList(AgentListCase):
             try:
                 page.eval("%s.querySelector('.agent-card-close').click()" % self.row_of(gone))
                 page.wait_for("!%s" % self.row_of(gone), 2, "the closed one is gone before the box closed it")
+                page.wait_for("!document.getElementById('sidebar-agents').getAnimations({ subtree: true }).some((a) => a.effect.getTiming().duration === 280)", 5, "the others took its room")
                 # a redraw while the row comes in and the others make room: each goes on from where it was
                 moved = page.eval("""import('/app/state.js').then(async (m) => {
                   const frame = () => new Promise((r) => requestAnimationFrame(r)), row = () => %s, next = () => %s.at(-1);
