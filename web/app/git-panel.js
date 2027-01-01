@@ -130,9 +130,10 @@ const verbOf = (p) => ((p.kind === 'push' && !p.ready) || p.path ? 'open' : p.ki
 const runPlace = (grp, p) => (verbOf(p) === 'push' ? push(grp.root) : openPlace(grp, p));
 
 // headGitOf(places, collapsed) -> what the line of a project says of its git: { kind, n, words } of its main folder when it waits or a push runs; of
-// a worktree only while the project is collapsed, as the line of its agent says it otherwise; null with nothing to say
+// a worktree only while the project is collapsed, as the line of its agent says it otherwise, what failed first; null with nothing to say
 export function headGitOf(places, collapsed) {
-  const p = places.find((x) => (x.waits || x.kind === 'running') && (!x.wt || collapsed));
+  const say = places.filter((x) => (x.waits || x.kind === 'running') && (!x.wt || collapsed));
+  const p = say.find((x) => x.kind === 'failed' || x.kind === 'conflict') || say[0];
   return p ? { kind: p.kind, n: p.kind === 'running' ? '' : p.kind === 'failed' ? '!' : String(p.n || 1), words: p.words || shortOf(p) } : null;
 }
 

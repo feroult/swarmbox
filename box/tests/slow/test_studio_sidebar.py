@@ -386,12 +386,14 @@ class TheAgentList(AgentListCase):
             page.wait_for("%s.length === 0 && document.querySelectorAll('#sidebar-agents .repo-group > .repo-group-head').length === 3" % sections, 5, "a line for each project")
             self.assertEqual(page.eval("document.querySelectorAll('#sidebar-agents .agent-card .proj-tile').length"), 0, "no tile on the lines of the agents")
             self.away(page)
-            ends = page.eval("[%s.querySelector('.agent-axis-ago'), %s.querySelector('.repo-group-add svg')].map((e) => e.getBoundingClientRect().right)" % (self.card("g1"), self.group("gamma")))
-            self.assertLess(abs(ends[0] - ends[1]), 3, "the plus ends where the times do: %s" % ends)
+            shown = "getComputedStyle(%s.querySelector('.repo-group-add')).opacity" % self.group("gamma")
+            self.assertEqual(page.eval(shown), "0", "no plus at rest")
             head = "%s.querySelector('.repo-group-title')" % self.group("gamma")
             in_gamma = "%s.querySelectorAll('.agent-card').length" % self.group("gamma")
             self.click(page, head)
             page.wait_for("%s === 0" % in_gamma, 5, "a press on its line collapses the project")
+            self.mouse(page, "mouseMoved", *self.center(page, head), 0)
+            page.wait_for("%s === '1'" % shown, 5, "the plus with the pointer on its line")
             self.click(page, head)
             page.wait_for("%s === 2" % in_gamma, 5, "and opens it")
             self.click(page, "%s.querySelector('.agent-card-name')" % self.card("b1"))
@@ -585,9 +587,6 @@ class TheAgentList(AgentListCase):
                 sizes = page.eval("['.agent-card-where', '.pixel-stage svg'].map((s) => %s.querySelector(s).getBoundingClientRect().height %% 2)" % self.card("b1"))
                 self.assertLess(max(min(a, 2 - a) for a in sizes), 0.1, "even heights at %s: %s" % (ui, sizes))
             page.eval("delete document.documentElement.dataset.ui")
-            tops = page.eval("[[%s, '.agent-elapsed'], [%s, '.agent-axis-ago']].map(([c, s]) => c.querySelector(s).getBoundingClientRect().top - c.getBoundingClientRect().top)"
-                             % (self.card("b1"), self.card("g2")))
-            self.assertLess(abs(tops[0] - tops[1]), 0.1, "the time of one at work and of a quiet one at the same height: %s" % tops)
         with self.step(page, "by-time"):
             order = "[...document.querySelectorAll('#sidebar-agents .state-group[data-section=working] .agent-card')].map((c) => c.dataset.rowFor)"
             page.eval("import('/app/sidebar-layout.js').then((m) => { m.setPrefs({ group_by: 'state' }); return true; })")
@@ -693,6 +692,8 @@ class TheAgentList(AgentListCase):
         with self.step(page, "git-of-the-project"):
             sign = "%s.querySelector('.repo-group-git')" % self.group("alpha")
             self.assertEqual(page.eval("%s.textContent" % sign), "1", "its line says the commit to push")
+            gap = page.eval("%s.querySelector('.dock-badge').getBoundingClientRect().left - %s.querySelector('.repo-group-title').getBoundingClientRect().right" % (sign, self.group("alpha")))
+            self.assertTrue(0 < gap < 30, "beside the name of the project: %s" % gap)
             self.click(page, sign)
             page.wait_for("[...document.querySelectorAll('.card-ctx-item')].some((b) => b.textContent.includes('Push'))", 5, "its menu pushes it")
             self.press(page, "Escape")

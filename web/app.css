@@ -571,8 +571,8 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   border-radius: 5px;
   display: grid;
   place-items: center;
-  background: var(--pc, var(--accent));
-  color: #fff;
+  background: color-mix(in srgb, var(--pc, var(--accent)) 24%, transparent);
+  color: color-mix(in srgb, var(--pc, var(--accent)) 60%, var(--text));
   font-family: var(--sans);
   font-size: calc(7.5px * var(--ui, 1));
   font-weight: 600;
@@ -714,7 +714,7 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 /* `zoom: 1`: the size above has --ui in it already. An agent is drawn from the third row of its 16 to the last, so it goes up by one */
 .agent-card .pixel-stage svg { width: var(--face, 16px); height: var(--face, 16px); zoom: 1; }
 .agent-card:not(.is-shell) .pixel-stage svg { position: relative; top: round(calc(var(--face, 16px) / -16), 1px); }
-/* In a worktree: a branch after the name. Its box goes on to the state, with the sign or without */
+/* In the main folder of its repository: a folder after the name. Its box goes on to the state, with the sign or without */
 .agent-card-where {
   display: grid;
   place-items: center start;
@@ -723,6 +723,9 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   margin: 0 -2px;
   color: var(--text-dim);
 }
+/* in a worktree, what changed in it is in this place */
+.agent-card-where:not([data-where]):has(+ .work-chip:not([data-hover])) { display: none; }
+.agent-card-where:has(+ .work-chip) { flex-grow: 0; }
 .agent-card .agent-card-where svg { display: block; width: var(--where, 14px); height: var(--where, 14px); zoom: 1; }
 .agent-card-name {
   flex: 1000 1 0; /* as wide as its words and no more; from 0, so a long one is cut and wraps nothing */
@@ -787,7 +790,7 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   white-space: nowrap;
   transition: opacity var(--dur) ease;
 }
-.agent-axis-ago,
+.agent-axis-a:empty { display: none; }
 .agent-axis-label,
 .agent-elapsed,
 .agent-elapsed-pct {
@@ -797,24 +800,10 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 .agent-axis-label { font-weight: 500; }
 .agent-axis-label.is-warn { color: var(--warn); }
 .agent-axis-label.is-err { color: var(--error); }
-.agent-axis-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
-.agent-axis-dot.is-warn {
-  margin: 0 2px;
-  background: var(--warn);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 16%, transparent);
-}
-.agent-axis-dot.is-err { background: var(--error); }
-/* finished: a check, on a disc until its answer is read. The moon of the tide takes its place */
-.agent-axis-done { flex: none; display: grid; border-radius: 50%; color: var(--ok); }
-.agent-axis-done svg { display: block; width: round(calc(14px * var(--ui, 1)), 2px); height: round(calc(14px * var(--ui, 1)), 2px); zoom: 1; }
-.agent-axis-done.is-new { background: var(--ok); color: var(--surface); }
-.agent-axis-done.is-new + .agent-axis-ago { color: var(--ok); font-weight: 600; }
-.tide-moon[data-near]:not([hidden]) ~ .agent-axis-done { display: none; }
+/* an answer not read yet. A dot says only this: what needs the user is a word */
+.agent-axis-new { flex: none; width: 7px; height: 7px; margin: 0 3px; border-radius: 50%; background: var(--ok); }
+/* what asks for a look has a brighter name */
+.agent-card:is([data-unseen], [data-axis="blocked"], [data-axis="error"]) .agent-card-name { color: var(--text); font-weight: 500; }
 /* at work: whoever sits at the desk crouches, jumps and lands, then rests; the same light as over a step that runs in the Chat is on the name */
 .agent-card .pixel-stage svg { overflow: visible; }
 .px-body { transform-box: view-box; transform-origin: 8px 12px; animation: agent-jump 1.5s cubic-bezier(.3, 0, .4, 1) infinite; }
@@ -1058,7 +1047,7 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 .agent-card.is-close-armed.is-close-armed:not(.ms-row, .is-parked, [data-axis="stuck"]) { padding-right: 92px; } /* its ✕ is a word */
 /* a sign is a letter in the color of its words: Windows draws ⚠ as a yellow picture */
 :is(.work-chip, .git-says, .top-tab-work) { font-variant-emoji: text; }
-/* The work that waits in its worktree, before the state: grey, only a conflict has a color */
+/* How much changed in its worktree, after its name: gray, only a conflict has a color. Any other word of it comes with the pointer */
 .agent-card > .work-chip:not([data-work="conflict"]) { color: var(--text-dim); }
 .agent-card > .work-chip[data-hover] { display: none; }
 @media (hover: hover) { .agent-card:is(:hover, [data-hover]):not([data-axis="stuck"]) > .work-chip[data-hover] { display: inline-flex; } }
@@ -3284,9 +3273,8 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .sessions-sheet .proj-tile { width: 26px; height: 18px; border-radius: 6px; font-size: calc(9px * var(--ui, 1)); }
   .sessions-sheet button.proj-tile::after { inset: -13px -9px -13px -10px; }
   .sessions-sheet .repo-group > .repo-dock { padding-left: 16px; }
-  .sessions-sheet .repo-group-fold { width: 40px; height: 44px; }
   .sessions-sheet .repo-group-add { width: 44px; height: 44px; margin-right: -15px; }
-  .sessions-sheet .repo-group-git { width: 40px; height: 44px; margin-right: 0; }
+  .sessions-sheet .repo-group-git { width: 40px; height: 44px; margin-left: -12px; }
   .sessions-sheet .repo-group-git .dock-badge { top: 8px; left: 21px; }
   /* the ⋯ of the open tab is at the end of its line, after its state */
   .ms-row .agent-card-top-acts, .ms-row[data-axis="stuck"] .agent-card-top-acts { top: 22px; right: 5px; }
@@ -7500,26 +7488,12 @@ body.page-one { display: grid; place-items: center; min-height: 100vh; min-heigh
    own; what waits on the user is a plain list at the top (colour in its dot only). */
 #sidebar-agents { position: relative; }
 .repo-group-cards { position: relative; }
-.repo-group-fold {
-  appearance: none;
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--text-dim);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-.repo-group.is-collapsed .repo-group-fold svg { transform: rotate(-90deg); }
-.repo-group-fold:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring); }
+.repo-group-fold:focus-visible { outline: none; border-radius: var(--r-sm); box-shadow: 0 0 0 1.5px var(--ring); }
+/* its plus comes with the pointer or the keyboard */
 @media (hover: hover) {
-  .repo-group-fold:hover { background: var(--surface-active, var(--surface-hover)); color: var(--text); }
+  .repo-group-head:not(:hover, :has(:focus-visible, [data-menu-open="1"])) .repo-group-add { opacity: 0; }
 }
-/* at its end: what its git waits for, its chevron and a new agent, whose plus ends where the times of the agents do */
+/* after its name, what its git waits for; at its end, a new agent, whose plus ends where the times of the agents do */
 .repo-group-ends { display: inline-flex; align-items: center; flex: none; margin-left: auto; }
 .repo-group-git, .repo-group-add {
   appearance: none;
@@ -7535,8 +7509,9 @@ body.page-one { display: grid; place-items: center; min-height: 100vh; min-heigh
 .repo-group-add { width: 24px; margin-right: -7px; color: var(--text-muted); }
 .repo-group-git {
   position: relative;
+  flex: none;
   width: 24px;
-  margin-right: 6px;
+  margin-left: -5px; /* beside the name */
   color: var(--text-muted);
 }
 .repo-group-git .dock-badge { top: -2px; left: 13px; min-width: 14px; height: 14px; line-height: 14px; font-size: calc(9px * var(--ui, 1)); background: var(--ok); color: var(--bg); }
@@ -7782,7 +7757,7 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 /* a push or a check runs: the drawing of git grows and shrinks, on the button of the foot, the line of its project and its place in the panel */
 .git-runs { display: grid; }
 .git-runs svg { width: 13px; height: 13px; zoom: 1; }
-:is(.git-runs, .git-strip .dock-btn[data-running] > svg, .repo-group-git[data-kind="running"] > svg) { color: var(--accent); animation: sb-pulse var(--dur-pulse) ease-in-out infinite; }
+:is(.git-runs, .git-strip .dock-btn[data-running] > svg, .repo-group-git[data-kind="running"] > svg) { animation: sb-pulse var(--dur-pulse) ease-in-out infinite; }
 .git-strip .git-pop { max-height: min(70vh, 560px); overflow: hidden; }
 .git-head { flex: none; min-height: 32px; }
 .git-list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }

@@ -1453,19 +1453,22 @@ const atWork = () => ['card:t1', 'sheet:t1'].map((k) => rows()[k].querySelector(
 const busyNow = atWork();
 state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: 'idle' } }));
 tabs.renderTabs(true);
-const checks = () => ['card:t1', 'sheet:t1'].map((k) => rows()[k].querySelector('.agent-axis-done')?.className || '');
-const done = checks();
-state.terminals = [...state.terminals, { ...state.terminals[0], address: 't9' }];
-tabs.renderTabs(true);
-console.log(JSON.stringify({ busy, idle: marks(rows()), busyNow, idleNow: atWork(), done, fresh: Boolean(rows()['card:t9'].querySelector('.agent-axis-done')), active: state.activeId }));
+const ends = () => ['card:t1', 'sheet:t1'].map((k) => { const a = rows()[k].querySelector('.agent-axis-a'); return [a.textContent, Boolean(a.querySelector('.agent-axis-new'))]; });
+const as = (s, active) => { state.activeId = active; state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: s } })); tabs.renderTabs(true); return ends(); };
+const read = ends(), asks = as('blocked', 't2'), fails = as('error', 't2');
+as('working', 't2');
+const fresh = as('idle', 't2');
+state.activeId = 't1';
+console.log(JSON.stringify({ busy, idle: marks(rows()), busyNow, idleNow: atWork(), read, asks, fails, fresh, active: state.activeId }));
 """)
         self.assertEqual(got["busy"], [], "compact borderless mascot carries no floating glyph while working")
         self.assertEqual(got["idle"], [], "compact borderless mascot carries no floating z while idle")
         self.assertEqual(got["busyNow"], [True, True], "at work its name is lit")
         self.assertEqual(got["idleNow"], [False, False], "a quiet one is still")
         self.assertEqual(got["active"], "t1")
-        self.assertEqual(got["done"], ["agent-axis-done"] * 2, "finished in the open tab: a check, with no disc")
-        self.assertFalse(got["fresh"], "one that did nothing yet has no check")
+        self.assertEqual(got["read"], [["", False]] * 2, "quiet and read: nothing at its end")
+        self.assertEqual(got["fresh"], [["", True]] * 2, "an answer not read: a dot")
+        self.assertEqual([got["asks"], got["fails"]], [[["needs you", False]] * 2, [["error", False]] * 2], "what needs the user is a word, with no dot")
 
     def test_at_work_the_desk_stays_and_the_light_on_the_name_starts_where_the_clock_is(self):
         got = run_studio(self, r"""
@@ -1549,7 +1552,7 @@ console.log(JSON.stringify({ line, works: works.includes('reading'), branch: wor
         self.assertEqual(got, {"line": ["pixel-stage", "agent-card-name", "agent-card-where", "agent-card-right", "agent-card-top-acts"],
                                "works": True, "branch": True, "asks": True, "quiet": False})
 
-    def test_a_line_has_the_sign_of_a_worktree_and_the_bar_says_the_main_folder_too(self):
+    def test_a_line_has_the_sign_of_the_main_folder_and_the_bar_says_a_worktree_too(self):
         got = run_studio(self, r"""
 for (const k of ['topbarWtBtnEl', 'mobileActiveWtEl']) dom[k] = root.appendChild(new El('button'));
 state.activeId = 't1';
@@ -1563,15 +1566,15 @@ console.log(JSON.stringify({
   other: at({ repo: repo(true, 'fix') }), folder: at({}),
 }));
 """)
-        self.assertEqual(got, {"main": ["", "", "main", "Main folder · main"], "ours": ["worktree"] * 3 + ["Worktree sb/x → main"],
-                               "left": ["", "", "main", "Main folder · main"], "other": ["worktree"] * 3 + ["Worktree · fix"], "folder": [""] * 4})
+        self.assertEqual(got, {"main": ["main"] * 3 + ["Main folder · main"], "ours": ["", "", "worktree", "Worktree sb/x → main"],
+                               "left": ["main"] * 3 + ["Main folder · main"], "other": ["", "", "worktree", "Worktree · fix"], "folder": [""] * 4})
 
     def test_a_line_says_the_work_that_waits_and_the_foot_and_the_project_their_git(self):
         got = run_studio(self, r"""
 const { noteWtStatus } = await import('./card-status.js');
 const chip = (s, st) => { state.terminals = [{ ...agent('t1', 'api', ''), labels: { 'swarmbox.worktree': '1', 'swarmbox.branch': 'sb/x' }, status: { app: 'claude-code', state: s } }];
   noteWtStatus('t1', { base: 'main', ...st }); tabs.renderTabs(true);
-  const c = rows()['card:t1'].children.find((x) => x.className === 'work-chip'); return c ? [c.dataset.work, c.dataset.hover || ''] : null; };
+  return ['card:t1', 'sheet:t1'].map((k) => rows()[k].querySelector('.work-chip')?.textContent || ''); };
 const dirty = { dirty: true, uncommitted_count: 3 }, conflict = { ahead: 1, can_merge: false };
 const out = { idle: chip('idle', dirty), works: chip('working', dirty), conflict: chip('working', conflict), merged: chip('idle', {}) };
 state.terminals = [{ ...agent('t2', 'web', ''), repo: { root: '/w/shop', name: 'shop', branch: 'main' } }];
@@ -1592,15 +1595,17 @@ git({}); out.ended = signs();
 noteWtStatus('t5', { base: 'main', ahead: 2, can_merge: true });
 out.git = [git({ ahead_origin: 2 }), git({ ahead_origin: 2, dirty: true, uncommitted_count: 1 }), git({})];
 const head = (rs, folded = false) => { state.layout = { groups: [], cards: {}, collapsed: folded ? ['repo:/w/shop'] : [], folded: {}, accents: {}, icons: {}, prefs: {}, seen: {}, woke: {} }; git(rs); const b = dom.sidebarAgentsEl.querySelector('.repo-group-git'); return b && [b.dataset.kind, b.querySelector('.dock-badge').textContent]; };
-out.head = [head({ ahead_origin: 2 }), head({}), head({}, true)];
+out.head = [head({ ahead_origin: 2, dirty: true, uncommitted_count: 1 }), head({}), head({}, true)];
+noteWtStatus('t5', { base: 'main', ahead: 1, can_merge: false });
+out.head.push(head({ ahead_origin: 2 }, true));
 console.log(JSON.stringify(out));
 """)
-        self.assertEqual(got, {"idle": ["dirty", ""], "works": ["dirty", "1"], "conflict": ["conflict", ""], "merged": None, "git": [
+        self.assertEqual(got, {"idle": ["●3"] * 2, "works": ["●3"] * 2, "conflict": ["⚠1"] * 2, "merged": [""] * 2, "git": [
             ["2", "ready", [["push", "main", "↑2", "Push"], ["merge", "claude", "↑2", "Merge…"]]],
             ["2", "ready", [["push", "main", "↑2", "Open…"], ["merge", "claude", "↑2", "Merge…"]]],
             ["1", "ready", [["", "main", "", ""], ["merge", "claude", "↑2", "Merge…"]]]],
             "names": [["main", "web"], ["claude", "fix"]], "runs": [True, "1", False], "ended": [False, "", False],
-            "head": [["push", "2"], None, ["merge", "2"]]})
+            "head": [["push", "2"], None, ["merge", "2"], ["conflict", "1"]]})
 
     def test_by_state_the_agents_go_in_three_sections_and_the_keys_follow_them(self):
         got = run_studio(self, r"""
