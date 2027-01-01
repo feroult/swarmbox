@@ -539,7 +539,7 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   height: round(calc(32px * var(--ui, 1)), 2px);
   padding: 0 10px;
   border-radius: 9px;
-  color: var(--text-muted); /* quieter than the names of its agents */
+  color: var(--text-dim); /* quieter than the names of its agents */
   cursor: pointer;
   touch-action: pan-y;
   -webkit-user-select: none;
@@ -688,6 +688,7 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   .agent-card:is(:hover, [data-hover]) {
     background: var(--surface-hover);
   }
+  .agent-card:is(:hover, [data-hover]) .agent-card-name { color: var(--text); }
 }
 .agent-card.active {
   background: var(--surface-active, var(--surface-hover));
@@ -734,7 +735,7 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   font-size: calc(13px * var(--ui, 1));
   font-weight: 400;
   line-height: 20px;
-  color: var(--text);
+  color: var(--text-muted);
 }
 .agent-card-name-text {
   flex: 1;
@@ -823,7 +824,7 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   24% { transform: translateY(-3px) scale(0.96, 1.05); }
   40% { transform: scale(1.08, 0.86); }
 }
-.agent-card-name-text.c-shine { --rest: var(--text-dim); }
+.agent-card-name-text.c-shine { --rest: var(--text-muted); } /* the color of every name: only the light tells them apart */
 @keyframes sb-spin { to { transform: rotate(360deg); } }
 
 /* The buttons ⋯ and ✕, in the place of the state on hover or focus: they are always laid out, so nothing else moves */
@@ -1055,6 +1056,8 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   .agent-card:not(.ms-row, .is-parked, [data-axis="stuck"]):is(:hover, [data-hover]) > .agent-card-right { display: none; }
 }
 .agent-card.is-close-armed.is-close-armed:not(.ms-row, .is-parked, [data-axis="stuck"]) { padding-right: 92px; } /* its ✕ is a word */
+/* a sign is a letter in the color of its words: Windows draws ⚠ as a yellow picture */
+:is(.work-chip, .git-says, .top-tab-work) { font-variant-emoji: text; }
 /* The work that waits in its worktree, before the state: grey, only a conflict has a color */
 .agent-card > .work-chip:not([data-work="conflict"]) { color: var(--text-dim); }
 .agent-card > .work-chip[data-hover] { display: none; }
@@ -7573,7 +7576,8 @@ body.page-one { display: grid; place-items: center; min-height: 100vh; min-heigh
 body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 
 /* an agent that sleeps: dimmed, in its place */
-.agent-card.is-folded:not(.active, :hover, [data-hover], :focus-within) :is(.agent-card-name, .proj-tile, .pixel-stage) { opacity: 0.55; }
+.agent-card.is-folded:not(.active, :hover, [data-hover], :focus-within) :is(.proj-tile, .pixel-stage) { opacity: 0.55; }
+.agent-card.is-folded:not(.active, :hover, [data-hover], :focus-within) .agent-card-name { opacity: 0.7; }
 
 /* ===== The tide, the Inbox and T3 minimalist repo header & dock ========================================================================== */
 
