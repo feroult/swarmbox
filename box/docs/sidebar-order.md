@@ -58,6 +58,9 @@ Its agents are under it, their avatars in one column that begins under its name:
 
 While an agent works, its avatar jumps at its desk, its name is brighter, and at the end of its line, after the time, a blue light goes round a small ring. With reduced motion all of it is still.
 
+An agent whose turn is over with a command still running (a build, a server) is not at work: it can be written to. At the end of its line a prompt (`>_`) is in a gray ring that turns slowly, with
+how many before it when there is more than one. A new answer comes first: its green dot, then, once read, the ring.
+
 The state is there only when it asks for a look: how long an agent at work is at it; *needs you* in amber; *error* in red; a green dot for an answer not read
 yet; `◷` and the minutes when it is stuck. A dot always means a new answer, and what needs the user is a word, so color alone never tells them apart. One that needs the user, failed or
 has a new answer has a brighter name. A quiet agent whose answer is read has nothing: how long ago, what it does or asks, its next step and its branch are in the words on hover. While its launcher waits (the environment, the project's first context) those words are in the place
@@ -106,7 +109,7 @@ The menu beside the search (*Group: By project · By state*) can put the agents 
 stuck, it failed, or its answer is not read), *Working* and *Quiet*. A line says what its section needs:
 
 - one that **waits** has a second line: what it asks, why it failed, since when it is stuck, or the first line of its new answer;
-- one at **work** has how long it is at it;
+- one at **work** has how long it is at it; after them, in the same section, come those with only a command running;
 - a **quiet** one is dimmed until the pointer or the focus is on it, with no `zZz` and no moon, and says what its worktree has to merge or commit. In the other sections that number comes with the
   pointer; a conflict always shows.
 
@@ -150,7 +153,7 @@ them.) These never go down the tide:
 - the open tab (a tab open on another device stays awake here too while that page is on screen, as it tells the server once a
   minute; once it is not, it dozes after the minutes);
 - an answer not read yet;
-- an agent that works, needs the user, is stuck or starting;
+- an agent that works, needs the user, is stuck or starting, or left a command running;
 - a card the user kept awake (*Keep awake* in its ⋯ menu): out of the tide until it works again (the server forgets it then).
 
 Any change of state brings an agent back at once (it works again, asks for the user, finishes).

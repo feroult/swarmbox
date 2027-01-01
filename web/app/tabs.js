@@ -838,10 +838,13 @@ function closeSection(k, on) {
   try { localStorage.setItem(SECTIONS_KEY, JSON.stringify(sectionsClosed)); } catch (_) {}
   renderTabs(true);
 }
-const sectionNow = (t) => (tideHeld() && sectionBefore.get(t.address)) || sectionOf(axisOf(t), unseenDone.has(t.address));
+const sectionNow = (t) => (tideHeld() && sectionBefore.get(t.address)) || sectionOf(axisOf(t), unseenDone.has(t.address), tabBackground(t));
 const sinceNow = (t) => (tideHeld() && sinceBefore.get(t.address)) || Number(t.status_ms) || Number(t.created_ms) || 0;
-// those that work, the one that began last first: who comes back from waiting for the user is on top
-const workingNow = (terms) => newestFirst(terms.filter((t) => sectionNow(t) === 'working'), sinceNow);
+// those that work, the one that began last first: who comes back from waiting for the user is on top. Then those with only a command running
+const workingNow = (terms) => {
+  const list = newestFirst(terms.filter((t) => sectionNow(t) === 'working'), sinceNow);
+  return [...list.filter((t) => !tabBackground(t)), ...list.filter(tabBackground)];
+};
 
 // groupTerms(g) -> the agent tabs of a repository group
 function groupTerms(g) {
@@ -855,6 +858,7 @@ function tideInput(t, now) {
   return {
     axis: axisOf(t),
     unseen: unseenDone.has(t.address),
+    background: tabBackground(t),
     active: t.address === state.activeId,
     override: foldOverride(t),
     density: density(),
@@ -1046,7 +1050,7 @@ function tickElapsed(el, sinceMs) {
 
 // The state at the end of a line: only what asks for a look. At work, how long and a light that
 // goes round a ring; a word when it needs the user or failed; a green dot for an answer
-// not read yet. A quiet agent has nothing: how long ago is in the words on hover
+// not read yet; a prompt in a slow gray ring for a turn that is over with something still running. A quiet agent has nothing: how long ago is in the words on hover
 function axisSignalEl(t, cs, { isUnseen = false, said = false } = {}) {
   if (cs.agent === 'stuck') return null; // rendered as clickable .stuck-badge button
   const wrap = document.createElement('span');
@@ -1080,6 +1084,21 @@ function axisSignalEl(t, cs, { isUnseen = false, said = false } = {}) {
     const dot = document.createElement('span');
     dot.className = 'agent-axis-new';
     wrap.append(dot);
+  } else if (tabBackground(t)) {
+    const n = tabBackground(t);
+    const shell = document.createElement('span');
+    shell.className = 'agent-axis-shell';
+    shell.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 4l4 4-4 4M8.6 12.2h5"/></svg>';
+    const ring = document.createElement('span');
+    ring.className = 'agent-axis-run';
+    shell.append(phase(ring, SHELL_RING_MS));
+    if (n > 1) {
+      const many = document.createElement('span');
+      many.className = 'agent-axis-many';
+      many.textContent = String(n);
+      wrap.append(many);
+    }
+    wrap.append(shell);
   }
   return wrap;
 }
@@ -1773,6 +1792,7 @@ function drawerLine(rowFor, name, cls = '') {
 // redraw goes on from where they were and every line keeps the same time
 const JUMP_MS = 1500;
 const RING_MS = 2400;
+const SHELL_RING_MS = 4000; // around a prompt: what the agent left running
 function atWorkOn(face, kind) {
   face.innerHTML = pixelIconAtWork(kind);
   phase(face.querySelector('.px-body'), JUMP_MS);

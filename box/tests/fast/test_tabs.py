@@ -1459,12 +1459,16 @@ const read = ends(), asks = as('blocked', 't2'), fails = as('error', 't2');
 as('working', 't2');
 const fresh = as('idle', 't2');
 state.activeId = 't1';
-console.log(JSON.stringify({ busy, idle: marks(rows()), busyNow, idleNow: atWork(), read, asks, fails, fresh, active: state.activeId }));
+const running = ['idle', 'done'].map((s) => { state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: s, background: 2 } })); tabs.renderTabs(true);
+  const a = rows()['card:t1'].querySelector('.agent-axis-a'); return [a.textContent, Boolean(a.querySelector('.agent-axis-shell') && a.querySelector('.agent-axis-run')), rows()['card:t1'].title.includes('2 jobs still running')]; });
+const idleNow = (state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: 'idle', background: 0 } })), tabs.renderTabs(true), atWork());
+console.log(JSON.stringify({ busy, idle: marks(rows()), busyNow, idleNow, running, read, asks, fails, fresh, active: state.activeId }));
 """)
         self.assertEqual(got["busy"], [], "compact borderless mascot carries no floating glyph while working")
         self.assertEqual(got["idle"], [], "compact borderless mascot carries no floating z while idle")
         self.assertEqual(got["busyNow"], [True, True], "at work a ring turns at its end")
         self.assertEqual(got["idleNow"], [False, False], "a quiet one is still")
+        self.assertEqual(got["running"], [["2", True, True]] * 2, "its turn over with two commands running: a prompt in a ring, and how many")
         self.assertEqual(got["active"], "t1")
         self.assertEqual(got["read"], [["", False]] * 2, "quiet and read: nothing at its end")
         self.assertEqual(got["fresh"], [["", True]] * 2, "an answer not read: a dot")

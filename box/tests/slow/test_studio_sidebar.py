@@ -17,6 +17,7 @@ it); skips when hc, node, chromium or node_modules are missing. Screenshots of a
 temporary folder named in the failure.
 """
 import contextlib
+import base64
 import json
 import os
 import subprocess
@@ -588,11 +589,20 @@ class TheAgentList(AgentListCase):
                 sizes = page.eval("['.agent-card-where', '.pixel-stage svg'].map((s) => %s.querySelector(s).getBoundingClientRect().height %% 2)" % self.card("b1"))
                 self.assertLess(max(min(a, 2 - a) for a in sizes), 0.1, "even heights at %s: %s" % (ui, sizes))
             page.eval("delete document.documentElement.dataset.ui")
+        with self.step(page, "a-command-in-the-background"):
+            self.state(self.tabs["g2"], "working:msg=" + base64.b64encode(b"2 shells still running").decode())
+            page.wait_for("!!%s.querySelector('.agent-axis-shell')" % self.card("g2"), 10, "a prompt in a ring")
+            got = page.eval("((c, w) => { const box = (e) => e.getBoundingClientRect(), mid = (e) => box(e).left + box(e).width / 2, s = c.querySelector('.agent-axis-shell');"
+                            " return [c.querySelector('.agent-axis-a').textContent, mid(s) - mid(w.querySelector('.agent-axis-run')), box(s).top + box(s).height / 2 - box(c).top - box(c).height / 2, !!c.querySelector('.px-body')]; })(%s, %s)"
+                            % (self.card("g2"), self.card("a1")))
+            self.assertEqual([got[0], got[3]], ["2", False], "how many, and its avatar is still")
+            self.assertLess(max(abs(got[1]), abs(got[2])), 1.01, "under the rings of the others, in the middle of its line: %s" % got)
         with self.step(page, "by-time"):
             order = "[...document.querySelectorAll('#sidebar-agents .state-group[data-section=working] .agent-card')].map((c) => c.dataset.rowFor)"
             page.eval("import('/app/sidebar-layout.js').then((m) => { m.setPrefs({ group_by: 'state' }); return true; })")
             t = self.tabs
-            page.wait_for("JSON.stringify(%s) === %s" % (order, jsl([t["g1"], t["b1"], t["a1"]])), 5, "the last to begin is on top")
+            page.wait_for("JSON.stringify(%s) === %s" % (order, jsl([t["g1"], t["b1"], t["a1"], t["g2"]])), 5, "the last to begin is on top, the one with only a command last")
+            self.state(t["g2"], "idle")
             is_now("b1", "blocked")
             page.wait_for("document.querySelectorAll('#sidebar-agents .state-group[data-section=needs] .agent-card').length === 1", 5, "b1 waits for the user")
             is_now("b1", "working")

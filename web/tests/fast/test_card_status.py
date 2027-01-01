@@ -47,12 +47,12 @@ AGENT = [
     (("bogus", {}), "idle"),
 ]
 
-# agentTitle(agent, background) -> [tooltip key, n]: done and idle have their own words; idle with jobs left running says how many
+# agentTitle(agent, background) -> [tooltip key, n]: done and idle have their own words; with jobs left running both say how many
 TITLE = [
     (("done", 0), ["done", None]),
     (("idle", 0), ["idle", None]),
     (("idle", 2), ["idle_background", 2]),
-    (("done", 2), ["done", None]),                         # only idle shows background jobs
+    (("done", 2), ["idle_background", 2]),                 # a chat is done, not idle, after an answer
     (("idle", None), ["idle", None]),
     (("idle", 1.5), ["idle", None]),                       # not a count
     (("idle", -1), ["idle", None]),

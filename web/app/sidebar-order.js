@@ -82,9 +82,11 @@ export const GROUPINGS = ['project', 'state'];
 export const GROUPING_DEFAULT = 'project';
 export const SECTIONS = ['needs', 'working', 'quiet'];
 
-// sectionOf(axis, unseen) -> the section of an agent when the list is grouped by state
-export function sectionOf(axis, unseen = false) {
+// sectionOf(axis, unseen, background) -> the section of an agent when the list is grouped by state. One whose turn is over with something still
+// running (`background`: how many) is with those at work: it goes on by itself when that ends
+export function sectionOf(axis, unseen = false, background = 0) {
   if (unseen || axis === 'blocked' || axis === 'stuck' || axis === 'error') return 'needs';
+  if (QUIET.has(axis) && background > 0) return 'working';
   return QUIET.has(axis) || axis === 'starting' ? 'quiet' : 'working'; // one that starts has no work yet: it stays where it will be
 }
 
@@ -193,15 +195,15 @@ export function readOf(reading, now = Date.now()) {
   return reading && reading.address && Number.isFinite(reading.since) && now - reading.since >= READ_MS ? reading.address : '';
 }
 
-// tideOf({ axis, unseen, active, override, density, afterMin, sinceMs, wokeMs, now }) -> 'card' | 'doze' | 'dock': how a card is
+// tideOf({ axis, unseen, background, active, override, density, afterMin, sinceMs, wokeMs, now }) -> 'card' | 'doze' | 'dock': how a card is
 // drawn. override is the user's (true: folded to a doze until they open it; false: kept awake until it works again). The open tab, an
 // answer not read yet and an agent that works or waits on the user are always cards. A quiet one: in 'all' a card; woken by the user
 // (wokeMs) a card for one more round; in 'focus' in the dock; in 'tide' a card until afterMin minutes from sinceMs (its last change
 // of state or the last time the user was on it), a doze until DOCK_TIMES that, then in the dock.
-export function tideOf({ axis, unseen = false, active = false, override = null, density = DENSITY_DEFAULT, afterMin = TIDE_DEFAULT,
+export function tideOf({ axis, unseen = false, background = 0, active = false, override = null, density = DENSITY_DEFAULT, afterMin = TIDE_DEFAULT,
   sinceMs = 0, wokeMs = 0, now = Date.now() } = {}) {
   if (override === true) return 'doze';
-  if (active || unseen || !QUIET.has(axis) || override === false || density === 'all') return 'card';
+  if (active || unseen || background > 0 || !QUIET.has(axis) || override === false || density === 'all') return 'card';
   const after = Number(afterMin) > 0 ? Number(afterMin) : 0;
   if (wokeMs && now - wokeMs < (after || TIDE_DEFAULT) * MIN) return 'card';
   if (density === 'focus') return 'dock';
@@ -214,10 +216,10 @@ export function tideOf({ axis, unseen = false, active = false, override = null, 
 // fuseOf(same as tideOf) -> how much of a quiet card's way to its doze is left (1 .. 0), or null when it is not on its way (not a
 // quiet card of the tide)
 export function fuseOf(o = {}) {
-  const { axis, unseen = false, active = false, override = null, density = DENSITY_DEFAULT, afterMin = TIDE_DEFAULT, sinceMs = 0,
+  const { axis, unseen = false, background = 0, active = false, override = null, density = DENSITY_DEFAULT, afterMin = TIDE_DEFAULT, sinceMs = 0,
     wokeMs = 0, now = Date.now() } = o;
   if (density !== 'tide' || !(Number(afterMin) > 0) || tideOf(o) !== 'card') return null;
-  if (active || unseen || override !== null || !QUIET.has(axis)) return null;
+  if (active || unseen || background > 0 || override !== null || !QUIET.has(axis)) return null;
   const from = Math.max(Number(sinceMs) || 0, wokeMs && now - wokeMs < afterMin * MIN ? wokeMs : 0);
   return Math.max(0, Math.min(1, 1 - (now - from) / (afterMin * MIN)));
 }

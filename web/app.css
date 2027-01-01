@@ -847,6 +847,11 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   mask: var(--hole);
   animation: sb-spin 2.4s linear infinite;
 }
+/* the turn is over and a command still runs: a prompt in the same ring, larger, gray and slower. Its middle is under the one of the others */
+.agent-axis-shell { position: relative; flex: none; display: grid; place-items: center; width: round(calc(22px * var(--ui, 1)), 2px); aspect-ratio: 1; margin-right: calc(-4px * var(--ui, 1)); }
+.agent-axis-shell svg { width: 50%; height: 50%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.agent-axis-a .agent-axis-shell .agent-axis-run { position: absolute; inset: 0; width: 100%; animation-duration: 4s; }
+.agent-axis-many { text-box: trim-both cap alphabetic; }
 /* what asks for a look has a brighter name, and who is at work, in the weight of the others */
 .agent-card[data-axis="working"] .agent-card-name { color: var(--text); }
 .agent-card:is([data-unseen], [data-axis="blocked"], [data-axis="error"]) .agent-card-name { color: var(--text); font-weight: 500; }
@@ -3332,6 +3337,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .sessions-sheet .repo-group-title { font-size: calc(13.5px * var(--ui, 1)); }
   .ms-row .agent-axis-a, .ms-row .agent-card-wait, .ms-row > .work-chip { font-size: calc(13px * var(--ui, 1)); }
   .ms-row .agent-axis-run { width: round(calc(15px * var(--ui, 1)), 1px); }
+  .ms-row .agent-axis-shell { width: round(calc(24px * var(--ui, 1)), 2px); }
   .ms-row { --face: 20px; --where: 16px; }
   .ms-row[data-says] { padding-top: 12px; }
   .sessions-sheet .proj-tile { width: 26px; height: 18px; border-radius: 6px; font-size: calc(9px * var(--ui, 1)); }
