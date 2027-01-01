@@ -56,7 +56,7 @@ there, and at the end **+**, a new agent in it, which comes with the pointer or 
 
 Its agents are under it, their avatars in one column that begins under its name: the avatar, the agent's name, where it works, and its state at the end.
 
-While an agent works, its avatar jumps at its desk and a light passes over its name, the one of a step that runs in the Chat.
+While an agent works, its avatar jumps at its desk, its name is brighter, and at the end of its line, after the time, a blue light goes round a small ring. With reduced motion all of it is still.
 
 The state is there only when it asks for a look: how long an agent at work is at it; *needs you* in amber; *error* in red; a green dot for an answer not read
 yet; `◷` and the minutes when it is stuck. A dot always means a new answer, and what needs the user is a word, so color alone never tells them apart. One that needs the user, failed or

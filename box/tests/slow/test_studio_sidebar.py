@@ -572,8 +572,8 @@ class TheAgentList(AgentListCase):
             for i, (key, ago) in enumerate((("a1", 4), ("b1", 59 * 60 + 5), ("g1", 23 * 3600))):
                 page.eval("(() => { %s.querySelector('.agent-elapsed').dataset.since = String(Date.now() - %d); })()" % (self.card(key), ago * 1000))
             page.wait_for("%s.querySelector('.agent-elapsed').textContent === '59m'" % self.card("b1"), 5, "the times drawn")
-            light = page.eval("%s.filter((c) => c.dataset.axis === 'working').map((c) => [c.querySelector('.px-body'), c.querySelector('.agent-card-name-text')].map((e) => getComputedStyle(e).animationName).join())" % cards)
-            self.assertEqual(light, ["agent-jump,c-shine"] * 3, "the avatar jumps and the name is lit")
+            light = page.eval("%s.filter((c) => c.dataset.axis === 'working').map((c) => [c.querySelector('.px-body'), c.querySelector('.agent-axis-run')].map((e) => getComputedStyle(e).animationName).join())" % cards)
+            self.assertEqual(light, ["agent-jump,sb-spin"] * 3, "the avatar jumps and the ring turns")
         with self.step(page, "the-avatars-in-one-column"):
             x = page.eval("%s.map((c) => c.querySelector('.pixel-stage').getBoundingClientRect().left)" % cards)
             self.assertLess(max(x) - min(x), 0.6, "one under the other: %s" % x)
@@ -782,7 +782,7 @@ class TheTideOnAPhone(AgentListCase):
             page.wait_for("%s.dataset.axis === 'working' && %s.dataset.axis === 'idle'" % (self.row("g1"), self.row("a1")), 10, "their states")
             self.assertEqual(page.eval(name % ("%s.querySelector('.px-body')" % self.row("g1"))), "agent-jump", "the avatar of a line at work")
             self.assertTrue(page.eval("!%s.querySelector('.pixel-zz')" % self.row("a1")), "borderless mascot has no floating z")
-            self.assertTrue(page.eval("!%s.querySelector('.px-body, .c-shine')" % self.row("a1")), "a quiet line is still")
+            self.assertTrue(page.eval("!%s.querySelector('.px-body, .agent-axis-run')" % self.row("a1")), "a quiet line is still")
             self.minutes(page, 8)
             page.wait_for("%s < 60" % fuse, 5, "its fuse empties with the clock")
         with self.step(page, "phone-doze"):

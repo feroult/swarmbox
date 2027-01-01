@@ -110,6 +110,7 @@
   --amber: #fbbf24;
   --red: #ff6b78;
   --peach: #f6a77a;
+  --blue: #4aa3df;
   --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   --mono: "JetBrains Mono", "SwarmBox Symbols", "PureNerdFont", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -832,9 +833,24 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 .agent-axis-label.is-err { color: var(--error); }
 /* an answer not read yet. A dot says only this: what needs the user is a word */
 .agent-axis-new { flex: none; width: 7px; height: 7px; margin: 0 3px; border-radius: 50%; background: var(--ok); }
-/* what asks for a look has a brighter name */
+/* at work: the time and, after it, a light with a tail that goes round a faint ring */
+.agent-card[data-axis="working"] .agent-axis-a { gap: 7px; color: var(--blue); }
+.agent-axis-run {
+  --track: color-mix(in srgb, currentColor 14%, transparent);
+  --hole: radial-gradient(closest-side, transparent calc(100% - 2.2px), #000 calc(100% - 1.6px));
+  flex: none;
+  width: round(calc(13px * var(--ui, 1)), 1px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(var(--track) 0 35%, currentColor 97%, var(--track));
+  -webkit-mask: var(--hole);
+  mask: var(--hole);
+  animation: sb-spin 2.4s linear infinite;
+}
+/* what asks for a look has a brighter name, and who is at work, in the weight of the others */
+.agent-card[data-axis="working"] .agent-card-name { color: var(--text); }
 .agent-card:is([data-unseen], [data-axis="blocked"], [data-axis="error"]) .agent-card-name { color: var(--text); font-weight: 500; }
-/* at work: whoever sits at the desk crouches, jumps and lands, then rests; the same light as over a step that runs in the Chat is on the name */
+/* at work: whoever sits at the desk crouches, jumps and lands, then rests */
 .agent-card .pixel-stage svg { overflow: visible; }
 .px-body { transform-box: view-box; transform-origin: 8px 12px; animation: agent-jump 1.5s cubic-bezier(.3, 0, .4, 1) infinite; }
 @keyframes agent-jump {
@@ -843,7 +859,6 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   24% { transform: translateY(-3px) scale(0.96, 1.05); }
   40% { transform: scale(1.08, 0.86); }
 }
-.agent-card-name-text.c-shine { --rest: var(--text-muted); } /* the color of every name: only the light tells them apart */
 @keyframes sb-spin { to { transform: rotate(360deg); } }
 
 /* The buttons ⋯ and ✕, in the place of the state on hover or focus: they are always laid out, so nothing else moves */
@@ -3299,6 +3314,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .ms-row .agent-card-name { font-size: calc(14.5px * var(--ui, 1)); }
   .sessions-sheet .repo-group-title { font-size: calc(13.5px * var(--ui, 1)); }
   .ms-row .agent-axis-a, .ms-row .agent-card-wait, .ms-row > .work-chip { font-size: calc(13px * var(--ui, 1)); }
+  .ms-row .agent-axis-run { width: round(calc(15px * var(--ui, 1)), 1px); }
   .ms-row { --face: 20px; --where: 16px; }
   .ms-row[data-says] { padding-top: 12px; }
   .sessions-sheet .proj-tile { width: 26px; height: 18px; border-radius: 6px; font-size: calc(9px * var(--ui, 1)); }
@@ -4313,6 +4329,7 @@ details.s-adv:not([open]) > summary.s-adv-summary::after { transform: rotate(-45
   --amber: var(--warn);
   --red: var(--error);
   --peach: #b44a00;
+  --blue: #1f78b4;
 }
 :root[data-color-scheme="light"] .agent-card.active,
 :root[data-color-scheme="light"] .ms-row.active {

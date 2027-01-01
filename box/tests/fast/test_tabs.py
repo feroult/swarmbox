@@ -1449,7 +1449,7 @@ console.log(JSON.stringify({ kept: document.activeElement === row, connected: ro
         got = run_studio(self, r"""
 const marks = (r) => r['card:t1'].querySelector('.pixel-stage').querySelectorAll('span').map((m) => m.className);
 const busy = marks(rows());
-const atWork = () => ['card:t1', 'sheet:t1'].map((k) => rows()[k].querySelector('.agent-card-name-text').classList.contains('c-shine'));
+const atWork = () => ['card:t1', 'sheet:t1'].map((k) => Boolean(rows()[k].querySelector('.agent-axis-run')));
 const busyNow = atWork();
 state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: 'idle' } }));
 tabs.renderTabs(true);
@@ -1463,14 +1463,14 @@ console.log(JSON.stringify({ busy, idle: marks(rows()), busyNow, idleNow: atWork
 """)
         self.assertEqual(got["busy"], [], "compact borderless mascot carries no floating glyph while working")
         self.assertEqual(got["idle"], [], "compact borderless mascot carries no floating z while idle")
-        self.assertEqual(got["busyNow"], [True, True], "at work its name is lit")
+        self.assertEqual(got["busyNow"], [True, True], "at work a ring turns at its end")
         self.assertEqual(got["idleNow"], [False, False], "a quiet one is still")
         self.assertEqual(got["active"], "t1")
         self.assertEqual(got["read"], [["", False]] * 2, "quiet and read: nothing at its end")
         self.assertEqual(got["fresh"], [["", True]] * 2, "an answer not read: a dot")
         self.assertEqual([got["asks"], got["fails"]], [[["needs you", False]] * 2, [["error", False]] * 2], "what needs the user is a word, with no dot")
 
-    def test_at_work_the_desk_stays_and_the_light_on_the_name_starts_where_the_clock_is(self):
+    def test_at_work_the_desk_stays_and_the_ring_starts_where_the_clock_is(self):
         got = run_studio(self, r"""
 state.terminals = [...state.terminals, { ...state.terminals[0], address: 't9', labels: { 'swarmbox.title': 'new' } }];
 tabs.renderTabs();
@@ -1479,10 +1479,10 @@ const { pixelIconAtWork } = await import('./icons.js');
 const { state: st } = await import('./state.js');
 const draw = (svg) => { st.agentReg.byId.set('x', { icon_svg: svg }); return pixelIconAtWork('x'); };
 const head = '<rect x="3" y="4" width="10" height="5"/>', desk = '<rect x="1" y="12" width="14" height="2"/>';
-console.log(JSON.stringify({ lit: /^-\d+ms$/.test(card.querySelector('.agent-card-name-text').style.animationDelay),
+console.log(JSON.stringify({ turns: /^-\d+ms$/.test(card.querySelector('.agent-axis-run').style.animationDelay),
   desk: draw(`<svg>${head}${desk}</svg>`) === `<svg>${desk}<g class="px-body">${head}</g></svg>`, none: draw('<svg><path d="M0 0"/></svg>') }));
 """)
-        self.assertEqual(got, {"lit": True, "desk": True, "none": '<svg><g class="px-body"><path d="M0 0"/></g></svg>'})
+        self.assertEqual(got, {"turns": True, "desk": True, "none": '<svg><g class="px-body"><path d="M0 0"/></g></svg>'})
 
     def test_a_stuck_card_shows_a_stuck_pill_without_a_question_mark_and_an_ask_sysop_action(self):
         got = run_studio(self, r"""

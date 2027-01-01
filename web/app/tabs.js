@@ -1044,7 +1044,8 @@ function tickElapsed(el, sinceMs) {
   }, 1000);
 }
 
-// The state at the end of a line: only what asks for a look. At work, how long; a word when it needs the user or failed; a green dot for an answer
+// The state at the end of a line: only what asks for a look. At work, how long and a light that
+// goes round a ring; a word when it needs the user or failed; a green dot for an answer
 // not read yet. A quiet agent has nothing: how long ago is in the words on hover
 function axisSignalEl(t, cs, { isUnseen = false, said = false } = {}) {
   if (cs.agent === 'stuck') return null; // rendered as clickable .stuck-badge button
@@ -1062,7 +1063,9 @@ function axisSignalEl(t, cs, { isUnseen = false, said = false } = {}) {
       timeEl.className = 'agent-elapsed';
       tickElapsed(timeEl, t.status_ms || t.created_ms || Date.now());
     }
-    wrap.append(timeEl); // that it works, its avatar and its name say (atWorkOn)
+    const ring = document.createElement('span');
+    ring.className = 'agent-axis-run';
+    wrap.append(timeEl, phase(ring, RING_MS)); // last, so the rings are one column, the one of the green dot
     return wrap;
   }
 
@@ -1763,15 +1766,13 @@ function drawerLine(rowFor, name, cls = '') {
   return { row, nm, right, acts };
 }
 
-// An agent at work: its avatar jumps at its desk and a light passes over its name, the one of a step that runs in the Chat (.c-shine, chat.css). Both
-// follow the clock, so a redraw goes on from where they were and every line keeps the same time
+// An agent at work: its avatar jumps at its desk and a light goes round the ring beside its time (axisSignalEl). Both follow the clock, so a
+// redraw goes on from where they were and every line keeps the same time
 const JUMP_MS = 1500;
-function atWorkOn(face, name, kind) {
+const RING_MS = 2400;
+function atWorkOn(face, kind) {
   face.innerHTML = pixelIconAtWork(kind);
   phase(face.querySelector('.px-body'), JUMP_MS);
-  if (!name) return; // it is being written
-  name.classList.add('c-shine');
-  name.style.animationDelay = `${-Math.round(performance.now())}ms`;
 }
 
 function lineFace(kind) {
@@ -1818,7 +1819,7 @@ export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 
     if (level === 'doze') row.classList.add('is-folded');
     const place = placeOfAgent(t);
     const face = lineFace(kind);
-    if (cs.agent === 'working') atWorkOn(face, nm.querySelector('.agent-card-name-text'), kind);
+    if (cs.agent === 'working') atWorkOn(face, kind);
     row.append(face, nm, whereEl(place));
     if (workAtRest(cs, section)) row.appendChild(workChip(cs, true, true));
     if (tile) row.append(projectTile(grp, `sheet:${t.address}`));
@@ -2408,7 +2409,7 @@ export function renderTabs(force = false) {
         });
       }
 
-      if (cs.agent === 'working') atWorkOn(stage, cName.querySelector('.agent-card-name-text'), agentKind);
+      if (cs.agent === 'working') atWorkOn(stage, agentKind);
 
       const cRight = document.createElement('div');
       cRight.className = 'agent-card-right';
