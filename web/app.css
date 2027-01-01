@@ -529,17 +529,17 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
 .repo-group { display: flex; flex-direction: column; gap: 2px; }
 .repo-group + .repo-group { margin-top: 12px; }
 .repo-group.is-collapsed + .repo-group.is-collapsed { margin-top: 0; }
-/* the avatars of its agents begin under its name: that column, and no line, ties them to it */
-.repo-group > .repo-group-cards > .agent-card { padding-left: calc(19px + 22px * var(--ui, 1)); }
-.repo-group > .repo-dock { padding-left: calc(15px + 22px * var(--ui, 1)); }
+/* its agents go in by a little: the column of their avatars, and no line, ties them to it */
+.repo-group > .repo-group-cards > .agent-card { padding-left: 16px; }
+.repo-group > .repo-dock { padding-left: 12px; }
 .repo-group-head {
   display: flex;
   align-items: center;
   gap: 9px;
-  height: round(calc(36px * var(--ui, 1)), 2px);
+  height: round(calc(32px * var(--ui, 1)), 2px);
   padding: 0 10px;
   border-radius: 9px;
-  color: var(--text);
+  color: var(--text-dim); /* quieter than the names of its agents */
   cursor: pointer;
   touch-action: pan-y;
   -webkit-user-select: none;
@@ -547,13 +547,13 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   transition: background var(--dur) ease;
 }
 @media (hover: hover) {
-  .repo-group-head:hover { background: var(--surface-hover); }
+  .repo-group-head:hover { background: var(--surface-hover); color: var(--text); }
 }
 .repo-group-title {
   min-width: 0;
   font-family: var(--sans);
-  font-size: calc(13.5px * var(--ui, 1));
-  font-weight: 600;
+  font-size: calc(12.5px * var(--ui, 1));
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -688,6 +688,7 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   .agent-card:is(:hover, [data-hover]) {
     background: var(--surface-hover);
   }
+  .agent-card:is(:hover, [data-hover]) .agent-card-name { color: var(--text); }
 }
 .agent-card.active {
   background: var(--surface-active, var(--surface-hover));
@@ -731,10 +732,10 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   align-items: center;
   height: 20px;
   font-family: var(--sans);
-  font-size: calc(13.5px * var(--ui, 1));
-  font-weight: 500;
+  font-size: calc(13px * var(--ui, 1));
+  font-weight: 400;
   line-height: 20px;
-  color: var(--text);
+  color: var(--text-muted);
 }
 .agent-card-name-text {
   flex: 1;
@@ -814,8 +815,16 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 .agent-axis-done.is-new { background: var(--ok); color: var(--surface); }
 .agent-axis-done.is-new + .agent-axis-ago { color: var(--ok); font-weight: 600; }
 .tide-moon[data-near]:not([hidden]) ~ .agent-axis-done { display: none; }
-/* at work: a dot that grows and shrinks */
-.agent-axis-dot.is-working { width: round(calc(6px * var(--ui, 1)), 2px); height: round(calc(6px * var(--ui, 1)), 2px); margin: 0 2px; background: var(--accent); animation: sb-pulse var(--dur-pulse) ease-in-out infinite; }
+/* at work: whoever sits at the desk crouches, jumps and lands, then rests; the same light as over a step that runs in the Chat is on the name */
+.agent-card .pixel-stage svg { overflow: visible; }
+.px-body { transform-box: view-box; transform-origin: 8px 12px; animation: agent-jump 1.5s cubic-bezier(.3, 0, .4, 1) infinite; }
+@keyframes agent-jump {
+  0%, 50%, 100% { transform: none; }
+  8% { transform: scale(1.08, 0.84); }
+  24% { transform: translateY(-3px) scale(0.96, 1.05); }
+  40% { transform: scale(1.08, 0.86); }
+}
+.agent-card-name-text.c-shine { --rest: var(--text-muted); } /* the color of every name: only the light tells them apart */
 @keyframes sb-spin { to { transform: rotate(360deg); } }
 
 /* The buttons ⋯ and ✕, in the place of the state on hover or focus: they are always laid out, so nothing else moves */
@@ -1047,6 +1056,8 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   .agent-card:not(.ms-row, .is-parked, [data-axis="stuck"]):is(:hover, [data-hover]) > .agent-card-right { display: none; }
 }
 .agent-card.is-close-armed.is-close-armed:not(.ms-row, .is-parked, [data-axis="stuck"]) { padding-right: 92px; } /* its ✕ is a word */
+/* a sign is a letter in the color of its words: Windows draws ⚠ as a yellow picture */
+:is(.work-chip, .git-says, .top-tab-work) { font-variant-emoji: text; }
 /* The work that waits in its worktree, before the state: grey, only a conflict has a color */
 .agent-card > .work-chip:not([data-work="conflict"]) { color: var(--text-dim); }
 .agent-card > .work-chip[data-hover] { display: none; }
@@ -3266,12 +3277,13 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   }
   .sessions-sheet .repo-group-head { height: 44px; }
   .ms-row.is-held { background: var(--surface-hover); }
-  .ms-row .agent-card-name, .sessions-sheet .repo-group-title { font-size: calc(15px * var(--ui, 1)); }
+  .ms-row .agent-card-name { font-size: calc(14.5px * var(--ui, 1)); }
+  .sessions-sheet .repo-group-title { font-size: calc(13.5px * var(--ui, 1)); }
   .ms-row .agent-axis-a, .ms-row .agent-card-wait, .ms-row > .work-chip { font-size: calc(13px * var(--ui, 1)); }
   .ms-row { --face: 20px; --where: 16px; }
   .sessions-sheet .proj-tile { width: 26px; height: 18px; border-radius: 6px; font-size: calc(9px * var(--ui, 1)); }
   .sessions-sheet button.proj-tile::after { inset: -13px -9px -13px -10px; }
-  .sessions-sheet .repo-group > .repo-group-cards > .agent-card, .sessions-sheet .repo-group > .repo-dock { padding-left: 45px; }
+  .sessions-sheet .repo-group > .repo-dock { padding-left: 16px; }
   .sessions-sheet .repo-group-fold { width: 40px; height: 44px; }
   .sessions-sheet .repo-group-add { width: 44px; height: 44px; margin-right: -15px; }
   .sessions-sheet .repo-group-git { width: 40px; height: 44px; margin-right: 0; }
@@ -7563,7 +7575,8 @@ body.page-one { display: grid; place-items: center; min-height: 100vh; min-heigh
 body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 
 /* an agent that sleeps: dimmed, in its place */
-.agent-card.is-folded:not(.active, :hover, [data-hover], :focus-within) :is(.agent-card-name, .proj-tile, .pixel-stage) { opacity: 0.55; }
+.agent-card.is-folded:not(.active, :hover, [data-hover], :focus-within) :is(.proj-tile, .pixel-stage) { opacity: 0.55; }
+.agent-card.is-folded:not(.active, :hover, [data-hover], :focus-within) .agent-card-name { opacity: 0.7; }
 
 /* ===== The tide, the Inbox and T3 minimalist repo header & dock ========================================================================== */
 

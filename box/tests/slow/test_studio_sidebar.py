@@ -560,7 +560,7 @@ class TheAgentList(AgentListCase):
         def is_now(key, state):
             self.state(self.tabs[key], state)
             page.wait_for("%s.dataset.axis === %s" % (self.card(key), js(state)), 10, "%s %s" % (key, state))
-        with self.step(page, "the-sign-beside-the-time"):
+        with self.step(page, "at-work"):
             for key in ("a1", "b1", "g1", "g2"):   # whatever the tests before left
                 self.state(self.tabs[key], "idle")
                 page.wait_for("!['working', 'blocked'].includes(%s.dataset.axis)" % self.card(key), 10, "%s quiet" % key)
@@ -570,10 +570,8 @@ class TheAgentList(AgentListCase):
             for i, (key, ago) in enumerate((("a1", 4), ("b1", 59 * 60 + 5), ("g1", 23 * 3600))):
                 page.eval("(() => { %s.querySelector('.agent-elapsed').dataset.since = String(Date.now() - %d); })()" % (self.card(key), ago * 1000))
             page.wait_for("%s.querySelector('.agent-elapsed').textContent === '59m'" % self.card("b1"), 5, "the times drawn")
-            gaps = page.eval("['a1', 'b1', 'g1'].map((k) => (%s)[k]).map((a) => document.querySelector(`#sidebar-agents .agent-card[data-row-for=\"${a}\"]`)).map((c) =>"
-                             " ((r, d) => c.querySelector('.agent-elapsed').getBoundingClientRect().left - r.left - r.width / 2 - d.offsetWidth / 2)(c.querySelector('.is-working').getBoundingClientRect(), c.querySelector('.is-working')))" % js(self.tabs))
-            self.assertLess(max(gaps) - min(gaps), 0.6, "the sign is beside the time, short or long: %s" % gaps)
-            self.assertTrue(0 < gaps[0] <= 10, gaps)
+            light = page.eval("%s.filter((c) => c.dataset.axis === 'working').map((c) => [c.querySelector('.px-body'), c.querySelector('.agent-card-name-text')].map((e) => getComputedStyle(e).animationName).join())" % cards)
+            self.assertEqual(light, ["agent-jump,c-shine"] * 3, "the avatar jumps and the name is lit")
         with self.step(page, "the-avatars-in-one-column"):
             x = page.eval("%s.map((c) => c.querySelector('.pixel-stage').getBoundingClientRect().left)" % cards)
             self.assertLess(max(x) - min(x), 0.6, "one under the other: %s" % x)
@@ -582,9 +580,9 @@ class TheAgentList(AgentListCase):
                 page.eval("document.documentElement.dataset.ui = %s" % js(ui))
                 off = page.eval("((c) => { const mid = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };"
                                 " const at = (s) => mid(c.querySelector(s)) - mid(c);"
-                                " return [at('.is-working'), at('.agent-card-where'), at('.pixel-stage'), at('.pixel-stage svg') + 1]; })(%s)" % self.card("b1"))
-                self.assertLess(max(map(abs, off)), 0.1, "dot, git, avatar and its drawing (one up) at %s: %s" % (ui, off))
-                sizes = page.eval("['.is-working', '.agent-card-where', '.pixel-stage svg'].map((s) => %s.querySelector(s)).map((e) => (e.offsetHeight || e.getBoundingClientRect().height) %% 2)" % self.card("b1"))
+                                " return [at('.agent-card-where'), at('.pixel-stage'), at('.pixel-stage svg') + 1]; })(%s)" % self.card("b1"))
+                self.assertLess(max(map(abs, off)), 0.1, "git, avatar and its drawing (one up) at %s: %s" % (ui, off))
+                sizes = page.eval("['.agent-card-where', '.pixel-stage svg'].map((s) => %s.querySelector(s).getBoundingClientRect().height %% 2)" % self.card("b1"))
                 self.assertLess(max(min(a, 2 - a) for a in sizes), 0.1, "even heights at %s: %s" % (ui, sizes))
             page.eval("delete document.documentElement.dataset.ui")
             tops = page.eval("[[%s, '.agent-elapsed'], [%s, '.agent-axis-ago']].map(([c, s]) => c.querySelector(s).getBoundingClientRect().top - c.getBoundingClientRect().top)"
@@ -774,9 +772,9 @@ class TheTideOnAPhone(AgentListCase):
             page.eval(toggle)
             page.wait_for(opened, 5, "the drawer open")
             page.wait_for("%s.dataset.axis === 'working' && %s.dataset.axis === 'idle'" % (self.row("g1"), self.row("a1")), 10, "their states")
-            self.assertEqual(page.eval(name % ("%s.querySelector('.is-working')" % self.row("g1"))), "sb-pulse", "the dot of a line at work")
+            self.assertEqual(page.eval(name % ("%s.querySelector('.px-body')" % self.row("g1"))), "agent-jump", "the avatar of a line at work")
             self.assertTrue(page.eval("!%s.querySelector('.pixel-zz')" % self.row("a1")), "borderless mascot has no floating z")
-            self.assertTrue(page.eval("!%s.querySelector('.is-working')" % self.row("a1")), "a quiet line has none")
+            self.assertTrue(page.eval("!%s.querySelector('.px-body, .c-shine')" % self.row("a1")), "a quiet line is still")
             self.minutes(page, 8)
             page.wait_for("%s < 60" % fuse, 5, "its fuse empties with the clock")
         with self.step(page, "phone-doze"):

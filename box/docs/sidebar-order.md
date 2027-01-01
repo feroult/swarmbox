@@ -56,7 +56,9 @@ there, a chevron, and **+**, a new agent in it. The letters are the first ones o
 
 Its agents are under it, their avatars in one column that begins under its name: the avatar, the agent's name, the sign of a worktree, and its state at the end.
 
-The state is how long ago, with a sign only when there is something to say: a dot that grows and shrinks while it works, amber with a dot when it needs
+While an agent works, its avatar jumps at its desk and a light passes over its name, the one of a step that runs in the Chat.
+
+The state is how long ago, with a sign only when there is something to say: amber with a dot when it needs
 the user, a green check when it finished (on a disc until its answer is read; one that did nothing yet has no check), *error* in red, `◷` and the minutes when it is stuck. What the agent does or asks, its next step and
 its branch are in the words on hover. While its launcher waits (the environment, the project's first context) those words are in the place
 of the state.
