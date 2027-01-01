@@ -1,0 +1,5 @@
+- Added: a worktree made by another program, in any folder, is in the lists of the box with its branch, its changes and its sessions. The box never removes it by itself.
+- Added: a session whose worktree was cleaned or removed has it again, in the same folder, with its next message or when it is resumed.
+- Changed: cleaning worktrees no longer holds a merged one because of a settled session.
+- Changed: a T3 Code thread begins in the worktree of its session, goes back to its project when that is cleaned, and is put back when it is moved in T3.
+- Added: a new worktree made in T3 Code from a branch that is behind the one you work on asks where the agent begins.

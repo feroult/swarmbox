@@ -24,9 +24,9 @@ async function world(t, { options } = {}) {
   const home = path.join(dir, 'home');
   const repo = path.join(home, 'shop');
   fs.cpSync(path.join(base, 'shop'), repo, { recursive: true });
-  const p = programs(dir, { 'swarmbox-worktree': `${base}/swarmbox-worktree "$@"; s=$?; while [ "$1" = status ] && [ -e ${dir}/slow ]; do sleep 0.01; done; echo "$1" >> ${dir}/done; exit $s` });
+  const p = programs(dir, { 'swarmbox-worktree': `${base}/swarmbox-worktree "$@"; s=$?; while [ "$1" = status ] && [ -e ${dir}/slow ]; do sleep 0.01; done; echo "$1" >> ${dir}/done; exit $s`, 'no-tabs': 'echo "[]"' });
   const tabs = fakeTabs();
-  const env = { ...WHO, ...p.env, SB_TABS_BIN: '/nowhere/hc', SWARMBOX_AGENTS_CMD: agentsIn(dir), SB_DATA_DIR: path.join(dir, 'data'), XDG_CONFIG_HOME: path.join(home, '.config') };
+  const env = { ...WHO, ...p.env, SB_TABS_BIN: '/nowhere/hc', SWARMBOX_TEST_TABS_BIN: p.file('no-tabs'), SWARMBOX_AGENTS_CMD: agentsIn(dir), SB_DATA_DIR: path.join(dir, 'data'), XDG_CONFIG_HOME: path.join(home, '.config') };
   const again = () => serve(t, dir, { env, tabs, ...options });
   const s = await again();
   const w = { ...s, dir, home, repo, tabs, p, again, env };
@@ -51,6 +51,38 @@ async function world(t, { options } = {}) {
 const over = (w, job) => until(async () => { const j = await w.api.get(`/v1/jobs/${job.id}`); return j.state !== 'running' && j; }, 'the end of the job');
 
 describe('worktrees', { concurrency: 8 }, () => {
+  test('a worktree made elsewhere is there with its session, is merged only by itself, and nothing removes it', async (t) => {
+    const w = await world(t);
+    const at = path.join(w.dir, 'elsewhere');
+    git(w.repo, 'worktree', 'add', '-q', '-b', 'theirs', at);
+    const one = async () => (await w.api.group('worktrees')).worktrees.find((x) => x.branch === 'theirs');
+    assert.deepEqual([(await one()).path, (await one()).outside, (await one()).managed, (await one()).empty], [at, true, false, true]);
+    const { session } = await w.api.post('/v1/sessions', opening({ view: 'terminal', folder: { root: 'box', path: at.slice(1) } }));
+    assert.deepEqual([session.worktree.branch, session.worktree.base, session.worktree.id], ['theirs', 'main', (await one()).worktree]);
+    await w.api.does('worktrees', 'adopt', at, { base: 'main' });
+    await w.api.act(session.id, 'actions', ask({ action: 'close' }));
+    assert.deepEqual(await w.act('worktrees', 'tidy', at), { removed: false });
+    w.write(at, 'two\n', 'theirs');
+    assert.deepEqual((await w.act('repositories', 'merge_all', w.repo)).left.map((x) => x.reason), ['outside']);
+    assert.equal((await w.act('worktrees', 'merge', at, { clean: true })).cleaned, false);
+    assert.equal(fs.existsSync(at), true);
+  });
+
+  test('a settled session whose worktree was cleaned has it again, in the same folder, when it is resumed', async (t) => {
+    const w = await world(t);
+    const { session: s } = await w.api.post('/v1/sessions', opening({ view: 'terminal', folder: { root: 'home', path: 'shop' }, worktree: { base: null } }));
+    const dir = (await w.api.group('worktrees')).worktrees[0].path;
+    await w.api.act(s.id, 'actions', ask({ action: 'park' }));
+    const old = async () => (await w.api.group('worktrees/old')).items.find((x) => x.path === dir);
+    assert.deepEqual([(await old()).candidate, (await old()).held], [true, []]);
+    w.write(dir, 'two\n', 'mine');
+    assert.match((await old()).held[0], /settled session, and it is not merged/);
+    await w.by('merge', dir, '--clean');
+    assert.equal(fs.existsSync(dir), false);
+    const back = (await w.api.act(s.id, 'actions', ask({ action: 'resume' }))).session;
+    assert.deepEqual([fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), back.worktree, back.state === 'parked'], ['two\n', s.worktree, false]);
+  });
+
   test('a worktree shows what it holds, who is in it and the name its session gives it', async (t) => {
     const w = await world(t);
     const a = await w.agent('calc');

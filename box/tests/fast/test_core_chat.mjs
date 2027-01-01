@@ -58,6 +58,28 @@ test('a closed chat that is resumed is the same session with its conversation, a
   assert.equal((await api.bad('POST', `/v1/sessions/ses_${'0'.repeat(26)}/actions`, doing('resume'))).code, 'not_found');
 });
 
+test('a chat whose worktree was removed has it again with the next message, parked, closed or not', async (t) => {
+  const at = `${tempDir(t)}/wt`;
+  const make = () => { fs.mkdirSync(at); fs.writeFileSync(`${at}/.git`, 'gitdir: /r/.git/worktrees/wt'); };
+  const cmd = `${tempDir(t)}/wt.sh`;
+  fs.writeFileSync(cmd, `#!/bin/sh\necho "$@" >> ${cmd}.asked\ncase $1 in inspect) echo '{"is_worktree": true, "branch": "b", "base": "main", "worktree_path": "${at}", "repo_root": "/r"}';; restore) mkdir -p ${at}; echo '{"ok": true}';; esac\n`, { mode: 0o755 });
+  make();
+  const w = await serve(t, tempDir(t), { env: { ...E.env, SWARMBOX_CORE_WORKTREE_CMD: cmd }, tabs: fakeTabs() });
+  const { session: s } = await w.api.post('/v1/sessions', opening({ mode: 'default', folder: { root: 'box', path: at.slice(1) }, message: { text: 'one', images: [] } }));
+  const says = (what) => until(async () => { const x = await w.api.session(s.id); return x.state === 'idle' && what.test(x.last_reply || ''); }, `${what}`);
+  await says(/one/);
+  const gone = async (...first) => { for (const a of first) await w.api.act(s.id, 'actions', doing(a)); if (first.includes('close')) await until(async () => (await w.api.bad('GET', `/v1/sessions/${s.id}`)).code === 'not_found', 'the end'); fs.rmSync(at, { recursive: true }); };
+  await gone();
+  await w.api.act(s.id, 'messages', say('two'));
+  await says(/two/);
+  await gone('park');
+  await w.api.act(s.id, 'messages', say('three'));
+  await says(/three/);
+  await gone('close');
+  assert.equal((await w.api.act(s.id, 'actions', doing('resume'))).session.worktree.branch, 'b');
+  assert.deepEqual(fs.readFileSync(`${cmd}.asked`, 'utf8').trim().split('\n').filter((l) => l.startsWith('restore')), Array(3).fill(`restore ${at} --repo /r --branch b --base main`));
+});
+
 test('a session opened with a message: its answer, its events with who asked, its last words', async () => {
   const c = await cursor();
   const body = opening({ title: 'The api', message: { text: 'hello there', images: [] } });

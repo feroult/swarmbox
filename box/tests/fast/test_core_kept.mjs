@@ -187,7 +187,7 @@ test('one whose folder is gone stays parked and says why; the others come back',
   assert.equal(w.opened().length, n, 'it was tried once: another start of the core does not try again');
 });
 
-test('one of a worktree that went away with its folder is over', async (t) => {
+test('one of a worktree whose repository went away with it is over', async (t) => {
   const w = await world(t);
   const at = path.join(w.home, 'wt');
   fs.mkdirSync(at);

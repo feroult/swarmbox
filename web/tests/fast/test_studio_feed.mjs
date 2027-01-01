@@ -72,6 +72,19 @@ test('one picture has all the page draws, once everything it needs was read', as
   await until(() => w.last().repo_statuses[working.repository.root], 'its repository');
 });
 
+test('a worktree made elsewhere is left only when something in it waits, and a parked session whose worktree was cleaned can wake', async (t) => {
+  const parked = session('parked', { folder: { root: 'home', path: 'w/gone' }, worktree: { id: 'wt_9', branch: 'b', base: 'main' } });
+  const w = world(t, { sessions: [parked] });
+  w.box.missing.add('/home/agent/w/gone');
+  const at = (n, more) => ({ worktree: `wt_${n}`, path: `/home/agent/else/${n}`, branch: n, repo_root: '/home/agent/shop', outside: true, ...more });
+  w.box.groups.worktrees = { worktrees: [at('idle', { empty: true }), at('work', { empty: false })] };
+  w.connect();
+  await w.told(1);
+  await until(() => w.last().worktrees.length, 'the worktrees');
+  await new Promise((ok) => { setTimeout(ok, 30); });
+  assert.deepEqual([w.last().worktrees.map((x) => x.branch), w.last().parked[0].missing_cwd], [['work'], false]);
+});
+
 test('worktrees that cannot be read hide nothing of what is open', async (t) => {
   const w = world(t);
   w.box.broken.add('worktrees');

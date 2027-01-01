@@ -8,7 +8,7 @@ import path from 'node:path';
 import { readJson, writeJson } from '../../api/files.mjs';
 import { idOf } from '../../api/ids.mjs';
 import { real } from '../repos.mjs';
-import { gitOf } from './git.mjs';
+import { gitOf, seen } from './git.mjs';
 import { prompts } from '../prompts.mjs';
 import { refuse } from './programs.mjs';
 
@@ -27,7 +27,7 @@ export default (box) => {
   const words = () => prompts(box.settings);
   const flags = (given) => Object.fromEntries(OPTIONS.map((k) => [k, given[k] === true]));
 
-  const list = async (root) => { const all = await git(['list', ...(root ? [root] : [])]); return Array.isArray(all) ? all : []; };
+  const list = async (root) => { const all = await git(['list', ...(root ? [root] : [])], { env: seen(box) }); return Array.isArray(all) ? all : []; };
   /** A worktree by its path, or by the name its sessions give it. */
   async function find(target) {
     if (!ID.test(target)) return place(target);
@@ -133,7 +133,7 @@ export default (box) => {
       if (around(dir).length) return false;
       if (!fs.existsSync(dir)) return true;
       const st = await git(['status', dir]).catch(() => null);
-      if (!st || !st.managed || !st.empty || st.base_missing || around(dir).length) return false;
+      if (!st || !st.managed || st.outside || !st.empty || st.base_missing || around(dir).length) return false;
       await git(['remove', dir]);
       return true;
     })().finally(() => tidying.delete(dir));
@@ -148,13 +148,14 @@ export default (box) => {
       place: async () => ({ root: (await git(['scan'])).root }),
       status: async (q) => status(await find(q.get('worktree') || '')),
       /** Those that are merged or idle for that many days, with nothing in them that would be lost. */
-      old: async (q) => { const days = q.get('days'); if (days && !/^\d{1,4}$/.test(days)) refuse(400, 'bad_request', 'days is a number'); return git(['cleanup', ...(days ? ['--days', days] : [])]); },
+      old: async (q) => { const days = q.get('days'); if (days && !/^\d{1,4}$/.test(days)) refuse(400, 'bad_request', 'days is a number'); return git(['cleanup', ...(days ? ['--days', days] : [])], { env: seen(box) }); },
       diff: async (q) => { const f = q.get('file'); return git(['diff', await find(q.get('worktree') || ''), ...(f ? ['--file', f] : [])]); },
     },
     actions: {
       async create(target, { base, branch }) { return view(await git(['create', place(target), ...(base ? ['--base', String(base)] : []), ...(branch ? ['--branch', String(branch)] : [])], { ms: 60000 })); },
-      /** One that another program made in the folder of the worktrees (`place`): the box merges and cleans it like its own. */
-      async adopt(target, { base }) { const w = await git(['adopt', place(target), ...(base ? ['--base', String(base)] : [])], { ms: 60000 }); box.changed('worktrees'); return view(w); },
+      /** One that another program made: its base is written down, and in the folder of the worktrees (`place`) it is like one of the box. `onto`: nobody
+       * worked in it yet, and it begins at this branch. */
+      async adopt(target, { base, onto }) { const w = await git(['adopt', place(target), ...(base ? ['--base', String(base)] : []), ...(onto ? ['--onto', String(onto)] : [])], { ms: 60000 }); box.changed('worktrees'); return view(w); },
       commit,
       /** Asks the agent to bring the base in and resolve what does not fit. */
       async resolve(target, { session }, { request }) {

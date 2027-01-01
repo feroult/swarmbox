@@ -27,6 +27,7 @@ const GONE_MS = 5000;      // a worktree goes after the last of its agents
 const TITLE = 120;          // of a session
 const PLACES = 20;         // tries to tell T3 where a thread is, or that it is over
 const OVER_DAYS = 90;      // the thread of a closed session is known this long: more than the box keeps its conversation
+const STRAYS = 5;          // times a thread is put back: T3 may have its own idea of a folder's name
 const KNOWN = 50;           // names kept for a room
 const REST = 'Here is the rest of that answer.';
 const OPENED = 'Opened in SwarmBox';
@@ -61,7 +62,7 @@ export class Bridge {
     Object.assign(this, { sides, t3, file, log, times: { together: TOGETHER_MS, steer: STEER_MS, retry: RETRY_MS, arrives: ARRIVES_MS, busy: BUSY_MS, rest: REST_MS, opened: OPENED_MS, gone: GONE_MS, ...times }, rooms: new Map(), peers: new Set(), waiting: [], starts: Promise.resolve(), stopped: false });
     this.memory = { rooms: memory.rooms || {}, mine: memory.mine || [], efforts: memory.efforts || {} };
     for (const [key, mem] of Object.entries(this.memory.rooms)) if (mem.over && Date.now() - mem.over > OVER_DAYS * 86400000) delete this.memory.rooms[key];
-    for (const s of sides) { s.on('change', (talk) => this.changed(talk)); s.on('all', (keys) => this.missed(s, keys)); }
+    for (const s of sides) { s.on('change', (talk) => this.changed(talk)); s.on('all', (keys) => this.missed(s, keys)); s.on('places', () => this.moved()); }
   }
 
   save() { writeJson(this.file, this.memory); }
@@ -126,19 +127,39 @@ export class Bridge {
     let last;
     for (let n = 0; n < PLACES && !this.stopped && !r.talk.gone && !r.mem.out && r.mem.thread && key === placeOf(r.talk);) {
       if (r.pushing || (r.peer && r.peer.live.size)) { await r.wait(this.times.retry); continue; }
-      try { await this.t3.place(r.mem.thread, r.talk.place || null); r.mem.place = key; this.save(); last = null; break; } catch (err) { last = err; n += 1; }
+      try { r.placed = await this.t3.place(r.mem.thread, r.talk.place || null); r.mem.place = key; this.save(); last = null; break; } catch (err) { last = err; n += 1; }
       await sleep(this.times.retry);
     }
     r.placing = false;
-    if (last && !this.stopped && !r.talk.gone && key === placeOf(r.talk)) { r.unplaced = key; this.log(`${r.talk.key}: T3 does not take its folder: ${last.message}`); } else if (!this.stopped && !r.talk.gone) this.place(r);
+    if (last && !this.stopped && !r.talk.gone && key === placeOf(r.talk)) { r.unplaced = key; this.log(`${r.talk.key}: T3 does not take its folder: ${last.message}`); } else if (!this.stopped && !r.talk.gone) { this.strays(r); this.place(r); }
+  }
+
+  /** Folders came or went: a thread in one that is gone takes no message in T3, so it waits in its project. */
+  moved() {
+    for (const r of this.rooms.values()) this.place(r);
+    for (const [key, mem] of Object.entries(this.memory.rooms)) if (mem.over && !this.rooms.has(key)) this.leave(mem, 0);
+  }
+
+  /** A person moved a thread to another folder in T3. Its agent stays where it works, so the thread is put back: `r.at.folder` is where T3 has it, null in its project. */
+  strays(r) {
+    const { talk, mem } = r;
+    const { folder, sequence } = r.at || {};
+    if (folder === undefined || talk.gone || mem.out || !mem.thread || !talk.folder || r.placing || (talk.place && mem.place === undefined) || sequence < (r.placed || 0)) return;
+    const there = folder ? `${talk.folder}/`.startsWith(`${folder}/`) : !talk.place;
+    if (there || (r.strayed || 0) >= STRAYS) return;
+    r.strayed = (r.strayed || 0) + 1;
+    mem.place = 'elsewhere';
+    this.log(`${talk.key}: put back where it works`);
+    this.place(r);
   }
 
   /** What T3 says of a thread (server.mjs). */
-  named({ id, title, naming, chosen: choice, settled = false, sequence, left = null }) {
+  named({ id, title, naming, chosen: choice, settled = false, folder, sequence, left = null }) {
     const r = this.roomIn(id);
     if (!r) return;
     if (sequence > (r.shelved || 0)) this.putAway(r, left); // not what the bridge did itself
     if (left) return;
+    if (sequence >= ((r.at || {}).sequence || 0)) { r.at = { folder, sequence }; this.strays(r); }
     if (sequence >= (r.settles || 0)) { r.settled = settled; this.shelve(r); }
     if (choice && sequence >= (r.choices || 0)) { Object.assign(r, { chosen: choice, chosenAt: sequence }); this.keep(r); }
     if (sequence < (r.titled || 0)) return; // from before the name it was given last
@@ -258,10 +279,13 @@ export class Bridge {
   }
 
   /** Its worktree may go with it: who writes in the thread later is in the checkout of the project. */
-  leave({ thread, place }) {
-    const at = JSON.parse(place || 'null');
+  leave(mem, ms = this.times.gone) {
+    const at = mem.thread && /^\{/.test(mem.place || '') && JSON.parse(mem.place);
     if (!at) return;
-    setTimeout(() => { if (!this.stopped && !fs.existsSync(at.folder)) this.t3.place(thread, null).catch((err) => this.log(`a thread whose worktree is gone: ${err.message}`)); }, this.times.gone).unref();
+    setTimeout(() => {
+      if (this.stopped || fs.existsSync(at.folder)) return;
+      this.t3.place(mem.thread, null).then(() => { mem.place = 'null'; this.save(); }, (err) => this.log(`a thread whose worktree is gone: ${err.message}`));
+    }, ms).unref();
   }
 
   over(r) {
@@ -358,7 +382,7 @@ export class Bridge {
   // A thread is known only by its words until T3 says its name: one begins at a time
   begin(r, x, came) {
     const mine = this.starts.then(async () => {
-      r.mem.thread = await this.t3.start({ folder: r.talk.folder, owner: r.talk.name || '', model: r.talk.model, title: r.talk.title || (x.opening ? this.nameOf(r.talk.model) : ''), words: x.words, person: Boolean(x.person) });
+      r.mem.thread = await this.t3.start({ folder: r.talk.folder, owner: r.talk.name || '', model: r.talk.model, title: r.talk.title || (x.opening ? this.nameOf(r.talk.model) : ''), words: x.words, person: Boolean(x.person), at: r.talk.place || null });
       r.mem.session = null;
       this.save();
       let timer;
@@ -432,7 +456,15 @@ export class Bridge {
       const side = this.sides.find((s) => s.models().some((m) => m.id === model));
       if (!side) throw new Error('no agent of the box is ready');
       const folder = this.t3.folderOf(peer.cwd.get(sid));
-      const o = await side.open({ model, effort: peer.effort || null, folder, made: folder && await this.t3.made(folder), text: words, images: pictures, free: (key) => this.talkFree(key), crowd: (agents) => this.crowd(peer, sid, mark, agents) });
+      const made = folder && await this.t3.made(folder);
+      if (made && made.newer) {
+        const base = await this.base(peer, sid, mark, made);
+        if (!base) { if (peer.during(sid, mark)) { peer.say(sid, '_Not sent._'); peer.end(sid); } return; }
+        if (base !== made.base) Object.assign(made, { base, onto: base });
+        delete made.newer;
+        delete made.by;
+      }
+      const o = await side.open({ model, effort: peer.effort || null, folder, made, text: words, images: pictures, free: (key) => this.talkFree(key), crowd: (agents) => this.crowd(peer, sid, mark, agents) });
       if (!o) { if (peer.during(sid, mark)) { peer.say(sid, '_Not sent._'); peer.end(sid); } return; }
       r = this.roomOf(o.talk);
       r.seen = true;
@@ -440,6 +472,7 @@ export class Bridge {
       name = o.name;
       r.mem.effort = peer.effort || null;
       if (peer.thread) r.mem.thread = peer.thread;
+      if (made && made.onto) await this.t3.based(folder, made.base);
       if (o.talk.folder === folder) r.mem.place = placeOf(o.talk); // T3 has it there already
     } else if (r.other) { // sent before the choice was put back: nobody gets what was meant for another
       const [mine, other] = [r.talk.model, r.other].map((m) => this.nameOf(m));
@@ -479,16 +512,25 @@ export class Bridge {
     await this.show(peer, sid, mark, r, target, name);
   }
 
-  // Others work in the folder a new conversation is for: the person says whether it gets a worktree
-  async crowd(peer, sid, mark, agents) {
+  /** The person chooses one of `options` ({ words: what it gives }); null when they gave up. */
+  async choose(peer, sid, mark, title, options) {
     peer.state(sid, 'requires_action');
-    const who = [...new Set(agents.map((a) => this.nameOf(a.agent)))].join(', ');
-    const [own, same] = ['Its own worktree', 'The same folder'];
-    const [form] = formsOf({ kind: 'question', title: `${who} works in this folder already. Where does the new agent work?`, options: [own, same] });
+    const [form] = formsOf({ kind: 'question', title, options: Object.keys(options) });
     const a = await peer.ask('elicitation/create', { sessionId: sid, ...form.params });
     if (!peer.during(sid, mark)) return null;
     peer.state(sid, 'running');
-    return a.action === 'accept' ? { [own]: 'own', [same]: 'same' }[(a.content || {}).choice] || null : null;
+    return a.action === 'accept' ? options[(a.content || {}).choice] || null : null;
+  }
+
+  // Others work in the folder a new conversation is for: the person says whether it gets a worktree
+  crowd(peer, sid, mark, agents) {
+    const who = [...new Set(agents.map((a) => this.nameOf(a.agent)))].join(', ');
+    return this.choose(peer, sid, mark, `${who} works in this folder already. Where does the new agent work?`, { 'Its own worktree': 'own', 'The same folder': 'same' });
+  }
+
+  // T3 offers the main branch of a repository first, and the work may be on another
+  base(peer, sid, mark, { base, newer, by }) {
+    return this.choose(peer, sid, mark, `This worktree begins at ${base}, and the repository is on ${newer}, with ${by} commit${by === 1 ? '' : 's'} that ${base} does not have. Where does the agent begin?`, { [`At ${newer}`]: newer, [`At ${base}`]: base });
   }
 
   last(r) { return r.talk.exchanges().filter((x) => r.has(x)).at(-1); }

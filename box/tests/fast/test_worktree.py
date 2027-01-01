@@ -357,16 +357,74 @@ class ScanAndOrphans(WorktreeCase):
         self.assertEqual((st["managed"], st["base"]), (True, "develop"))
         self.assertEqual(wt.adopt_worktree(path, env=self.env)["base"], "develop", "again, with no base: as it was")
 
-    def test_only_a_worktree_of_the_root_is_adopted_and_one_of_the_box_keeps_its_base(self):
+    def test_one_of_the_box_keeps_its_base_and_one_elsewhere_only_gets_a_record(self):
         git(self.repo, "branch", "develop")
         made = wt.create_worktree(self.repo, env=self.env)
         self.assertEqual(wt.adopt_worktree(made["path"], base="develop", env=self.env)["base"], "main")
         away = os.path.join(self.tmp, "away")
         git(self.repo, "worktree", "add", "-q", "-b", "away", away)
-        for path, base, code in ((away, None, "not_managed"), (self.repo, None, "not_a_worktree"), (made["path"], "nope", "bad_base")):
+        with open(os.path.join(self.repo, ".env"), "w", encoding="utf-8") as f:
+            f.write("A=1\n")
+        self.assertEqual(wt.adopt_worktree(away, base="develop", env=self.env)["base"], "develop")
+        self.assertFalse(os.path.exists(os.path.join(away, ".env")))
+        st = wt.status_worktree(away, env=self.env)
+        self.assertEqual((st["managed"], st["outside"], st["base"]), (True, True, "develop"))
+        for path, base, code in ((self.repo, None, "not_a_worktree"), (made["path"], "nope", "bad_base")):
             with self.assertRaises(wt.WorktreeError) as e:
                 wt.adopt_worktree(path, base=base, env=self.env)
             self.assertEqual(e.exception.code, code)
+
+    def test_a_worktree_anywhere_is_listed_with_the_base_its_program_wrote_down_and_nothing_is_kept_of_it(self):
+        git(self.repo, "branch", "develop")
+        at = {n: os.path.join(self.tmp, n) for n in ("noted", "remote", "plain")}
+        for n, p in at.items():
+            git(self.repo, "worktree", "add", "-q", "-b", "x/" + n, p)
+        git(self.repo, "config", "branch.x/noted.gh-merge-base", "develop")
+        git(self.repo, "config", "branch.x/remote.some-merge-base", "origin/develop")
+        self.assertEqual(wt.list_worktrees(env=self.env), [], "of a repository nobody named")
+        env = {**self.env, "SWARMBOX_WORKTREES_REPOS": self.repo}
+        got = {w["branch"]: (w["base"], w["managed"], w["outside"]) for w in wt.list_worktrees(env=env)}
+        self.assertEqual(got, {"x/noted": ("develop", False, True), "x/remote": ("develop", False, True), "x/plain": ("main", False, True)})
+        self.assertEqual(len(wt.list_worktrees(self.repo, env=self.env)), 3)
+        self.assertFalse(os.path.exists(os.path.join(wt.worktree_root(self.env), ".meta")))
+
+    def test_a_worktree_nobody_worked_in_begins_at_another_branch(self):
+        root = os.path.join(wt.worktree_root(self.env), "shop-api")
+        git(self.repo, "branch", "old")
+        with open(os.path.join(self.repo, "new.py"), "w", encoding="utf-8") as f:
+            f.write("x\n")
+        git(self.repo, "add", "."), git(self.repo, "commit", "-q", "-m", "new")
+        one, two = os.path.join(root, "one"), os.path.join(root, "two")
+        for p in (one, two):
+            git(self.repo, "worktree", "add", "-q", "-b", "t/" + os.path.basename(p), p, "old")
+        r = wt.adopt_worktree(one, base="old", onto="main", env=self.env)
+        self.assertEqual((r["base"], os.path.exists(os.path.join(one, "new.py"))), ("main", True))
+        with open(os.path.join(two, "app.py"), "a", encoding="utf-8") as f:
+            f.write("# mine\n")
+        for step in ("a change", "a commit"):
+            with self.assertRaises(wt.WorktreeError, msg=step) as e:
+                wt.adopt_worktree(two, onto="main", env=self.env)
+            self.assertEqual(e.exception.code, "not_empty")
+            if step == "a change":
+                git(two, "commit", "-q", "-am", "mine")
+
+    def test_a_cleaned_worktree_is_made_again_in_its_folder_from_its_branch_or_its_base(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        with open(os.path.join(made["path"], "mine.py"), "w", encoding="utf-8") as f:
+            f.write("x\n")
+        git(made["path"], "add", "."), git(made["path"], "commit", "-q", "-m", "mine")
+        back = lambda **kw: wt.restore_worktree(made["path"], self.repo, made["branch"], **{"base": "main", "env": self.env, **kw})
+        self.assertFalse(back()["restored"], "it is there")
+        wt.remove_worktree(made["path"], force=True, keep_branch=True, env=self.env)
+        self.assertTrue(back()["restored"])
+        self.assertTrue(os.path.exists(os.path.join(made["path"], "mine.py")))
+        wt.remove_worktree(made["path"], force=True, env=self.env)
+        with self.assertRaises(wt.WorktreeError) as e:
+            back(base="nope")
+        self.assertEqual(e.exception.code, "base_missing")
+        back()
+        st = wt.status_worktree(made["path"], env=self.env)
+        self.assertEqual((st["branch"], st["base"], st["empty"], st["managed"]), (made["branch"], "main", True, True))
 
     def test_a_worktree_that_lost_its_record_is_listed_again(self):
         made = wt.create_worktree(self.repo, env=self.env)
@@ -515,6 +573,24 @@ class Cleanup(WorktreeCase):
 
         self.assertEqual(held(cwd=made["path"]), (["the current directory"], []))
         self.assertTrue(os.path.isdir(made["path"]))
+
+    def test_one_of_settled_sessions_goes_once_it_is_merged_and_one_made_elsewhere_never_by_itself(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        away = os.path.join(self.tmp, "away")
+        git(self.repo, "worktree", "add", "-q", "-b", "away", away)
+        self._commit(made["path"], "feature.py")
+        self.env["SWARMBOX_WORKTREES_SETTLED"] = made["path"]
+        later = time.time() + self.LATER
+        clean = lambda: wt.cleanup_worktrees(apply=True, env=self.env, now=later, cwd=self.repo)
+        res = clean()
+        self.assertEqual((self._by_branch(res)[made["branch"]]["held"], res["removed"]), (["a settled session, and it is not merged"], []))
+        wt.merge_worktree(made["path"], env=self.env)
+        res = clean()
+        self.assertEqual([r["path"] for r in res["removed"]], [made["path"]])
+        self.assertEqual(self._by_branch(res)["away"]["held"], ["made outside of the box: remove it by itself"])
+        self._commit(away, "other.py")
+        self.assertFalse(wt.merge_worktree(away, clean=True, env=self.env)["cleaned"])
+        self.assertTrue(os.path.isdir(away))
 
     def test_a_merged_sb_branch_without_a_worktree_goes_and_an_unmerged_one_is_not_listed(self):
         git(self.repo, "branch", "sb/done")

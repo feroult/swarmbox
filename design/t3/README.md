@@ -82,7 +82,7 @@ A command of the agent with the same name wins, and ours is then `/box-NAME`. Th
 
 ## Settled: one concept for the box and T3
 
-**Agreed 2026-12-31: what the box calls parked is what T3 calls settled.** Steps 1 and 2 of the order below are built, and T3's settings of step 3; the rest is not. The box may change for it, as long as the Studio stays whole.
+**Agreed 2026-12-31: what the box calls parked is what T3 calls settled.** Steps 1 to 3 of the order below are built, except T3's worktree scripts; the rest is not. The box may change for it, as long as the Studio stays whole.
 
 ### What was found in real use (2026-12-30 and 31)
 
@@ -109,7 +109,7 @@ A command of the agent with the same name wins, and ours is then `/box-NAME`. Th
 ### The worktrees of what is settled
 
 - One that is merged and has nothing uncommitted may be cleaned while its session stays settled, with its conversation.
-- When the session wakes, the box makes the worktree again in the same folder, from its branch, or from its base when the branch is gone. The folder has to be the same: agents find a conversation by it. To prove for each agent.
+- When the session wakes, the box makes the worktree again in the same folder, from its branch, or from its base when the branch is gone. The folder has to be the same: agents find a conversation by it. Proved with the false agent and the real T3; to prove for each real agent.
 - One that is not merged, or has changes, is held as today.
 - Cleaning stays something a person asks for, in the box's own assistant. T3's clean-up stays off.
 
@@ -117,17 +117,17 @@ A command of the agent with the same name wins, and ours is then `/box-NAME`. Th
 
 - T3's settings: start from the local branch, prefix `sb`. What a person chose there stays.
 - When its base is behind the branch of the checkout, the person is asked before the agent starts. The worktree is still empty, so moving it loses nothing.
-- Branch and folder changed in T3 are read, and taken or put back.
+- A folder changed in T3 is put back: an agent cannot move while it has a conversation.
 - A thread of a session that has a worktree is born in it, and is not moved there after its first turn.
-- A worktree removed on T3's page is told to the box. One merged by a pull request is "landed": the box says that the branch is to be pulled.
+- A worktree removed on T3's page is made again by the next message. One merged by a pull request is "landed": the box says that the branch is to be pulled.
 - The worktree scripts of a project in T3 may prepare a worktree as the box does. To try.
 
 ### A worktree nobody told the box of
 
 The box takes any worktree git knows of a repository, whatever its name, its folder and the program that made it: a later client gets this for nothing.
 
-- One outside the folder of the box is shown with its branch, its changes and its sessions. Its base is the one git or its program wrote down; otherwise the box suggests one and the person confirms it.
-- It is never removed by itself. In the clean-up it is there only to be chosen.
+- One outside the folder of the box is shown with its branch, its changes and its sessions. Its base is the one git or its program wrote down; otherwise it is the branch of the main checkout. The window of the merge names it, and `adopt` records another.
+- It is never removed by itself. The clean-up lists it and leaves it; a person removes it by itself.
 
 ### How attributes stay the same
 

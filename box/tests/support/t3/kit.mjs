@@ -112,9 +112,10 @@ export class FakeT3 {
   thread(more) { const t = new Thread(this, `th-${(this.n += 1)}`, more); this.threads.set(t.id, t); return t; }
   up() { if (this.down) throw new Error('T3 Code is not running'); }
 
-  async start({ folder, owner, model, title, words, person }) {
+  async start({ folder, owner, model, title, words, person, at = null }) {
     this.up();
-    const t = this.thread({ model, cwd: folder || path.join(this.dir, 'bots', owner), title });
+    const t = this.thread({ model, cwd: at ? at.folder : folder || path.join(this.dir, 'bots', owner), title });
+    if (at) Object.assign(t, { place: at, born: at, home: folder });
     this.sent.push([t.id, words]);
     if (person) this.persons.push(words);
     t.say(words);
@@ -140,13 +141,19 @@ export class FakeT3 {
     const t = this.threads.get(id);
     if (t.turn && !t.turn.over) throw new Error('it has a turn');
     if (this.refusesPlaces) throw new Error('no such command');
+    const there = (at ? at.folder : t.home) === t.cwd;
     t.place = at;
     t.cwd = at ? at.folder : t.home;
-    if (!t.proc) return;
-    t.busy = true;
-    await t.leave();
-    t.busy = false;
-    t.next();
+    this.seq = (this.seq || 0) + 1;
+    const { seq } = this;
+    this.told(this.view(t));
+    if (t.proc && !there) {
+      t.busy = true;
+      await t.leave();
+      t.busy = false;
+      t.next();
+    }
+    return seq;
   }
 
   async rename(id, title) { this.up(); this.threads.get(id).title = title; this.seq = (this.seq || 0) + 1; return this.seq; }
@@ -170,6 +177,14 @@ export class FakeT3 {
     return this.seq;
   }
 
+  /** A person moves a thread to a worktree on the page of T3, or to its project (null). */
+  moves(id, folder) {
+    const t = this.threads.get(id);
+    t.place = folder && { folder };
+    this.seq = (this.seq || 0) + 1;
+    this.told(this.view(t));
+  }
+  async based(folder, base) { (this.bases ||= []).push([folder, base]); }
   async made(folder) { return (this.makes || {})[folder] || null; }
   async settle(id) { this.up(); return this.rests(id, true); }
   async unsettle(id) { this.up(); return this.rests(id, false); }
@@ -183,7 +198,7 @@ export class FakeT3 {
     this.told(this.view(t));
     return this.seq;
   }
-  view(t) { return { id: t.id, title: t.title, naming: false, settled: t.settled, sequence: this.seq || 0 }; }
+  view(t) { return { id: t.id, title: t.title, naming: false, settled: t.settled, folder: t.place === undefined ? undefined : t.place && t.place.folder, sequence: this.seq || 0 }; }
   folderOf(cwd) { return cwd.startsWith(path.join(this.dir, 'bots')) ? null : cwd; }
   /** The thread of what was said elsewhere. */
   of(words) { return until(() => [...this.threads.values()].find((t) => t.turns.some((x) => x.text === words)), `a thread with ${words}`); }

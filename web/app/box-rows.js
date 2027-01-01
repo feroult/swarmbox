@@ -29,16 +29,18 @@ export function rowOf(s, home) {
   };
 }
 
+// the worktree of a parked session may have been cleaned: the box makes it again when it wakes
 const parkedOf = (s, home, gone) => {
   const cwd = pathOf(s.folder, home);
-  return { id: s.id, title: s.title, agent: s.agent || 'shell', cwd, worktree: s.worktree, missing_cwd: gone.has(cwd) };
+  return { id: s.id, title: s.title, agent: s.agent || 'shell', cwd, worktree: s.worktree, missing_cwd: gone.has(cwd) && !s.worktree };
 };
 
 /** Those with nobody in them: closed, and kept for what they hold. `closing`: paths whose tab is just being closed. */
 function unattended(worktrees, sessions, rows, home, closing) {
   const named = new Set(sessions.map((s) => s.worktree && s.worktree.id));
   const at = [...closing, ...rows.flatMap((r) => [r.cwd, r.labels['swarmbox.worktree']]), ...sessions.map((s) => pathOf(s.folder, home))].filter(Boolean).map(plain);
-  return worktrees.filter((w) => !named.has(w.worktree) && !at.some((dir) => dir === plain(w.path) || dir.startsWith(`${plain(w.path)}/`)));
+  const waits = (w) => !(w.outside && w.empty); // one another program keeps is no news until something in it waits
+  return worktrees.filter((w) => waits(w) && !named.has(w.worktree) && !at.some((dir) => dir === plain(w.path) || dir.startsWith(`${plain(w.path)}/`)));
 }
 
 /** A repository without what moves with the clock, or is only drawn when a person opens it. */

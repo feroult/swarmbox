@@ -117,6 +117,7 @@ export default (box) => {
         const leave = (reason, message = '') => left.push({ path: w.path, branch: w.branch, reason, message });
         if (left.some((x) => x.reason === 'failed')) leave('not_tried');
         else if (box.worktrees.waits(w.path)) leave('waits_for_commit');
+        else if (w.outside) leave('outside'); // somebody's own: merged by itself
         else if (w.dirty) leave('uncommitted');
         else if (!(w.ahead > 0)) leave('nothing_to_merge');
         else if (w.landed_upstream) leave('landed', `already in ${w.base_upstream}`);

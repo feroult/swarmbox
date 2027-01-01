@@ -9,7 +9,8 @@ so multiple coding agents can work concurrently on the same repository without c
   swarmbox-worktree scan
   swarmbox-worktree remove-orphan PATH
   swarmbox-worktree create DIR [--base REF] [--branch NAME] [--no-copy-env]
-  swarmbox-worktree adopt PATH [--base REF]
+  swarmbox-worktree adopt PATH [--base REF] [--onto BRANCH]
+  swarmbox-worktree restore PATH --repo DIR --branch NAME [--base REF]
   swarmbox-worktree status PATH [--base REF] [--commits N] [--files N]
   swarmbox-worktree diff PATH [--base REF] [--file FILE]
   swarmbox-worktree sync PATH [--base REF] [--rebase]
@@ -541,6 +542,25 @@ def _mergeable_base(repo_root, candidate, start_sha, skip=()):
     return _new_base(repo_root, start_sha)
 
 
+def _noted_base(repo_root, branch):
+    """The branch this one was made from, where a program that made it wrote it down (branch.<name>.<...>merge-base in git's config, as gh and
+    editors do); '' when nobody did. A branch of a remote is read as the local one of that name, where a merge can go."""
+    if not branch:
+        return ""
+    r = _git(repo_root, "config", "--get-regexp", r"^branch\..*merge-base$", check=False)
+    for ln in r.stdout.splitlines() if r.returncode == 0 else []:
+        key, _, value = ln.partition(" ")
+        if key.rpartition(".")[0] != "branch." + branch or not value.strip():
+            continue
+        name = re.sub(r"^refs/(heads|remotes)/", "", value.strip())
+        for cand in (name.partition("/")[2], name):
+            if cand and cand != branch and _git(repo_root, "show-ref", "--verify", "--quiet", "refs/heads/" + cand, check=False).returncode == 0:
+                return cand
+        if not name.startswith("-") and _base_exists(repo_root, name):
+            return name
+    return ""
+
+
 def _created_from(wt_path, branch):
     """The commit a worktree's branch was made at (the first entry of its reflog), else its fork point: what an old record's literal
     base HEAD meant when the worktree was made."""
@@ -579,7 +599,7 @@ def inspect_dir(target, env=None):
     root = worktree_root(env)
     meta = _load_all_meta(root).get(wt_path)
     managed = bool(meta) or (is_wt and _is_under(wt_path, root))
-    base = (meta or {}).get("base") or (_default_base(repo_root) if is_wt else branch)
+    base = (meta or {}).get("base") or ((_noted_base(repo_root, branch) or _default_base(repo_root)) if is_wt else branch)
     if meta and base == "HEAD" and is_wt:
         # a record made from a detached source stored the literal HEAD: it meant the commit the worktree started from
         base = _created_from(wt_path, branch) or base
@@ -596,6 +616,7 @@ def inspect_dir(target, env=None):
         "repo_name": repo_name,
         "is_worktree": is_wt,
         "managed": managed,
+        "outside": is_wt and not _is_under(wt_path, root),
         "branch": branch,
         "base": base,
         "head": head,
@@ -962,6 +983,7 @@ def status_worktree(target_path, base=None, env=None, commits_limit=12, files_li
         "base": base_ref,
         "head": info["head"],
         "managed": info["managed"],
+        "outside": info["outside"],
         "dirty": info["dirty"],
         "uncommitted_count": info["uncommitted_count"],
         "ahead": ahead,
@@ -1071,7 +1093,7 @@ def _adopt_meta(root, top, repo_root, meta_ids):
         "repo_root": repo_root,
         "repo_name": os.path.basename(repo_root) or "repo",
         "branch": _current_branch(top),
-        "base": _new_base(repo_root, _full_head_sha(top)),
+        "base": _noted_base(repo_root, _current_branch(top)) or _new_base(repo_root, _full_head_sha(top)),
         "created_at": created,
         "adopted": True,
     }
@@ -1080,29 +1102,68 @@ def _adopt_meta(root, top, repo_root, meta_ids):
     return rec
 
 
-def adopt_worktree(target_path, base=None, env=None):
-    """A worktree another program made under the worktree root, as if create_worktree had: its record, with the base it was made from,
-    and what a new worktree gets from the main checkout. One that create_worktree made keeps its record."""
+def _start_onto(path, repo_root, onto):
+    """A worktree nobody worked in yet begins at another branch. Refused when something in it would be lost."""
+    if onto.startswith("-") or not _base_exists(repo_root, onto):
+        raise WorktreeError("bad_base", "cannot resolve base ref %r" % onto)
+    branch = _current_branch(path)
+    own = _git(path, "rev-list", "--count", "HEAD", "--not", *(["--exclude=" + branch] if branch else []), "--branches", "--remotes", check=False)
+    if (_status_parts(path) or {"tracked": ["?"]})["tracked"] or own.returncode != 0 or own.stdout.strip() != "0":
+        raise WorktreeError("not_empty", "there is work in this worktree already: it stays where it began")
+    _git(path, "reset", "--hard", onto)
+
+
+def adopt_worktree(target_path, base=None, env=None, onto=None):
+    """A worktree another program made, as if create_worktree had: its record, with the base it was made from. One under the worktree root also gets what
+    a new worktree gets from the main checkout; one elsewhere is somebody's own, and only its record is written. One that create_worktree made keeps
+    its record. `onto`: nobody worked in it yet, and it begins at this branch, which is its base too."""
     root = worktree_root(env)
     top = _worktree_top(_real(os.path.expanduser(str(target_path))))
     if not top:
         raise WorktreeError("not_a_worktree", "not the folder of a git worktree: %s" % target_path)
     path, repo_root = top
-    if not _is_under(path, root):
-        raise WorktreeError("not_managed", "not under %s: %s" % (root, path))
-    base_ref = (base or "").strip()
+    base_ref = (onto or base or "").strip()
     if base_ref and (base_ref.startswith("-") or not _base_exists(repo_root, base_ref)):
         raise WorktreeError("bad_base", "cannot resolve base ref %r" % base_ref)
+    if onto:
+        _start_onto(path, repo_root, base_ref)
     meta = _load_all_meta(root)
     rec, stacks = meta.get(path), []
     if not rec:
         rec = _adopt_meta(root, path, repo_root, {m.get("id") for m in meta.values()})
-        _copy_local_files(repo_root, path, copy_env=read_prefs(env)["copy_env"])
-        stacks = _adopt_stacks(repo_root, path, env)
+        if _is_under(path, root):
+            _copy_local_files(repo_root, path, copy_env=read_prefs(env)["copy_env"])
+            stacks = _adopt_stacks(repo_root, path, env)
     if base_ref and rec.get("adopted") and rec.get("base") != base_ref:
         rec = {**rec, "base": base_ref}
         _save_meta(root, rec)
     return {"ok": True, **rec, "branch": _current_branch(path) or rec.get("branch"), "stacks": stacks}
+
+
+def restore_worktree(target_path, repo, branch, base=None, env=None):
+    """A worktree that was cleaned, again in the same folder (an agent knows its conversation by it): from its branch, or from its base when the
+    branch went with it. One that is there is left as it is."""
+    path, repo_root = _real(target_path), _real(repo)
+    if os.path.isdir(path):
+        return {"ok": True, "path": path, "restored": False}
+    if not os.path.isdir(repo_root):
+        raise WorktreeError("not_a_git_repo", "its repository is gone: %s" % repo)
+    if not branch or branch.startswith("-"):
+        raise WorktreeError("bad_arg", "invalid branch name: %r" % branch)
+    _git(repo_root, "worktree", "prune", check=False)
+    there = _git(repo_root, "show-ref", "--verify", "--quiet", "refs/heads/" + branch, check=False).returncode == 0
+    if not there and (not base or base.startswith("-") or not _base_exists(repo_root, base)):
+        raise WorktreeError("base_missing", "neither %s nor the branch it was made from is there any more" % branch, {"base": base or ""})
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    _git(repo_root, "worktree", "add", *([path, branch] if there else ["--no-track", "-b", branch, path, base]))
+    root = worktree_root(env)
+    if _is_under(path, root):
+        rec = _adopt_meta(root, path, repo_root, {m.get("id") for m in _load_all_meta(root).values()})
+        if base and _base_exists(repo_root, base):
+            _save_meta(root, {**rec, "base": base})
+        _copy_local_files(repo_root, path, copy_env=read_prefs(env)["copy_env"])
+        _adopt_stacks(repo_root, path, env)
+    return {"ok": True, "path": path, "restored": True, "branch": branch}
 
 
 def scan_worktrees(env=None):
@@ -1159,9 +1220,27 @@ def remove_orphan(target_path, env=None):
     return {"ok": True, "path": rd}
 
 
+OUTSIDE_MAX = 50     # of one repository
+
+
+def _outside_worktrees(repos, root, known):
+    """[(path, repo_root)] of the worktrees git knows that are neither under the root nor in `known`, whoever made them. Nothing is written down."""
+    out = []
+    for rr in sorted({_real(r) for r in repos if r}):
+        if os.path.isdir(rr):
+            out += [(p, rr) for p in sorted(_registered_worktrees(rr)) if p != rr and p not in known and not _is_under(p, root) and os.path.isdir(p)][:OUTSIDE_MAX]
+    return out
+
+
+def _lines_of(env, name):
+    """The folders who runs this for the core says, a line each."""
+    e = os.environ if env is None else env
+    return [_real(p) for p in (e.get(name) or "").split("\n") if p.startswith("/")]
+
+
 def list_worktrees(repo_filter=None, env=None):
-    """List managed worktrees (and optionally filter by repo_root). A worktree under the root that lost its record gets it back
-    first (scan_worktrees), so none is left out."""
+    """List the worktrees (and optionally filter by repo_root): those of the box, and then those that are elsewhere, of its repositories and of
+    SWARMBOX_WORKTREES_REPOS. A worktree under the root that lost its record gets it back first (scan_worktrees), so none is left out."""
     scan_worktrees(env)
     root = worktree_root(env)
     meta_map = _load_all_meta(root)
@@ -1182,6 +1261,12 @@ def list_worktrees(repo_filter=None, env=None):
             st = status_worktree(wt_path, base=meta.get("base"), env=env)
             st["created_at"] = meta.get("created_at", 0)
             out.append(st)
+        except WorktreeError:
+            continue
+    repos = [filter_real] if filter_real else [m.get("repo_root") for m in meta_map.values()] + _lines_of(env, "SWARMBOX_WORKTREES_REPOS")
+    for wt_path, _ in _outside_worktrees(repos, root, meta_map):
+        try:
+            out.append({**status_worktree(wt_path, env=env), "created_at": _last_activity(wt_path)})
         except WorktreeError:
             continue
     return out
@@ -1290,7 +1375,7 @@ def merge_worktree(target_path, base=None, squash=False, clean=False, env=None):
 
     cleaned = False
     clean_error = None
-    if clean:
+    if clean and not st["outside"]:        # one that is elsewhere is somebody's own: it goes only when it is asked for by itself
         # the merge has landed: a remove git refuses (submodules...) is said beside it, never as a failed merge
         try:
             remove_worktree(st["path"], force=False, keep_branch=False, env=env)
@@ -2283,12 +2368,6 @@ def _open_tabs(env=None):
     return out
 
 
-def _held_paths(env=None):
-    """The folders of the box's sessions, the parked ones too: who runs this for the core says them (a line each)."""
-    e = os.environ if env is None else env
-    return [_real(p) for p in (e.get("SWARMBOX_WORKTREES_HELD") or "").split("\n") if p.startswith("/")]
-
-
 def _is_ancestor(repo_root, commit, base_ref):
     return bool(commit) and _git(repo_root, "merge-base", "--is-ancestor", commit, base_ref, check=False).returncode == 0
 
@@ -2315,7 +2394,8 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
 
     A worktree is a candidate when it is merged (its HEAD is in its base: nothing would be lost) or stale (no commit, checkout or
     reset for `days` days), and nothing holds it: no uncommitted or untracked change, no open tab (agent or shell) in it, no session of the
-    box (SWARMBOX_WORKTREES_HELD: a parked one has no tab), not the current directory. A merged one goes with its sb/* branch; a stale unmerged one goes
+    box (SWARMBOX_WORKTREES_HELD: a parked one has no tab), not the current directory. One where every session is settled
+    (SWARMBOX_WORKTREES_SETTLED) goes when it is merged: the box makes it again when somebody writes there. One outside of the root is listed and never a candidate. A merged one goes with its sb/* branch; a stale unmerged one goes
     with its branch kept, so no commit is lost. A local sb/* branch that no worktree checks out and that is in the base is a
     candidate too. Nothing is removed unless apply=True (the CLI's --yes)."""
     if days is None or days < 0:
@@ -2329,13 +2409,16 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
         inf = inspect_dir(repo_filter, env=env)
         filter_real = inf.get("repo_root") if inf.get("is_git") else _real(repo_filter)
     tabs = _open_tabs(env)
-    sessions = _held_paths(env)
+    sessions = _lines_of(env, "SWARMBOX_WORKTREES_HELD")
+    settled = _lines_of(env, "SWARMBOX_WORKTREES_SETTLED")
     items, repos = [], {}
     metas = sorted(_load_all_meta(root).items(), key=lambda kv: kv[1].get("created_at", 0))
     # git forgets the worktrees whose folder was deleted by hand (their record goes too): their merged branch is offered below
     for rr in sorted({_real(m.get("repo_root", "")) for _, m in metas if m.get("repo_root")} | ({filter_real} if filter_real else set())):
         if os.path.isdir(rr) and (not filter_real or rr == filter_real):
             _git(rr, "worktree", "prune", check=False)
+    near = [filter_real] if filter_real else [m.get("repo_root") for _, m in metas] + _lines_of(env, "SWARMBOX_WORKTREES_REPOS")
+    metas += [(p, {"repo_root": rr}) for p, rr in _outside_worktrees(near, root, dict(metas))]
     for wt_path, meta in metas:
         if filter_real and _real(meta.get("repo_root", "")) != filter_real:
             continue
@@ -2366,6 +2449,10 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
                     held.append("an open %s tab (%s)" % (agent or "shell", name))
         if any(_is_under(p, wt_path) for p in sessions):
             held.append("a session")
+        elif not merged and any(_is_under(p, wt_path) for p in settled):
+            held.append("a settled session, and it is not merged")
+        if not _is_under(wt_path, root):
+            held.append("made outside of the box: remove it by itself")
         if _is_under(here, wt_path):
             held.append("the current directory")
         if not merged and not branch:
@@ -2722,10 +2809,15 @@ def run_cli(argv, env=None):
             env=env,
         )
     if cmd == "adopt":
-        opts, rest = _parse_args(a, ("--base",), ())
+        opts, rest = _parse_args(a, ("--base", "--onto"), ())
         if len(rest) != 1:
-            raise WorktreeError("usage", "usage: adopt PATH [--base REF]")
-        return adopt_worktree(rest[0], base=opts.get("--base"), env=env)
+            raise WorktreeError("usage", "usage: adopt PATH [--base REF] [--onto BRANCH]")
+        return adopt_worktree(rest[0], base=opts.get("--base"), env=env, onto=opts.get("--onto"))
+    if cmd == "restore":
+        opts, rest = _parse_args(a, ("--repo", "--branch", "--base"), ())
+        if len(rest) != 1 or "--repo" not in opts or "--branch" not in opts:
+            raise WorktreeError("usage", "usage: restore PATH --repo DIR --branch NAME [--base REF]")
+        return restore_worktree(rest[0], opts["--repo"], opts["--branch"], base=opts.get("--base"), env=env)
     if cmd == "status":
         opts, rest = _parse_args(a, ("--base", "--commits", "--files"), ())
         if len(rest) != 1:

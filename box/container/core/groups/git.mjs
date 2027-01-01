@@ -2,11 +2,23 @@
 import path from 'node:path';
 import { jsonOf, lastLines } from '../../api/run.mjs';
 import { Refusal } from '../../api/refusal.mjs';
-import { real, repoOf } from '../repos.mjs';
+import { projectsOf, real, repoOf } from '../repos.mjs';
 import { line, refuse } from './programs.mjs';
 
 export const PATHS = 4096;
 const inside = (p, dir) => p === dir || p.startsWith(`${dir}${path.sep}`);
+
+/** What swarmbox-worktree cannot see by itself: the repositories there are, and the folders of the sessions. A settled one comes back to a worktree
+ * that is made again, so it holds only what is not merged; any other holds its own. */
+export function seen(box) {
+  const people = box.people.list();
+  const settled = (p) => p.state === 'parked' && p.parked_for === 'settled';
+  const lines = (l) => l.map((p) => p.path).join('\n');
+  return {
+    ...box.env, SWARMBOX_WORKTREES_REPOS: lines(projectsOf({ home: box.home, folders: box.liveFolders() })),
+    SWARMBOX_WORKTREES_HELD: lines(people.filter((p) => !settled(p))), SWARMBOX_WORKTREES_SETTLED: lines(people.filter(settled)),
+  };
+}
 
 export function gitOf(box) {
   /** One command: what it printed, or its refusal, with what it says besides (the files in conflict, the branch). */

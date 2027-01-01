@@ -770,7 +770,7 @@ export function createEngine(options = {}) {
       const id = closedOnes().filter((n) => /^c\d+$/.test(n) && has(metaOf(n))).sort((a, b) => b.slice(1) - a.slice(1))[0];
       if (!id) throw new ChatError('no_such_chat', 'no such closed conversation is kept', 404);
       const meta = metaOf(id);
-      if (!fs.statSync(meta.cwd, { throwIfNoEntry: false })?.isDirectory()) throw new ChatError('folder_gone', `its folder is gone: ${meta.cwd}`);
+      if (!fs.statSync(meta.cwd, { throwIfNoEntry: false })?.isDirectory()) throw new ChatError('folder_gone', `its folder is gone: ${meta.cwd}`, 409, { labels: meta.labels });
       await adapterOf(meta.agent);
       const was = JSON.parse(fs.readFileSync(path.join(closedDir, id, 'closed.json'), 'utf8'));
       await elsewhere(was.native_id);

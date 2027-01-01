@@ -152,6 +152,17 @@ async function main(bin) {
       await t3.send(id, 'where');
       await said(id, new RegExp(`I work in ${repo}$`));
     });
+    await step('a thread is born in a worktree that is there, and goes on in its project once its folder is gone', async () => {
+      const it = await t3.start({ folder: wt, owner: '', model: 'one', title: 'Born', words: 'hello', person: true, at: { folder: wt, branch: 'sb/wt-1', base: 'develop' } });
+      await said(it, new RegExp(`I work in ${wt}$`));
+      assert.equal((await until(() => threads.get(it), 'the thread')).folder, wt);
+      git('-C', repo, 'worktree', 'remove', '--force', wt);
+      await t3.place(it, null);
+      await until(() => threads.get(it).folder === null, 'its project');
+      await t3.send(it, 'and now', { person: true });
+      await said(it, new RegExp(`I work in ${repo}$`));
+      git('-C', repo, 'worktree', 'add', '-q', wt, 'sb/wt-1');
+    });
     await step('T3 begins with the ways of the box, and a choice of the person that T3 does not write down stays', async () => {
       const now = async () => { const o = await t3.server.ask('server.getSettings', 'its settings', {}); return Object.fromEntries(Object.keys(WAYS).map((k) => [k, o[k]])); };
       assert.deepEqual(await now(), WAYS);

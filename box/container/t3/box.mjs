@@ -1,11 +1,13 @@
 // The sessions of the box (box-v1) as conversations for T3 Code. See talks.mjs for what a conversation has.
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
 import { Client } from '../api/client.mjs';
 import { pathOf } from '../api/words.mjs';
 import { updatesOf } from './shape.mjs';
 
 const FOLLOWED = 80;       // conversations followed at once; the API gives 100 to one client
 const AGENTS_MS = 30000;   // the agents are asked again when somebody may miss one, at most this often
+const PLACES = new Set(['worktrees', 'storage']); // groups whose work makes and removes folders
 const PROGRAMS = new Set(['sysop', 'bots']); // clients that write by themselves
 const EFFORT_MS = 5000;    // an effort asked for that the agent did not take by then was not taken
 const BEGINS_MS = 3000;    // a message the agent took and no turn came of: a command it answers by itself
@@ -18,8 +20,8 @@ export class Session {
   get folder() { return pathOf(this.row.folder, { home: this.side.home }); }
   get model() { return this.row.agent; }
   get gone() { return this.row.state === 'closed'; }
-  /** The worktree it works in: { folder, branch, base }. */
-  get place() { const w = this.row.worktree; return w && { folder: this.folder, branch: w.branch, base: w.base }; }
+  /** The worktree it works in: { folder, branch, base }; null also while that one is cleaned away: the box makes it again when somebody writes. */
+  get place() { const w = this.row.worktree; return w && fs.existsSync(this.folder) ? { folder: this.folder, branch: w.branch, base: w.base } : null; }
   get away() { return this.row.view === 'terminal'; }
   /** Put away with its conversation: nobody writes in it before `wake`. */
   get asleep() { return this.row.state === 'parked'; }
@@ -212,7 +214,10 @@ export class BoxSide extends EventEmitter {
   told(m) {
     if (m.id === 'events') {
       if (m.op === 'reset') { this.load().catch((err) => this.log(`sessions: ${err.message}`)); return; }
-      for (const e of m.events || []) if (e.data && e.data.session) this.row(e.data.session);
+      for (const e of m.events || []) {
+        if (e.data && e.data.session) this.row(e.data.session);
+        if (e.type === 'group.changed' && PLACES.has(e.data.group)) this.emit('places');
+      }
       return;
     }
     const t = this.followed.get(m.id);
@@ -270,7 +275,8 @@ export class BoxSide extends EventEmitter {
    * whether it works apart from them: 'own', 'same', or null, and then nothing is opened. */
   async open({ model, effort = null, folder, text, images, made = null, crowd = () => 'same' }) {
     let where = 'same';
-    if (made) await this.act('worktrees', 'adopt', folder, made).catch((err) => this.log(`${folder} is not of the box: ${err.message}`));
+    if (made && made.onto) await this.act('worktrees', 'adopt', folder, made); // where the person said it begins, or it does not
+    else if (made) await this.act('worktrees', 'adopt', folder, made).catch((err) => this.log(`${folder} is not of the box: ${err.message}`));
     else if (folder) where = await this.apart(folder, crowd);
     if (!where) return null;
     folder ||= this.home;

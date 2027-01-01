@@ -303,6 +303,7 @@ test('a thread is in the worktree of its conversation, told between two turns', 
   const { begun } = await world(t);
   const at = { folder: '/wt/one', branch: 'one', base: 'main' };
   const { talk, th } = await begun('a', { place: at });
+  assert.deepEqual([th.born, th.cwd], [at, '/wt/one'], 'from its first turn');
   await until(() => th.place, 'the worktree');
   assert.deepEqual([th.place, th.cwd, th.session !== null], [at, '/wt/one', true]);
   const turn = await th.say('long work');
@@ -417,6 +418,42 @@ test('a thread T3 began in a worktree it made says the branch it is from, and is
   await th.over(await th.say('go'));
   await sleep(20);
   assert.deepEqual([side.asked, th.place], [{ folder: '/wt/t3', made: { base: 'develop' }, where: 'same' }, undefined]);
+});
+
+test('a worktree T3 began at a branch that is behind the repository: the person says where the agent begins', async (t) => {
+  const { side, t3, begin } = await world(t);
+  const ask = async (choice) => {
+    t3.makes = { '/wt/t3': { base: 'main', newer: 'work', by: 2 } };
+    const th = begin({ cwd: '/wt/t3' });
+    const turn = await th.say('go');
+    await until(() => turn.form, 'the form');
+    assert.match(turn.form.message, /begins at main, and the repository is on work, with 2 commits/);
+    th.answer(choice && { choice });
+    return texts(await th.over(turn));
+  };
+  assert.deepEqual([await ask(null), side.talks.length], ['_Not sent._', 0]);
+  assert.equal(await ask('At main'), 're: go');
+  assert.deepEqual([side.asked.made, t3.bases], [{ base: 'main' }, undefined]);
+  await ask('At work');
+  assert.deepEqual([side.asked.made, t3.bases], [{ base: 'work', onto: 'work' }, [['/wt/t3', 'work']]]);
+});
+
+test('a thread moved in T3 is put back where its agent works; one whose folder is gone waits in its project', async (t) => {
+  const { side, t3, begun } = await world(t);
+  const at = { folder: '/wt/one', branch: 'one', base: 'main' };
+  const [a, b] = [await begun('a', { place: at, folder: '/wt/one/part' }), await begun('b')];
+  t3.moves(a.th.id, '/wt/two');
+  await until(() => a.th.place.branch === 'one', 'back in its worktree');
+  t3.moves(a.th.id, null);
+  await until(() => a.th.place, 'back again');
+  t3.moves(b.th.id, '/wt/two');
+  await until(() => !b.th.place, 'back in the project');
+  a.talk.place = null; // cleaned
+  side.emit('places');
+  await until(() => !a.th.place, 'its project');
+  a.talk.place = at;
+  a.talk.now();
+  await until(() => a.th.place, 'made again');
 });
 
 test('where others work the person says where the new agent does; who gives up opens nothing', async (t) => {

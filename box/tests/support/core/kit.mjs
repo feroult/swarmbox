@@ -104,7 +104,7 @@ export function fakeTabs() {
         const row = t.row({
           dir: of('--cwd'), agent: of('--agent'), title: of('--title') || labels['swarmbox.title'], session: labels['swarmbox.session'], chat: labels['swarmbox.chat'],
           ...(labels['swarmbox.keep'] === 'off' ? { keep: false } : {}), ...(args.includes('--no-context') ? { context: false } : {}),
-          ...(wt ? { worktree: { path: wt, branch: labels['swarmbox.branch'], base: labels['swarmbox.base'] } } : {}),
+          ...(wt ? { worktree: { path: wt, branch: labels['swarmbox.branch'], base: labels['swarmbox.base'], repo: labels['swarmbox.repo'] } } : {}),
         });
         return { ok: true, tab: row.tab };
       }

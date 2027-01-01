@@ -92,7 +92,7 @@ test('a session in a worktree of its own begins in the same folder of it; what t
   assert.equal(w.tabs.rows.length, 1);
 });
 
-test('a session opened in a worktree of the box that stands empty is of that worktree, and in any other checkout of none', async (t) => {
+test('a session opened in a worktree that is there is of that worktree, whoever made it, and in any other checkout of none', async (t) => {
   const w = await world(t, { worktree: '[ "$1" = inspect ] && cat "$2/said"' });
   const at = (name, said) => {
     const dir = path.join(w.home, name);
@@ -101,9 +101,9 @@ test('a session opened in a worktree of the box that stands empty is of that wor
     fs.writeFileSync(path.join(dir, 'said'), JSON.stringify(said));
     return w.open({ folder: { root: 'home', path: name } });
   };
-  const good = { managed: true, branch: 'sb/x', base: 'main', worktree_path: path.join(w.home, 'a') };
+  const good = { is_worktree: true, managed: false, branch: 'sb/x', base: 'main', worktree_path: path.join(w.home, 'a') };
   assert.equal((await at('a', good)).worktree.branch, 'sb/x');
-  for (const [name, more] of [['b', { managed: false }], ['c', { branch: null }], ['d', { base: null }]]) assert.equal((await at(name, { ...good, ...more })).worktree, null, name);
+  for (const [name, more] of [['b', { is_worktree: false }], ['c', { branch: null }], ['d', { base: null }]]) assert.equal((await at(name, { ...good, ...more })).worktree, null, name);
 });
 
 test('an answer goes to the engine in its own words: an option by its label, what was written as it is', async (t) => {

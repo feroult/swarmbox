@@ -68,6 +68,14 @@ The prompts these buttons type are in the box's language for agents: [web-termin
 
 A worktree tab open when the box stops comes back at its start, or parked ([sessions-design.md](sessions-design.md)).
 
+**Worktrees made elsewhere.** Any worktree git knows of a repository of the box is listed (`outside`), whatever its name, its folder and the program that made it, with its branch, its
+changes and its sessions. Nothing is written down for it. Its base is the one its program noted in git's config (`branch.<name>.…merge-base`, as `gh` and editors do), else the branch of the
+main checkout; `adopt` records another. The box never removes it by itself: not when its last session ends, not after a merge, not in the cleanup, and `merge_all` leaves it out. `remove` does,
+when a person asks for that one. The Studio shows one with nobody in it only when something in it waits.
+
+**A cleaned worktree comes back.** A session keeps its folder when its worktree goes. The next message, or its resume, makes the worktree again in the same path, since agents know a conversation by
+its folder. So a worktree where every session is settled does not hold the cleanup once it is merged; one that is not merged does.
+
 **Cleanup assistant.** `swarmbox worktree clean [REPO_DIR] [--days N] [--yes] [--table]` sweeps what the rows above leave behind. It lists every managed worktree with its size on disk and marks one for removal when it is **merged** (its `HEAD` is already in its base) or **idle** (no commit, checkout or reset for `N` days, 14 by default) and nothing holds it: no uncommitted or untracked change, no open tab (agent or shell) inside it, no pin (open or `PARKED`), and not the current directory. If `swarmbox-tabs` cannot list the tabs, every worktree is held. Local `sb/*` branches that no worktree checks out and that are already in the base are listed too. It is a dry run unless `--yes` is given. A merged worktree goes with its `sb/*` branch. An idle unmerged worktree goes but keeps its branch, so no commit is lost. `git worktree remove` runs without `--force`, so a worktree that changed after the scan is refused, not discarded.
 
 ---
@@ -110,7 +118,8 @@ Besides `create`, `status`, `merge`, `remove`, `cleanup`, `repo-status`, `fetch`
 | `sync PATH [--base REF] [--rebase]` | brings a clean worktree up to its base by merge or rebase; aborts cleanly on a conflict, and refuses while another Git operation is in progress there |
 | `push DIR [--stream]` | pushes the current branch to its upstream (or `origin`); `--stream` passes Git's progress and the pre-push hook's output as they come |
 | `undo-merge DIR` | undoes the last merge SwarmBox made in that repository, only while `HEAD` has not moved and the tree is clean |
-| `adopt PATH [--base REF]` | a worktree another program made under the worktree root becomes one of the box, with the branch it goes back to and the local files a new one gets |
+| `adopt PATH [--base REF] [--onto BRANCH]` | a worktree another program made becomes one of the box, with the branch it goes back to; under the worktree root it also gets the local files of a new one. `--onto`: nobody worked in it yet, and it begins at that branch (`not_empty` otherwise) |
+| `restore PATH --repo DIR --branch NAME [--base REF]` | a worktree that was cleaned, again in the same folder: from its branch, or from its base when the branch is gone |
 | `scan` | every folder under the worktree root: the worktrees Git knows (one without a record gets one back) and the orphans it does not |
 | `remove-orphan PATH` | deletes one orphan folder found by `scan` |
 

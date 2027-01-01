@@ -25,15 +25,15 @@ export function labelsFor(row, id, { home }) {
 }
 
 export class Kept {
-  constructor({ sessions, tabs, settings, home, firstShell, log }) { Object.assign(this, { sessions, tabs, settings, home, firstShell, log, work: Promise.resolve() }); }
+  constructor({ sessions, tabs, settings, home, firstShell, log }) { Object.assign(this, { sessions, tabs, settings, home, firstShell, log, placeBack: () => null, work: Promise.resolve() }); }
 
   /** After each list: `leave` are terminals nothing runs in any more, `first` says that the box has just started. */
   after({ leave, first }) {
     this.work = this.work.then(async () => {
       for (const tab of leave) await this.tabs.run(['close', tab]).catch((err) => this.log(`${tab} did not close: ${err.message}`));
       if (first && this.firstShell && !this.sessions.byId.size) await this.tabs.run(['open', '--name', 'shell', '--cwd', this.home]).catch((err) => this.log(`no first shell: ${err.message}`));
-      // a worktree that went away took its place with it: nobody can come back there
-      const lost = (r) => r.session.state === 'parked' && !/^c\d+$/.test(r.address) && r.session.worktree && !fs.existsSync(pathOf(r.session.folder, { home: this.home }));
+      // a worktree whose repository went away too: nobody can come back there. Any other is made again
+      const lost = (r) => r.session.state === 'parked' && !/^c\d+$/.test(r.address) && r.session.worktree && !fs.existsSync(pathOf(r.session.folder, { home: this.home })) && !fs.existsSync(((r.spot || {}).worktree || {}).repo || '');
       if (first) for (const r of [...this.sessions.byId.values()].filter(lost)) await this.sessions.then(() => this.sessions.close(r));
       const back = this.settings.get('sessions.at_start') === 'autostart';
       for (const r of [...this.sessions.byId.values()].filter((x) => x.due)) {
@@ -50,6 +50,7 @@ export class Kept {
     if (r.session.state !== 'parked') return;
     const { agent, title } = r.session;
     const folder = pathOf(r.session.folder, { home: this.home });
+    await this.placeBack(folder, (r.spot || {}).worktree);
     if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Refusal('folder_gone', `its folder is gone: ${folder}`);
     const { worktree: w, context, source, past, keep } = r.spot || {};
     const labels = {

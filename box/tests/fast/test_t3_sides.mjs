@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import { BotsSide } from '../../container/t3/bots.mjs';
 import { BoxSide } from '../../container/t3/box.mjs';
-import { assert } from '../support/t3/kit.mjs';
+import { assert, fs, tempDir } from '../support/t3/kit.mjs';
 
 const AT = '2026-12-29T12:00:00.000Z';
 const tick = () => new Promise((ok) => { setImmediate(ok); });
@@ -67,6 +67,20 @@ test('a new session is apart from the agents of its folder as the box is told, a
   assert.equal((await opened(check({}), { crowd: () => null })).r, null);
   const made = await opened({}, { made: { base: 'develop' } });
   assert.deepEqual([made.acts, made.worktree, made.seen], [[['/v1/worktrees/actions', 'adopt', '/home/me/work', { base: 'develop' }]], null, []]);
+  const onto = { base: 'main', onto: 'main' };
+  assert.deepEqual((await opened({}, { made: onto })).acts[0].at(-1), onto);
+});
+
+test('a session whose worktree is cleaned away is in none until it is made again, and folders that change are told', async (t) => {
+  const at = tempDir(t);
+  const w = await box([row('s1', { folder: { root: 'box', path: at.slice(1) }, worktree: { id: 'wt_1', branch: 'b', base: 'main' } })]);
+  const talk = w.side.talks.get('s1');
+  assert.deepEqual(talk.place, { folder: at, branch: 'b', base: 'main' });
+  let n = 0;
+  w.side.on('places', () => { n += 1; });
+  for (const group of ['worktrees', 'storage', 'usage']) w.side.told({ id: 'events', events: [{ type: 'group.changed', data: { group } }] });
+  fs.rmdirSync(at);
+  assert.deepEqual([talk.place, n], [null, 2]);
 });
 
 test('what effort takes is learned from the conversations of an agent, for those that begin; one the agent does not take is given up', async (t) => {

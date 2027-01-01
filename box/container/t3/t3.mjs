@@ -15,6 +15,7 @@ const AGAIN_MAX_MS = 60000;
 const TOLD_MS = 50;       // T3 tells of a project right after it has it
 const TOLD_TRIES = 20;
 export const PROVIDER = 'swarmbox';
+const mergeBase = (branch) => `branch.${branch}.t3-merge-base`; // what T3 compares a branch with
 // T3's own ways to run agents. Off in a new T3: an agent T3 runs by itself is in no list of the box
 const OTHERS = ['codex', 'claudeAgent', 'cursor', 'grok', 'opencode', 'antigravity', 'githubCopilot', 'kiro', 'muse', 'pi', 'fx'];
 
@@ -75,13 +76,14 @@ export class T3 {
   async archive(thread) { return (await this.server.dispatch('thread.archive', { threadId: thread })).sequence; }
   async unarchive(thread) { return (await this.server.dispatch('thread.unarchive', { threadId: thread })).sequence; }
 
-  /** A thread in the project of `folder`, or in that of `owner` when it is about no folder. Gives its id. `person`: as of `send`. */
-  async start({ folder, owner, model, title, words, person = false }) {
+  /** A thread in the project of `folder`, or in that of `owner` when it is about no folder. Gives its id. `person`: as of `send`. `at`: the worktree it is born in, as of `place`;
+   * T3's command knows none that is there, so the thread a program begins is placed after its first turn. */
+  async start({ folder, owner, model, title, words, person = false, at = null }) {
     const dir = folder ? await this.top(folder) : path.join(this.desks, owner.replace(/[/\\\0]/g, ' ').trim() || 'box');
     if (!folder) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (!this.projects.has(dir)) { await this.run(['project', 'add', dir]).catch((err) => { if (!/already/i.test(err.all || '')) throw err; }); this.projects.add(dir); }
     const project = person && await this.projectOf(dir);
-    const begin = project ? this.launch(project, { model, title: (title || words).trim().split('\n')[0].slice(0, 120), words }) : this.run(['thread', 'start', dir, '-', '--provider', PROVIDER, '--model', model, '--local', ...(title ? ['--title', title.slice(0, 120)] : [])], words);
+    const begin = project ? this.launch(project, { model, title: (title || words).trim().split('\n')[0].slice(0, 120), words, at: at && await this.at(at) }) : this.run(['thread', 'start', dir, '-', '--provider', PROVIDER, '--model', model, '--local', ...(title ? ['--title', title.slice(0, 120)] : [])], words);
     return (await begin.catch((err) => { this.projects.delete(dir); throw err; })).trim().split('\n').at(-1).trim(); // a project added while T3 was starting may be lost: the next try adds it again
   }
 
@@ -91,10 +93,10 @@ export class T3 {
     return this.server.projects.get(dir);
   }
 
-  async launch(projectId, { model, title, words }) {
+  async launch(projectId, { model, title, words, at }) {
     const { threadId } = await this.server.ask('orchestration.launchThread', 'a new thread', {
       commandId: randomUUID(), creationSource: 'web', projectId, title, modelSelection: { instanceId: PROVIDER, model }, runtimeMode: 'full-access', interactionMode: 'default',
-      workspaceStrategy: { type: 'root' }, initialMessage: { messageId: randomUUID(), text: words, attachments: [] },
+      workspaceStrategy: at ? { type: 'existing_worktree', ...at } : { type: 'root' }, initialMessage: { messageId: randomUUID(), text: words, attachments: [] },
     });
     return threadId;
   }
@@ -110,13 +112,18 @@ export class T3 {
 
   // ---- where a thread is
 
-  /** The thread is about this checkout from now on: { folder, branch, base }, or null for the one of its project. T3 refuses it during a turn. */
-  async place(thread, at) {
-    const top = at && (await this.ask(at.folder, 'rev-parse', '--show-toplevel') || at.folder);
-    const key = at && `branch.${at.branch}.t3-merge-base`; // what T3 compares a branch with
-    if (at && at.base && !await this.ask(at.folder, 'config', '--get', key)) await this.ask(at.folder, 'config', key, at.base);
-    await this.server.dispatch('thread.metadata.update', { threadId: thread, branch: at ? at.branch : null, worktreePath: top });
+  /** { folder, branch, base } in T3's words, and T3 knows what to compare the branch with. */
+  async at({ folder, branch, base }) {
+    if (base && !await this.ask(folder, 'config', '--get', mergeBase(branch))) await this.ask(folder, 'config', mergeBase(branch), base);
+    return { branch, worktreePath: await this.ask(folder, 'rev-parse', '--show-toplevel') || folder };
   }
+
+  /** The branch of this worktree is compared with another one from now on. */
+  async based(folder, base) { await this.ask(folder, 'config', mergeBase(await this.ask(folder, 'branch', '--show-current')), base); }
+
+  /** The thread is about this checkout from now on: { folder, branch, base }, or null for the one of its project. T3 refuses it during a turn. Gives
+   * the number of the change, as `rename`. */
+  async place(thread, at) { return (await this.server.dispatch('thread.metadata.update', { threadId: thread, ...(at ? await this.at(at) : { branch: null, worktreePath: null }) })).sequence; }
 
   /** Gives the number of the change: what T3 tells with a lower one is from before. */
   async rename(thread, title) { return (await this.server.dispatch('thread.metadata.update', { threadId: thread, title })).sequence; }
@@ -135,7 +142,8 @@ export class T3 {
     });
   }
 
-  /** Of a worktree T3 made for a new thread, the branch it was made from: { base }. null for any other folder. */
+  /** Of a worktree T3 made for a new thread, the branch it was made from: { base }; with `newer`, the branch the repository is on, when that has commits
+   * (`by`) the base lacks. null for any other folder. */
   async made(folder) {
     const [own, common] = (await this.ask(folder, 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir')).split('\n');
     if (!own || own === common) return null;
@@ -143,7 +151,10 @@ export class T3 {
     const base = branch && await this.ask(folder, 'config', '--get', `branch.${branch}.t3-merge-base`);
     if (!base) return null;
     const local = base.replace(/^origin\//, ''); // a merge goes to a branch of this repository
-    return { base: await this.ask(folder, 'rev-parse', '--verify', '--quiet', `refs/heads/${local}`) ? local : base };
+    const from = await this.ask(folder, 'rev-parse', '--verify', '--quiet', `refs/heads/${local}`) ? local : base;
+    const on = path.basename(common) === '.git' ? await this.ask(path.dirname(common), 'branch', '--show-current') : '';
+    const by = on && on !== from ? Number(await this.ask(folder, 'rev-list', '--count', `${from}..refs/heads/${on}`)) : 0;
+    return { base: from, ...(by > 0 ? { newer: on, by } : {}) };
   }
 
   /** The folder a thread of T3 is about; null: that of a bot, which is about none. */
