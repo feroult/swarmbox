@@ -1453,12 +1453,19 @@ const pixels = () => ['card:t1', 'sheet:t1'].map((k) => rows()[k].querySelector(
 const busyPixels = pixels();
 state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: 'idle' } }));
 tabs.renderTabs(true);
-console.log(JSON.stringify({ busy, idle: marks(rows()), busyPixels, idlePixels: pixels() }));
+const checks = () => ['card:t1', 'sheet:t1'].map((k) => rows()[k].querySelector('.agent-axis-done')?.className || '');
+const done = checks();
+state.terminals = [...state.terminals, { ...state.terminals[0], address: 't9' }];
+tabs.renderTabs(true);
+console.log(JSON.stringify({ busy, idle: marks(rows()), busyPixels, idlePixels: pixels(), done, fresh: Boolean(rows()['card:t9'].querySelector('.agent-axis-done')), active: state.activeId }));
 """)
         self.assertEqual(got["busy"], [], "compact borderless mascot carries no floating glyph while working")
         self.assertEqual(got["idle"], [], "compact borderless mascot carries no floating z while idle")
         self.assertEqual(got["busyPixels"], [4, 4], "a line at work has its four pixels")
         self.assertEqual(got["idlePixels"], [0, 0], "a quiet one has none")
+        self.assertEqual(got["active"], "t1")
+        self.assertEqual(got["done"], ["agent-axis-done"] * 2, "finished in the open tab: a check, with no disc")
+        self.assertFalse(got["fresh"], "one that did nothing yet has no check")
 
     def test_a_working_card_starts_its_pixels_where_the_clock_is_so_a_new_card_does_not_restart_them(self):
         got = run_studio(self, r"""
@@ -1539,7 +1546,7 @@ const asks = as(st('blocked', 'Run it?'))[1];
 const quiet = as(st('idle', 'x'))[1];
 console.log(JSON.stringify({ line, works: works.includes('reading'), branch: works.includes('Main folder · main'), asks: asks.includes('Run it?'), quiet: quiet.join().includes('All done') }));
 """)
-        self.assertEqual(got, {"line": ["proj-tile", "agent-card-name", "agent-card-place", "agent-card-right", "agent-card-where", "pixel-stage", "agent-card-top-acts"],
+        self.assertEqual(got, {"line": ["proj-tile", "agent-card-name", "agent-card-right", "agent-card-where", "pixel-stage", "agent-card-top-acts"],
                                "works": True, "branch": True, "asks": True, "quiet": False})
 
     def test_a_line_and_the_bar_say_whether_the_agent_is_in_the_main_folder_or_in_a_worktree(self):
@@ -1559,7 +1566,7 @@ console.log(JSON.stringify({
         self.assertEqual(got, {"main": ["main"] * 3 + ["Main folder · main"], "ours": ["worktree"] * 3 + ["Worktree sb/x → main"],
                                "left": ["main"] * 3 + ["Main folder · main"], "other": ["worktree"] * 3 + ["Worktree · fix"], "folder": [""] * 4})
 
-    def test_a_line_says_the_work_that_waits_and_the_tile_how_many_commits_to_push(self):
+    def test_a_line_says_the_work_that_waits_and_the_foot_the_git_of_every_project(self):
         got = run_studio(self, r"""
 const { noteWtStatus } = await import('./card-status.js');
 const chip = (s, st) => { state.terminals = [{ ...agent('t1', 'api', ''), labels: { 'swarmbox.worktree': '1', 'swarmbox.branch': 'sb/x' }, status: { app: 'claude-code', state: s } }];
@@ -1568,11 +1575,21 @@ const chip = (s, st) => { state.terminals = [{ ...agent('t1', 'api', ''), labels
 const dirty = { dirty: true, uncommitted_count: 3 }, conflict = { ahead: 1, can_merge: false };
 const out = { idle: chip('idle', dirty), works: chip('working', dirty), conflict: chip('working', conflict), merged: chip('idle', {}) };
 state.terminals = [{ ...agent('t2', 'web', ''), repo: { root: '/w/shop', name: 'shop', branch: 'main' } }];
-out.push = [2, 14].map((n) => { state.repoStatuses = { '/w/shop': { branch: 'main', ahead_origin: n } }; tabs.renderTabs(true);
-  return rows()['card:t2'].children[0].children.find((x) => x.className === 'proj-git').children.map((x) => x.textContent).join(''); });
+state.terminals.push({ ...agent('t5', 'fix', ''), labels: { 'swarmbox.worktree': '/w/shop-fix', 'swarmbox.branch': 'sb/fix' }, repo: { root: '/w/shop', name: 'shop', branch: 'sb/fix', is_worktree: true }, status: { app: 'claude-code', state: 'idle' } });
+noteWtStatus('t5', { base: 'main', ahead: 2, can_merge: true });
+const foot = dom.sidebarInboxEl = root.appendChild(new El('div'));
+const git = (rs) => { state.repoStatuses = { '/w/shop': { branch: 'main', ...rs } }; tabs.renderTabs(true);
+  const badge = foot.querySelector('.git-badge');
+  return [badge && badge.textContent, badge && badge.dataset.kind, foot.querySelectorAll('.git-place').map((p) => [p.dataset.kind, p.querySelector('.git-name').textContent, p.querySelector('.git-says').textContent, p.querySelector('.git-act')?.textContent || ''])]; };
+git({});
+foot.querySelector('[data-git-toggle]').click();
+out.git = [git({ ahead_origin: 2 }), git({ ahead_origin: 2, dirty: true, uncommitted_count: 1 }), git({})];
 console.log(JSON.stringify(out));
 """)
-        self.assertEqual(got, {"idle": ["dirty", ""], "works": ["dirty", "1"], "conflict": ["conflict", ""], "merged": None, "push": ["2", "9+"]})
+        self.assertEqual(got, {"idle": ["dirty", ""], "works": ["dirty", "1"], "conflict": ["conflict", ""], "merged": None, "git": [
+            ["2", "ready", [["push", "main", "↑2", "Push"], ["merge", "fix", "↑2", "Merge…"]]],
+            ["2", "ready", [["push", "main", "↑2", "Open…"], ["merge", "fix", "↑2", "Merge…"]]],
+            ["1", "ready", [["", "main", "up to date", ""], ["merge", "fix", "↑2", "Merge…"]]]]})
 
     def test_by_state_the_agents_go_in_three_sections_and_the_keys_follow_them(self):
         got = run_studio(self, r"""

@@ -382,8 +382,21 @@ class TheAgentList(AgentListCase):
             self.click(page, "%s.querySelector('.agent-card-name')" % self.card("g2"))
             page.wait_for("%s.classList.contains('active')" % self.card("g2"), 5, "its answer read")
             self.served(page, "g2")
+        with self.step(page, "in-folders"):
+            show("data-group-by=folder")
+            page.wait_for("%s.length === 0 && document.querySelectorAll('#sidebar-agents .is-folder > .repo-group-head').length === 3" % sections, 5, "the projects as folders")
+            self.assertEqual(page.eval("document.querySelectorAll('#sidebar-agents .agent-card .proj-tile').length"), 0, "no tile on the lines of the agents")
+            self.assertLess(page.eval("Math.abs(%s.querySelector('.agent-card-name').getBoundingClientRect().left"
+                                      " - document.querySelector('#sidebar-agents .repo-group-title').getBoundingClientRect().left)" % self.card("b1")), 0.6, "the names under the name of the project")
+            head = "%s.querySelector('.repo-group-title')" % self.group("gamma")
+            in_gamma = "%s.querySelectorAll('.agent-card').length" % self.group("gamma")
+            self.click(page, head)
+            page.wait_for("%s === 0" % in_gamma, 5, "a press on its line closes the folder")
+            self.click(page, head)
+            page.wait_for("%s === 2" % in_gamma, 5, "and opens it")
+        with self.step(page, "by-project-again"):
             show("data-group-by=project")
-            page.wait_for("%s.length === 0" % sections, 5, "the projects again")
+            page.wait_for("!document.querySelector('#sidebar-agents .is-folder')", 5, "the projects again")
             self.click(page, "%s.querySelector('.agent-card-name')" % self.card("b1"))
             page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "b1 the open tab again")
             self.served(page, "b1")
@@ -398,7 +411,7 @@ class TheAgentList(AgentListCase):
             self.mouse(page, "mouseMoved", x, y, 0)
             at = page.eval("Date.now()")
             self.assertTrue(studio_support.wait_until(lambda: seen() >= at, 5), "read for a moment: g1 is seen now, on the server")
-            page.wait_for("%s.querySelector('.tide-ring').dataset.left === '100'" % self.card("g1"), 5,
+            page.wait_for("%s.querySelector('.tide-moon').dataset.left === '100'" % self.card("g1"), 5,
                           "its fuse full again")
             self.away(page)
             page.eval("window.__shift = 23 * 60000")
@@ -568,16 +581,19 @@ class TheAgentList(AgentListCase):
             x = page.eval("%s.map((c) => c.querySelector('.agent-card-where[data-where=main] svg').getBoundingClientRect()).map((r) => [r.left, r.width])" % cards)
             self.assertLess(max(a[0] for a in x) - min(a[0] for a in x), 0.6, "the signs are one under the other: %s" % x)
             self.assertGreater(min(a[1] for a in x), 10, "and seen at rest")
-        with self.step(page, "the-branch-ends-beside-the-buttons"):
-            ends = []
-            for key in ("b1", "g2"):   # one at work, one quiet
-                x, y = self.center(page, "%s.querySelector('.agent-card-name')" % self.card(key))
-                self.mouse(page, "mouseMoved", x, y, 0)
-                page.wait_for("%s.querySelector('.agent-card-place').offsetWidth > 0" % self.card(key), 5, "the branch on hover")
-                ends.append(page.eval("((c) => c.querySelector('.agent-card-more').getBoundingClientRect().left - c.querySelector('.agent-card-place').getBoundingClientRect().right)(%s)" % self.card(key)))
-            self.assertAlmostEqual(ends[0], ends[1], delta=0.6)
-            self.assertTrue(0 <= ends[0] <= 10, ends)
-            self.away(page)
+        with self.step(page, "the-drawings-in-the-middle-of-the-line"):
+            for ui in ("100", "115", "125", "140"):   # an odd height in an even line, or a drawing larger than its box, is off the middle
+                page.eval("document.documentElement.dataset.ui = %s" % js(ui))
+                off = page.eval("((c) => { const mid = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };"
+                                " const at = (s) => mid(c.querySelector(s)) - mid(c);"
+                                " return [at('.proj-tile'), at('.agent-axis-pixels'), at('.agent-card-where svg'), at('.pixel-stage'), at('.pixel-stage svg') + 1]; })(%s)" % self.card("b1"))
+                self.assertLess(max(map(abs, off)), 0.1, "tile, pixels, git, avatar and its drawing (one up) at %s: %s" % (ui, off))
+                sizes = page.eval("['.proj-tile', '.agent-axis-pixels', '.agent-card-where svg', '.pixel-stage svg'].map((s) => %s.querySelector(s).getBoundingClientRect().height %% 2)" % self.card("b1"))
+                self.assertLess(max(min(a, 2 - a) for a in sizes), 0.1, "even heights at %s: %s" % (ui, sizes))
+            page.eval("delete document.documentElement.dataset.ui")
+            tops = page.eval("[[%s, '.agent-elapsed'], [%s, '.agent-axis-ago']].map(([c, s]) => c.querySelector(s).getBoundingClientRect().top - c.getBoundingClientRect().top)"
+                             % (self.card("b1"), self.card("g2")))
+            self.assertLess(abs(tops[0] - tops[1]), 0.1, "the time of one at work and of a quiet one at the same height: %s" % tops)
         with self.step(page, "by-time"):
             order = "[...document.querySelectorAll('#sidebar-agents .state-group[data-section=working] .agent-card')].map((c) => c.dataset.rowFor)"
             page.eval("import('/app/sidebar-layout.js').then((m) => { m.setPrefs({ group_by: 'state' }); return true; })")
@@ -631,6 +647,39 @@ class TheAgentList(AgentListCase):
             new = page.eval("%s.map((r) => r.dataset.rowFor).find((a) => !%s.includes(a))" % (rows, js(list(self.tabs.values()))))
             page.eval("%s.querySelector('.agent-card-close').click()" % self.row_of(new))
             self.assertTrue(studio_support.wait_until(lambda: len(self.stack.screens()) == was, 15), "the box closed both")
+
+    def test_9_the_git_of_every_project_is_in_the_foot(self):
+        repo, env = self.repos["alpha"], self.stack.env
+        up = os.path.join(self.stack.dir, "alpha-origin.git")
+        git = lambda *a: subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: E731
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", up], check=True, env=env)
+        git("commit", "-q", "--allow-empty", "-m", "one")
+        git("remote", "add", "origin", up)
+        git("push", "-q", "-u", "origin", "main")
+        git("commit", "-q", "--allow-empty", "-m", "two")
+        page = self.open()
+        foot = "document.getElementById('sidebar-inbox')"
+        with self.step(page, "git-in-the-foot"):
+            place = "[...%s.querySelectorAll('.git-place')].find((p) => p.querySelector('[data-git-for=%s]'))" % (foot, js("main:" + repo))
+            page.wait_for("%s.querySelector('.git-badge')?.textContent === '1'" % foot, 30, "one place waits")
+            self.assertTrue(page.eval("!document.querySelector('.proj-git')"), "no line has the sign of its project")
+            self.click(page, "%s.querySelector('[data-git-toggle]')" % foot)
+            page.wait_for("%s?.dataset.kind === 'push'" % place, 5, "the commit to push")
+            box = page.eval("((r, s) => [r.left, r.right, r.top, s.right])(%s.querySelector('.git-pop').getBoundingClientRect(), document.querySelector('.sidebar').getBoundingClientRect())" % foot)
+            self.assertTrue(box[0] >= 0 and box[1] <= box[3] and box[2] >= 0, "the panel is over the list: %s" % box)
+        with self.step(page, "git-esc-and-the-inbox"):
+            self.press(page, "Escape")
+            page.wait_for("!%s.querySelector('.git-pop') && document.activeElement.dataset.gitToggle === '1'" % foot, 5, "Esc closes it and gives the focus back")
+            page.key("Enter")
+            page.wait_for("!!%s.querySelector('.git-pop')" % foot, 5, "opened with the keyboard")
+            self.click(page, "%s.querySelector('[data-attn-toggle]')" % foot)
+            page.wait_for("!%s.querySelector('.git-pop')" % foot, 5, "the Inbox takes its place")
+            self.click(page, "%s.querySelector('[data-git-toggle]')" % foot)
+            page.wait_for("!!%s.querySelector('.git-pop') && !%s.querySelector('.attn-pop')" % (foot, foot), 5, "and it the Inbox's")
+        with self.step(page, "git-push"):
+            self.click(page, "%s.querySelector('.git-act')" % place)
+            page.wait_for("%s?.dataset.kind === '' && !%s.querySelector('.git-badge')" % (place, foot), 30, "pushed: nothing waits")
+            self.assertEqual(subprocess.check_output(["git", "-C", up, "log", "-1", "--format=%s", "main"], env=env, text=True).strip(), "two", "the commit is in the upstream")
 
     def test_5_a_name_being_written_stays_while_another_agent_changes(self):
         page = self.open()
@@ -696,7 +745,7 @@ class TheTideOnAPhone(AgentListCase):
         name = "getComputedStyle(%s).animationName"
         opened = "document.getElementById('app').dataset.mobileSessions === '1'"
         toggle = "document.getElementById('btn-mobile-switcher').click()"
-        fuse = "Number((%s).querySelector('.tide-ring').dataset.left)" % self.row("a1")
+        fuse = "Number((%s).querySelector('.tide-moon').dataset.left)" % self.row("a1")
         with self.step(page, "phone-awake"):
             page.eval(toggle)
             page.wait_for(opened, 5, "the drawer open")

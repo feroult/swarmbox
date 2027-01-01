@@ -117,9 +117,9 @@ class TheAgentCard(unittest.TestCase):
         return "document.querySelector('.agent-card[data-row-for=%s]')" % js(self.tab["tab"])
 
     def expect_card(self, page, work, glyph, count, words):
-        """After a reload: the work beside its branch (data-work, glyph, count) and its next step in the words of the card. Work that is in its base has neither: only the title of the branch says it."""
+        """After a reload: the work on its line (data-work, glyph, count) and its next step in the words of the card. Work that is in its base has neither: only the words on hover say it."""
         self.load(page)
-        page.wait_for("%s?.querySelector('.agent-card-place')?.dataset.work === %s" % (self.card, js(work)), 15, "the work %s" % work)
+        page.wait_for("%s?.dataset.work === %s" % (self.card, js(work)), 15, "the work %s" % work)
         got = page.eval("(() => { const c = %s; const ch = c.querySelector('.work-chip'); const s = %s;"
                         " return [ch && ch.querySelector('.work-chip-glyph').textContent, ch && (ch.querySelector('.work-chip-text')?.textContent || ''),"
                         " s && c.getAttribute('aria-label').includes(s) ? s : null]; })()" % (self.card, js(words)))
@@ -186,10 +186,10 @@ class TheAgentCard(unittest.TestCase):
                               " && document.activeElement.tabIndex === 0" % (js(order[i]), rows), 3,
                               "%s on to row %d, the only Tab stop" % (key, i))
         with self.step(page, "popover"):
-            # a press on the branch of the card is a press on the card: its tab opens, and no popover
-            page.eval("(() => { const b = %s.querySelector('.agent-card-br'); for (const k of ['mousedown', 'mouseup', 'click'])"
+            # a press on the card opens its tab, and no popover
+            page.eval("(() => { const b = %s.querySelector('.agent-card-name'); for (const k of ['mousedown', 'mouseup', 'click'])"
                       " b.dispatchEvent(new MouseEvent(k, { bubbles: true, cancelable: true, button: 0, detail: 1 })); return true; })()" % self.card)
-            page.wait_for("%s.classList.contains('active') && !(%s)" % (self.card, POPOVER_OPEN), 5, "the tab of the card, by its branch")
+            page.wait_for("%s.classList.contains('active') && !(%s)" % (self.card, POPOVER_OPEN), 5, "the tab of the card")
             # the worktree button of the top bar: Enter opens its popover, Esc gives the focus back to the button
             page.wait_for("!!document.querySelector('#topbar-wt-btn:not(.hidden)')")
             page.eval("(window.__opener = document.getElementById('topbar-wt-btn')).focus(), true")
