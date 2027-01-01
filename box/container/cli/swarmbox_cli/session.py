@@ -52,7 +52,7 @@ def add(parser):
     for k in ("mode", "model", "effort"):
         p.add_argument("--" + k)
     p.add_argument("--kept", choices=("yes", "no"))
-    for name, about in (("stop", "end its turn"), ("park", "end its program and keep it in the list"), ("resume", "a parked one goes on"), ("close", "end it"),
+    for name, about in (("stop", "end its turn"), ("park", "settle it: its program ends, and it stays in the list"), ("resume", "a settled or interrupted one goes on"), ("close", "end it"),
                         ("to-chat", "go on in the Chat"), ("to-terminal", "go on in a terminal")):
         one(sub, name, about, does).set_defaults(does=name.replace("-", "_"))
 

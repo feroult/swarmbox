@@ -34,8 +34,8 @@ test('what was done between two sayings is one row, live while any of it is, wit
 test('the agents are in the order in which they need somebody; an old word about one changes nothing', () => {
   const s = (id, state, more = {}) => ({ id, revision: 5, state, title: id, listed: true, agent: 'claude', stuck_since: null, folder: { root: 'home', path: 'lab' }, worktree: null, changed_at: '2026-01-01T00:00:00Z', ...more });
   let all = new Map();
-  for (const one of [s('rest', 'idle'), s('busy', 'working'), s('stuck', 'working', { stuck_since: 'x' }), s('asks', 'waiting', { changed_at: '2026-01-02T00:00:00Z' }), s('hidden', 'waiting', { listed: false }), s('parked', 'parked')]) all = withSession(all, one);
-  assert.deepEqual(grouped(all).map((g) => [g.group, g.sessions.map((x) => x.id)]), [['needs', ['asks', 'stuck']], ['working', ['busy']], ['rest', ['rest']], ['parked', ['parked']]]);
+  for (const one of [s('rest', 'idle'), s('busy', 'working'), s('stuck', 'working', { stuck_since: 'x' }), s('asks', 'waiting', { changed_at: '2026-01-02T00:00:00Z' }), s('hidden', 'waiting', { listed: false }), s('done', 'parked', { parked_for: 'settled' }), s('cut', 'parked', { parked_for: 'interrupted' })]) all = withSession(all, one);
+  assert.deepEqual(grouped(all).map((g) => [g.group, g.sessions.map((x) => x.id)]), [['needs', ['asks', 'stuck']], ['working', ['busy']], ['rest', ['rest']], ['interrupted', ['cut']], ['settled', ['done']]]);
   assert.equal(needing(all), 2);
   assert.equal(withSession(all, s('asks', 'idle', { revision: 4 })), all);
   assert.equal(withSession(all, s('asks', 'closed', { revision: 6 })).has('asks'), false);

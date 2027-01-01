@@ -246,7 +246,8 @@ export function syncStageLoader() {
   if (dom.stageLoaderCtxEl && offline) dom.stageLoaderCtxEl.hidden = true;
   // During initial page load, #sb-boot already covers the viewport; once dismissed,
   // use the stage-scoped SwarmBox loader whenever a resize or cold tab hydration runs.
-  const show = state.bootDismissed && (busy || waiting || offline || dom.termWrapEl.classList.contains('term-loading'));
+  // With nothing open there is nothing to wait for: the stage has its own card (tabs.js), and the last terminal's end would cover it.
+  const show = state.bootDismissed && state.terminals.length > 0 && (busy || waiting || offline || dom.termWrapEl.classList.contains('term-loading'));
   dom.termStageLoaderEl.classList.toggle('visible', show);
 }
 

@@ -57,7 +57,7 @@ export default {
     no_such_tab: 'That tab no longer exists.',
     no_such_session: 'That session no longer exists.',
     folder_gone: 'Its folder is gone.',
-    parked: 'This session is parked: wake it first.',
+    parked: 'This session is not running: wake it first.',
     missing_cwd: 'The folder of this session no longer exists: {detail}',
     no_answer_keys: 'This agent does not say how its dialog is answered: answer it in its terminal.',
     // The Chat (chat/engine.mjs)
@@ -229,7 +229,7 @@ export default {
     no_such_tab: 'Essa aba não existe mais.',
     no_such_session: 'Essa sessão não existe mais.',
     folder_gone: 'A pasta dela sumiu.',
-    parked: 'Essa sessão está pausada: retome-a primeiro.',
+    parked: 'Essa sessão não está rodando: retome-a primeiro.',
     missing_cwd: 'A pasta desta sessão não existe mais: {detail}',
     no_answer_keys: 'Este agente não diz como responder ao diálogo dele: responda no terminal.',
     // The Chat (chat/engine.mjs)

@@ -63,12 +63,12 @@ agent of the tab, `Alt+E` the files of its folder, `Alt+I` a terminal in that fo
 physical key). They come from one table (`web/app/shortcuts.js`): the cheat sheet in Settings › System lists them all, and the status
 bar shows the ones that fit with an *All shortcuts* link to it.
 
-**Command palette** (`Ctrl+K`, `Cmd+K` or `Alt+K`): one fuzzy search over the open tabs (jump to one), the parked sessions (wake one),
-the actions on the active tab (a new worktree agent in its repository, merge its worktree, park it, rename it), the Studio's own actions,
+**Command palette** (`Ctrl+K`, `Cmd+K` or `Alt+K`): one fuzzy search over the open tabs (jump to one), the settled and interrupted sessions (wake one),
+the actions on the active tab (a new worktree agent in its repository, merge its worktree, settle it, rename it), the Studio's own actions,
 and the repositories of the box (an agent in one, or a new worktree agent in one). Arrows or `Ctrl+N` / `Ctrl+P` move, `Enter` runs,
 `Esc` closes; a screen reader hears the selected row and the number of results. Commands also match their Portuguese words ("custo",
-"tema"), with or without accents. In a terminal `Ctrl+K` stays the shell's kill-line: there `Cmd+K` or `Alt+K` opens it. Park closes the
-tab and keeps its session (and its worktree) as a parked one, which does not start with the box.
+"tema"), with or without accents. In a terminal `Ctrl+K` stays the shell's kill-line: there `Cmd+K` or `Alt+K` opens it. Settle closes the
+tab and keeps its session (and its worktree) under **Settled**, which does not start with the box. What a restart of the box left waiting is under **Interrupted**.
 
 ## Copy and paste
 

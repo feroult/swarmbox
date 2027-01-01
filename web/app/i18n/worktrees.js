@@ -161,7 +161,7 @@ export default {
     worktrees: 'Worktrees',
     merge_group: 'Merge them together',
     last_merge: 'Last merge',
-    parked: 'Parked',
+    parked: 'No session',
     uncommitted_changes: { one: '{n} uncommitted change', other: '{n} uncommitted changes' },
     ahead_of: '↑{n} ahead of {upstream}',
     behind_arrow: '↓{n} behind',
@@ -244,7 +244,7 @@ export default {
     // Parked sessions
     reopen_failed: 'Could not open this worktree again',
     ask_failed: 'The agent could not be asked',
-    wake_failed: 'Could not wake the parked session',
+    wake_failed: 'Could not wake the session',
     opened_in_worktree: 'Opened in worktree {branch}',
 
     // States and refusals the box sends as codes (status merge_block, error codes, the hand-off without a verifier)
@@ -438,7 +438,7 @@ export default {
     worktrees: 'Worktrees',
     merge_group: 'Merge de várias',
     last_merge: 'Último merge',
-    parked: 'Pausada',
+    parked: 'Sem sessão',
     uncommitted_changes: { one: '{n} alteração sem commit', other: '{n} alterações sem commit' },
     ahead_of: '↑{n} à frente de {upstream}',
     behind_arrow: '↓{n} atrás',
@@ -521,7 +521,7 @@ export default {
     // Parked sessions
     reopen_failed: 'Não deu para reabrir esta worktree',
     ask_failed: 'Não deu para pedir ao agente',
-    wake_failed: 'Não deu para retomar a sessão pausada',
+    wake_failed: 'Não deu para retomar a sessão',
     opened_in_worktree: 'Aberto na worktree {branch}',
 
     // States and refusals the box sends as codes (status merge_block, error codes, the hand-off without a verifier)

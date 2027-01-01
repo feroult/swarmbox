@@ -562,7 +562,7 @@ const MI_AWAKE = MI('<circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.2M8 13.2v1
 const MI_REST = MI('<path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z"/>');
 const MI_FOLD = MI('<path d="M8 1.8v4M5.8 3.9 8 6.1l2.2-2.2M8 14.2v-4M5.8 12.1 8 9.9l2.2 2.2M2.6 8h10.8"/>');
 const MI_OPEN = MI('<path d="M8 6V1.8M5.8 4 8 1.8 10.2 4M8 10v4.2M5.8 12 8 14.2l2.2-2.2M2.6 8h10.8"/>');
-const MI_PARK = MI('<path d="M5.8 3.4v9.2M10.2 3.4v9.2"/>');
+const MI_PARK = MI('<path d="M3.2 8.6l3.1 3.1 6.5-7.2"/>');
 const MI_LOOK = MI('<path d="M8 1.8a6.2 6.2 0 1 0 0 12.4c1.2 0 1.5-.8 1.2-1.6-.4-1.1.2-2 1.4-2h1.7c1.2 0 1.9-.9 1.9-2A6.5 6.5 0 0 0 8 1.8Z"/><path d="M5 8.2h.01M6.6 5.2h.01M10 5.2h.01"/>');
 
 // The order items of a sidebar card's ⋯ menu (ui-chrome.js openCardMenu): move it, fold or open it
@@ -1728,6 +1728,14 @@ function bindHold(list) {
   });
 }
 
+/** The sessions in no tab, by why: those a restart interrupted, then those somebody settled. */
+const parkedGroups = (parked) => [
+  { why: 'interrupted', title: tr('page.interrupted'), list: parked.filter((s) => s.interrupted) },
+  { why: 'settled', title: tr('page.settled'), list: parked.filter((s) => !s.interrupted) },
+];
+const parkedCount = (parked) => parkedGroups(parked).filter((g) => g.list.length)
+  .map((g) => (g.why === 'settled' ? tr('tabs.n_settled', { n: g.list.length }) : tr('tabs.n_interrupted', { n: g.list.length }))).join(' · ');
+
 export function renderMobileSessions(repoGroups, shellTerms, parked, { tideAt = tideNow() } = {}) {
   if (!dom.sessionsSheetBodyEl) return;
   dom.sessionsSheetBodyEl.innerHTML = '';
@@ -1767,18 +1775,18 @@ export function renderMobileSessions(repoGroups, shellTerms, parked, { tideAt = 
   shellTerms = shellTerms.filter((t) => found(tabTitleParts(t).title, tabSubtitle(t)));
   parked = parked.filter((x) => found(x.title || '', x.cwd || ''));
 
-  if (parked.length > 0) {
+  for (const { title, list } of parkedGroups(parked).filter((g) => g.list.length)) {
     const groupEl = document.createElement('div');
     groupEl.className = 'ms-group';
     const headEl = document.createElement('div');
     headEl.className = 'ms-group-head';
     const titleEl = document.createElement('div');
     titleEl.className = 'ms-group-title';
-    titleEl.textContent = tr('page.parked');
+    titleEl.textContent = title;
     headEl.appendChild(titleEl);
     groupEl.appendChild(headEl);
 
-    for (const s of parked) {
+    for (const s of list) {
       const pKind = isAgentId(s.agent) ? s.agent : 'shell';
       const { row, nm, right, acts } = drawerLine(`parked:${s.id}`, s.title || shortDisplayPath(s.cwd) || tr('tabs.session'), ' is-parked');
       applyAgentColor(row, pKind);
@@ -2498,13 +2506,15 @@ export function renderTabs(force = false) {
 
   if (dom.tabCountEl) dom.tabCountEl.textContent = String(shellCount);
 
-  // 4. Parked Pinned Sessions (desktop sidebar + mobile tab strip)
+  // 4. The sessions in no tab: interrupted, settled (desktop sidebar + mobile tab strip)
   const { parked } = state;
-  if (dom.sidebarParkedSectionEl && dom.sidebarParkedEl) {
-    dom.sidebarParkedSectionEl.classList.toggle('hidden', parked.length === 0);
-    if (dom.parkedCountEl) dom.parkedCountEl.textContent = String(parked.length);
-    dom.sidebarParkedEl.innerHTML = '';
-    for (const s of parked) {
+  for (const { why, list } of parkedGroups(parked)) {
+    const at = dom.parkedEls[why];
+    if (!at.section || !at.list) continue;
+    at.section.classList.toggle('hidden', list.length === 0);
+    if (at.count) at.count.textContent = String(list.length);
+    at.list.innerHTML = '';
+    for (const s of list) {
       const pKind = isAgentId(s.agent) ? s.agent : 'shell';
       const card = document.createElement('div');
       card.className = 'agent-card is-parked';
@@ -2550,7 +2560,7 @@ export function renderTabs(force = false) {
       card.append(stage, nm, right, topActs);
 
       card.addEventListener('click', () => { if (!s.missing_cwd) resumeSession(s.id); });
-      dom.sidebarParkedEl.appendChild(card);
+      at.list.appendChild(card);
     }
   }
 
@@ -2628,6 +2638,7 @@ export function renderTabs(force = false) {
       dom.stageEmptyEl.classList.add('hidden');
       dom.stageEmptyEl.innerHTML = '';
     } else {
+      if (typeof actions.syncStageLoader === 'function') actions.syncStageLoader(); // the last terminal may have left it on
       dom.stageEmptyEl.classList.remove('hidden');
       dom.stageEmptyEl.innerHTML = '';
       let stageWhySeq = 0;
@@ -2708,7 +2719,7 @@ export function renderTabs(force = false) {
 
   if (dom.statusbarSummaryEl) {
     const parts = [tr('tabs.n_tabs', { n: state.terminals.length }), tr('tabs.n_agents', { n: agentCount })];
-    if (parked.length > 0) parts.push(tr('tabs.parked', { n: parked.length }));
+    if (parked.length > 0) parts.push(parkedCount(parked));
     if (busyText) parts.push(busyText);
     dom.statusbarSummaryEl.textContent = parts.join(' · ');
   }
@@ -2823,7 +2834,7 @@ function renderActiveStrip(parked) {
     if (dom.activeNameEl) dom.activeNameEl.textContent = hasParked ? tr('tabs.sessions_parked') : tr('tabs.no_active_tab');
     if (dom.mobileActiveStateEl) {
       dom.mobileActiveStateEl.dataset.state = 'idle';
-      dom.mobileActiveStateEl.textContent = hasParked ? tr('tabs.parked', { n: parked.length }) : tr('chrome.st_idle');
+      dom.mobileActiveStateEl.textContent = hasParked ? parkedCount(parked) : tr('chrome.st_idle');
     }
     if (dom.mobileSessionSepEl) dom.mobileSessionSepEl.classList.add('hidden');
     if (dom.mobileActiveWtEl) dom.mobileActiveWtEl.classList.add('hidden');
@@ -2834,7 +2845,7 @@ function renderActiveStrip(parked) {
     if (typeof actions.renderTopbarCtx === 'function') actions.renderTopbarCtx(null);
     if (termCtxSepEl) termCtxSepEl.classList.toggle('hidden', !hasParked);
     if (dom.activeStatusEl) {
-      dom.activeStatusEl.textContent = hasParked ? tr('tabs.parked', { n: parked.length }) : '';
+      dom.activeStatusEl.textContent = hasParked ? parkedCount(parked) : '';
       dom.activeStatusEl.classList.toggle('hidden', !hasParked);
     }
     if (dom.termCtxIconEl) dom.termCtxIconEl.innerHTML = pixelIconHtml('shell');
@@ -2842,8 +2853,8 @@ function renderActiveStrip(parked) {
     if (dom.termCtxTitleEl) dom.termCtxTitleEl.textContent = hasParked ? tr('tabs.sessions_parked') : tr('tabs.no_active_tab');
     if (dom.termCtxStateEl) {
       dom.termCtxStateEl.dataset.state = 'idle';
-      dom.termCtxStateEl.textContent = hasParked ? tr('tabs.state_parked') : '';
-      dom.termCtxStateEl.classList.toggle('hidden', !hasParked);
+      dom.termCtxStateEl.textContent = ''; // how many wait is said beside it (activeStatusEl)
+      dom.termCtxStateEl.classList.add('hidden');
     }
   }
 }

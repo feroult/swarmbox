@@ -26,7 +26,7 @@ import { addressHere } from './previews-here.js';
 
 // The signs of the actions (a repository's and a worktree's have their own)
 const SIGNS = {
-  park: '<path d="M5.8 3.4v9.2M10.2 3.4v9.2"/>',
+  park: '<path d="M3.2 8.6l3.1 3.1 6.5-7.2"/>',
   rename: '<path d="M2.8 13.2h2.4l7.6-7.6-2.4-2.4-7.6 7.6Z"/>',
   'new-agent': '<path d="M8 3.2v9.6M3.2 8h9.6"/>',
   'new-shell': '<path d="m3 4.4 3.4 3.4L3 11.2M8.4 11.8H13"/>',
@@ -76,7 +76,7 @@ export function isPaletteKey(e) {
   return true;
 }
 
-// End the program of a tab and keep its session, parked until it is resumed or dismissed
+// Settled: the program of a tab ends, and its session waits under the tabs until it is resumed or dismissed
 export async function parkTab(address) {
   const term = state.terminals.find((x) => x.address === address);
   if (!term) return false;
@@ -135,7 +135,7 @@ export function buildCommands(projects = []) {
     if (s.missing_cwd) continue;
     out.push({
       id: `parked:${s.id}`,
-      kind: 'parked',
+      kind: s.interrupted ? 'interrupted' : 'settled',
       title: t('palette.wake', { title: s.title || shortDisplayPath(s.cwd) }),
       sub: [agentLabel(s.agent || 'shell'), s.worktree && s.worktree.branch, shortDisplayPath(s.cwd)].filter(Boolean).join(' · '),
       keywords: keywords('kw_parked'),
@@ -334,8 +334,8 @@ export function openCommandPalette() {
   root.appendChild(foot);
 
   // with nothing typed the rows are under the name of their kind; a search ranks them all, and each row says its kind
-  const groupLabel = { tab: t('palette.group_tab'), parked: t('palette.group_parked'), action: t('palette.group_action'), repo: t('palette.group_repo') };
-  const kindLabel = { tab: t('palette.kind_tab'), parked: t('palette.kind_parked'), action: t('palette.kind_action'), repo: t('palette.kind_repo') };
+  const groupLabel = { tab: t('palette.group_tab'), interrupted: t('palette.group_interrupted'), settled: t('palette.group_settled'), action: t('palette.group_action'), repo: t('palette.group_repo') };
+  const kindLabel = { tab: t('palette.kind_tab'), interrupted: t('palette.kind_interrupted'), settled: t('palette.kind_settled'), action: t('palette.kind_action'), repo: t('palette.kind_repo') };
 
   function restoreFocus() {
     clearTimeout(announceTimer);

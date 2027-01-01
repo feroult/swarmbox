@@ -9,6 +9,7 @@ the terminals of herdr-core are in memory, the list of the core (`$XDG_STATE_HOM
    `sessions.at_start` ("Restore sessions on restart") says whether it starts by itself (`autostart`) or waits parked (`parked`).
 2. **Parking** is for work that is done for now. It ends the terminal and keeps the session: its card waits under the tabs until somebody writes in it, resumes it or
    dismisses it. Parked by hand, it stays parked over any number of restarts.
+   The API says `parked`, and why (`parked_for`); a person reads **Settled** (`settled`) or **Interrupted** (`interrupted`) in the Studio and in the app.
 3. **Naming without forms:** a tab shows its folder's name, can be renamed inline at any time, and the Sysop's namer gives an unnamed one a short title.
 
 ## 2. The states and who may change them

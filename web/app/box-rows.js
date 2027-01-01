@@ -32,7 +32,7 @@ export function rowOf(s, home) {
 // the worktree of a parked session may have been cleaned: the box makes it again when it wakes
 const parkedOf = (s, home, gone) => {
   const cwd = pathOf(s.folder, home);
-  return { id: s.id, title: s.title, agent: s.agent || 'shell', cwd, worktree: s.worktree, missing_cwd: gone.has(cwd) && !s.worktree };
+  return { id: s.id, title: s.title, agent: s.agent || 'shell', cwd, worktree: s.worktree, interrupted: s.parked_for === 'interrupted', missing_cwd: gone.has(cwd) && !s.worktree };
 };
 
 /** Those with nobody in them: closed, and kept for what they hold. `closing`: paths whose tab is just being closed. */
@@ -77,7 +77,8 @@ export function pictureOf({ home, sessions, screens, front, worktrees, closing =
   const { installed, registry } = agentsOf(agents);
   return {
     terminals, active: front.tab || '', active_by: front.by || '', home, chat, theme: set.theme || '',
-    parked: all.filter((s) => s.state === 'parked').map((s) => parkedOf(s, home, gone)),
+    // those a restart interrupted come first: they wait to go on, and the settled ones for nothing
+    parked: all.filter((s) => s.state === 'parked').map((s) => parkedOf(s, home, gone)).sort((a, b) => Number(b.interrupted) - Number(a.interrupted)),
     worktrees: unattended(worktrees, all, terminals, home, closing), repo_statuses: Object.fromEntries(repositories),
     worktree_prefs: { mode: set['worktrees.when'] || 'ask', copy_env: set['worktrees.copy_env'] !== false }, installed_agents: installed, registry,
     asks: of((s, session) => session && session.waits_for), stuck: of((s, session) => session && session.stuck_since && { since_ms: ms(session.stuck_since) }),

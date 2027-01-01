@@ -10,7 +10,7 @@
 //   "fazer build"), checkout, workspace, container, sandbox, input/output and cache read/write/hit (the providers' price names).
 // - Translated: tab → aba; Settings → Configurações; rebuild → reconstrução ("Reconstruir"); release image → imagem publicada; engine →
 //   motor; runtime → ambiente; web gateway → terminal web; scrollback buffer → histórico de rolagem; launcher → agente; toast/popover →
-//   aviso; card → cartão; offline/online → fora do ar/no ar; check → verificação; parked → pausada; placeholders such as <port> → <porta>.
+//   aviso; card → cartão; offline/online → fora do ar/no ar; check → verificação; settled (a session parked by somebody) → resolvida; interrupted (by a restart) → interrompida; placeholders such as <port> → <porta>.
 // - A path into Settings uses "›": "Configurações › Sysop".
 import auth from './auth.js';
 import browser from './browser.js';
