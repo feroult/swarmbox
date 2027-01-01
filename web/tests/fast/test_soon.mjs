@@ -5,6 +5,7 @@ import { beforeEach, test } from 'node:test';
 
 globalThis.document = { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] };
 const { state, actions } = await import('../../app/state.js');
+const { tabTitleParts } = await import('../../app/icons.js');
 const { asking, cameFrom, comingShown, leaves, opens, shownOf } = await import('../../app/soon.js');
 
 const ROOT = '/w/shop';
@@ -53,6 +54,21 @@ test('who went to another tab meanwhile stays there, and one that does not open 
   assert.deepEqual([state.activeId, state.coming.length], ['t1', 0]);
   await assert.rejects(opens((begun) => { begun({ agent: 'claude', cwd: ROOT, apart: true }); return Promise.reject(new Error('no')); }), /no/);
   assert.deepEqual([state.activeId, state.coming.length], ['t1', 0]);
+});
+
+test('the row stays until the list has its session, and a chat in a worktree still to be made has no name yet', async () => {
+  const asked = later();
+  const opening = opens((begun) => { begun({ agent: 'claude', cwd: ROOT, apart: true, view: 'chat' }); return asked.done; });
+  const coming = comingShown();
+  assert.equal(coming.unnamed, true);
+  asked.ok({ address: 'c9' });
+  await opening;
+  assert.equal(comingShown(), coming, 'the box has it, the list not yet');
+  box(row('t1'), row('t2'), row('t3'), row('c9', { cwd: '/w/.wt/b' }));
+  assert.deepEqual([state.coming.length, state.activeId, cameFrom('c9')], [0, 'c9', coming.address]);
+  const same = opens((begun) => { begun({ agent: 'claude', cwd: ROOT, apart: false, view: 'chat' }); return Promise.resolve({ address: 't1' }); });
+  assert.deepEqual([state.coming[0].unnamed, tabTitleParts(state.coming[0]).title], [false, 'shop'], 'one in the folder reads as it will');
+  await same;
 });
 
 test('a row says that its worktree is looked at, until the answer', async () => {
