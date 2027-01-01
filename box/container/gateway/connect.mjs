@@ -41,6 +41,12 @@ export function keysOf(jwks) {
   return keys;
 }
 
+/** The name of the key that a token says it was signed with, or null. It proves nothing. */
+function kidOf(token) {
+  if (typeof token !== 'string' || token.length > 2048) return null;
+  try { const { kid } = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8')); return typeof kid === 'string' ? kid : null; } catch (_) { return null; }
+}
+
 const text = (v) => typeof v === 'string' && v.length > 0;
 /** The session a token says, or null: not signed by the service, for another host or box, over, or not whole. */
 export function sessionOf(token, { keys, host, box, now }) {
@@ -72,6 +78,8 @@ export function createConnect({ door, ask = askService, now = Date.now, freshMs 
   let asking = null;
   let after = null;
   let failedAt = -Infinity;
+  let learning = null;
+  let learnedAt = -Infinity;
   const wanted = new Set();
   const stood = new Map();   // sid -> when the service last said that it stands
   const open = new Map();    // sid -> what is open now: { end, until }
@@ -122,12 +130,33 @@ export function createConnect({ door, ask = askService, now = Date.now, freshMs 
     return now() - (stood.get(session.sid) ?? -Infinity) <= silentMs;
   }
 
+  /**
+   * The service may have changed its key while nobody was in, and then nothing had told the box. So a token by a key that is not known makes it ask which keys
+   * are good, once in a while at most: the answer is the service's, and what the token says is still judged with it.
+   */
+  async function learn(token) {
+    const mine = setting;
+    const kid = mine && kidOf(token);
+    if (!kid || mine.keys.has(kid)) return;
+    if (!learning && now() - learnedAt >= freshMs) {
+      learnedAt = now();
+      learning = (async () => {
+        try {
+          const keys = keysOf((await ask(mine, 'sessions/check', { sessions: [] })).keys);
+          if (keys.size) mine.keys = keys;
+        } catch (err) { log(`connect: could not ask for the keys: ${err.message}`); }
+      })().finally(() => { learning = null; });
+    }
+    await learning;
+  }
+
   /** The session of a request, or null. What the edge says of it is not believed: it is judged here again. */
   async function judge(req) {
     const host = String(req.headers[HOST] || '').toLowerCase();
     if (!setting || !(host === setting.host || host.endsWith(`-${setting.host}`))) return { host: null, session: null };
-    const session = sessionOf(req.headers[SESSION] ?? named(cookies(req.headers.cookie), COOKIE), { ...setting, host, now: now() });
-    return { host, session };
+    const token = req.headers[SESSION] ?? named(cookies(req.headers.cookie), COOKIE);
+    await learn(token);
+    return { host, session: setting && sessionOf(token, { ...setting, host, now: now() }) };
   }
   /** Nothing of the login goes on: not to the box, and not to what runs behind a preview. */
   function cleaned(req, host) {
@@ -157,7 +186,8 @@ export function createConnect({ door, ask = askService, now = Date.now, freshMs 
     try { o = await ask(setting, 'sessions/trade', { ticket: form.get('ticket') || '', host }); } catch (err) {
       return err.refused ? say(res, 403, 'This link was used or is too old', 'Open the box again from your account.') : say(res, 503, 'The service does not answer', 'Try again in a moment.');
     }
-    const session = sessionOf(o.session, { ...setting, host, now: now() });
+    await learn(o.session);
+    const session = setting && sessionOf(o.session, { ...setting, host, now: now() });
     if (!session || session.role !== 'owner') return say(res, 403, 'Not let in', 'The service gave a session that is not for this box.');
     stood.set(session.sid, now());
     res.writeHead(303, { Location: pathIn(form.get('next')), 'Set-Cookie': `${COOKIE}=${o.session}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${Math.floor((session.exp - now()) / 1000)}`, 'Cache-Control': 'no-store', 'Content-Length': 0 });
@@ -201,6 +231,7 @@ export function createConnect({ door, ask = askService, now = Date.now, freshMs 
       for (const sid of [...open.keys()]) drop(sid);
       stood.clear();
       failedAt = -Infinity;
+      learnedAt = -Infinity;
       return Boolean(setting);
     },
     /** To be called every now and then: ends what is over, and asks about what is open. */
