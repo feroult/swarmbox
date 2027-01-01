@@ -45,7 +45,7 @@ nothing. It is saved to `$XDG_STATE_HOME/swarmbox/layout.json` and holds:
 - From the menus: an agent's ⋯ menu or a right click; the menu of a project's tile.
 - On a phone, the drawer keeps the same order; the menu of a line moves the agent and the menu of a tile moves its project (the drawer has no drag).
 
-Every move shows a toast with *Undo*, and Ctrl+Z in the list undoes the last move or fold. The page applies a move at once, then sends
+A move says nothing: the list shows it. Ctrl+Z in the list undoes the last move or fold. The page applies a move at once, then sends
 it to the box, which keeps one layout for every page. A list that names keys nobody knows or leaves some out is mended (`web/app/layout.js`),
 so a page a step behind never loses a card: when another page changed the layout meanwhile, the move is made again on the new one.
 

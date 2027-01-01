@@ -87,36 +87,36 @@ export function undoLast() {
 
 // --- moves -------------------------------------------------------------------------------------------------------------------
 
-// moveCard(t, how, keys, groupKey, name): move a card in its group. keys: the group's cards as shown (card keys, in order); how: -1 /
+// moveCard(t, how, keys, groupKey): move a card in its group. keys: the group's cards as shown (card keys, in order); how: -1 /
 // +1, 'top', 'bottom' or { before: key }
-export function moveCard(t, how, keys, groupKey, name) {
+export function moveCard(t, how, keys, groupKey) {
   const k = cardKey(t);
   const now = moveKey(keys, k, how);
   if (now === keys) return false;
-  return setCardOrder(groupKey, keys, now, name);
+  return setCardOrder(groupKey, keys, now);
 }
 
-// setCardOrder(groupKey, keys, now, name): a group's cards on screen in a new order (a drop, a move); the cards not on screen (in the
+// setCardOrder(groupKey, keys, now): a group's cards on screen in a new order (a drop, a move); the cards not on screen (in the
 // dock) keep their places
-export function setCardOrder(groupKey, keys, now, name) {
+export function setCardOrder(groupKey, keys, now) {
   if (now.length === keys.length && now.every((k, i) => k === keys[i])) return false;
   const full = (state.layout && state.layout.cards && state.layout.cards[groupKey]) || keys;
-  patchLayout({ cards: { [groupKey]: placeLive(full, now) } }, { undo: { cards: { [groupKey]: full.slice() } }, toast: tr('tabs.layout_moved', { name }) });
+  patchLayout({ cards: { [groupKey]: placeLive(full, now) } }, { undo: { cards: { [groupKey]: full.slice() } } });
   return true;
 }
 
-// moveGroup(groupKey, how, liveKeys, name): move a group among the ones on screen; the places of the empty ones stay
-export function moveGroup(groupKey, how, liveKeys, name) {
+// moveGroup(groupKey, how, liveKeys): move a group among the ones on screen; the places of the empty ones stay
+export function moveGroup(groupKey, how, liveKeys) {
   const now = moveKey(liveKeys, groupKey, how);
   if (now === liveKeys) return false;
-  return setGroupOrder(liveKeys, now, name);
+  return setGroupOrder(liveKeys, now);
 }
 
-export function setGroupOrder(liveKeys, nowLive, name) {
+export function setGroupOrder(liveKeys, nowLive) {
   if (!state.layout) return false;
   if (nowLive.length === liveKeys.length && nowLive.every((k, i) => k === liveKeys[i])) return false;
   const before = state.layout.groups.slice();
-  patchLayout({ groups: placeLive(before, nowLive) }, { undo: { groups: before }, toast: tr('tabs.layout_group_moved', { name }) });
+  patchLayout({ groups: placeLive(before, nowLive) }, { undo: { groups: before } });
   return true;
 }
 
@@ -362,8 +362,8 @@ function endDrag(d, cancelled) {
     .map((x) => (isGroup ? x.dataset.group : x.dataset.cardKey));
   hold(false);
   if (cancelled) { render(true); return; }
-  if (isGroup) setGroupOrder(d.startKeys, keys, d.item.dataset.groupName || '');
-  else setCardOrder(d.container.dataset.group, d.startKeys, keys, d.item.dataset.cardName || '');
+  if (isGroup) setGroupOrder(d.startKeys, keys);
+  else setCardOrder(d.container.dataset.group, d.startKeys, keys);
   render(true);
 }
 

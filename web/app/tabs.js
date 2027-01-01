@@ -525,12 +525,12 @@ function moveCardEl(card, how) {
   const wrap = card.parentElement;
   const t = state.terminals.find((x) => x.address === card.dataset.rowFor);
   if (!t || !wrap || !wrap.dataset.group) return false; // (by state, the order is the state's)
-  return moveCard(t, how, cardKeysIn(wrap), wrap.dataset.group, card.dataset.cardName || '');
+  return moveCard(t, how, cardKeysIn(wrap), wrap.dataset.group);
 }
 
 function moveGroupEl(groupEl, how) {
   if (!groupEl || !groupEl.dataset.group) return false;
-  return moveGroup(groupEl.dataset.group, how, groupKeysShown(groupEl), groupEl.dataset.groupName || '');
+  return moveGroup(groupEl.dataset.group, how, groupKeysShown(groupEl));
 }
 
 // Alt+↑/↓ moves the card in focus, or the project on its tile or its collapsed line (with Shift: to the top / the bottom), → opens a collapsed one,
