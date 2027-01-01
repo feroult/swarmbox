@@ -1449,37 +1449,37 @@ console.log(JSON.stringify({ kept: document.activeElement === row, connected: ro
         got = run_studio(self, r"""
 const marks = (r) => r['card:t1'].querySelector('.pixel-stage').querySelectorAll('span').map((m) => m.className);
 const busy = marks(rows());
-const pixels = () => ['card:t1', 'sheet:t1'].map((k) => rows()[k].querySelector('.agent-axis-pixels')?.children.length || 0);
-const busyPixels = pixels();
+const atWork = () => ['card:t1', 'sheet:t1'].map((k) => rows()[k].querySelector('.agent-card-name-text').classList.contains('c-shine'));
+const busyNow = atWork();
 state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: 'idle' } }));
 tabs.renderTabs(true);
 const checks = () => ['card:t1', 'sheet:t1'].map((k) => rows()[k].querySelector('.agent-axis-done')?.className || '');
 const done = checks();
 state.terminals = [...state.terminals, { ...state.terminals[0], address: 't9' }];
 tabs.renderTabs(true);
-console.log(JSON.stringify({ busy, idle: marks(rows()), busyPixels, idlePixels: pixels(), done, fresh: Boolean(rows()['card:t9'].querySelector('.agent-axis-done')), active: state.activeId }));
+console.log(JSON.stringify({ busy, idle: marks(rows()), busyNow, idleNow: atWork(), done, fresh: Boolean(rows()['card:t9'].querySelector('.agent-axis-done')), active: state.activeId }));
 """)
         self.assertEqual(got["busy"], [], "compact borderless mascot carries no floating glyph while working")
         self.assertEqual(got["idle"], [], "compact borderless mascot carries no floating z while idle")
-        self.assertEqual(got["busyPixels"], [4, 4], "a line at work has its four pixels")
-        self.assertEqual(got["idlePixels"], [0, 0], "a quiet one has none")
+        self.assertEqual(got["busyNow"], [True, True], "at work its name is lit")
+        self.assertEqual(got["idleNow"], [False, False], "a quiet one is still")
         self.assertEqual(got["active"], "t1")
         self.assertEqual(got["done"], ["agent-axis-done"] * 2, "finished in the open tab: a check, with no disc")
         self.assertFalse(got["fresh"], "one that did nothing yet has no check")
 
-    def test_a_working_card_starts_its_pixels_where_the_clock_is_so_a_new_card_does_not_restart_them(self):
+    def test_at_work_the_desk_stays_and_the_light_on_the_name_starts_where_the_clock_is(self):
         got = run_studio(self, r"""
 state.terminals = [...state.terminals, { ...state.terminals[0], address: 't9', labels: { 'swarmbox.title': 'new' } }];
 tabs.renderTabs();
 const card = rows()['card:t1'];
-const stage = card.querySelector('.pixel-stage');
-console.log(JSON.stringify({
-  beam: Boolean(stage.style['--sb-orbit-delay']),
-  bob: Boolean(stage.querySelector('svg').style.animationDelay),
-  pixels: card.querySelector('.agent-axis-pixels').children.every((i) => i.style.animationDelay),
-}));
+const { pixelIconAtWork } = await import('./icons.js');
+const { state: st } = await import('./state.js');
+const draw = (svg) => { st.agentReg.byId.set('x', { icon_svg: svg }); return pixelIconAtWork('x'); };
+const head = '<rect x="3" y="4" width="10" height="5"/>', desk = '<rect x="1" y="12" width="14" height="2"/>';
+console.log(JSON.stringify({ lit: /^-\d+ms$/.test(card.querySelector('.agent-card-name-text').style.animationDelay),
+  desk: draw(`<svg>${head}${desk}</svg>`) === `<svg>${desk}<g class="px-body">${head}</g></svg>`, none: draw('<svg><path d="M0 0"/></svg>') }));
 """)
-        self.assertEqual(got, {"beam": False, "bob": False, "pixels": True})
+        self.assertEqual(got, {"lit": True, "desk": True, "none": '<svg><g class="px-body"><path d="M0 0"/></g></svg>'})
 
     def test_a_stuck_card_shows_a_stuck_pill_without_a_question_mark_and_an_ask_sysop_action(self):
         got = run_studio(self, r"""

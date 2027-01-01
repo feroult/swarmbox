@@ -263,6 +263,20 @@ export function pixelIconHtml(kind) {
   return PIXEL_SVG.shell;
 }
 
+// The same icon for an agent at work: who sits at the desk in a group of its own, which app.css makes jump while the desk stays. A drawing without
+// that desk (14 wide, on the row 12) jumps whole
+export function pixelIconAtWork(kind) {
+  const svg = pixelIconHtml(kind);
+  const m = /^(\s*<svg[^>]*>)([\s\S]*)(<\/svg>\s*)$/.exec(svg);
+  if (!m) return svg;
+  const rects = m[2].match(/<rect\b[^>]*\/>/g) || [];
+  const rowOf = (r) => Number((/\sy="([\d.]+)"/.exec(r) || [])[1]);
+  const desk = !m[2].replace(/<rect\b[^>]*\/>/g, '').trim() && rects.some((r) => rowOf(r) === 12 && /\swidth="14"/.test(r));
+  const under = desk ? rects.filter((r) => rowOf(r) >= 12).join('') : '';
+  const body = desk ? rects.filter((r) => !(rowOf(r) >= 12)).join('') : m[2];
+  return `${m[1]}${under}<g class="px-body">${body}</g>${m[3]}`;
+}
+
 export function makeMiniPixelIcon(kind) {
   const sp = document.createElement('span');
   sp.className = 'px-mini';

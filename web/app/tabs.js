@@ -21,6 +21,7 @@ import {
   tabFolder,
   tabSummaryText,
   tabAgentKind,
+  pixelIconAtWork,
   pixelIconHtml,
   makeMiniPixelIcon,
   stateBadgeText,
@@ -1044,20 +1045,6 @@ function tickElapsed(el, sinceMs) {
 }
 
 // Quiet Axis A right-hand signal for an agent card (Row 1 right slot)
-// At work: four pixels that light up in turn, clockwise (app.css). They follow the clock, so a redraw goes on from where they were and every
-// line keeps the same time
-const PIXEL_MS = 1400;
-function pixelsEl() {
-  const el = document.createElement('span');
-  el.className = 'agent-axis-pixels';
-  for (const ahead of [0, 0.75, 0.25, 0.5]) {
-    const i = document.createElement('i');
-    i.style.animationDelay = `-${(Date.now() + ahead * PIXEL_MS) % PIXEL_MS}ms`;
-    el.appendChild(i);
-  }
-  return el;
-}
-
 const DONE_SIGN = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 7.2l2.2 2.3 4.2-5"/></svg>';
 function axisSignalEl(t, cs, { isUnseen = false } = {}) {
   if (cs.agent === 'stuck') return null; // rendered as clickable .stuck-badge button
@@ -1075,7 +1062,7 @@ function axisSignalEl(t, cs, { isUnseen = false } = {}) {
       timeEl.className = 'agent-elapsed';
       tickElapsed(timeEl, t.status_ms || t.created_ms || Date.now());
     }
-    wrap.append(pixelsEl(), timeEl); // before the time, which keeps its place beside the avatar in every row
+    wrap.append(timeEl); // that it works, its avatar and its name say (atWorkOn)
     return wrap;
   }
 
@@ -1769,6 +1756,17 @@ function drawerLine(rowFor, name, cls = '') {
   return { row, nm, right, acts };
 }
 
+// An agent at work: its avatar jumps at its desk and a light passes over its name, the one of a step that runs in the Chat (.c-shine, chat.css). Both
+// follow the clock, so a redraw goes on from where they were and every line keeps the same time
+const JUMP_MS = 1500;
+function atWorkOn(face, name, kind) {
+  face.innerHTML = pixelIconAtWork(kind);
+  phase(face.querySelector('.px-body'), JUMP_MS);
+  if (!name) return; // it is being written
+  name.classList.add('c-shine');
+  name.style.animationDelay = `${-Math.round(performance.now())}ms`;
+}
+
 function lineFace(kind) {
   const face = document.createElement('div');
   face.className = 'pixel-stage';
@@ -1812,7 +1810,9 @@ export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 
     if (level === 'doze') row.classList.add('is-folded');
     const place = placeOfAgent(t);
     if (groupBy() === 'state') row.append(projectTile(grp, `sheet:${t.address}`));
-    row.append(lineFace(kind), nm, whereEl(place));
+    const face = lineFace(kind);
+    if (cs.agent === 'working') atWorkOn(face, nm.querySelector('.agent-card-name-text'), kind);
+    row.append(face, nm, whereEl(place));
     if (cs.work && waitingWork(cs)) row.appendChild(workChip(cs, true, true));
     const stuck = stuckBadge(t);
     if (stuck) {
@@ -2393,6 +2393,8 @@ export function renderTabs(force = false) {
           if (!t.coming) startInlineRename(t.address);
         });
       }
+
+      if (cs.agent === 'working') atWorkOn(stage, cName.querySelector('.agent-card-name-text'), agentKind);
 
       const cRight = document.createElement('div');
       cRight.className = 'agent-card-right';
