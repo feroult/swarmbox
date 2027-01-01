@@ -3,7 +3,7 @@
 SwarmBox is a Podman-based sandbox for running AI coding agents in auto-approve mode. The architecture is in `docs/design.md`
 and the index of the documentation in `docs/README.md`. Contributions are accepted under the Apache License 2.0 (`LICENSE`). Please follow `CODE_OF_CONDUCT.md`; report security problems as `SECURITY.md` says, not in a public issue; user-visible changes go in a fragment file under `changelog.d/` (see `changelog.d/README.md`).
 
-The repository has parts: `box/` (the box: everything this guide is about), `web/` (the Web Studio: `web/AGENTS.md`) and `mobile/` (the
+The repository has parts: `box/` (the box: everything this guide is about), `web/` (the Web Studio: `docs/web-terminal.md`) and `mobile/` (the
 phone app: `mobile/README.md`). **Unless a line says otherwise, the paths and commands of this guide are those of `box/`: run them there (`cd box`).**
 
 ## Safety first: never touch a live box
@@ -25,7 +25,7 @@ behaviour or branch, no copies of the same case, no tests of wording in docs. Bo
 (`tests/README.md` has the layout, the gating rules and how to add a test):
 
 - `tests/fast/`: no real herdr-core, browser, Podman or network, no long waits (`.py` and `.mjs`); fakes and a `mktemp` world. The default, and what `dev/check.sh` and the pre-push hook run.
-- `tests/slow/`: integration tests with a pty, Podman or the image. They skip with a message when a program is missing. `sh dev/test-slow.sh` runs them in Podman.
+- `tests/slow/`: integration tests with a pty, Podman or the image. They skip with a message when a program is missing. CI runs them on every push, so a commit, a merge or a push does not wait for them here; `sh dev/test-slow.sh -- --only FILE` runs the one you work on, in Podman.
 - `tests/e2e/`: whole boxes in nested Podman with the real agents and their logins. Manual, never in a default run (see its README).
 
 ```
