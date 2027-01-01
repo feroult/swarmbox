@@ -161,7 +161,7 @@ default_val() {
         voice.stt.device) DEFAULT_VAL=auto ;;
         models.model|models.device|models.context) DEFAULT_VAL=auto ;;
         models.idle) DEFAULT_VAL=600 ;;
-        chat.enabled) DEFAULT_VAL=0 ;;
+        chat.enabled) DEFAULT_VAL=1 ;;
         chat.keep_days) DEFAULT_VAL=30 ;;
         addons.cache_max_age) DEFAULT_VAL=30 ;;
         addons.downloads) DEFAULT_VAL=2 ;;

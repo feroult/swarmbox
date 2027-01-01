@@ -742,7 +742,9 @@ class TheChatPage(unittest.TestCase):
         page.wait_for("document.documentElement.classList.contains('swarmbox-ready')")
         page.eval("import('/app/state.js').then((m) => { m.state.installedAgents = [{ id: 'demo', name: 'Demo' }]; return import('/app/new-agent.js'); }).then((m) => { m.openNewAgentPopover(false, %s); })" % js(self.work))
         page.wait_for("!!document.querySelector('.nag-views [data-choice=chat]')")
-        self.assertEqual(page.eval("document.querySelector('.nag-views [data-choice=terminal]').getAttribute('aria-checked')"), "true")   # as today, unless asked
+        self.assertEqual(page.eval("document.querySelector('.nag-views [data-choice=chat]').getAttribute('aria-checked')"), "true")   # unless the terminal was chosen last
+        page.key("v")
+        self.assertEqual(page.eval("document.querySelector('.nag-views [data-choice=terminal]').getAttribute('aria-checked')"), "true")
         page.key("v")
         self.assertEqual(page.eval("document.querySelector('.nag-views [data-choice=chat]').getAttribute('aria-checked')"), "true")
         self.shot(page, "new-agent")

@@ -1,0 +1,2 @@
+- Changed: the Chat is on in the Web Studio, and a new agent opens in it unless you chose the terminal last. Who turned it off keeps it off.
+- Fixed: with the Chat off, the conversations that T3 Code or the phone app began were not in the list of the Web Studio.

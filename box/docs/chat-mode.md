@@ -1,7 +1,8 @@
 # The Chat: how it works
 
 A design record: what the Chat of the Web Studio is made of, the rules that keep it correct, and why. Its engine always runs, for
-every client of the box ([core.md](core.md)). The Web Studio shows its Chat after `swarmbox config set chat.enabled 1`, or in Settings.
+every client of the box ([core.md](core.md)). In the Web Studio a new agent
+opens in the Chat unless the person chose the terminal last. `swarmbox config set chat.enabled 0`, or Settings, takes the choice away; a conversation that is open stays in the list.
 
 An agent runs in its **program mode**: a process that exchanges structured messages, not a screen. The same conversation has two views, **Chat**
 (ours, the same for every agent) and **Terminal** (the agent's own). All six coding agents of the box — Claude Code, Antigravity, Codex,

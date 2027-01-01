@@ -28,7 +28,7 @@ const SETTINGS = [
   text('BROWSER_URL', 'a port, HOST:PORT or an http(s) address', (v) => !/\s/.test(v) && (/^https?:\/\/./.test(v) || port(v) || (/^[^:]+:/.test(v) && port(v.slice(v.lastIndexOf(':') + 1)))), {
     effect: 'next', said: (v) => (/^https?:\/\//.test(v) ? v : port(v) ? `http://host.containers.internal:${v}` : `http://${v}`),
   }),
-  toggle('chat.enabled', false, { effect: 'now' }),
+  toggle('chat.enabled', true, { effect: 'now' }),
   whole('chat.keep_days', 0, 3650, 30, { effect: 'chat' }),
   choice('sessions.at_start', ['autostart', 'parked'], { effect: 'now' }),
   choice('worktrees.when', ['ask', 'auto', 'off'], { effect: 'next' }),

@@ -70,7 +70,7 @@ export function agentsOf({ default: first, shells, agents }) {
 export function pictureOf({ home, sessions, screens, front, worktrees, closing = [], repositories, settings, agents, gone = new Set() }) {
   const set = settingsOf(settings);
   const chat = Boolean(set['chat.enabled']);
-  const shown = [...screens.values()].filter((s) => chat || s.kind !== 'chat').sort((a, b) => a.index - b.index);
+  const shown = [...screens.values()].sort((a, b) => a.index - b.index);
   const terminals = shown.map((s) => rowOf(s, home));
   const all = [...sessions.values()].filter((s) => s.listed);
   const of = (what) => Object.fromEntries(shown.map((s) => [s.tab, what(s, sessions.get(s.session))]).filter(([, v]) => v));

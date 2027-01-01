@@ -29,7 +29,7 @@ test('each setting says what it takes, and where its value comes from: the box o
 
 test('a new box runs its agents without asking and has its page, and does not reach the host that it is on', async (t) => {
   const { items } = await (await world(t)).api.group('settings');
-  assert.deepEqual(Object.fromEntries(items.filter((i) => i.type === 'toggle').map((i) => [i.id, i.value])), { YOLO: true, 'chat.enabled': false, 'worktrees.copy_env': true, WEB: true, HOST_ACCESS: false });
+  assert.deepEqual(Object.fromEntries(items.filter((i) => i.type === 'toggle').map((i) => [i.id, i.value])), { YOLO: true, 'chat.enabled': true, 'worktrees.copy_env': true, WEB: true, HOST_ACCESS: false });
 });
 
 test('a change is there for a shell, for the programs that the core starts, and after the core starts again', async (t) => {
@@ -140,7 +140,7 @@ test('the host says a value as it says it to a shell, and only of its own box', 
   assert.deepEqual(hostEnv({ HOME: '/home/me' }, file), { HOME: '/home/me', SWARMBOX_YOLO: '1', SWARMBOX_BROWSER_URL: 'http://a/?x=1' });
   assert.deepEqual([hostEnv({ HOME: '/other' }, file), hostEnv({ HOME: '/other' }, '/nowhere')], [{ HOME: '/other' }, { HOME: '/other' }]);
   const of = (id, host) => { const s = new Settings({ env: {}, host, dir }); return [s.get(id), s.shown().items.find((i) => i.id === id).from]; };
-  assert.deepEqual([of('worktrees.copy_env', { SWARMBOX_WORKTREES_COPY_ENV: '0' }), of('chat.enabled', { SWARMBOX_CHAT_ENABLED: '1' }), of('chat.enabled', { SWARMBOX_CHAT_ENABLED: 'yes' }), of('chat.keep_days', { SWARMBOX_CHAT_KEEP_DAYS: '1e2' })], [[false, 'host'], [true, 'host'], [false, 'default'], [30, 'default']]);
+  assert.deepEqual([of('worktrees.copy_env', { SWARMBOX_WORKTREES_COPY_ENV: '0' }), of('chat.enabled', { SWARMBOX_CHAT_ENABLED: '0' }), of('chat.enabled', { SWARMBOX_CHAT_ENABLED: 'yes' }), of('chat.keep_days', { SWARMBOX_CHAT_KEEP_DAYS: '1e2' })], [[false, 'host'], [false, 'host'], [true, 'default'], [30, 'default']]);
 });
 
 test('what is in the file and is no setting of the box, or not one of these, is as if it was not there', (t) => {

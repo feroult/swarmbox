@@ -113,12 +113,12 @@ test('what the box says is new makes another picture, and the same again makes n
   await until(() => !w.last().terminals.length, 'its tab went');
 });
 
-test('the Chat turned off takes its tabs out of the list, and not their sessions', async (t) => {
+test('the Chat turned off keeps what is open in the list: another client may have begun it', async (t) => {
   const w = world(t, { screens: [working, chat] });
   w.box.groups.settings = { items: [{ id: 'chat.enabled', value: false }] };
   w.connect();
   await w.told(1);
-  assert.deepEqual([w.last().chat, w.last().terminals.map((r) => r.address), w.feed.facts.screens.has(chat.tab)], [false, [working.tab], true]);
+  assert.deepEqual([w.last().chat, w.last().terminals.map((r) => r.address).sort()], [false, [chat.tab, working.tab].sort()]);
 });
 
 test('what somebody asked to be shown goes to the page as it comes', async (t) => {
