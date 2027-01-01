@@ -186,6 +186,9 @@ export default {
     wake: 'Wake',
     worktrees_in: { one: '{n} worktree in {repo}', other: '{n} worktrees in {repo}' },
     wt_title: 'Worktree {branch} → {base}',
+    place_main: 'Main folder',
+    place_main_short: 'Main folder',
+    place_worktree: 'Worktree',
   },
   'pt-BR': {
     project_menu: 'Menu do projeto {repo}',
@@ -372,5 +375,8 @@ export default {
     wake: 'Retomar',
     worktrees_in: { one: '{n} worktree em {repo}', other: '{n} worktrees em {repo}' },
     wt_title: 'Worktree {branch} → {base}',
+    place_main: 'Pasta principal',
+    place_main_short: 'Principal',
+    place_worktree: 'Worktree',
   },
 };

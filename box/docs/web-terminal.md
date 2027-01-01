@@ -31,7 +31,7 @@ opens its popover first, unless another agent is still in it. An agent that says
 ([stuck-detector.md](stuck-detector.md)); it only reports.
 
 **Top of the sidebar.** `+` starts an agent (Alt+A); the search opens the command palette, which finds tabs, agents and actions. The bar
-over the terminal says the project, the session and its worktree, and a state only when the agent works, waits or went wrong.
+over the terminal says the project, the session and where it works (the main folder or its worktree: a press opens its git), and a state only when the agent works, waits or went wrong.
 
 **Toolbar.** Usage, Previews and Settings sit together at the bottom left: in the sidebar's foot (the drawings alone), in the status bar while the sidebar is
 hidden, and in the foot of the sessions sheet on a phone. Usage ([usage.md](usage.md)) and Previews ([previews.md](previews.md)) open in a

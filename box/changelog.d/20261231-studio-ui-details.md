@@ -5,5 +5,4 @@
 - Changed: in the sidebar by state, *Working* is in order of time, the last to begin on top, so an agent that waited for you and goes on is the first.
 - Changed: the shell prompt says how many files changed and in what way: `+2` staged, `~3` modified, `-1` deleted, `»1` renamed, `?4` new, `=1` in conflict, then `↑1 ↓2` commits.
 - Fixed: in Chat, a click on the words of a line (*3 commands*) while the agent works always opens or closes it.
-- Fixed: in the sidebar, the rings of the agents at work are exactly one under the other, whatever their times.
 - Fixed: after an agent is closed with the mouse, no other line of the sidebar looks as if the pointer were on it, and the keys go to the terminal or the message box.

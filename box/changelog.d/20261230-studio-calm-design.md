@@ -28,4 +28,4 @@
 - Added: a search over the settings: it lists the sections and the settings whose name or words match, and leads to the one chosen.
 - Changed: the windows and menus of the Web Studio (a worktree, the git of a project, its context, a new agent, the login of an agent, the menu of a card), the side panels (previews, usage, files) and the other pages share the look of Settings: a head that says what the window is, its parts in named cards, and one main button at the foot; red is only for what destroys. On a phone they are sheets with wide buttons.
 - Changed: in the sidebar, the tile of a project is a little wider than tall and has two letters; while the pointer is on the line it shows three dots, as it opens a menu. The list has less space at its sides.
-- Fixed: in the sidebar, the ring of an agent that works, and the dot of one that is done or waits, are before the time, so the times of all the agents are in one column.
+- Fixed: in the sidebar, the sign of an agent that works, and the dot of one that is done or waits, are before the time, so the times of all the agents are in one column.

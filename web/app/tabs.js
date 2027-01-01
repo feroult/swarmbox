@@ -12,7 +12,6 @@ import {
   ICO_MB_DOTS_SVG,
   ICO_MB_X_SVG,
   ICO_PENCIL_SVG,
-  ICO_T3_SPINNER_SVG,
   REPO_GROUP_ACCENTS,
   shortDisplayPath,
   tabTitleParts,
@@ -1011,6 +1010,20 @@ function tickElapsed(el, sinceMs) {
 }
 
 // Quiet Axis A right-hand signal for an agent card (Row 1 right slot)
+// At work: four pixels that light up in turn, clockwise (app.css). They follow the clock, so a redraw goes on from where they were and every
+// line keeps the same time
+const PIXEL_MS = 1400;
+function pixelsEl() {
+  const el = document.createElement('span');
+  el.className = 'agent-axis-pixels';
+  for (const ahead of [0, 0.75, 0.25, 0.5]) {
+    const i = document.createElement('i');
+    i.style.animationDelay = `-${(Date.now() + ahead * PIXEL_MS) % PIXEL_MS}ms`;
+    el.appendChild(i);
+  }
+  return el;
+}
+
 function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = null } = {}) {
   if (cs.agent === 'stuck') return null; // rendered as clickable .stuck-badge button
   const wrap = document.createElement('span');
@@ -1027,11 +1040,7 @@ function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = nul
       timeEl.className = 'agent-elapsed';
       tickElapsed(timeEl, t.status_ms || t.created_ms || Date.now());
     }
-    const spin = document.createElement('span');
-    spin.className = 'agent-axis-spin';
-    spin.innerHTML = ICO_T3_SPINNER_SVG;
-    phase(spin.firstElementChild, 1300); // a redraw goes on from its angle
-    wrap.append(spin, timeEl); // before the time, which keeps its place beside the avatar in every row
+    wrap.append(pixelsEl(), timeEl); // before the time, which keeps its place beside the avatar in every row
     return wrap;
   }
 
@@ -1525,6 +1534,34 @@ function workChip(cs, compact = false, pill = false) {
   return chip;
 }
 
+// placeOfAgent(t) -> where tab t works: { wt, branch, words }, `wt` true in a worktree and false in the main folder of its repository; null in a
+// folder without git. The repository of its folder decides: an agent may leave its worktree, or go into one the box did not open
+export function placeOfAgent(t) {
+  const labels = (t && t.labels) || {};
+  const repo = t && t.repo;
+  if (!repo && !labels['swarmbox.worktree']) return null;
+  const wt = repo ? Boolean(repo.is_worktree) : true;
+  const own = wt && labels['swarmbox.worktree'] ? labels['swarmbox.branch'] || 'worktree' : '';
+  const branch = own || (repo && repo.branch) || '';
+  const words = own ? tr('tabs.wt_title', { branch, base: labels['swarmbox.base'] || 'main' })
+    : [tr(wt ? 'tabs.place_worktree' : 'tabs.place_main'), branch].filter(Boolean).join(' · ');
+  return { wt, branch: branch.replace(/^sb\//, ''), words };
+}
+const placeSvg = (place) => (place.wt ? ICO_BRANCH_SVG : ICO_FOLDER_SVG);
+
+// The sign of it on a line, in a column of its own before the avatar: a folder or a branch; empty without git, so the column holds
+function whereEl(place) {
+  const el = document.createElement('span');
+  el.className = 'agent-card-where';
+  el.setAttribute('aria-hidden', 'true'); // the line says it in words
+  if (place) {
+    el.dataset.where = place.wt ? 'worktree' : 'main';
+    el.title = place.words;
+    el.innerHTML = placeSvg(place);
+  }
+  return el;
+}
+
 // What a card or row says to assistive tech, in one line and in reading order: name, agent state (axis A), work (axis B), next
 // step, then the agent ("sb-wt-9251, idle, 1 commit not merged into main yet, Next: Review and merge, Claude")
 function cardSentence(label, kindLabel, stateText, cs) {
@@ -1663,11 +1700,12 @@ export function buildMobileSessionRow(t, { grp = null, news = false, level = 'ca
       if (left !== null) sign.prepend(fuseEl(t, left));
       right.appendChild(sign);
     }
-    row.append(right, lineFace(kind), acts);
+    const place = placeOfAgent(t);
+    row.append(right, whereEl(place), lineFace(kind), acts);
     if (stuck) wireStuckBadge(stuck, t, row, row, 'sheet');
     const pct = right.querySelector('.agent-elapsed-pct');
     onStatusTick(t, (nt) => {
-      row.setAttribute('aria-label', `${grp.name}: ${cardSentence(label, agentLabel(kind), waiting ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs)}`);
+      row.setAttribute('aria-label', `${grp.name}: ${cardSentence(label, agentLabel(kind), waiting ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs)}${place ? `, ${place.words}` : ''}`);
       if (pct && nt.status && typeof nt.status.progress === 'number') pct.textContent = `${nt.status.progress}%`;
     });
   } else {
@@ -2245,19 +2283,16 @@ export function renderTabs(force = false) {
         cRight.appendChild(waitEl(stackLoad, ctxSess));
       } else if (axisEl) cRight.appendChild(axisEl);
 
-      const wtBranch = t.labels && t.labels['swarmbox.worktree'] ? (t.labels['swarmbox.branch'] || 'worktree') : '';
-      const wtBase = (t.labels && t.labels['swarmbox.base']) || 'main';
-      const shortBranch = wtBranch ? wtBranch.replace(/^sb\//, '') : '';
-      const repoBranch = (!wtBranch && t.repo && t.repo.branch) ? t.repo.branch : '';
+      const place = placeOfAgent(t);
 
       const cPlace = document.createElement('div');
       cPlace.className = 'agent-card-place';
       // only words: a press on them is a press on the card. The merge is in the ⋯ menu and in the top bar
       const brTxt = document.createElement('span');
       brTxt.className = 'agent-card-br';
-      brTxt.textContent = shortBranch || repoBranch || tabFolder(t);
-      brTxt.title = wtBranch ? tr('tabs.wt_title', { branch: wtBranch, base: wtBase }) : brTxt.textContent;
-      if (wtBranch || repoBranch) cPlace.innerHTML = ICO_BRANCH_SVG; // the sign of git: a folder without it is only its path
+      brTxt.textContent = (place && place.branch) || tabFolder(t);
+      brTxt.title = place ? place.words : brTxt.textContent;
+      if (place && place.branch) cPlace.innerHTML = placeSvg(place); // the sign of git: a folder without it is only its path
       cPlace.append(brTxt);
       let cWork = null;
       if (cs.work) {
@@ -2284,7 +2319,7 @@ export function renderTabs(force = false) {
       if (cWork) card.appendChild(cWork);
       if (cPlace.querySelector('svg')) card.appendChild(cPlace); // last, so its end is beside the buttons in every row
       if (cActs.children.length) card.appendChild(cActs);
-      card.append(cRight, stage, cTopActs);
+      card.append(cRight, whereEl(place), stage, cTopActs);
       if (cStuck) wireStuckBadge(cStuck, t, card, card, 'card');
 
       if (ctxWaiting) {
@@ -2316,7 +2351,7 @@ export function renderTabs(force = false) {
         const sentence = cardSentence(label, agentLabel(agentKind), ctxWaiting ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs);
         const now = ctxWaiting || cs.agent === 'stuck' ? '' : tabLive(nt);
         card.title = [sentence, now, cs.agentTitle, summaryText, brTxt.title, tabHint].filter(Boolean).join('\n');
-        card.setAttribute('aria-label', sentence);
+        card.setAttribute('aria-label', place ? `${sentence}, ${place.words}` : sentence);
         const pct = nt.status && nt.status.progress;
         if (typeof pct === 'number') {
           if (pctEl) pctEl.textContent = `${pct}%`;
@@ -2617,6 +2652,7 @@ export function renderTabs(force = false) {
 
   // the phone's drawer, and the dot of its menu button
   renderSwitcherCount();
+  drawnGroups = repoGroups;
   renderMobileSessions(repoGroups, shellTerms, parked, { tideAt });
   if (drawerOpen()) slideFrom(dom.sessionsSheetBodyEl, drawerSlide);
   else if (drawerSlide && drawerSlide.size) drawerBefore = drawerSlide;
@@ -2730,6 +2766,16 @@ function renderSwitcherCount() {
   dom.mobileSwitcherCountEl.classList.toggle('is-ready', hasBgUnseen);
 }
 
+// The place of the active tab, pressed in the bar: its worktree's window, or the git of its project
+let drawnGroups = [];
+export function openPlace() {
+  const active = state.terminals.find((t) => t.address === state.activeId);
+  const place = placeOfAgent(active);
+  if (!place) return;
+  if (place.wt && active.labels && active.labels['swarmbox.worktree']) openWorktreePopover(active.address);
+  else openRepoWorktreesPopover(drawnGroups.find((g) => g.terms.includes(active)) || terminalRepoGroupInfo(active));
+}
+
 // The bar above the terminal (and the mobile 2-line session header): the active tab's name, agent, subtitle, state and worktree
 function renderActiveStrip(parked) {
   const active = state.terminals.find((t) => t.address === state.activeId);
@@ -2775,36 +2821,35 @@ function renderActiveStrip(parked) {
     }
     const isLiveWt = Boolean(active.labels && active.labels['swarmbox.worktree'] && (!active.repo || active.repo.is_worktree));
     const aWtBranch = isLiveWt ? (active.labels['swarmbox.branch'] || 'worktree') : '';
-    const aWtBase = (active.labels && active.labels['swarmbox.base']) || 'main';
+    const aPlace = placeOfAgent(active);
     const aCs = tabAgentKind(active) ? cardStatus(active, aState) : null;
     if (dom.mobileActiveStateEl) {
       dom.mobileActiveStateEl.dataset.state = aState;
       dom.mobileActiveStateEl.textContent = tabAgentKind(active) ? stateWord(aState) : 'shell';
     }
-    const mobileDetail = aWtBranch ? `⎇ ${aWtBranch.replace(/^sb\//, '')}` : (active.repo && active.repo.branch ? active.repo.branch : '');
-    if (dom.mobileSessionSepEl) dom.mobileSessionSepEl.classList.toggle('hidden', !mobileDetail);
+    if (dom.mobileSessionSepEl) dom.mobileSessionSepEl.classList.toggle('hidden', !aPlace);
     if (dom.mobileActiveWtEl) {
-      dom.mobileActiveWtEl.textContent = mobileDetail;
-      dom.mobileActiveWtEl.classList.toggle('hidden', !mobileDetail);
-      dom.mobileActiveWtEl.classList.toggle('is-wt', Boolean(aWtBranch));
+      dom.mobileActiveWtEl.innerHTML = aPlace ? `${placeSvg(aPlace)}<span>${escHtml(aPlace.wt ? aPlace.branch : tr('tabs.place_main_short'))}</span>` : '';
+      dom.mobileActiveWtEl.classList.toggle('hidden', !aPlace);
+      dom.mobileActiveWtEl.classList.toggle('is-wt', Boolean(aPlace && aPlace.wt));
     }
-    // the worktree button carries its work's glyph and count; its title says it in words
+    // the button of its place: the main folder, or the worktree, which carries its work's glyph and count; its title says it in words
     const aWork = aWtBranch && aCs && aCs.work ? aCs.work : null;
     const aWorkHtml = aWork
       ? ` <span class="wt-btn-work" data-work="${aWork.key}" aria-hidden="true">${WORK_GLYPH[aWork.key]}${aWork.n > 0 ? aWork.n : ''}</span>`
       : '';
     for (const btn of [dom.topbarWtBtnEl, dom.mobileWtBtnEl]) {
       if (!btn) continue;
-      btn.classList.toggle('hidden', !aWtBranch);
-      if (!aWtBranch) continue;
-      const text = aWtBranch.replace(/^sb\//, '');
-      btn.innerHTML = `${ICO_BRANCH_SVG}<span>${escHtml(text)}${aWorkHtml}</span>`;
+      btn.classList.toggle('hidden', !aPlace);
+      if (!aPlace) continue;
+      btn.dataset.where = aPlace.wt ? 'worktree' : 'main';
+      btn.innerHTML = `${placeSvg(aPlace)}<span>${escHtml(aPlace.wt ? aPlace.branch : tr('tabs.place_main'))}${aWorkHtml}</span>`;
       if (aWork) {
         const words = aCs.stepText ? `${aCs.workTitle}. ${tr('tabs.next_label', { step: aCs.stepText })}` : aCs.workTitle;
         btn.title = words;
-        btn.setAttribute('aria-label', `${tr('tabs.wt_title', { branch: aWtBranch, base: aWtBase })}. ${words}`);
+        btn.setAttribute('aria-label', `${aPlace.words}. ${words}`);
       } else {
-        btn.title = tr('page.wt_status');
+        btn.title = aWtBranch ? tr('page.wt_status') : aPlace.words;
         btn.removeAttribute('aria-label');
       }
     }

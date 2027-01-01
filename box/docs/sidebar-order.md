@@ -51,19 +51,22 @@ so a page a step behind never loses a card: when another page changed the layout
 
 ## A line of the list
 
-From the left: the project's **tile**, the agent's name, its state, and the agent itself, a small avatar. Nothing stands above the agents of a
+From the left: the project's **tile**, the agent's name, its state, where it works, and the agent itself, a small avatar. Nothing stands above the agents of a
 project: the tile, with the project's colour and two letters, says which one it is, and a gap comes before the next project. The letters
 are the first ones of the first and the last word (*shop-media*: SM), or of the only word (*shop*: SH).
 
-The state is how long ago, with a sign only when there is something to say: a dashed ring while it works, amber with a dot when it needs
+The state is how long ago, with a sign only when there is something to say: four pixels that light up in turn while it works, amber with a dot when it needs
 the user, a green dot on an answer not read yet, *error* in red, `◷` and the minutes when it is stuck. What the agent does or asks, its next step and
 its branch are in the words on hover. While its launcher waits (the environment, the project's first context) those words are in the place
 of the state.
 
+Where it works is a sign in one column, on a computer and on a phone: a folder for the main folder of the repository, a branch for a worktree. An
+agent in a folder without git has none. The folder the agent is in now decides: one that leaves its worktree shows the folder.
+
 Work that waits in the agent's worktree is before the state, in grey: `↑2` commits to merge, `●3` files to commit. While the agent works it
 shows on hover only. A conflict, `⚠1`, always shows, in red.
 
-On hover or focus, ⋯ and ✕ take the place of the state and the avatar; on hover the branch ends right beside them, in one column in every line. The line, the tile and the beginning of the name do not move.
+On hover or focus, ⋯ and ✕ take the place of the state, the sign and the avatar; on hover the branch ends right beside them, in one column in every line. The line, the tile and the beginning of the name do not move.
 
 ## The menu of a project
 

@@ -546,7 +546,7 @@ class TheAgentList(AgentListCase):
         def is_now(key, state):
             self.state(self.tabs[key], state)
             page.wait_for("%s.dataset.axis === %s" % (self.card(key), js(state)), 10, "%s %s" % (key, state))
-        with self.step(page, "rings-in-one-column"):
+        with self.step(page, "the-sign-beside-the-time"):
             for key in ("a1", "b1", "g1", "g2"):   # whatever the tests before left
                 self.state(self.tabs[key], "idle")
                 page.wait_for("!['working', 'blocked'].includes(%s.dataset.axis)" % self.card(key), 10, "%s quiet" % key)
@@ -556,8 +556,14 @@ class TheAgentList(AgentListCase):
             for i, (key, ago) in enumerate((("a1", 4), ("b1", 59 * 60 + 5), ("g1", 23 * 3600))):
                 page.eval("(() => { %s.querySelector('.agent-elapsed').dataset.since = String(Date.now() - %d); })()" % (self.card(key), ago * 1000))
             page.wait_for("%s.querySelector('.agent-elapsed').textContent === '59m'" % self.card("b1"), 5, "the times drawn")
-            x = page.eval("['a1', 'b1', 'g1'].map((k) => (%s)[k]).map((a) => document.querySelector(`#sidebar-agents .agent-card[data-row-for=\"${a}\"] .agent-axis-spin`).getBoundingClientRect().left)" % js(self.tabs))
-            self.assertLess(max(x) - min(x), 0.6, "the rings are one under the other: %s" % x)
+            gaps = page.eval("['a1', 'b1', 'g1'].map((k) => (%s)[k]).map((a) => document.querySelector(`#sidebar-agents .agent-card[data-row-for=\"${a}\"]`)).map((c) =>"
+                             " c.querySelector('.agent-elapsed').getBoundingClientRect().left - c.querySelector('.agent-axis-pixels').getBoundingClientRect().right)" % js(self.tabs))
+            self.assertLess(max(gaps) - min(gaps), 0.6, "the sign is beside the time, short or long: %s" % gaps)
+            self.assertTrue(0 < gaps[0] <= 10, gaps)
+        with self.step(page, "where-they-work-in-one-column"):
+            x = page.eval("%s.map((c) => c.querySelector('.agent-card-where[data-where=main] svg').getBoundingClientRect()).map((r) => [r.left, r.width])" % cards)
+            self.assertLess(max(a[0] for a in x) - min(a[0] for a in x), 0.6, "the signs are one under the other: %s" % x)
+            self.assertGreater(min(a[1] for a in x), 10, "and seen at rest")
         with self.step(page, "the-branch-ends-beside-the-buttons"):
             ends = []
             for key in ("b1", "g2"):   # one at work, one quiet
@@ -664,9 +670,9 @@ class TheTideOnAPhone(AgentListCase):
             page.eval(toggle)
             page.wait_for(opened, 5, "the drawer open")
             page.wait_for("%s.dataset.axis === 'working' && %s.dataset.axis === 'idle'" % (self.row("g1"), self.row("a1")), 10, "their states")
-            self.assertEqual(page.eval(name % ("%s.querySelector('.t3-spinner')" % self.row("g1"))), "sb-spin", "working row spins T3 spinner")
+            self.assertEqual(page.eval(name % ("%s.querySelector('.agent-axis-pixels i')" % self.row("g1"))), "agent-pixel", "the pixels of a line at work")
             self.assertTrue(page.eval("!%s.querySelector('.pixel-zz')" % self.row("a1")), "borderless mascot has no floating z")
-            self.assertTrue(page.eval("!%s.querySelector('.t3-spinner')" % self.row("a1")), "idle row has no spinner")
+            self.assertTrue(page.eval("!%s.querySelector('.agent-axis-pixels')" % self.row("a1")), "a quiet line has none")
             self.minutes(page, 8)
             page.wait_for("%s < 60" % fuse, 5, "its fuse empties with the clock")
         with self.step(page, "phone-doze"):

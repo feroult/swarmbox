@@ -1449,18 +1449,18 @@ console.log(JSON.stringify({ kept: document.activeElement === row, connected: ro
         got = run_studio(self, r"""
 const marks = (r) => r['card:t1'].querySelector('.pixel-stage').querySelectorAll('span').map((m) => m.className);
 const busy = marks(rows());
-const busySpin = Boolean(rows()['card:t1'].querySelector('.agent-axis-spin')?.querySelector('svg'));
+const pixels = () => ['card:t1', 'sheet:t1'].map((k) => rows()[k].querySelector('.agent-axis-pixels')?.children.length || 0);
+const busyPixels = pixels();
 state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: 'idle' } }));
 tabs.renderTabs(true);
-const idleSpin = Boolean(rows()['card:t1'].querySelector('.agent-axis-spin'));
-console.log(JSON.stringify({ busy, idle: marks(rows()), busySpin, idleSpin }));
+console.log(JSON.stringify({ busy, idle: marks(rows()), busyPixels, idlePixels: pixels() }));
 """)
         self.assertEqual(got["busy"], [], "compact borderless mascot carries no floating glyph while working")
         self.assertEqual(got["idle"], [], "compact borderless mascot carries no floating z while idle")
-        self.assertTrue(got["busySpin"], "working card shows calm T3 dashed spinner on Row 1")
-        self.assertFalse(got["idleSpin"], "idle card hides spinner")
+        self.assertEqual(got["busyPixels"], [4, 4], "a line at work has its four pixels")
+        self.assertEqual(got["idlePixels"], [0, 0], "a quiet one has none")
 
-    def test_a_working_card_starts_its_beam_and_bob_where_the_clock_is_so_a_new_card_does_not_restart_them(self):
+    def test_a_working_card_starts_its_pixels_where_the_clock_is_so_a_new_card_does_not_restart_them(self):
         got = run_studio(self, r"""
 state.terminals = [...state.terminals, { ...state.terminals[0], address: 't9', labels: { 'swarmbox.title': 'new' } }];
 tabs.renderTabs();
@@ -1469,10 +1469,10 @@ const stage = card.querySelector('.pixel-stage');
 console.log(JSON.stringify({
   beam: Boolean(stage.style['--sb-orbit-delay']),
   bob: Boolean(stage.querySelector('svg').style.animationDelay),
-  spinner: Boolean(card.querySelector('.agent-axis-a')?.children[0].querySelector('svg')), // before the time
+  pixels: card.querySelector('.agent-axis-pixels').children.every((i) => i.style.animationDelay),
 }));
 """)
-        self.assertEqual(got, {"beam": False, "bob": False, "spinner": True})
+        self.assertEqual(got, {"beam": False, "bob": False, "pixels": True})
 
     def test_a_stuck_card_shows_a_stuck_pill_without_a_question_mark_and_an_ask_sysop_action(self):
         got = run_studio(self, r"""
@@ -1537,10 +1537,27 @@ const st = (s, msg) => ({ status: { app: 'claude-code', state: s, msg } });
 const [line, works] = as(st('working', 'reading'));
 const asks = as(st('blocked', 'Run it?'))[1];
 const quiet = as(st('idle', 'x'))[1];
-console.log(JSON.stringify({ line, works: works.includes('reading'), branch: works.includes('main'), asks: asks.includes('Run it?'), quiet: quiet.join().includes('All done') }));
+console.log(JSON.stringify({ line, works: works.includes('reading'), branch: works.includes('Main folder · main'), asks: asks.includes('Run it?'), quiet: quiet.join().includes('All done') }));
 """)
-        self.assertEqual(got, {"line": ["proj-tile", "agent-card-name", "agent-card-place", "agent-card-right", "pixel-stage", "agent-card-top-acts"],
+        self.assertEqual(got, {"line": ["proj-tile", "agent-card-name", "agent-card-place", "agent-card-right", "agent-card-where", "pixel-stage", "agent-card-top-acts"],
                                "works": True, "branch": True, "asks": True, "quiet": False})
+
+    def test_a_line_and_the_bar_say_whether_the_agent_is_in_the_main_folder_or_in_a_worktree(self):
+        got = run_studio(self, r"""
+for (const k of ['topbarWtBtnEl', 'mobileActiveWtEl']) dom[k] = root.appendChild(new El('button'));
+state.activeId = 't1';
+const repo = (is_worktree, branch) => ({ root: '/w/shop', name: 'shop', branch, is_worktree });
+const labels = { 'swarmbox.worktree': '/w/x', 'swarmbox.branch': 'sb/x' };
+const at = (over) => { state.terminals = [{ ...agent('t1', 'api', ''), ...over }]; tabs.renderTabs(true);
+  const signs = ['card:t1', 'sheet:t1'].map((k) => rows()[k].querySelector('.agent-card-where').dataset.where || '');
+  return [...signs, dom.topbarWtBtnEl.classList.contains('hidden') ? '' : dom.topbarWtBtnEl.dataset.where, (tabs.placeOfAgent(state.terminals[0]) || {}).words || '']; };
+console.log(JSON.stringify({
+  main: at({ repo: repo(false, 'main') }), ours: at({ labels, repo: repo(true, 'sb/x') }), left: at({ labels, repo: repo(false, 'main') }),
+  other: at({ repo: repo(true, 'fix') }), folder: at({}),
+}));
+""")
+        self.assertEqual(got, {"main": ["main"] * 3 + ["Main folder · main"], "ours": ["worktree"] * 3 + ["Worktree sb/x → main"],
+                               "left": ["main"] * 3 + ["Main folder · main"], "other": ["worktree"] * 3 + ["Worktree · fix"], "folder": [""] * 4})
 
     def test_a_line_says_the_work_that_waits_and_the_tile_how_many_commits_to_push(self):
         got = run_studio(self, r"""
@@ -1601,7 +1618,7 @@ console.log(JSON.stringify({
   kind: sheet.dataset.kindLabel,
 }));
 """)
-        self.assertEqual(got["line"], ["proj-tile", "agent-card-name", "stuck-ask", "agent-card-right", "pixel-stage", "agent-card-top-acts"])
+        self.assertEqual(got["line"], ["proj-tile", "agent-card-name", "stuck-ask", "agent-card-right", "agent-card-where", "pixel-stage", "agent-card-top-acts"])
         self.assertEqual(got["minutes"], "◷ 5m")
         self.assertEqual(got["kind"], "Claude")
 

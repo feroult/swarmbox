@@ -78,7 +78,7 @@ import {
   requestCloseTab,
   tellMerge,
 } from './app/worktrees.js';
-import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab, wakeAll, openMobileSessionSheet, drawerOpening } from './app/tabs.js';
+import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab, wakeAll, openMobileSessionSheet, openPlace, drawerOpening } from './app/tabs.js';
 import { initAskBar, renderAskBar, toggleHistory as toggleAskHistory } from './app/ask-bar.js';
 import { tabState, tabTitleParts, tabAgentKind } from './app/icons.js';
 import { createDocTitle } from './app/doc-title.js';
@@ -974,8 +974,8 @@ if (btnNewShell) btnNewShell.addEventListener('click', () => { spawnTab('shell')
 if (btnNewAgent) btnNewAgent.addEventListener('click', () => { openNewAgentPopover(false, '', { showProjectPicker: true }); });
 if (sidebarPendingWtEl) sidebarPendingWtEl.addEventListener('click', openPendingWorktreesPopover);
 document.getElementById('btn-sidebar-search')?.addEventListener('click', () => openCommandPalette());
-if (topbarWtBtnEl) topbarWtBtnEl.addEventListener('click', () => { if (state.activeId) openWorktreePopover(state.activeId); });
-if (mobileWtBtnEl) mobileWtBtnEl.addEventListener('click', () => { if (state.activeId) openWorktreePopover(state.activeId); });
+if (topbarWtBtnEl) topbarWtBtnEl.addEventListener('click', openPlace);
+if (mobileWtBtnEl) mobileWtBtnEl.addEventListener('click', openPlace);
 if (popoverBackdropEl) {
   popoverBackdropEl.addEventListener('click', (e) => {
     if (e.target === popoverBackdropEl) closePopover();

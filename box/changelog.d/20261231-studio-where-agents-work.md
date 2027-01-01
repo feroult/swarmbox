@@ -1,0 +1,4 @@
+- Added: in the sidebar, and in the drawer on a phone, each agent has a sign of where it works: a folder for the main folder of the repository, a branch for a worktree. Until now only the branch on hover told them apart, and a phone showed nothing.
+- Changed: the bar over the terminal says *Main folder* too, not only the worktree; a press on it opens the git of the project.
+- Changed: the sidebar is a little wider (292 px), so the names keep their room, and the box of the selected agent has more space at its sides.
+- Changed: in the sidebar and in the drawer, an agent at work has four small pixels that light up in turn beside its time, in place of the ring.
