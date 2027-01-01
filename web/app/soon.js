@@ -44,6 +44,7 @@ function repoAt(dir) {
 
 // The session of a coming row, once the box lists it: one that was not there, of the same agent, in the folder (or in a new worktree of the repository)
 function isIt(c, t) {
+  if (c.is) return t.address === c.is;
   if (!t.session || c.before.has(t.address) || became.has(t.address) || tabAgentKind(t) !== c.agent) return false;
   return c.apart ? Boolean(t.labels['swarmbox.worktree']) && (!c.repo || repoGroupInfo(t).root === c.repo.root) : plain(t.cwd) === c.cwd;
 }
@@ -68,16 +69,20 @@ export function shownOf(terminals) {
   return { terminals: terminals.filter((t) => !leaving.has(t.address)), opened };
 }
 
-/** An agent is being opened by `does(begun)`, which calls begun({ agent, cwd, apart }) once nothing more is asked of the person. Gives what `does` gives. */
+/** An agent is being opened by `does(begun)`, which calls begun({ agent, cwd, apart, view }) once nothing more is asked of the person. Gives what `does` gives. */
 export async function opens(does) {
   let c = null;
   const from = state.activeId;
-  const begun = ({ agent, cwd, apart }) => {
+  const begun = ({ agent, cwd, apart, view }) => {
     const dir = plain(cwd);
     const repo = repoAt(dir);
     seq += 1;
+    // A chat has no name until its first words: it reads as its folder (icons.js, tabTitleParts). One in a worktree the box is still to make, or in
+    // the home, has a name nobody knows yet
+    const chat = view === 'chat';
+    const unnamed = chat && (apart || !dir || dir === plain(state.serverHomeDir));
     c = {
-      address: `coming:${seq}`, coming: true, kind: 'terminal', name: freeName(agent), agent, cwd: dir, apart, repo: repo && apart ? { ...repo, branch: '', is_worktree: true } : repo,
+      address: `coming:${seq}`, coming: true, unnamed, kind: chat ? 'chat' : 'terminal', name: chat ? `coming:${seq}` : freeName(agent), agent, cwd: dir, apart, repo: repo && apart ? { ...repo, branch: '', is_worktree: true } : repo,
       labels: { 'swarmbox.agent': agent }, created_ms: Date.now(), before: new Set(told.map((t) => t.address)),
     };
     state.coming = [...state.coming, c];
@@ -85,9 +90,17 @@ export async function opens(does) {
   };
   let o = null;
   try { o = await does(begun); return o; } finally {
+    const address = (o && o.address) || '';
+    // the box has it and the list does not yet: its row stays until the list does (shownOf), so at no moment there is none
+    if (c && address && state.coming.includes(c) && !told.some((t) => t.address === address)) {
+      c.is = address;
+      const timer = setTimeout(() => { if (state.coming.includes(c)) settle(address); }, GONE_MS);
+      if (timer && timer.unref) timer.unref();
+    } else settle(address);
+  }
+  function settle(address) {
     const waited = c && state.coming.includes(c);
     const shown = waited && comingShown() === c;
-    const address = (o && o.address) || '';
     if (waited) arrived(c, address);
     // the person may have gone to another tab meanwhile, and stays there
     if (shown || (!c && address)) {

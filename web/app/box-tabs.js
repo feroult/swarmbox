@@ -49,7 +49,7 @@ async function begin({ agent, cwd, view = 'terminal', apart = false, resume = nu
 
 /**
  * A shell, or an agent (`agent`; else the default one). `where`: 'new' for a worktree of its own, 'same' for the folder as it is; left out, the setting
- * of the box says what is done when somebody works there already. `begun({ agent, cwd, apart })`: an agent is being opened, nothing more is asked. { address, session, worktree } or, when the person is to choose, { collision }.
+ * of the box says what is done when somebody works there already. `begun({ agent, cwd, apart, view })`: an agent is being opened, nothing more is asked. { address, session, worktree } or, when the person is to choose, { collision }.
  */
 export async function openTab({ kind, agent, cwd, where = '', context, view }, begun = () => {}) {
   const dir = cwd || theFeed().facts.home;
@@ -62,7 +62,7 @@ export async function openTab({ kind, agent, cwd, where = '', context, view }, b
     if (o && o.here.length && o.when === 'ask') return { collision: o, agent: who, cwd: dir };
     apart = Boolean(o && o.here.length && o.when === 'auto');
   }
-  begun({ agent: who, cwd: dir, apart });
+  begun({ agent: who, cwd: dir, apart, view });
   return begin({ agent: who, cwd: dir, apart, context, view });
 }
 

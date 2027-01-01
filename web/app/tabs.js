@@ -1531,21 +1531,34 @@ function slideFrom(list, before, { delay = 0, duration = 280 } = {}) {
   }
 }
 
-// What an agent waits for as it starts (waitEl) takes the place of its time, and gives it back: the new words fade in, and a redraw meanwhile
-// does not begin them again. `place`: the list the row is in
-const waits = new Map(); // `place:address` -> { waiting, fade }
-function fadeSign(place, address, waiting, els) {
-  const key = `${place}:${address}`;
-  const old = waits.get(key);
-  const now = { waiting, fade: null };
-  waits.set(key, now);
-  const turned = old ? old.waiting !== waiting : waiting;
-  if (!turned && !(old && going(old.fade))) return;
+// What a line says changes by itself as its agent starts: what it waits for takes the place of its time (waitEl) and gives it back, and its name
+// comes. The new words fade in, and a redraw meanwhile does not begin them again. `what`: the part of the line, and the list it is in; `soft`: a
+// change the person did not write
+const said = new Map(); // `what:address` -> { value, fade }
+function fadeNew(what, address, value, els, { soft = true, first = value } = {}) {
+  const key = `${what}:${address}`;
+  const old = said.get(key) || said.get(`${what}:${cameFrom(address)}`) || { value: first };
+  const now = { value, fade: null };
+  said.set(key, now);
+  const turned = old.value !== value;
+  if (!soft || (!turned && !going(old.fade))) return;
   if (typeof window === 'undefined' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
   for (const el of els) if (el && el.animate) now.fade = play(el, [{ opacity: 0, offset: 0 }], { duration: 240, easing: 'ease-out' }, turned ? null : old.fade);
 }
-function forgetWaits(live) {
-  for (const key of [...waits.keys()]) if (!live.has(key.slice(key.indexOf(':') + 1))) waits.delete(key);
+function fadeName(list, t, label, el, where = null) { // the sign of its place is beside the name, and comes with it
+  el.classList.toggle('is-unnamed', Boolean(t.unnamed));
+  if (where && t.unnamed) where.style.visibility = 'hidden';
+  fadeNew(`name-${list}`, t.address, t.unnamed ? '' : label, [el, where], { soft: !t.unnamed && (t.labels || {})['swarmbox.title_source'] !== 'user' });
+}
+function forgetSaid(live) {
+  for (const key of [...said.keys()]) if (!live.has(key.slice(key.indexOf(':') + 1))) said.delete(key);
+}
+// The name over the stage
+function stageName(el, t, title) {
+  const came = el.classList.contains('is-unnamed') && !t.unnamed;
+  el.textContent = title;
+  el.classList.toggle('is-unnamed', Boolean(t.unnamed));
+  if (came && el.animate) el.animate([{ opacity: 0, offset: 0 }], { duration: 240, easing: 'ease-out' });
 }
 
 // The phone's drawer is closed most of the time, so the tide moves out of sight: the places of its rows before the first move since
@@ -1817,7 +1830,8 @@ export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 
       if (left !== null) sign.prepend(fuseEl(t, left));
       right.appendChild(sign);
     }
-    if (!t.coming) fadeSign('sheet', t.address, waiting, [right.lastElementChild]);
+    fadeNew('wait-sheet', t.address, waiting, [right.lastElementChild], { first: false });
+    fadeName('sheet', t, label, nm.querySelector('.agent-card-name-text'), row.querySelector('.agent-card-where'));
     row.append(right, acts);
     if (stuck) wireStuckBadge(stuck, t, row, row, 'sheet');
     const pct = right.querySelector('.agent-elapsed-pct');
@@ -2239,7 +2253,7 @@ export function renderTabs(force = false) {
 
   const live = new Set(state.terminals.map((t) => t.address));
   forgetWtStatuses(live);
-  forgetWaits(live);
+  forgetSaid(new Set([...live, ...[...live].map(cameFrom), ...state.coming.map((c) => c.address)]));
   let agentCount = 0;
   let shellCount = 0;
   const busy = { needs: 0, stuck: 0, working: 0 };
@@ -2459,7 +2473,8 @@ export function renderTabs(force = false) {
         phase(bar.querySelector('i'), 1600);
         card.appendChild(bar);
       }
-      if (!t.coming) fadeSign('card', t.address, ctxWaiting, [cRight.lastElementChild, waitBar]);
+      if (!isEditing) fadeName('card', t, label, cName.querySelector('.agent-card-name-text'), card.querySelector('.agent-card-where'));
+      fadeNew('wait-card', t.address, ctxWaiting, [cRight.lastElementChild, waitBar], { first: false });
 
       card.addEventListener('contextmenu', (e) => {
         e.preventDefault();
@@ -2609,6 +2624,7 @@ export function renderTabs(force = false) {
       const ttName = document.createElement('span');
       ttName.className = 'top-tab-name';
       ttName.textContent = label;
+      fadeName('top', t, label, ttName);
       const ttNum = document.createElement('span');
       ttNum.className = 'top-tab-num';
       ttNum.textContent = idx < 9 ? String(idx + 1) : '';
@@ -2939,7 +2955,7 @@ function renderActiveStrip(parked) {
     const aSub = aText === `✓ ${tr('chrome.st_done')}` ? '' : aText; // done with nothing to say of it: the card says it already
     const aRepo = terminalRepoGroupInfo(active).name || '';
     if (dom.activeDotEl) dom.activeDotEl.dataset.state = aState;
-    if (dom.activeNameEl) dom.activeNameEl.textContent = aParts.title;
+    if (dom.activeNameEl) stageName(dom.activeNameEl, active, aParts.title);
     if (dom.mobileSwitcherIcoEl) {
       dom.mobileSwitcherIcoEl.innerHTML = '';
       dom.mobileSwitcherIcoEl.appendChild(makeMiniPixelIcon(aKind));
@@ -2955,7 +2971,7 @@ function renderActiveStrip(parked) {
     }
     if (dom.termCtxIconEl) dom.termCtxIconEl.innerHTML = pixelIconHtml(aKind);
     if (dom.termCtxTitleEl) {
-      dom.termCtxTitleEl.textContent = aParts.title;
+      stageName(dom.termCtxTitleEl, active, aParts.title);
       dom.termCtxTitleEl.title = aParts.pill ? `${aParts.title} · ${agentLabel(aParts.pill)}` : aParts.title;
     }
     if (dom.termCtxRepoEl) {

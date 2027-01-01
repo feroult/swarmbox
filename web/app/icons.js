@@ -1,6 +1,6 @@
 // SVG icons, pixel sprites, tab metadata formatters, and display path helpers.
 
-import { state, resolveAgentName } from './state.js';
+import { agentLabel, state, resolveAgentName } from './state.js';
 import { t as tr, has } from './i18n.js';
 
 export const PIXEL_SVG = {
@@ -125,6 +125,7 @@ export function cleanStatusText(raw) {
 
 export function tabTitleParts(t) {
   if (!t) return { title: 'shell', pill: '' };
+  if (t.unnamed) return { title: agentLabel(tabAgentKind(t)), pill: '' }; // for who listens; on the screen its name is still to come (.is-unnamed)
   const customTitle = String((t.labels && t.labels['swarmbox.title']) || '').trim();
   const rawName = String(t.name || '').trim();
   const isGenericShell = !rawName || /^shell(?:-\d+)?$/i.test(rawName) || (t.kind === 'chat' && rawName === t.address); // a chat with no words yet
