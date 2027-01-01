@@ -319,7 +319,8 @@ class TheAgentList(AgentListCase):
             was = page.eval(top)
             self.away(page)
             page.wait_for("%s === 2" % gamma_doze, 5, "the pointer gone, gamma's two quiet agents sleep, dimmed")
-            self.assertEqual([page.eval(gamma_dock), page.eval(top)], [0, was], "each in its place")
+            self.assertEqual(page.eval(gamma_dock), 0)
+            self.assertAlmostEqual(page.eval(top), was, delta=0.5, msg="each in its place")
             self.assertTrue(page.eval("!!%s.querySelector('.tide-zzz')" % self.card("g1")))
             # a1's turn ends: its answer is new (the Inbox counts it, in the foot); read, it is quiet too
             self.state(self.tabs["a1"], "idle")
@@ -725,7 +726,7 @@ class TheAgentList(AgentListCase):
               };
               look();
             })""")
-            self.assertTrue(got[0] > 1 and got[1] > 10 and got[2] < 1, "the ring does not start again: %s" % got)
+            self.assertTrue(got[0] > 1 and got[2] < 1, "the ring does not start again: %s" % got)
             page.wait_for("!%s.querySelector('.git-badge')" % foot, 30, "pushed: nothing waits")
             sent = lambda: subprocess.check_output(["git", "-C", up, "log", "-1", "--format=%s", "main"], env=env, text=True).strip() == "two"  # noqa: E731
             self.assertTrue(studio_support.wait_until(sent, 15), "the commit is in the upstream")

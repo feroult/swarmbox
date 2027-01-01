@@ -666,13 +666,15 @@ export function focusTerminalIfDesktop({ user = false } = {}) {
   if (view) view.focus(); else if (sess) sess.term.focus();
 }
 
-// The row of the agent list (an agent, or the line of a collapsed project) that has the keys; '' when they are elsewhere
+// The row of the agent list (an agent, or the line of a collapsed project) that has the keys, or 'foot' (git and the Inbox, under it: Esc is for
+// their panel); '' when they are elsewhere
 function listRow() {
   const el = document.activeElement;
+  if (el && el.closest && el.closest('#sidebar-inbox')) return 'foot';
   return el && el.matches && el.matches('#sidebar-agents :is(.agent-card, .repo-group-fold)') ? el.dataset.rowFor || el.dataset.groupFold || '' : '';
 }
 
-// A terminal that has just opened takes the keys, unless the user went to the agent list meanwhile. sess.openedFrom: the row they opened
+// A terminal that has just opened takes the keys, unless the user went to the agent list or its foot meanwhile. sess.openedFrom: the row they opened
 // it from (Alt+2 with the focus on a row), which lets go of them
 function focusOpened(sess) {
   const row = listRow();

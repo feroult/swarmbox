@@ -227,18 +227,22 @@ export function createLayout(value = null) {
 
 const SAVE_MS = 400; // what comes by itself (an agent opened) is saved together
 const TRIES = 6;
+const QUIET_MS = 1000; // a move of the person waits this long for a save of what the page notes by itself, which nobody is told of
+const isAsked = (p) => Object.keys(p).some((k) => k !== 'seen');
 
 /**
  * Keeps it in the box: read() gives { revision, value }, write(revision, value) the new revision, or fails with `changed_meanwhile` when another page
  * wrote first. Then that one's is taken and what the person did here is done again on top, so neither is lost. changed(): another page's change is here.
  */
-export function createKeeper({ read, write, changed = () => {}, layout = createLayout(), saveMs = SAVE_MS }) {
+export function createKeeper({ read, write, changed = () => {}, layout = createLayout(), saveMs = SAVE_MS, quietMs = QUIET_MS }) {
   let revision = null;       // null: not read yet
   let kept = null;           // as the box has it, for a move it did not take
   let missed = false;        // another page wrote while this one saved
   let undone = [];           // the moves of this page the box does not have yet
   let dirty = false;
   let saving = null;
+  let quiet = false;         // what is being saved is only what the page noted by itself
+  let turn = 0;              // the save that counts: one left behind changes nothing when its answer comes
   let timer = null;
 
   async function load() {
@@ -250,17 +254,22 @@ export function createKeeper({ read, write, changed = () => {}, layout = createL
   }
 
   async function writeAll() {
+    const mine = ++turn;
     for (let left = TRIES; left > 0 && (dirty || undone.length); left -= 1) {
       const sent = undone.length;
-      const asked = undone.some((p) => Object.keys(p).some((k) => k !== 'seen')); // or only what the page notes by itself
+      const asked = undone.some(isAsked); // or only what the page notes by itself
+      quiet = !asked;
       dirty = false;
       const value = structuredClone(layout.get());
       try {
-        revision = await write(revision, value, { asked });
+        const now = await write(revision, value, { asked });
+        if (mine !== turn) return saving;
+        revision = now;
         kept = value;
         undone = undone.slice(sent);
       } catch (err) {
-        if (err && err.data && err.data.error === 'changed_meanwhile') { await load(); continue; }
+        if (mine !== turn) return saving;
+        if (err && err.data && err.data.error === 'changed_meanwhile') { await load(); if (mine !== turn) return saving; continue; }
         dirty = true; // what the page notes by itself goes with the next one
         if (asked) { // the page shows no choice that the box does not have
           undone = undone.slice(sent);
@@ -274,13 +283,17 @@ export function createKeeper({ read, write, changed = () => {}, layout = createL
     }
     return true;
   }
-  const save = () => {
+  // over: in place of the save on its way (when the box did take that one, this one finds `changed_meanwhile` and is done again on top)
+  const save = (over = false) => {
     clearTimeout(timer);
     timer = null;
-    return (saving ||= writeAll().finally(() => {
+    if (saving && !over) return saving;
+    const mine = writeAll().finally(() => {
+      if (saving !== mine) return;
       saving = null;
       if (missed) { missed = false; heard().catch(() => {}); }
-    }));
+    });
+    return (saving = mine);
   };
   /** Somebody wrote it: this page too, maybe, which then finds nothing new. One heard while this page saves is read after it. */
   async function heard() {
@@ -299,6 +312,11 @@ export function createKeeper({ read, write, changed = () => {}, layout = createL
     async patch(p) {
       if (!layout.patch(p)) return true;
       undone.push(p);
+      if (saving && quiet && isAsked(p)) {
+        const before = saving;
+        await Promise.race([before.catch(() => {}), new Promise((r) => { setTimeout(r, quietMs); })]);
+        if (saving === before && quiet) return save(true).catch(() => false); // the box does not answer: this one is told on the card
+      }
       if (saving) await saving.catch(() => {});
       return undone.length || dirty ? save().catch(() => false) : true;
     },

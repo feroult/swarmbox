@@ -764,7 +764,8 @@ class StudioInTheBrowser(unittest.TestCase):
             page.eval("document.querySelector('#terminal .term-pane.active .xterm-helper-textarea').focus(), true")
             page.send("Input.insertText", {"text": "clear; seq 1 200"})
             page.key("Enter")
-            time.sleep(0.5)
+            page.wait_for("import('/app/state.js').then((m) => { const b = m.state.tabSessions.get(m.state.activeId).term.buffer.active;"
+                          " return b.getLine(b.baseY + b.cursorY - 1)?.translateToString(true) === '200' && b.viewportY === b.baseY; })", 10, "all the lines, at their end")
             page.eval(up + ", true")
             page.wait_for("document.getElementById('app').dataset.kbFreeze === '1'"
                           " && !!document.getElementById('terminal').style.transform", 5, "the terminal slid up")
@@ -772,13 +773,13 @@ class StudioInTheBrowser(unittest.TestCase):
             x, y = page.eval("(() => { const r = document.getElementById('term-wrap').getBoundingClientRect();"
                              " return [r.x + r.width / 2, r.y + r.height / 2]; })()")
             self.long_press(page, x, y)
-            time.sleep(0.5)     # the bar's entrance
+            studio_support.wait_until(lambda: page.eval(self.SELECT_FRAME) == want, 5)     # the bar's entrance
             self.assertEqual(page.eval(self.SELECT_FRAME), want)
         with self.step(page, "back"):
             # the terminal goes back down under the open view (a phone lowers its keyboard after the press): the bar stays whole
             page.eval(down + ", true")
             page.wait_for("document.getElementById('app').dataset.kbFreeze === '0'", 5, "the terminal back in place")
-            time.sleep(0.4)
+            studio_support.wait_until(lambda: page.eval(self.SELECT_FRAME) == dict(want, slid=False), 5)
             self.assertEqual(page.eval(self.SELECT_FRAME), dict(want, slid=False))
             self.assert_no_errors(page)
 
