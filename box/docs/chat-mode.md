@@ -120,6 +120,7 @@ chooses, then the last choice), and always starts a new conversation. The menu o
 | `app/chat-text.js` | Markdown that is still being written |
 | `app/chat-cards.js` | one element per item, and the requests. A card follows the item's kind and status, never the agent |
 | `app/chat-composer.js` | the box to write in: drafts, pictures, `/`, `@`, context, the model with its effort (one panel, with a search); under it, where the agent works and its permissions |
+| `app/chat-tasks.js` | what runs in the background: a drawer behind the composer, one line whatever their number, with their stop |
 | `app/chat-turns.js` | the marks at the left: one for each message of the person, the one being read longer; a press leads to it |
 | `app/chat-pane.js` | one conversation on the page: what is drawn, the requests that wait, what a person does in it |
 | `app/chat-socket.js` | its connection: it goes on from a number, comes back, and notices one that died without a word (the gateway says every 8 s that it lives) |

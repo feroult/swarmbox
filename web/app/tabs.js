@@ -1331,6 +1331,7 @@ function projectEl(grp, { sheet = false, open = false } = {}) {
   groupEl.style.setProperty('--rg-accent', grp.accent);
   const head = document.createElement('div');
   head.className = 'repo-group-head';
+  if (sheet) head.dataset.headFor = grp.key;
   const name = document.createElement('span');
   name.className = 'repo-group-title repo-group-fold';
   name.textContent = grp.name;
@@ -1382,8 +1383,10 @@ function projectEl(grp, { sheet = false, open = false } = {}) {
   });
   head.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (!isDragging()) openProjectMenu(grp, { x: e.clientX, y: e.clientY });
+    if (head.dataset.menuOpen === '1' || isDragging()) return; // a press held opened it (bindHold)
+    openProjectMenu(grp, { x: e.clientX, y: e.clientY }, sheet ? head : null);
   });
+  if (sheet) head.addEventListener('swarmbox-hold', () => openProjectMenu(grp, head, head));
   groupEl.appendChild(head);
   if (collapsed) return groupEl;
   const wrap = document.createElement('div');
@@ -1871,7 +1874,7 @@ export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 
   return row;
 }
 
-// A press held still on a line opens its menu, as a right click does; the click that lifting the finger makes opens nothing. (An iPhone
+// A press held still on a line, an agent's or a project's with its tile, opens its menu, as a right click does; the click that lifting the finger makes opens nothing. (An iPhone
 // sends no contextmenu, Android sends it a little later.) A finger that moves scrolls the list or drags the drawer.
 const HOLD_MENU_MS = 450;
 const HOLD_MENU_PX = 10;
@@ -1879,6 +1882,11 @@ function bindHold(list) {
   let hold = null;
   const drop = () => { if (hold) { clearTimeout(hold.timer); hold.row.classList.remove('is-held'); hold = null; } };
   const open = (row, at) => {
+    if (row.dataset.headFor) { // the one there now: the list may have been drawn again since
+      const head = [...list.querySelectorAll('.repo-group-head')].find((x) => x.dataset.headFor === row.dataset.headFor);
+      if (head) head.dispatchEvent(new CustomEvent('swarmbox-hold'));
+      return;
+    }
     const t = state.terminals.find((x) => x.address === row.dataset.rowFor);
     if (t && row.dataset.menuOpen !== '1') openCardMenu(t, at, row);
   };
@@ -1889,8 +1897,8 @@ function bindHold(list) {
   };
   list.addEventListener('pointerdown', (e) => {
     drop();
-    const row = e.target.closest('.ms-row');
-    if (!row || e.pointerType === 'mouse' || e.target.closest('button')) return;
+    const row = e.target.closest('.ms-row, .repo-group-head');
+    if (!row || e.pointerType === 'mouse' || e.target.closest('button:not(.repo-group-head > .proj-tile)')) return;
     row.classList.add('is-held');
     hold = { row, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
       drop();

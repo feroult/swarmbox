@@ -1,0 +1,2 @@
+- Changed: in the Chat, what runs in the background is one drawer over the message box, with a stop button for each and one for all, in place of a full-width line for each.
+- Changed: in the Chat, a line of what the agent did has no full-width ground under the pointer: its words are brighter and its icon turns into the arrow that opens it.

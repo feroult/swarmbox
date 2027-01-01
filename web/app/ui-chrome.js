@@ -313,6 +313,7 @@ export async function forgetSession(id) {
 let openCardMenuEl = null;
 let openCardMenuCard = null;
 let cardMenuShade = null; // on a phone: what is behind the menu, a press on it closes it
+let litLine = null;       // on a phone: the line of the project whose menu is open, out of the shade (lightLine)
 let cardMenuListenersBound = false;
 
 export function closeCardMenu() {
@@ -321,20 +322,25 @@ export function closeCardMenu() {
     openCardMenuEl = null;
   }
   if (cardMenuShade) { cardMenuShade.remove(); cardMenuShade = null; }
+  if (litLine) { litLine.end(); litLine = null; }
   if (openCardMenuCard) {
     delete openCardMenuCard.dataset.menuOpen;
     openCardMenuCard = null;
   }
 }
 
-// A redraw of the list replaced the tile an open menu hangs from: the new one takes its place (its next press closes the menu)
+// A redraw of the list replaced the tile, or the line of the project, an open menu hangs from: the new one takes its place (the next press on
+// a tile closes the menu)
 export function keepMenuAnchor() {
   const old = openCardMenuCard;
-  if (!old || old.isConnected || !old.dataset.tileFor) return;
-  const now = [...document.querySelectorAll('[data-tile-for]')].find((x) => x.dataset.tileFor === old.dataset.tileFor);
-  if (!now) { closeCardMenu(); return; }
-  now.dataset.menuOpen = '1';
-  openCardMenuCard = now;
+  const key = old && (old.dataset.tileFor ? 'tileFor' : old.dataset.headFor ? 'headFor' : '');
+  if (key && !old.isConnected) {
+    const now = [...document.querySelectorAll(key === 'tileFor' ? '[data-tile-for]' : '[data-head-for]')].find((x) => x.dataset[key] === old.dataset[key]);
+    if (!now) { closeCardMenu(); return; }
+    now.dataset.menuOpen = '1';
+    openCardMenuCard = now;
+  }
+  if (litLine) litLine.draw();
 }
 
 export function initUiChrome() {
@@ -498,6 +504,41 @@ function menuAsSheet(menu, cardEl) {
   cardMenuShade.className = 'card-ctx-shade';
   cardMenuShade.addEventListener('click', closeCardMenu);
   document.body.insertBefore(cardMenuShade, menu);
+  if (cardEl && cardEl.closest('.repo-group-head')) litLine = lightLine(menu, cardMenuShade);
+}
+
+// The line of the project stays out of the shade while its menu is open, and the list scrolls until the menu does not cover it. The shade still
+// takes every press: what has the hole is only its color. -> { draw(): the hole where the line is now, end() }
+const LIT_GAP = 12;
+function lightLine(menu, shade) {
+  const list = openCardMenuCard.closest('.sessions-sheet-body');
+  const dark = document.createElement('div');
+  dark.className = 'card-ctx-dark';
+  shade.classList.add('has-line');
+  shade.appendChild(dark);
+  const box = () => openCardMenuCard.closest('.repo-group-head').getBoundingClientRect();
+  const draw = () => {
+    const { left: x, top: y, width: w, height: h } = box();
+    const r = 9;
+    dark.style.clipPath = `path(evenodd, "M0 0H${window.innerWidth}V${window.innerHeight}H0Z M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${2 * r - w}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - h}a${r} ${r} 0 0 1 ${r} ${-r}Z")`;
+  };
+  draw();
+  const line = box();
+  const over = list ? Math.min(line.bottom + LIT_GAP - (window.innerHeight - menu.offsetHeight), line.top - list.getBoundingClientRect().top) : 0;
+  if (over <= 0) return { draw, end() {} };
+  const from = list.scrollTop;
+  const ms = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 240;
+  const t0 = performance.now();
+  let frame = 0;
+  list.style.paddingBottom = `${parseFloat(getComputedStyle(list).paddingBottom) + over}px`; // room to scroll, for one at the end
+  const step = () => {
+    const k = Math.min(1, (performance.now() - t0) / ms);
+    list.scrollTop = from + over * (1 - (1 - k) ** 3);
+    draw();
+    frame = k < 1 ? requestAnimationFrame(step) : 0;
+  };
+  step();
+  return { draw, end() { cancelAnimationFrame(frame); list.style.paddingBottom = ''; list.scrollTop = from; } };
 }
 
 // under: below its anchor, from its left edge (else beside the sidebar, in line with the card)

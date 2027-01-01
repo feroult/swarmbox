@@ -15,6 +15,7 @@ import { KEEP_ITEMS, blocksOf, childrenOf, createModel, promptHistory } from './
 import { ICONS, askEl, drawFold, drawItem, foldEl, seconds, setKids, shineEl } from './chat-cards.js';
 import { createComposer } from './chat-composer.js';
 import { createChatScroll } from './chat-scroll.js';
+import { createTasks } from './chat-tasks.js';
 import { createTurns } from './chat-turns.js';
 import { createChatSocket } from './chat-socket.js';
 
@@ -48,7 +49,6 @@ export function createPane(session, { openTerminal }) {
   const down = el('button', { type: 'button', class: 'c-down', hidden: '', title: t('chat.to_end'), 'aria-label': t('chat.to_end') });
   down.innerHTML = ICONS.chevron;
   const asks = el('div', { class: 'c-asks', hidden: '' });
-  const tasks = el('div', { class: 'c-tasks', hidden: '' });
   const line = el('div', { class: 'c-line', role: 'status', hidden: '' });
   const live = el('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
 
@@ -92,6 +92,7 @@ export function createPane(session, { openTerminal }) {
   }
   const act = (action, more = {}) => ask('POST', '/actions', { action, ...more });
 
+  const tasks = createTasks({ stop: (id) => act('stop_task', { task_id: id }) });
   const composer = createComposer({
     id: session,
     info,
@@ -103,7 +104,7 @@ export function createPane(session, { openTerminal }) {
     history: () => promptHistory({ items: M.items, queue: M.queue, sending, sent: sentHistory }),
     files: (word) => findFiles(cwd(), word).catch(() => []),
   });
-  const foot = el('div', { class: 'c-foot-area' }, down, el('div', { class: 'c-foot-in' }, asks, tasks, line, composer.el), live);
+  const foot = el('div', { class: 'c-foot-area' }, down, el('div', { class: 'c-foot-in' }, asks, line, tasks.el, composer.el), live);
   const root = el('div', { class: 'chat-pane', 'data-chat': session }, scroll, older, foot);
   const reader = createChatScroll({ scroll, inner, root, foot, down }, {
     nearStart: () => { if (M.ready && M.before > 0 && !loading) loadOlder(); },
@@ -276,13 +277,7 @@ export function createPane(session, { openTerminal }) {
     doing.hidden = !words;
     doing.firstChild.textContent = words;
     if (turn) { tick(); ticker ||= setInterval(tick, 1000); } else if (ticker) { clearInterval(ticker); ticker = null; }
-    tasks.hidden = !(i.tasks || []).length;
-    const key = JSON.stringify(i.tasks || []);
-    if (tasks.dataset.key !== key) {
-      tasks.dataset.key = key;
-      tasks.replaceChildren(...(i.tasks || []).map((x) => el('div', { class: 'c-task' }, el('span', { class: 'c-task-name', title: x.name }, shineEl(t('chat.background', { name: x.name }))),
-        i.can.has('tasks') ? el('button', { type: 'button', class: 'c-link', text: t('chat.stop'), onClick: () => act('stop_task', { task_id: x.id }) }) : null)));
-    }
+    tasks.draw(i.tasks || [], i.can.has('tasks'));
     if (i.login) {
       tell(t('chat.sign_in', { name: agentLabel(i.agent) }), el('button', { type: 'button', class: 'c-btn', text: t('chat.open_terminal'), onClick: openTerminal }));
       line.dataset.login = '1';
@@ -413,7 +408,7 @@ export function createPane(session, { openTerminal }) {
     hide() { root.hidden = true; composer.closeMenu(); socket.close(); },
     reveal,
     revive: socket.revive,
-    dispose() { socket.close(); reader.dispose(); turns.dispose(); clearInterval(ticker); clearLit(); root.remove(); },
+    dispose() { socket.close(); reader.dispose(); turns.dispose(); tasks.close(); clearInterval(ticker); clearLit(); root.remove(); },
     say: tell,
   };
 }

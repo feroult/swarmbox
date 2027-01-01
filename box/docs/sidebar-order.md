@@ -122,7 +122,9 @@ The drawer is the same list: the same lines, tiles, sections and sleepers, with 
 its top and the Inbox in its foot. What a finger does:
 
 - a tap on a line opens its tab and closes the drawer; a tap on the tile opens the project's menu;
-- a line held for a moment (0.45 s) opens its menu; no line draws a ⋯ (a screen reader still finds the button, and a keyboard shows it);
+- the line of a project held for a moment (0.45 s), its tile too, opens the project's menu: its color fills the line meanwhile, and the line keeps
+  it, out of the shade, while the menu is open. One the menu would cover moves up. A tap on the line collapses or opens the project;
+- the line of an agent held for a moment opens its menu; no line draws a ⋯ (a screen reader still finds the button, and a keyboard shows it);
 - the search keeps the lines whose name, project or branch has the words, in their projects, none asleep or collapsed.
 
 On a screen of 860 px or less, these menus come from the bottom of the page over a shade, with the name on top and no keyboard shortcuts.
