@@ -56,7 +56,7 @@ there, a chevron, and **+**, a new agent in it. The letters are the first ones o
 
 Its agents are under it, their avatars in one column that begins under its name: the avatar, the agent's name, the sign of a worktree, and its state at the end.
 
-The state is how long ago, with a sign only when there is something to say: four pixels that light up in turn while it works, amber with a dot when it needs
+The state is how long ago, with a sign only when there is something to say: a dot that grows and shrinks while it works, amber with a dot when it needs
 the user, a green check when it finished (on a disc until its answer is read; one that did nothing yet has no check), *error* in red, `◷` and the minutes when it is stuck. What the agent does or asks, its next step and
 its branch are in the words on hover. While its launcher waits (the environment, the project's first context) those words are in the place
 of the state.
@@ -87,13 +87,14 @@ and a drag of it moves the project. The menu:
 ## The git of every project
 
 A button in the foot, beside the Inbox, says how many places wait for the user: a main folder with commits to push or files to commit, a worktree with commits to
-merge or files to commit, a conflict, a push or a check that failed. Its count is green, red when something failed, the accent while a push or a check runs. What an agent
+merge or files to commit, a conflict, a push or a check that failed. Its count is green, red when something failed. What an agent
 changes as it works is shown and not counted. No agent has a sign of the git of its project: it belongs to the repository.
 
 The line of a project has the same sign for its main folder alone, with how many commits or files wait (collapsed, for its worktrees too, as their lines are
 hidden). A press opens a menu with each place that waits and what to do there, then *Git and worktrees*.
 
-A press on the one in the foot opens the panel over the list: each repository with its main folder and its worktrees, the ones up to date too. *Push* pushes at once, as in the window
+A press on the one in the foot opens the panel over the list: each repository with its main folder and its worktrees, the ones up to date too, which say nothing. A worktree goes by
+the avatar and the name of its agent, as in the list, with its branch in small after it (by its branch alone when no agent is open in it); the main folder by its branch, with the agents in it. While a push or a check runs, the drawing of git grows and shrinks, in the panel and on the buttons. *Push* pushes at once, as in the window
 of the repository, and with two or more ready one button pushes them all; *Merge…*, *Commit…*, *Resolve…* and *See…* open the window of the worktree or of the repository, where the choices are. Esc or a press outside closes it.
 
 ## By state

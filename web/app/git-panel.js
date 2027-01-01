@@ -1,25 +1,27 @@
 // The git of every project in one place: a button in the foot of the list, beside the Inbox, with how many places wait for the user, and its panel,
 // each repository with its main folder and its worktrees. tabs.js gives the projects as it drew them and what their git says.
 import { t as tr } from './i18n.js';
-import { ICO_BRANCH_SVG, ICO_FOLDER_SVG } from './icons.js';
+import { ICO_BRANCH_SVG, ICO_FOLDER_SVG, pixelIconHtml } from './icons.js';
 import { followPush, openPendingWorktreesPopover, openRepoWorktreesPopover, openWorktreePopover, runMainRepoAction } from './worktrees.js';
 
 export const GIT_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.500" cy="5" r="2.500"/><circle cx="6.500" cy="19" r="2.500"/><circle cx="17.500" cy="8" r="2.500"/><path d="M6.500 7.500v9M17.500 10.500c0 4-11 2.500-11 6"/></svg>';
 const SIGN = { push: '↑', merge: '↑', dirty: '●', failed: '⚠', conflict: '⚠', running: '' };
 
-// placesOf(groups, { news, work, busy, sent }) -> the projects with a git: [{ grp, places }], a place being { key, wt, name, kind, n, words, waits, tab, path }.
+// placesOf(groups, { news, work, busy, who, sent }) -> the projects with a git: [{ grp, places }], a place being { key, wt, name, kind, n, words, waits, agents, tab, path }.
+// who(t): the agent of tab t, { name, kind }; `agents`: the ones that work in the place.
 // kind: push | merge | dirty | failed | conflict | running, '' for one with nothing to say. `waits`: it waits for the user, so it is counted; what an
 // agent changes as it works is shown and not counted. news(grp): what the git of the main folder says, the most pressing first; work(t): the work of the
 // worktree of tab t, { key, n, title, waits }; busy(grp): an agent works in the main folder; sent: the repositories whose push was just asked for
-export function placesOf(groups, { news, work, busy, sent = new Map() }) {
+export function placesOf(groups, { news, work, busy, who, sent = new Map() }) {
   const out = [];
   for (const grp of groups) {
     if (!grp.isGit) continue;
     const places = [];
-    const seen = new Set();
+    const seen = new Map(); // the folder of a worktree -> its place
     if (grp.root) {
       const [first, ...rest] = news(grp);
-      const main = { key: `main:${grp.root}`, wt: false, name: grp.branch || 'main', kind: '', n: 0, words: '', waits: false };
+      const main = { key: `main:${grp.root}`, wt: false, name: grp.branch || 'main', kind: '', n: 0, words: '', waits: false,
+        agents: (grp.terms || []).filter((t) => !grp.activeWorktrees.includes(t)).map(who) };
       if (sent.has(grp.root) && (!first || first.tone !== 'running')) Object.assign(main, { kind: 'running', words: tr('tabs.head_pushing') });
       else if (first) {
         main.kind = { running: 'running', failed: 'failed', ahead: 'push', dirty: 'dirty' }[first.tone];
@@ -33,18 +35,19 @@ export function placesOf(groups, { news, work, busy, sent = new Map() }) {
     }
     for (const t of grp.activeWorktrees) {
       const path = t.labels['swarmbox.worktree'];
-      if (seen.has(path)) continue; // two agents in one worktree
-      seen.add(path);
+      if (seen.has(path)) { seen.get(path).agents.push(who(t)); continue; } // two agents in one worktree
       const w = work(t);
       const kind = (w && { conflict: 'conflict', unmerged: 'merge', dirty: 'dirty' }[w.key]) || '';
-      places.push({ key: `wt:${path}`, wt: true, name: String(t.labels['swarmbox.branch'] || 'worktree').replace(/^sb\//, ''), kind, n: kind ? w.n || 0 : 0,
-        words: w ? w.title || '' : '', waits: Boolean(kind && w.waits), tab: t.address });
+      const place = { key: `wt:${path}`, wt: true, agents: [who(t)], name: String(t.labels['swarmbox.branch'] || 'worktree').replace(/^sb\//, ''), kind, n: kind ? w.n || 0 : 0,
+        words: w ? w.title || '' : '', waits: Boolean(kind && w.waits), tab: t.address };
+      seen.set(path, place);
+      places.push(place);
     }
     for (const w of grp.pendingWorktrees) {
       if (seen.has(w.path)) continue;
-      seen.add(w.path);
+      seen.set(w.path, null);
       const kind = w.dirty ? 'dirty' : w.can_merge ? 'merge' : 'conflict';
-      places.push({ key: `wt:${w.path}`, wt: true, name: String(w.branch || 'worktree').replace(/^sb\//, ''), kind, n: (w.dirty ? w.uncommitted_count : w.ahead) || 0,
+      places.push({ key: `wt:${w.path}`, wt: true, agents: [], name: String(w.branch || 'worktree').replace(/^sb\//, ''), kind, n: (w.dirty ? w.uncommitted_count : w.ahead) || 0,
         words: tr('tabs.git_no_agent'), waits: true, path: w.path });
     }
     if (places.length) out.push({ grp, places });
@@ -55,12 +58,13 @@ export function placesOf(groups, { news, work, busy, sent = new Map() }) {
 let list = [];              // what is drawn: placesOf()
 let host = null;            // the foot its panel is open in: the sidebar's or the drawer's
 let tileOf = null;
+let phase = (el) => el;
 let redraw = () => {};
 let onOpen = () => {};
 const sent = new Map();     // repository -> the job of its push, until its status tells of it
 
-// initGitPanel({ tile, render, opening }): tile(grp) -> the tile of a project; render() draws the list again; opening(): the panel is about to open
-export function initGitPanel({ tile, render, opening }) { tileOf = tile; redraw = render; onOpen = opening; }
+// initGitPanel({ tile, phase, render, opening }): tile(grp) -> the tile of a project; phase(el, ms) -> el, its loop where the clock is, so a redraw goes on; render() draws the list again; opening(): the panel is about to open
+export function initGitPanel({ tile, phase: clock, render, opening }) { tileOf = tile; phase = clock; redraw = render; onOpen = opening; }
 export const gitPanelOpen = () => Boolean(host);
 
 async function push(root) {
@@ -97,14 +101,15 @@ const button = (cls, text, onClick) => {
   return b;
 };
 
-// spinEl() -> the ring of what runs; each redraw makes a new one, which goes on from where the other was
-const SPIN_MS = 850; // --dur-spin
-export function spinEl() {
-  const ring = document.createElement('span');
-  ring.className = 'git-spin';
-  ring.setAttribute('aria-hidden', 'true');
-  ring.style.animationDelay = `-${Date.now() % SPIN_MS}ms`;
-  return ring;
+// The sign of a push or a check that runs: the drawing of git, which grows and shrinks
+export const PULSE_MS = 1400; // --dur-pulse
+function runsEl() {
+  const el = document.createElement('span');
+  el.className = 'git-runs';
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = GIT_SVG;
+  phase(el, PULSE_MS);
+  return el;
 }
 
 // stateWords(places) -> what the whole says: how many wait, else what runs, else that all is up to date
@@ -116,6 +121,10 @@ function stateWords(places) {
 
 // What a place says in few signs: ↑3, ●4, ⚠
 const shortOf = (p) => (p.kind === 'running' || p.kind === 'failed' ? p.says || p.words : p.kind ? [SIGN[p.kind], p.n || ''].join('') : tr('tabs.git_calm'));
+// A worktree goes by the agent in it, whose name the list has; its branch is the small print. The main folder goes by its branch
+const agentsOf = (p) => p.agents.map((a) => a.name).join(', ');
+const nameOf = (p) => (p.wt && agentsOf(p)) || p.name;
+const subOf = (p) => (p.wt ? (p.agents.length ? p.name : '') : agentsOf(p));
 // What its button does: Push at once, the others in their window
 const verbOf = (p) => ((p.kind === 'push' && !p.ready) || p.path ? 'open' : p.kind);
 const runPlace = (grp, p) => (verbOf(p) === 'push' ? push(grp.root) : openPlace(grp, p));
@@ -132,7 +141,7 @@ export function gitMenuItems(grp, places) {
   const waits = places.filter((p) => p.waits);
   return [
     ...waits.map((p) => ({
-      label: p.name, ico: p.wt ? ICO_BRANCH_SVG : ICO_FOLDER_SVG, kbd: p.kind === 'failed' ? tr('tabs.git_do_failed') : `${shortOf(p)} · ${tr(`tabs.git_do_${verbOf(p)}`)}`, title: p.words, onClick: () => runPlace(grp, p),
+      label: nameOf(p), ico: p.wt ? ICO_BRANCH_SVG : ICO_FOLDER_SVG, kbd: p.kind === 'failed' ? tr('tabs.git_do_failed') : `${shortOf(p)} · ${tr(`tabs.git_do_${verbOf(p)}`)}`, title: [p.name, p.words].join('\n'), onClick: () => runPlace(grp, p),
     })),
     ...(waits.length ? [{ sep: true }] : []),
     { label: tr('tabs.group_menu_git'), onClick: () => openPlace(grp) },
@@ -143,27 +152,37 @@ function placeEl(grp, p, prefix) {
   const row = document.createElement('div');
   row.className = `git-place${p.kind ? '' : ' is-calm'}`;
   row.dataset.kind = p.kind;
+  if (!p.wt) row.dataset.main = '1';
   const open = button('git-open', '', () => openPlace(grp, p));
   open.dataset.gitFor = p.key;
   open.dataset.place = `${prefix}git`;
-  open.innerHTML = p.wt ? ICO_BRANCH_SVG : ICO_FOLDER_SVG;
+  const ico = document.createElement('span');
+  ico.className = 'git-ico';
+  ico.innerHTML = p.wt && p.agents.length ? pixelIconHtml(p.agents[0].kind) : p.wt ? ICO_BRANCH_SVG : ICO_FOLDER_SVG;
+  if (p.wt && p.agents.length) ico.classList.add('is-face');
   const name = document.createElement('span');
   name.className = 'git-name';
-  name.textContent = p.name;
+  name.textContent = nameOf(p);
+  const sub = document.createElement('span');
+  sub.className = 'git-sub';
+  sub.textContent = subOf(p);
   const says = document.createElement('span');
   says.className = 'git-says';
   const short = shortOf(p);
-  says.textContent = p.kind === 'running' ? short.replace(/…$/, '') : short; // the ring says that it goes on
-  if (p.kind === 'running') says.prepend(spinEl());
-  open.append(name, says);
-  open.title = [p.name, p.words].filter(Boolean).join('\n');
-  open.setAttribute('aria-label', [grp.name, p.name, p.words || short].join(', '));
+  if (p.kind === 'running') says.append(runsEl(), short.replace(/…$/, '')); // the drawing says that it goes on
+  else if (p.kind) says.textContent = short;
+  const who = document.createElement('span');
+  who.className = 'git-who';
+  who.append(name, sub);
+  open.append(ico, who, says);
+  open.title = [[nameOf(p), subOf(p)].filter(Boolean).join(' · '), p.words].filter(Boolean).join('\n');
+  open.setAttribute('aria-label', [grp.name, nameOf(p), subOf(p), p.words || short].filter(Boolean).join(', '));
   row.appendChild(open);
   if (p.waits) {
     const act = button('git-act', tr(`tabs.git_do_${verbOf(p)}`), () => runPlace(grp, p));
     act.dataset.gitAct = p.key;
     act.dataset.place = `${prefix}git`;
-    act.setAttribute('aria-label', `${act.textContent}: ${grp.name}, ${p.name}`);
+    act.setAttribute('aria-label', `${act.textContent}: ${grp.name}, ${nameOf(p)}`);
     row.appendChild(act);
   }
   return row;
@@ -240,14 +259,13 @@ export function gitFootEl(places, at, prefix = '') {
   toggle.setAttribute('aria-controls', `${prefix}git-pop`);
   toggle.title = ['Git', stateWords(all)].join(': ');
   toggle.setAttribute('aria-label', toggle.title);
-  const running = all.some((p) => p.kind === 'running');
-  if (waits.length || running) {
+  if (all.some((p) => p.kind === 'running')) { toggle.dataset.running = '1'; phase(toggle.firstElementChild, PULSE_MS); }
+  if (waits.length) {
     const n = document.createElement('span');
     n.className = 'dock-badge git-badge';
-    n.dataset.kind = waits.some((p) => p.kind === 'failed' || p.kind === 'conflict') ? 'failed' : running ? 'running' : 'ready';
+    n.dataset.kind = waits.some((p) => p.kind === 'failed' || p.kind === 'conflict') ? 'failed' : 'ready';
     n.setAttribute('aria-hidden', 'true');
-    if (waits.length) n.textContent = String(waits.length);
-    else { n.classList.add('is-ring'); n.appendChild(spinEl()); }
+    n.textContent = String(waits.length);
     toggle.appendChild(n);
   }
   wrap.appendChild(toggle);

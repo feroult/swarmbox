@@ -75,7 +75,7 @@ import {
   projectLetters,
   PROJECT_ICON_NAMES,
 } from './sidebar-order.js';
-import { GIT_SVG, gitFootEl, gitMenuItems, headGitOf, gitPanelOpen, initGitPanel, placesOf, pushesSent, setGitPanel, spinEl } from './git-panel.js';
+import { GIT_SVG, PULSE_MS, gitFootEl, gitMenuItems, headGitOf, gitPanelOpen, initGitPanel, placesOf, pushesSent, setGitPanel } from './git-panel.js';
 import {
   initSidebarLayout,
   isCollapsed,
@@ -647,6 +647,7 @@ function gitPlaces(groups, parked) {
     news: projectNews,
     work: (t) => { const cs = cardStatus(t); return cs.work && { key: cs.work.key, n: cs.work.n, title: cs.workTitle, waits: waitingWork(cs) }; },
     busy: (g) => g.terms.some((t) => !g.activeWorktrees.includes(t) && ['working', 'starting'].includes(axisOf(t))),
+    who: (t) => ({ name: tabTitleParts(t).title, kind: tabAgentKind(t) }),
     sent: pushesSent(state.repoStatuses),
   });
 }
@@ -669,6 +670,7 @@ initGitPanel({
     fillTile(tile, grp);
     return tile;
   },
+  phase,
   render: () => renderTabs(true),
   opening: () => setAttnOpen(false),
 });
@@ -1044,18 +1046,11 @@ function tickElapsed(el, sinceMs) {
 }
 
 // Quiet Axis A right-hand signal for an agent card (Row 1 right slot)
-// At work: four pixels that light up in turn, clockwise (app.css). They follow the clock, so a redraw goes on from where they were and every
-// line keeps the same time
-const PIXEL_MS = 1400;
-function pixelsEl() {
+// At work: a dot that grows and shrinks (app.css). It follows the clock, so a redraw goes on from where it was and every line keeps the same time
+function workingEl() {
   const el = document.createElement('span');
-  el.className = 'agent-axis-pixels';
-  for (const ahead of [0, 0.75, 0.25, 0.5]) {
-    const i = document.createElement('i');
-    i.style.animationDelay = `-${(Date.now() + ahead * PIXEL_MS) % PIXEL_MS}ms`;
-    el.appendChild(i);
-  }
-  return el;
+  el.className = 'agent-axis-dot is-working';
+  return phase(el, PULSE_MS);
 }
 
 const DONE_SIGN = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 7.2l2.2 2.3 4.2-5"/></svg>';
@@ -1075,7 +1070,7 @@ function axisSignalEl(t, cs, { isUnseen = false } = {}) {
       timeEl.className = 'agent-elapsed';
       tickElapsed(timeEl, t.status_ms || t.created_ms || Date.now());
     }
-    wrap.append(pixelsEl(), timeEl); // before the time, which keeps its place beside the avatar in every row
+    wrap.append(workingEl(), timeEl); // before the time, which keeps its place beside the avatar in every row
     return wrap;
   }
 
@@ -1309,12 +1304,14 @@ function headGitEl(grp, collapsed, sheet) {
   b.dataset.place = sheet ? 'sheet' : 'card';
   b.dataset.menuAnchor = '1';
   b.innerHTML = GIT_SVG;
-  const n = document.createElement('span');
-  n.className = 'dock-badge';
-  n.setAttribute('aria-hidden', 'true');
-  if (g.n) n.textContent = g.n;
-  else { n.classList.add('is-ring'); n.appendChild(spinEl()); }
-  b.appendChild(n);
+  if (g.kind === 'running') phase(b.firstElementChild, PULSE_MS); // the drawing itself says it, with no badge
+  else {
+    const n = document.createElement('span');
+    n.className = 'dock-badge';
+    n.setAttribute('aria-hidden', 'true');
+    n.textContent = g.n;
+    b.appendChild(n);
+  }
   b.title = g.words;
   b.setAttribute('aria-label', tr('tabs.group_git', { repo: grp.name, words: g.words }));
   b.setAttribute('aria-haspopup', 'menu');

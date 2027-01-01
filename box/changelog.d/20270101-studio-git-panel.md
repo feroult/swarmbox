@@ -1,0 +1,2 @@
+- Changed: the panel of git names the agent of each worktree, with its avatar, before the branch, and the agents that are in the main folder. A place that is up to date says nothing, instead of *up to date* on every line.
+- Changed: while a push or a check runs, the drawing of git grows and shrinks, on its buttons and in the panel, in place of a blue pill with three dots. The title of the panel says what runs instead of *up to date*.

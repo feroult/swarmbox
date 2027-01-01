@@ -271,7 +271,7 @@ html.swarmbox-ready #sb-boot {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
-  .s-spin, .git-spin, .ctx-refresh.is-spinning svg, .ctx-progress i {
+  .s-spin, .ctx-refresh.is-spinning svg, .ctx-progress i {
     animation: sb-breathe 1.6s ease-in-out infinite !important;
   }
   /* the sysop's spinner stands still: a ring with its accent arc is the glyph for "running" */
@@ -801,10 +801,8 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 .agent-axis-done.is-new { background: var(--ok); color: var(--surface); }
 .agent-axis-done.is-new + .agent-axis-ago { color: var(--ok); font-weight: 600; }
 .tide-moon[data-near]:not([hidden]) ~ .agent-axis-done { display: none; }
-/* at work: four pixels, as the avatars are drawn, that light up in turn */
-.agent-axis-pixels { --px: round(calc(4px * var(--ui, 1)), 1px); display: grid; grid-template-columns: var(--px, 4px) var(--px, 4px); gap: 2px; margin-right: 1px; }
-.agent-axis-pixels i { width: var(--px, 4px); height: var(--px, 4px); background: var(--accent); animation: agent-pixel 1.4s linear infinite; }
-@keyframes agent-pixel { 0%, 100% { opacity: 1; } 35%, 80% { opacity: 0.2; } }
+/* at work: a dot that grows and shrinks */
+.agent-axis-dot.is-working { width: round(calc(6px * var(--ui, 1)), 2px); height: round(calc(6px * var(--ui, 1)), 2px); margin: 0 2px; background: var(--accent); animation: sb-pulse var(--dur-pulse) ease-in-out infinite; }
 @keyframes sb-spin { to { transform: rotate(360deg); } }
 
 /* The buttons ⋯ and ✕, in the place of the state on hover or focus: they are always laid out, so nothing else moves */
@@ -7517,7 +7515,6 @@ body.page-one { display: grid; place-items: center; min-height: 100vh; min-heigh
   color: var(--text-muted);
 }
 .repo-group-git .dock-badge { top: -2px; left: 13px; min-width: 14px; height: 14px; line-height: 14px; font-size: calc(9px * var(--ui, 1)); background: var(--ok); color: var(--bg); }
-.repo-group-git .dock-badge.is-ring { display: grid; place-items: center; width: 13px; min-width: 0; height: 13px; padding: 0; border-radius: 50%; background: var(--surface); }
 .repo-group-git[data-kind="merge"] .dock-badge { background: var(--accent); }
 .repo-group-git[data-kind="dirty"] .dock-badge { background: var(--text-muted); }
 .repo-group-git:is([data-kind="failed"], [data-kind="conflict"]) .dock-badge { background: var(--error); }
@@ -7756,19 +7753,10 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 
 /* The git of every project (git-panel.js): each repository, its main folder and its worktrees, with what waits and the button for it */
 .git-badge[data-kind="failed"] { background: var(--error); }
-.git-badge[data-kind="running"] { background: var(--accent); }
-/* nothing waits and something runs: a ring alone on the bar's own colour, with no count to fill a pill */
-.git-strip .git-badge.is-ring { top: -2px; left: calc(50% + 6px); display: grid; place-items: center; width: 13px; min-width: 0; height: 13px; padding: 0; border-radius: 50%; background: var(--surface); }
-.git-spin {
-  flex: none;
-  box-sizing: border-box;
-  width: 11px;
-  height: 11px;
-  border: 1.5px solid color-mix(in srgb, var(--accent) 28%, transparent);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: sb-spin var(--dur-spin) linear infinite;
-}
+/* a push or a check runs: the drawing of git grows and shrinks, on the button of the foot, the line of its project and its place in the panel */
+.git-runs { display: grid; }
+.git-runs svg { width: 13px; height: 13px; zoom: 1; }
+:is(.git-runs, .git-strip .dock-btn[data-running] > svg, .repo-group-git[data-kind="running"] > svg) { color: var(--accent); animation: sb-pulse var(--dur-pulse) ease-in-out infinite; }
 .git-strip .git-pop { max-height: min(70vh, 560px); overflow: hidden; }
 .git-head { flex: none; min-height: 32px; }
 .git-list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -7793,14 +7781,21 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .git-repo:not(:first-child) { margin-top: 4px; }
 .git-place { display: flex; flex: none; align-items: center; gap: 6px; padding-right: 4px; border-radius: 7px; }
 .git-open { flex: 1; padding-left: 20px; }
-.git-open svg { flex: none; width: 13px; height: 13px; color: var(--text-muted); zoom: 1; }
-.git-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.git-says { flex: none; font-size: calc(12px * var(--ui, 1)); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted); }
-.git-place.is-calm .git-open { color: var(--text-dim); }
-.git-place.is-calm .git-says { font-weight: 400; color: var(--text-dim); }
+.git-ico { flex: none; display: grid; place-items: center; width: 16px; color: var(--text-muted); }
+.git-ico svg { width: 13px; height: 13px; zoom: 1; }
+.git-ico.is-face svg { width: 16px; height: 16px; image-rendering: pixelated; }
+.git-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the small print: the branch of a worktree, whole or not at all (it wraps out of sight); the agents in the main folder, cut when they are many */
+.git-who { display: flex; flex: 1; flex-wrap: wrap; align-items: center; column-gap: 8px; min-width: 0; height: 1.5em; line-height: 1.5em; overflow: hidden; }
+.git-who .git-name { max-width: 100%; }
+.git-sub { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(11.5px * var(--ui, 1)); font-weight: 400; color: var(--text-dim); }
+.git-place[data-main] .git-sub { flex: 1 1 56px; min-width: 0; }
+.git-sub:empty { display: none; }
+.git-says { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; font-size: calc(12px * var(--ui, 1)); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.git-place.is-calm .git-open { color: var(--text-muted); }
 .git-place[data-kind="push"] .git-says { color: var(--ok); }
 .git-place[data-kind="merge"] .git-says { color: var(--accent); }
-.git-place[data-kind="running"] .git-says { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+.git-place[data-kind="running"] .git-says { font-weight: 500; }
 .git-place:is([data-kind="failed"], [data-kind="conflict"]) :is(.git-says, .git-act) { color: var(--error); }
 .git-act {
   appearance: none;

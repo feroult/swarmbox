@@ -1,1 +1,0 @@
-- Changed: while a push or a check runs, the git button in the foot of the sidebar and its panel show a small turning ring, in place of a blue pill with three dots, and the title of the panel says what runs instead of *up to date*.
