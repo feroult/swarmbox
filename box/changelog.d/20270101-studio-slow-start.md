@@ -1,0 +1,3 @@
+- Fixed: in the Web Studio, a terminal that finished opening took the keys from a panel (git, the Inbox) opened meanwhile, so Esc did not close it.
+- Fixed: in the Chat, the model button showed before the agent's models had come, and a press on it did nothing.
+- Fixed: a setting changed while the box did not answer could wait unseen behind what the page saves by itself; the connection card tells of it again, with its Cancel.

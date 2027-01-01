@@ -1,0 +1,1 @@
+- Changed: on a phone the line of the open agent no longer shows `⋯`. Press and hold any line to open its menu.

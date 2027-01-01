@@ -1,0 +1,1 @@
+- Fixed: in the Web Studio on an iPhone, turning the phone on its side no longer makes the text larger, nor leaves it large once upright again; the field that answers the Sysop's question no longer zooms the page.

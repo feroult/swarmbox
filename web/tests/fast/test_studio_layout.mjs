@@ -143,6 +143,29 @@ test('what the page notes by itself is not told as asked for, and goes later whe
   assert.deepEqual(wrote, [false, false, false, true]);
 });
 
+test('a move of the person does not wait behind a quiet save that the box does not answer, and both are kept', async () => {
+  const b = box();
+  const asks = [];
+  let wake = () => {};
+  const away = new Promise((r) => { wake = r; });
+  const p = b.page({ quietMs: 5, write: async (r, value, { asked }) => {
+    asks.push(asked);
+    await away;
+    if (r !== b.revision) throw Object.assign(new Error('meanwhile'), { data: { error: 'changed_meanwhile' } });
+    Object.assign(b, { revision: r + 1, value: structuredClone(value) });
+    return b.revision;
+  } });
+  await p.load();
+  p.sync([a1]);
+  await settled();
+  const moved = p.patch({ folded: { s1: true } }); // its card is on the page already: a move of the person, behind what the page saves
+  await new Promise((ok) => { setTimeout(ok, 30); });
+  assert.deepEqual(asks, [false, true], 'asked of the box at once, so the page can tell of it');
+  wake();
+  assert.equal(await moved, true);
+  assert.deepEqual([b.value.folded, b.value.groups], [{ s1: true }, ['repo:/w/a']]);
+});
+
 test('a change of another page heard while this one saves is read once it has saved', async () => {
   const b = box();
   let go = () => {};
@@ -158,4 +181,24 @@ test('a change of another page heard while this one saves is read once it has sa
   await saved;
   await settled();
   assert.deepEqual([p.layout.get().prefs.density, p.layout.get().prefs.fold_after_min], ['focus', 60]);
+});
+
+test('an answer older than what this page wrote meanwhile does not take the move back', async () => {
+  const b = box();
+  let go = null;
+  const p = b.page({ read: async () => {
+    const was = { revision: b.revision, value: structuredClone(b.value) };
+    if (go) await new Promise((r) => { go = r; });
+    return was;
+  } });
+  await p.load();
+  p.sync([a1]);
+  await settled();
+  go = () => {};
+  const reading = p.heard(); // the other page's word, say: the read is on its way
+  await new Promise((r) => setImmediate(r));
+  assert.equal(await p.patch({ prefs: { density: 'focus' } }), true);
+  go();
+  await reading;
+  assert.equal(p.layout.get().prefs.density, 'focus');
 });

@@ -1,0 +1,2 @@
+- Added: in the list of agents, one that answered and left a command running has a prompt in a slow gray ring at the end of its line, with how many when there is more than one. It looked like a quiet agent before. It does not go to sleep while the command runs, and by state it is under *Working*, after those at work.
+- Fixed: the words on hover of an agent in the Chat say how many commands it left running.

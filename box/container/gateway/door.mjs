@@ -99,6 +99,7 @@ export function createDoor({ blocks, devices, api, check, previews, studio, visi
     try {
       const m = await previews.find(req);
       if (m) { if (m.ok && opened(req)) visited(); previews.handleRequest(req, res, m); return; }
+      if (req.previewOnly) throw new Refusal('unavailable', 'the box does not know its previews yet', 503);
       if (DEVICE.test(req.url)) { await answer(req, res, await fromDevice(req), given); return; }
       if (API.test(req.url)) {
         res.setHeader('X-SwarmBox-Instance', INSTANCE);
@@ -128,6 +129,7 @@ export function createDoor({ blocks, devices, api, check, previews, studio, visi
       const m = await previews.find(req);
       if (!sameOrigin(req)) throw new Refusal('forbidden', 'cross-origin calls are not allowed', 403);
       if (m) { previews.handleUpgrade(req, socket, head, m); return; }
+      if (req.previewOnly) throw new Refusal('unavailable', 'the box does not know its previews yet', 503);
       const outside = DEVICE.test(req.url);
       if (!outside && !API.test(req.url)) throw new Refusal('not_found', 'no such address', 404);
       const { url, by, confirmed } = outside ? await fromDevice(req) : { url: req.url, by: { as: 'owner' } };

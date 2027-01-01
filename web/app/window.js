@@ -29,15 +29,16 @@ export function winIcon(name) {
   return node;
 }
 
-/** makeWindow({ icon, tone, title, sub, aside, body, hint, actions, cls }) -> the window for openPopover.
- *  icon: a name of PATHS or a node (an agent's face). tone: '' | 'bad' (something is lost) | 'warn' | 'ok'. sub: a sentence, or nodes.
+/** makeWindow({ lead, icon, tone, title, sub, aside, body, hint, actions, cls }) -> the window for openPopover.
+ *  lead: a button before it all (the way back). icon: a name of PATHS or a node (an agent's face). tone: '' | 'bad' (something is lost) | 'warn' | 'ok'. sub: a sentence, or nodes.
  *  aside: a state, beside the close. body: the cards. hint: what goes at the left of the foot (keys, a count). actions: the buttons, the main
  *  one last. */
-export function makeWindow({ icon = null, tone = '', title, sub = null, aside = null, body = [], hint = null, actions = [], cls = '' }) {
+export function makeWindow({ lead = null, icon = null, tone = '', title, sub = null, aside = null, body = [], hint = null, actions = [], cls = '' }) {
   const buttons = [actions].flat(Infinity).filter(Boolean);
   return el('div', { class: `win${tone ? ` is-${tone}` : ''}${cls ? ` ${cls}` : ''}` }, [
     el('div', { class: 'spop-head win-head' }, [
       el('div', { class: 'win-id' }, [
+        lead,
         icon ? el('span', { class: 'win-ico', 'aria-hidden': 'true' }, [typeof icon === 'string' ? winIcon(icon) : icon]) : null,
         el('div', { class: 'win-words' }, [
           el('h2', { class: 'win-title', text: title }),

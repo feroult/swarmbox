@@ -106,17 +106,26 @@ class Ci(unittest.TestCase):
         self.assertNotIn("tests/fast/", mac, "the list of files is tests/support/macos.list, in one place")
 
     def test_the_scheduled_jobs_run_only_on_schedule_or_by_hand_and_check_what_they_exist_for(self):
-        for name in ("browser", "real-addons"):
-            self.assertIn("github.event_name == 'schedule'", self.job(name), name)
         body = self.job("real-addons")
+        self.assertIn("github.event_name == 'schedule'", body)
         self.assertIn('SWARMBOX_REAL_VOICE_INSTALL: "1"', body)
         self.assertIn("python3 tests/slow/test_voice_install_real.py", body)
         self.assertIn("grep -q 'skipped'", body, "a skipped real install is a failure")
-        self.assertIn("SWARMBOX_TEST_REAL=1 sh tests/run.sh slow", self.job("browser"))
         for name in ("smoke", "arm64"):
             body = self.job(name)
             self.assertIn("SWARMBOX_SMOKE_FULL=1 python3 tests/slow/smoke_image.py", body)
             self.assertIn("grep -q ' SKIP '", body)
+
+    def test_the_browser_tests_run_on_every_push_and_a_file_of_them_that_ran_nothing_fails_the_job(self):
+        body = self.job("browser")
+        self.assertNotIn("github.event_name", body)
+        self.assertIn("-e SWARMBOX_TEST_REAL=1", body)
+        self.assertIn("sh tests/run.sh slow", body)
+        guard = re.search(r"grep -E '(\^ran nothing: [^']+)' slow\.out", body).group(1)
+        for f in sorted(os.listdir(os.path.join(ROOT, "tests", "slow"))):
+            if "browser" in f or f.startswith("test_studio_"):
+                self.assertRegex("ran nothing: %s (3 skipped)" % f, guard)
+        self.assertNotRegex("ran nothing: test_image_build.py (3 skipped)", guard)
 
 
 class Release(unittest.TestCase):

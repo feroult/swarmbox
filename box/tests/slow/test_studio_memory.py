@@ -102,15 +102,21 @@ class StudioMemory(unittest.TestCase):
         listeners50, heap50 = self.metrics()
         self.run_switches(51, 50)
         listeners100, heap100 = self.metrics()
+        # a leak grows in every round; what the page or V8 fills once (a cache, a pool) does not
+        start, rounds = 101, [heap50, heap100]
+        while rounds[-1] - rounds[-2] > HEAP_SLACK and len(rounds) < 5:
+            self.run_switches(start, 50)
+            start += 50
+            rounds.append(self.metrics()[1])
         self.switch(TABS[0])
         page.wait_for(SETTLED, 10, "the first tab again")
         # the terminal that made room for this one is let go in a moment
         studio_support.wait_until(lambda: self.metrics()[0] <= listeners100 + 10, 5, 0.5)
         listeners_back, _ = self.metrics()
-        report = "listeners %d -> %d (back on the first tab %d), heap %.2f -> %.2f MB" % (
-            listeners50, listeners100, listeners_back, heap50 / 1e6, heap100 / 1e6)
+        report = "listeners %d -> %d (back on the first tab %d), heap %s MB" % (
+            listeners50, listeners100, listeners_back, " -> ".join("%.2f" % (h / 1e6) for h in rounds))
         self.assertLessEqual(listeners100 - listeners50, 10, report)
-        self.assertLessEqual(heap100 - heap50, HEAP_SLACK, report)
+        self.assertLessEqual(rounds[-1] - rounds[-2], HEAP_SLACK, report)
         self.assertLessEqual(listeners_back, listeners100 + 10, report)
         self.assertLessEqual(page.eval("document.querySelectorAll('#terminal .xterm').length"), 8, "more terminals kept than the cache's 8")
 

@@ -19,8 +19,9 @@ tests/
 | --- | --- | --- |
 | while you work, after each edit | `sh tests/run.sh loop` | what your changes can break, and the guards |
 | before a commit | `sh tests/run.sh commit` | all the fast tests but those of `support/push.list` |
-| before a push (`dev/check.sh`, the hook), CI | `sh tests/run.sh fast` | every fast test |
-| before a release, CI | `sh dev/test-slow.sh`, `slow` | a pty, Chromium, Podman, the image |
+| before a merge into `main` or a push of it (`dev/check.sh`, the hook), CI | `sh tests/run.sh fast` | every fast test |
+| CI, on every push | `slow` | a pty, Chromium, Podman, the image |
+| a slow test you changed, or a red CI to reproduce | `sh dev/test-slow.sh -- --only FILE` | that file |
 
 `support/push.list` names the fast tests that start chains of real processes or need seconds by their nature, as `test_file.py`, `test_file.mjs` or `test_file.py::Class`.
 Nothing in it is lost: `fast` runs it, and `loop` does when its area changes. A name there is a debt: first make the test cheap, and
@@ -87,6 +88,13 @@ a wait that cannot be injected. The rules:
   `SWARMBOX_REAL_VOICE_INSTALL=1`, `SWARMBOX_TEST_NESTED=1`; CI sets them in its own jobs.
 - A slow file may import a fast one (`sys.path` to `../fast`); a fast file never imports a slow one (`fast/test_layout.py` checks it).
   Shared code goes to `support/`.
+- **A browser test is the same on a slow machine.** CI has a few busy cores, so: wait for the effect, never for a time (`page.wait_for`, `wait_until`); act on a
+  control once the page has wired it, not once it is in the HTML; leave nothing to the next test of the class (`addCleanup`). A wait gives up after
+  `PATIENCE_S` at least, whatever it asks for, as it costs nothing when the page is fine; `strict=True` is for a time that is itself the claim.
+- A wait that gives up says what the page showed, and saves a picture when `SWARMBOX_TEST_FAILED_SHOTS` names a folder (CI: the `browser-failures` artifact).
+- **A test that fails now and then is a bug until shown otherwise**: of the ones found on 2027-01-01, half were bugs of the Studio. Look for the order of events
+  that explains it, then write a test that makes that order happen each time. One green run proves nothing: repeat it on one CPU
+  (`taskset -c 2 sh dev/test-slow.sh -- --only FILE --repeat 5`), and the suite in CI several times.
 - `slow/smoke_image.py` is the image smoke test (not a unittest file, so the runner does not collect it): `SWARMBOX_IMAGE_BUILD=1 python3 tests/slow/smoke_image.py`.
 
 **e2e** is for what costs money or minutes and needs a login: a harness starts its own box, passes the logins without printing them, and is
@@ -109,7 +117,7 @@ never part of `all` ([e2e/README.md](e2e/README.md)).
 6. If it must run on macOS (bash 3.2 as `/bin/sh`, a fake podman), add its file name to `support/macos.list`. That list is the only place CI reads.
 
 CI (`.github/workflows/ci.yml`): `linux` runs fast (also in the dash and busybox step) and the slow files that need no gate; `macos` runs `tests/run.sh macos`; `smoke` and
-`arm64` build the image and run `slow/smoke_image.py`; the scheduled `browser` job runs the whole slow suite with the gate set; `real-addons`
+`arm64` build the image and run `slow/smoke_image.py`; the `browser` job runs the whole slow suite with the gate set; `real-addons`
 installs the addons for real. `fast/test_workflows.py` keeps both workflows honest.
 
 ## A fast and stable test

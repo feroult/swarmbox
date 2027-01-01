@@ -190,6 +190,7 @@ async function newTab(url = 'about:blank') {
 // dialog to answer (a late session gets "No dialog is showing"); only an agent attached before the dialog can answer it. A reload,
 // done by the browser itself, dismisses the dialog and frees the page.
 const BLOCKED_MS = 1500;
+const drawn = () => S.view === 'live' && Boolean($('b-screen').getAttribute('src'));
 function reloadBlocked() {
   view('loading', t('browser.opening'));
   send('Page.reload');
@@ -396,7 +397,8 @@ async function startCast() {
   await still();
   if (mine !== S.castSeq) return;
   S.settling = false;
-  if (S.view !== 'crashed') view('live');
+  // a held page may refuse the screenshot: with no image its card stays
+  if (S.view !== 'crashed' && (S.view !== 'blocked' || img.getAttribute('src'))) view('live');
   logFit();
   S.castQuietUntil = Date.now() + CAST_QUIET_MS;
   await send('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: Math.round(v.width * v.deviceScaleFactor),
@@ -423,12 +425,17 @@ function connect(id, { keep = false, background = false } = {}) {
     paintFoot();
     // sent together, not one after the other: through a tunnel each wait is a round trip
     const enabled = send('Page.enable');
-    // Page.enable unanswered while the browser itself answers: the page is held (a dialog from before, or a busy script)
-    Promise.race([enabled.then(() => 'ok'), new Promise((r) => setTimeout(() => r('held'), BLOCKED_MS))]).then(async (how) => {
-      if (how !== 'held' || S.ws !== ws) return;
-      const h = await Promise.race([send('Page.getNavigationHistory'), new Promise((r) => setTimeout(() => r(null), 1000))]);
-      if (h && S.ws === ws && S.view !== 'live') view('blocked');
-    });
+    // Page.enable unanswered while the browser itself answers: the page is held (a dialog from before, or a busy script). A browser that
+    // is slow to answer is asked again.
+    let free = false;
+    enabled.then(() => { free = true; });
+    setTimeout(async () => {
+      for (let h = null; !h;) {
+        if (free || S.ws !== ws || drawn()) return;
+        h = await Promise.race([send('Page.getNavigationHistory'), new Promise((r) => setTimeout(() => r(null), 1000))]);
+      }
+      if (!free && S.ws === ws && !drawn()) view('blocked');
+    }, BLOCKED_MS);
     send('Inspector.enable');
     send('Page.getFrameTree').then((r) => { S.mainFrame = r.result ? r.result.frameTree.frame.id : ''; });
     send('Page.getNavigationHistory').then((h) => {

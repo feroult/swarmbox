@@ -5,7 +5,7 @@ import { closeTab, openWorktree, resumeParked, sendTo } from './box-tabs.js';
 import { asking, leaves } from './soon.js';
 import { state, dom, actions } from './state.js';
 import { el } from './dom.js';
-import { tabAgentKind, tabDisplayName } from './icons.js';
+import { pixelIconHtml, tabAgentKind, tabDisplayName, tabState } from './icons.js';
 import { openPopover, closePopover, showTermToast, gitPopSig, refreshGitPopover, tried } from './ui-chrome.js';
 import { agentLocale } from './language.js';
 import { t, has, errorText, relativeTime } from './i18n.js';
@@ -88,6 +88,23 @@ function intoWords(branch, base) {
   return t('worktrees.into', { branch: '\u00010\u0001', base: '\u00011\u0001' }).split('\u0001').map((part, i) => (i % 2 ? code(names[part]) : part));
 }
 
+// gitSummary({ push, dirty, finish }) -> what waits in a project, in few words: '3 to push · 1 to commit · 2 worktrees to finish', or ''
+export const gitSummary = ({ push, dirty, finish }) => [push && t('worktrees.sum_push', { n: push }), dirty && t('worktrees.sum_commit', { n: dirty }), finish && t('worktrees.sum_finish', { n: finish })].filter(Boolean).join(' · ');
+
+// The face of a project and of an agent, and the way back from a worktree to its project
+const projectFace = (group) => (typeof actions.projectTile === 'function' ? actions.projectTile(group) : 'branch');
+function agentFace(term) {
+  const face = el('span', { class: 'wt-face' });
+  face.innerHTML = pixelIconHtml(tabAgentKind(term) || 'shell');
+  return face;
+}
+const CHEVRON = (d) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+function backButton(group) {
+  const b = el('button', { type: 'button', class: 'wt-back', title: t('worktrees.back_to', { name: group.name }), 'aria-label': t('worktrees.back_to', { name: group.name }), onClick: () => openRepoWorktreesPopover(group) });
+  b.innerHTML = CHEVRON('M10 4 6 8l4 4');
+  return b;
+}
+
 let nameSeq = 0;
 const newId = () => `wt-name-${++nameSeq}`;
 
@@ -115,7 +132,13 @@ const afterMergeRow = (current, onChange, desc = null) => choiceRow({
   items: [['none', t('worktrees.after_none')], ['verify', t('worktrees.after_verify')], ['verify_push', t('worktrees.after_verify_push')]],
 });
 
-const spinner = () => el('span', { class: 's-spin' });
+// The ring turns by the clock of the page: what it is in is drawn again each second of a push, and the new ring goes on from the angle of the old one.
+// It is set once the ring is in the page and before it is painted
+function spinner() {
+  const ring = el('span', { class: 's-spin' });
+  queueMicrotask(() => { for (const turn of ring.getAnimations?.({ subtree: true }) || []) turn.startTime = 0; });
+  return ring;
+}
 const loadingWindow = (icon, title, text) => makeWindow({ icon, title, body: [winCard(el('div', { class: 'win-row wt-loading', role: 'status' }, [spinner(), text]))] });
 
 // The tab comes to the front, with the keys in it
@@ -553,7 +576,8 @@ export async function openWorktreePopover(termId, opts = {}) {
   const closing = !!opts.closing;
   const term = state.terminals.find((x) => x.address === termId);
   if (!term) return;
-  const title = t(closing ? 'worktrees.closing_title' : 'worktrees.finish_title');
+  const from = opts.from || null; // the window of its project, when it was opened from there
+  const title = closing ? t('worktrees.closing_title') : tabDisplayName(term);
   if (!refresh && !opts.status) openPopover(loadingWindow('merge', title, t('worktrees.checking_status')), null, { label: title });
 
   let st = opts.status || null;
@@ -575,6 +599,7 @@ export async function openWorktreePopover(termId, opts = {}) {
   const sig = gitPopSig([st, repoSt]);
   if (refresh && (state.gitPopRefresh !== refresh || !state.popoverOpen || refresh.sig === sig)) return;
   const { base } = st;
+  const repoName = (term.repo && term.repo.name) || String(st.repo_root || '').split('/').filter(Boolean).pop() || '';
   const mainAgent = (repoSt && repoSt.agent) || null;
   const verifyCmd = st.verify_cmd || (repoSt && repoSt.verify_cmd) || '';
   // main can be brought up to its upstream by fast-forward: on the base, no tracked change, no commit of its own, behind it
@@ -657,9 +682,10 @@ export async function openWorktreePopover(termId, opts = {}) {
 
   openGitWindow(makeWindow({
     cls: 'wt-win',
-    icon: 'merge',
+    lead: from ? backButton(from) : null,
+    icon: agentFace(term),
     title,
-    sub: st.branch ? intoWords(st.branch, base) : t('worktrees.detached_at', { sha: String(st.head || '').slice(0, 7) }),
+    sub: st.branch ? [`${repoName} · `, ...intoWords(st.branch.replace(/^sb\//, ''), base)] : t('worktrees.detached_at', { sha: String(st.head || '').slice(0, 7) }),
     aside: worktreeBadge(st),
     body: [
       closing ? el('p', { class: 'wt-closing', text: t('worktrees.closing_note') }) : null,
@@ -675,7 +701,7 @@ export async function openWorktreePopover(termId, opts = {}) {
     ],
     hint: st.ahead > 0 ? t('worktrees.commits_ahead', { n: st.ahead }) : null,
     actions: [keep, ...does],
-  }), { label: title, refresh, sig, run: (r) => openWorktreePopover(termId, { refresh: r, closing }) });
+  }), { label: title, refresh, sig, run: (r) => openWorktreePopover(termId, { refresh: r, closing, from }) });
 }
 
 async function mergeNow(termId, st, prefs, closing) {
@@ -741,17 +767,22 @@ function removeWorktreeButton(wtPath, doneText, kind = '') {
   } });
 }
 
-// A worktree in a list: its branch (a press goes to its tab), how it is, and what can be done with it
-function worktreeRow({ key, lead = 'branch', name, open = null, openTitle = null, desc, tone = '', acts }) {
-  return el('div', { class: 'win-row wt-item', 'data-key': key }, [
-    el('span', { class: 'row-face', 'aria-hidden': 'true' }, [winIcon(lead)]),
+// A worktree in a list: who is in it, or its branch, how it is, and what can be done with it. open: a press anywhere else on the row
+function worktreeRow({ key, lead = 'branch', name, open = null, openTitle = null, desc, acts }) {
+  const go = open ? el('span', { class: 'wt-go', 'aria-hidden': 'true' }) : null;
+  if (go) go.innerHTML = CHEVRON('M6 4l4 4-4 4');
+  return el('div', { class: `win-row wt-item${open ? ' wt-opens' : ''}`, 'data-key': key, onClick: open ? (e) => { if (!e.target.closest('button')) open(); } : null }, [
+    el('span', { class: 'row-face', 'aria-hidden': 'true' }, [typeof lead === 'string' ? winIcon(lead) : lead]),
     el('span', { class: 'win-row-words' }, [
       open ? el('button', { type: 'button', class: 'win-row-title wt-name', text: name, title: openTitle, onClick: open }) : el('span', { class: 'win-row-title wt-name', text: name }),
-      el('span', { class: `win-row-desc${tone ? ` is-${tone}` : ''}` }, desc),
+      el('span', { class: 'win-row-desc' }, desc),
     ]),
     el('span', { class: 'wt-acts' }, acts),
+    go,
   ]);
 }
+// What a row says: the quiet words, then how it is, in its color
+const says = (quiet, loud, tone) => [[...quiet, ''].filter((x, i) => x || i === quiet.length).join(' · '), el('span', { class: tone ? `is-${tone}` : '' }, loud.filter(Boolean).join(' · '))];
 
 function reopenButton(w) {
   return winButton(t('worktrees.reopen'), { onClick: async () => {
@@ -760,29 +791,31 @@ function reopenButton(w) {
   } });
 }
 
-const parkedState = (w) => (w.dirty ? t('worktrees.uncommitted_changes', { n: w.uncommitted_count || 1 }) : t('worktrees.commits_ahead', { n: w.ahead || 0 }));
+const parkedState = (w) => (w.dirty ? t('worktrees.to_commit', { n: w.uncommitted_count || 1 }) : t('worktrees.to_merge', { n: w.ahead || 0 }));
+
+// A worktree that waits and has no agent: open it again, or drop it. where: what says its project, in a list of several
+function parkedRow(w, where = '') {
+  const discard = winButton(t('worktrees.discard_remove'), { kind: 'danger' });
+  // what the second press drops: the unmerged commits (status ahead), else the uncommitted changes
+  const armedText = w.ahead > 0 ? t('worktrees.discard_armed_commits', { n: w.ahead })
+    : w.dirty ? t('worktrees.discard_armed_changes', { n: w.uncommitted_count || 1 }) : t('worktrees.discard_armed');
+  armTwice(discard, armedText, async () => {
+    discard.disabled = true;
+    const gone = await act('worktrees', 'remove', w.path, { force: true }, t('worktrees.remove_failed'));
+    closePopover();
+    if (gone) showTermToast(t('worktrees.removed_worktree', { branch: w.branch || t('worktrees.detached') }), 'ok');
+  });
+  return worktreeRow({ key: w.path, name: String(w.branch || t('worktrees.detached')).replace(/^sb\//, ''), desc: says([where || t('worktrees.parked')], [parkedState(w)], w.dirty || !w.can_merge ? 'warn' : 'ok'),
+    acts: [reopenButton(w), discard] });
+}
 
 export function openPendingWorktreesPopover() {
-  const row = (w) => {
-    const discard = winButton(t('worktrees.discard_remove'), { kind: 'danger' });
-    // what the second press drops: the unmerged commits (status ahead), else the uncommitted changes
-    const armedText = w.ahead > 0 ? t('worktrees.discard_armed_commits', { n: w.ahead })
-      : w.dirty ? t('worktrees.discard_armed_changes', { n: w.uncommitted_count || 1 }) : t('worktrees.discard_armed');
-    armTwice(discard, armedText, async () => {
-      discard.disabled = true;
-      const gone = await act('worktrees', 'remove', w.path, { force: true }, t('worktrees.remove_failed'));
-      closePopover();
-      if (gone) showTermToast(t('worktrees.removed_worktree', { branch: w.branch || t('worktrees.detached') }), 'ok');
-    });
-    return worktreeRow({ key: w.path, name: w.branch || t('worktrees.detached'), desc: `${w.repo_name} · ${parkedState(w)}`, tone: w.dirty || !w.can_merge ? 'warn' : '',
-      acts: [reopenButton(w), discard] });
-  };
   openPopover(makeWindow({
     cls: 'wt-win',
     icon: 'branch',
     title: t('worktrees.pending_title'),
     sub: t('worktrees.pending_sub'),
-    body: [winCard(state.pendingWorktrees.map(row))],
+    body: [winCard(state.pendingWorktrees.map((w) => parkedRow(w, w.repo_name)))],
     actions: winButton(t('worktrees.close'), { onClick: closePopover }),
   }), null, { label: t('worktrees.pending_title') });
 }
@@ -881,17 +914,15 @@ function mainCheckout(rs, group) {
   if (livePj && livePj.id === pj.id && pj.state === 'pushing' && livePj.state === 'pushing') pj = livePj;
   const pushing = Boolean(pj && pj.state === 'pushing');
   if (pushing) followPush(group.root, pj.id);
-  const [tone, key] = pushing ? ['info', 'pushing'] : pj && pj.state === 'push_failed' ? ['danger', 'push_refused']
-    : vj && vj.state === 'running' ? ['info', 'checking'] : vj && vj.state === 'failed' ? ['danger', 'check_failed']
-      : rs.dirty ? ['warn', 'dirty'] : ['ok', 'clean'];
-
-  const facts = [
-    rs.dirty ? t('worktrees.uncommitted_changes', { n: rs.uncommitted_count || 1 }) : '',
-    rs.ahead_origin > 0 ? t('worktrees.ahead_of', { n: rs.ahead_origin, upstream: rs.upstream || 'origin' }) : '',
-    rs.behind_origin > 0 ? t('worktrees.behind_arrow', { n: rs.behind_origin }) : '',
-    rs.untracked_count > 0 ? t('worktrees.untracked_n', { n: rs.untracked_count }) : '',
+  const loud = [
+    pushing ? t('worktrees.badge_pushing') : pj && pj.state === 'push_failed' ? t('worktrees.badge_push_refused')
+      : vj && vj.state === 'running' ? t('worktrees.badge_checking') : vj && vj.state === 'failed' ? t('worktrees.badge_check_failed') : '',
+    rs.dirty ? t('worktrees.to_commit', { n: rs.uncommitted_count || 1 }) : '',
+    rs.ahead_origin > 0 && !pushing ? t('worktrees.to_push', { n: rs.ahead_origin }) : '',
+    rs.behind_origin > 0 ? t('worktrees.to_pull', { n: rs.behind_origin }) : '',
   ].filter(Boolean);
-  if (!facts.length) facts.push(rs.upstream ? t('worktrees.synced_with', { upstream: rs.upstream }) : t('worktrees.tree_clean'));
+  const bad = Boolean(pj && pj.state === 'push_failed') || Boolean(vj && vj.state === 'failed');
+  const quiet = [branch, rs.untracked_count > 0 ? t('worktrees.untracked_n', { n: rs.untracked_count }) : '', loud.length ? '' : rs.upstream ? t('worktrees.synced_with', { upstream: rs.upstream }) : t('worktrees.tree_clean')].filter(Boolean);
 
   let job = null;
   if (pj) {
@@ -952,12 +983,18 @@ function mainCheckout(rs, group) {
 
   return {
     main: fixes || acts.length > 0,
-    node: winGroup(t('worktrees.main_checkout'), winCard(
-      winRow({ lead: 'folder', title: branch, desc: facts.join(' · '), control: badge(tone, t(`worktrees.badge_${key}`)) }),
+    node: winCard(
+      el('div', { class: 'win-row wt-item' }, [
+        el('span', { class: 'row-face', 'aria-hidden': 'true' }, [winIcon('folder')]),
+        el('span', { class: 'win-row-words' }, [
+          el('span', { class: 'win-row-title', text: t('worktrees.main_folder') }),
+          el('span', { class: 'win-row-desc' }, loud.length ? says(quiet, loud, bad ? 'bad' : rs.dirty ? 'warn' : pushing ? '' : 'ok') : quiet.join(' · ')),
+        ]),
+        acts.length ? el('span', { class: 'wt-acts' }, acts) : null,
+      ]),
       job,
-      acts.length ? el('div', { class: 'wt-acts wt-bar' }, acts) : null,
       undo,
-    )),
+    ),
   };
 }
 
@@ -1040,34 +1077,34 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
     const rawBr = (st && st.branch) || (term.labels && term.labels['swarmbox.branch']) || 'worktree';
     const base = (st && st.base) || (term.labels && term.labels['swarmbox.base']) || 'main';
     const branch = rawBr.replace(/^sb\//, '');
-    const inspect = () => { closePopover(); openWorktreePopover(term.address); };
-    const ahead = st && st.ahead > 0 ? t('worktrees.n_ahead', { n: st.ahead }) : '';
     const behind = st && st.behind > 0 ? t('worktrees.behind_n', { n: st.behind }) : '';
-    let says;            // the last words of the row: what is with it
+    const ahead = st && st.ahead > 0 ? t('worktrees.to_merge', { n: st.ahead }) : '';
+    const name = tabDisplayName(term);
+    let loud;            // how it is, the last words of the row
     let tone = 'warn';
-    let button = null;   // what comes next for it, beside Inspect (alone when there is nothing else to press)
+    let button = null;   // what comes next for it
     if (!st) {
-      says = [t('worktrees.status_unavailable')];
+      loud = [t('worktrees.status_unavailable')];
       tone = '';
     } else if (st.dirty) {
-      says = [ahead, st.uncommitted_count ? t('worktrees.n_dirty', { n: st.uncommitted_count }) : t('worktrees.word_dirty'), behind];
+      loud = [t('worktrees.to_commit', { n: st.uncommitted_count || 1 })];
       button = winButton(t('worktrees.ask_to_commit'), { onClick: async () => {
         closePopover();
         if (await act('worktrees', 'commit', st.path, { session: term.address }, t('worktrees.commit_failed'))) showTermToast(t('worktrees.asked_agent_on_commit', { branch }));
       } });
     } else if (st.merge_block && (st.ahead > 0 || st.base_missing)) {
-      // not mergeable from here (detached, base gone, base checked out elsewhere): the reason, and Inspect
-      says = [mergeBlockText(st)];
+      // not mergeable from here (detached, base gone, base checked out elsewhere): the reason, and its window
+      loud = [mergeBlockText(st)];
     } else if (st.ahead > 0 && !st.can_merge) {
-      says = [ahead, behind, t('worktrees.word_conflict')];
+      loud = [ahead, t('worktrees.word_conflict')];
       button = winButton(t('worktrees.resolve'), { onClick: async () => {
         closePopover();
         await askResolve(term, t('worktrees.asked_agent_on_resolve', { branch }));
       } });
     } else if (st.ahead > 0 && st.main_dirty) {
-      says = [ahead, behind, t('worktrees.base_dirty', { base })];
+      loud = [ahead, t('worktrees.base_dirty', { base })];
     } else if (st.ahead > 0) {
-      says = [ahead, behind, t('worktrees.word_clean')];
+      loud = [ahead];
       tone = 'ok';
       button = winButton(rowMergeLabel(), { title: t('worktrees.merge_row_title', { branch, base }), onClick: async () => {
         closePopover();
@@ -1079,7 +1116,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
       } });
       rowMergeBtns.push(button);
     } else {
-      says = [behind, t('worktrees.word_empty')];
+      loud = [t('worktrees.word_empty')];
       tone = '';
       button = winButton(t('worktrees.close_clean'), { title: t('worktrees.close_clean_title', { branch }), onClick: async () => {
         closePopover();
@@ -1087,32 +1124,28 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
       } });
     }
     return worktreeRow({
-      key: term.address, name: branch, tone, desc: says.filter(Boolean).join(' · '),
-      open: () => goTo(term.address), openTitle: t('worktrees.focus_tab_title', { name: tabDisplayName(term), branch: rawBr }),
-      acts: [winButton(t('worktrees.inspect'), { kind: button ? 'quiet' : '', title: t('worktrees.inspect_title', { branch }), onClick: inspect }), button],
+      key: term.address, lead: agentFace(term), name, desc: says([name.endsWith(branch) ? '' : branch, behind], loud, tone),
+      open: () => openWorktreePopover(term.address, { from: group }), openTitle: t('worktrees.inspect_title', { branch }), acts: [button],
     });
   };
-  const parkedRow = (w) => worktreeRow({ key: w.path, lead: 'power', name: String(w.branch || 'worktree').replace(/^sb\//, ''),
-    desc: `${t('worktrees.parked')} · ${parkedState(w)}`, tone: w.dirty || !w.can_merge ? 'warn' : '', acts: [reopenButton(w)] });
-
+  const finish = statuses.filter(({ t: term, st }) => st && (st.dirty || st.ahead > 0) && ((st.ahead > 0 && !st.can_merge) || tabState(term) !== 'working')).length + pendingWts.length;
   openGitWindow(makeWindow({
     cls: 'wt-win',
-    icon: 'branch',
+    icon: projectFace(group),
     title: group.name,
-    sub: total > 0 ? t('worktrees.repo_sub', { n: total }) : t('worktrees.repo_sub_none'),
+    sub: gitSummary({ push: rs && rs.ahead_origin, dirty: rs && rs.dirty && (rs.uncommitted_count || 1), finish }) || t('worktrees.sum_calm'),
     body: [
       checkout ? checkout.node : null,
+      total > 0 ? winGroup(t('worktrees.worktrees'), winCard(statuses.map(rowOf), pendingWts.map((w) => parkedRow(w)))) : null,
       batch.length ? winGroup(t('worktrees.merge_group'), winCard(
+        batch,
         afterMergeRow(prefs.afterMerge, (val) => {
           prefs.afterMerge = val;
           saveMergePrefs(prefs);
           for (const b of rowMergeBtns) b.textContent = rowMergeLabel();
         }),
-        batch,
       )) : null,
-      total > 0 ? winGroup(t('worktrees.worktrees'), winCard(statuses.map(rowOf), pendingWts.map(parkedRow))) : null,
     ],
-    actions: winButton(t('worktrees.close'), { onClick: closePopover }),
   }), { label: group.name, refresh, sig, run: (r) => openRepoWorktreesPopover(group, { refresh: r }) });
 }
 

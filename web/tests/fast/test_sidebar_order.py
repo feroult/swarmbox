@@ -66,6 +66,7 @@ out.tide = {
   open: m.tideOf(q({ sinceMs: 0, active: true })),
   unread: m.tideOf(q({ sinceMs: 0, axis: 'done', unseen: true })),
   working: m.tideOf(q({ sinceMs: 0, axis: 'working' })),
+  background: m.tideOf(q({ sinceMs: 0, axis: 'done', background: 1, density: 'focus' })),
   folded: m.tideOf(q({ axis: 'working', override: true })),
   awake: m.tideOf(q({ sinceMs: 0, override: false })),
   never: m.tideOf(q({ sinceMs: 0, afterMin: 0 })),
@@ -75,7 +76,8 @@ out.tide = {
   focusWokenLong: m.tideOf(q({ sinceMs: 0, density: 'focus', wokeMs: now - 20 * MIN })),
 };
 out.fuse = [m.fuseOf(q({ sinceMs: now - 5 * MIN })), m.fuseOf(q({ axis: 'working' })), m.fuseOf(q({ sinceMs: now - 5 * MIN, density: 'focus' })),
-  m.fuseOf(q()), m.fuseOf(q({ sinceMs: now - 5 * MIN, override: false }))];
+  m.fuseOf(q()), m.fuseOf(q({ sinceMs: now - 5 * MIN, override: false })), m.fuseOf(q({ sinceMs: now - 5 * MIN, background: 1 }))];
+out.running = [m.sectionOf('done', false, 1), m.sectionOf('idle', true, 1), m.sectionOf('blocked', false, 1), m.sectionOf('idle', false, 0)];
 // a card read: the pointer or the focus on it for READ_MS; a pass over it is nothing
 out.read = [m.readOf({ address: 't1', since: now - m.READ_MS }, now), m.readOf({ address: 't1', since: now - m.READ_MS + 1 }, now),
   m.readOf(null, now), m.readOf({ address: '', since: 0 }, now)];
@@ -145,7 +147,8 @@ class SidebarOrderTest(unittest.TestCase):
 
     def test_the_open_tab_an_unread_answer_and_a_working_agent_stay_cards(self):
         tide = self.out["tide"]
-        self.assertEqual([tide[k] for k in ("open", "unread", "working")], ["card", "card", "card"])
+        self.assertEqual([tide[k] for k in ("open", "unread", "working", "background")], ["card"] * 4)
+        self.assertEqual(self.out["running"], ["working", "needs", "needs", "quiet"], "a command left running: with those at work, after what needs the user")
 
     def test_the_users_word_wins_folded_dozes_awake_stays_a_card(self):
         self.assertEqual([self.out["tide"]["folded"], self.out["tide"]["awake"]], ["doze", "card"])
@@ -156,7 +159,7 @@ class SidebarOrderTest(unittest.TestCase):
 
     def test_the_fuse_is_what_is_left_of_a_quiet_cards_way_to_its_doze(self):
         self.assertAlmostEqual(self.out["fuse"][0], 2 / 3, places=6)
-        self.assertEqual(self.out["fuse"][1:], [None, None, None, None])
+        self.assertEqual(self.out["fuse"][1:], [None] * 5)
 
     def test_a_card_is_read_once_the_pointer_or_the_focus_stays_on_it_for_a_moment(self):
         self.assertEqual(self.out["read"], ["t1", "", "", ""])

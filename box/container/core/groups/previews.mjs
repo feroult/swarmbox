@@ -66,6 +66,7 @@ export default (box) => {
   const { env } = box;
   const file = path.join(box.stateDir, 'previews.json');
   const hostFile = path.join(box.stateDir, '..', 'previews-host.json'); // written from outside, by `swarmbox remote setup`
+  const connectFile = path.join(box.stateDir, '..', 'connect', 'box.json'); // by `swarmbox connect`: its host has flat previews
   const webPort = Number(env.SWARMBOX_WEB_PORT) || WEB_PORT;
   const boxName = (env.SWARMBOX_NAME || '').toLowerCase();
   let kept = { domains: [], ports: {}, ...readJson(file) }; // ports: { 3030: { name, at } }
@@ -74,7 +75,7 @@ export default (box) => {
 
   function told() {
     const o = readJson(hostFile) || {};
-    const flat = hostsIn([...(env.SWARMBOX_PREVIEWS_FLAT || '').split(','), ...list(o.flat)]);
+    const flat = hostsIn([...(env.SWARMBOX_PREVIEWS_FLAT || '').split(','), ...list(o.flat), ...list([readJson(connectFile)?.host])]);
     return { domains: hostsIn(o.domains, DOMAIN), flat, hosts: [...new Set([...hostsIn(o.studio), ...flat])] };
   }
   const domainsOf = (t) => [...new Set([...t.domains, ...kept.domains])];

@@ -1,6 +1,6 @@
 // SVG icons, pixel sprites, tab metadata formatters, and display path helpers.
 
-import { state, resolveAgentName } from './state.js';
+import { agentLabel, state, resolveAgentName } from './state.js';
 import { t as tr, has } from './i18n.js';
 
 export const PIXEL_SVG = {
@@ -125,6 +125,7 @@ export function cleanStatusText(raw) {
 
 export function tabTitleParts(t) {
   if (!t) return { title: 'shell', pill: '' };
+  if (t.unnamed) return { title: agentLabel(tabAgentKind(t)), pill: '' }; // for who listens; on the screen its name is still to come (.is-unnamed)
   const customTitle = String((t.labels && t.labels['swarmbox.title']) || '').trim();
   const rawName = String(t.name || '').trim();
   const isGenericShell = !rawName || /^shell(?:-\d+)?$/i.test(rawName) || (t.kind === 'chat' && rawName === t.address); // a chat with no words yet
@@ -198,10 +199,10 @@ export function tabSummaryText(t) {
   return s && typeof s.text === 'string' ? cleanStatusText(s.text) : '';
 }
 
-// how many things an agent's turn left running (a dev server): an idle tab with them says so, the turn is still over (the core
+// how many things an agent's turn left running (a dev server): a tab whose turn is over says so, read or not (the core
 // reads `background` from what the agent reports)
 export function tabBackground(t) {
-  const n = t && t.status && t.status.state === 'idle' ? t.status.background : 0;
+  const n = ['idle', 'done'].includes(tabState(t)) && t && t.status ? t.status.background : 0;
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
@@ -221,10 +222,10 @@ export function tabSubtitle(t) {
     const pct = st && typeof st.progress === 'number' ? `${st.progress}% ` : '';
     return `${pct}${msg || summaryText || shortCwd || tr('chrome.working_dots')}`;
   }
-  if (tState === 'done') return `✓ ${summaryText || msg || tr('chrome.st_done')}`;
-  if (tState === 'error') return `✕ ${summaryText || msg || tr('chrome.st_error')}`;
   const bg = tabBackground(t);
   if (bg) return `${tr('chrome.in_background', { n: bg })}${summaryText ? ` · ${summaryText}` : ''}`;
+  if (tState === 'done') return `✓ ${summaryText || msg || tr('chrome.st_done')}`;
+  if (tState === 'error') return `✕ ${summaryText || msg || tr('chrome.st_error')}`;
   if (summaryText) return summaryText;
   if (msg) return msg;
   if (shortCwd) return shortCwd;
@@ -262,6 +263,20 @@ export function pixelIconHtml(kind) {
   return PIXEL_SVG.shell;
 }
 
+// The same icon for an agent at work: who sits at the desk in a group of its own, which app.css makes jump while the desk stays. A drawing without
+// that desk (14 wide, on the row 12) jumps whole
+export function pixelIconAtWork(kind) {
+  const svg = pixelIconHtml(kind);
+  const m = /^(\s*<svg[^>]*>)([\s\S]*)(<\/svg>\s*)$/.exec(svg);
+  if (!m) return svg;
+  const rects = m[2].match(/<rect\b[^>]*\/>/g) || [];
+  const rowOf = (r) => Number((/\sy="([\d.]+)"/.exec(r) || [])[1]);
+  const desk = !m[2].replace(/<rect\b[^>]*\/>/g, '').trim() && rects.some((r) => rowOf(r) === 12 && /\swidth="14"/.test(r));
+  const under = desk ? rects.filter((r) => rowOf(r) >= 12).join('') : '';
+  const body = desk ? rects.filter((r) => !(rowOf(r) >= 12)).join('') : m[2];
+  return `${m[1]}${under}<g class="px-body">${body}</g>${m[3]}`;
+}
+
 export function makeMiniPixelIcon(kind) {
   const sp = document.createElement('span');
   sp.className = 'px-mini';
@@ -274,10 +289,10 @@ export function stateBadgeText(st, status) {
     return status && typeof status.progress === 'number' ? tr('chrome.state_working_pct', { pct: status.progress }) : tr('chrome.state_working');
   }
   if (st === 'blocked') return tr('chrome.state_blocked');
-  if (st === 'done') return tr('chrome.state_done');
   if (st === 'error') return tr('chrome.state_error');
-  const bg = st === 'idle' && status && Number.isInteger(status.background) && status.background > 0 ? status.background : 0;
-  return bg ? tr('chrome.state_idle_background', { n: bg }) : tr('chrome.state_idle');
+  const bg = tabBackground({ status: { ...status, state: st } });
+  if (bg) return tr('chrome.state_idle_background', { n: bg });
+  return tr(st === 'done' ? 'chrome.state_done' : 'chrome.state_idle');
 }
 
 // A state in a sentence ("blocked", "idle"): its word in the interface language, else the state as the server says it

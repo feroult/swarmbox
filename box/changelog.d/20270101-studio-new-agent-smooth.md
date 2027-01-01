@@ -1,0 +1,1 @@
+- Fixed: in the Web Studio, the line of a new agent no longer flickers as it comes: its fade and the slide of the other lines go on through a redraw, its time reads the same from the start, and what it waits for fades in and out.

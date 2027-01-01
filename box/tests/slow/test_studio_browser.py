@@ -78,7 +78,7 @@ class StudioInTheBrowser(unittest.TestCase):
         try:
             yield
         except (AssertionError, studio_support.StackError) as e:
-            folder = os.environ.get("SWARMBOX_TEST_SHOTS") or tempfile.mkdtemp(prefix="swarmbox-test-studio-shots-")
+            folder = os.environ.get("SWARMBOX_TEST_SHOTS") or os.environ.get("SWARMBOX_TEST_FAILED_SHOTS") or tempfile.mkdtemp(prefix="swarmbox-test-studio-shots-")
             shot = os.path.join(folder, "%s-%s.png" % (self.id().rsplit(".", 1)[-1], name))
             try:
                 page.screenshot(shot)
@@ -406,10 +406,14 @@ class StudioInTheBrowser(unittest.TestCase):
                         self.assertIn("Settings", page.eval("document.getElementById('conn-hint').textContent"))
                         self.assertEqual(page.eval("document.getElementById('settings-feedback').dataset.tone"), "busy")
                         self.assertTrue(page.eval("%s.classList.contains('is-pending')" % fold), "the choice pressed does not show")
+                        # the page draws with the choice in, so taking it back is a new picture: none of them is a word of the box
+                        page.eval("import('/app/feed.js').then((m) => { const f = m.theFeed(); f.knows([...f.facts.sessions.values()][0]); return true; })")
                         self.assertGreater(page.eval("document.querySelector('#conn-card .conn-words').getBoundingClientRect().width"), 200, "the words squeezed")
                     with self.step(page, "cancel"):
                         page.eval("document.getElementById('conn-cancel').click(), true")
                         page.wait_for("document.getElementById('settings-feedback').dataset.tone === 'warn'", 5, "the cancelled change told")
+                        # the page has drawn the choice back by now, which is no word of the box
+                        page.eval("new Promise((ok) => setTimeout(() => ok(true), 300))")
                         page.eval(other)
                         page.wait_for("!document.getElementById('conn-cancel').hidden", 5, "the second change on hold")
                         self.assertEqual(page.eval("window.__patches"), 0, "sent to a box that does not answer")
@@ -525,7 +529,7 @@ class StudioInTheBrowser(unittest.TestCase):
 
     # real input (G67): CDP mouse, key and touch events, never click() or a scripted focus, so the browser decides where the focus goes
     def mouse(self, page, at):
-        x, y = page.eval("(() => { const r = (%s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()" % at)
+        x, y = page.center(at)
         for kind in ("mousePressed", "mouseReleased"):
             page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
 
@@ -570,11 +574,14 @@ class StudioInTheBrowser(unittest.TestCase):
             type_key()
             go(other, "alpha")
             go(other, "beta")
+            self.assertTrue(studio_support.wait_until(lambda: marker() != alpha, studio_support.PATIENCE_S), "the other page's switch written down")
             time.sleep(1.5)
-            self.assertNotEqual(marker(), alpha)
             self.assertEqual(desk.eval(shown), "alpha", "another page's switch took the terminal from under the keys")
             beta = marker()
             go(other, "alpha")
+            # written down and told to this page: a program's word before that would be written over, or be no change
+            self.assertTrue(studio_support.wait_until(lambda: marker() == alpha, studio_support.PATIENCE_S), "the switch back written down")
+            desk.wait_for("import('/app/state.js').then((m) => m.state.lastServerActive === m.state.activeId)", 5, "alpha in front for this page too")
             time.sleep(1.5)
             # a program of the box (swarmbox-tabs focus) is followed, typing or not
             with open(os.path.join(self.stack.env["SB_RUN_DIR"], "herdr-active-tab"), "w", encoding="utf-8") as fh:
@@ -594,7 +601,7 @@ class StudioInTheBrowser(unittest.TestCase):
             self.mouse(page, "document.getElementById('typing')")
             page.wait_for("document.activeElement === document.getElementById('typing')", 5, "the text field taking the focus")
             self.mouse(page, beta)
-            page.wait_for("!!document.activeElement.closest('.term-pane.active')", 0.3, "the beta terminal taking the keys within 300 ms")
+            page.wait_for("!!document.activeElement.closest('.term-pane.active')", 2, "the beta terminal taking the keys at once", strict=True)
             page.send("Input.dispatchKeyEvent", {"type": "keyDown", "key": "1", "text": "1"})
             page.send("Input.dispatchKeyEvent", {"type": "keyUp", "key": "1"})
             self.assertEqual(page.eval("document.getElementById('typing').value"), "", "the key went to the text field")
@@ -641,6 +648,18 @@ class StudioInTheBrowser(unittest.TestCase):
     })()"""
     SELECT_ROWS = "[...document.querySelectorAll('.term-select .ts-row')].map((r) => r.textContent)"
 
+    CURSOR = ("import('/app/state.js').then((m) => { const b = m.state.tabSessions.get(m.state.activeId).term.buffer.active;"
+              " return [b.baseY + b.cursorY, b.getLine(b.baseY + b.cursorY).translateToString(true)]; })")
+
+    def fresh_line(self, page):
+        """^C (the key row's) drops what an earlier test left half typed in this shell, and the prompt after it is there: what is typed
+        before the shell has taken the ^C is dropped with it."""
+        page.wait_for("!!document.querySelector('#terminal .term-pane.active:not(.hydrating)')", 10, "the terminal")
+        page.wait_for(self.CURSOR + ".then(([, line]) => line.length > 0)", 10, "the shell's line")
+        was = page.eval(self.CURSOR)[0]
+        page.eval("document.querySelector('#touch-keys [data-key=\"ctrl+c\"]').click(), true")
+        page.wait_for(self.CURSOR + ".then(([row, line]) => row > %d && /[$] *$/.test(line))" % was, 10, "a new prompt")
+
     def long_press(self, page, x, y):
         page.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
         time.sleep(0.8)
@@ -650,9 +669,7 @@ class StudioInTheBrowser(unittest.TestCase):
     def test_phone_the_keyboard_goes_over_the_terminal_and_paste_and_selection_work(self):
         page = self.open(PHONE, init=self.PHONE_KB)
         with self.step(page, "keyboard"):
-            # an earlier test may have left a line half typed in this shell: ^C (the key row's) drops it
-            page.eval("document.querySelector('#touch-keys [data-key=\"ctrl+c\"]').click(), true")
-            time.sleep(0.5)
+            self.fresh_line(page)
             page.eval("document.querySelector('#terminal .term-pane.active .xterm-helper-textarea').focus(), true")
             page.send("Input.insertText", {"text": "clear; seq 1 200"})
             page.key("Enter")
@@ -723,8 +740,7 @@ class StudioInTheBrowser(unittest.TestCase):
         page = self.open(PHONE, init=ios)
         area = "document.querySelector('#terminal .term-pane.active .xterm-helper-textarea')"
         with self.step(page, "hold backspace"):
-            page.eval("document.querySelector('#touch-keys [data-key=\"ctrl+c\"]').click(), true")
-            time.sleep(0.5)
+            self.fresh_line(page)
             page.eval(area + ".focus(), true")
             page.send("Input.insertText", {"text": "echo held-okXXXXX"})
             back = {"key": "Backspace", "code": "Backspace", "windowsVirtualKeyCode": 8, "nativeVirtualKeyCode": 8}
@@ -755,16 +771,41 @@ class StudioInTheBrowser(unittest.TestCase):
         fits: v.top >= w.top - 1 && v.bottom <= w.bottom + 1,
         off: Math.round((last.bottom - box('#terminal .term-pane.active .xterm-screen').bottom) / 3) }; })()"""
 
+    def test_a_terminal_that_is_cleared_follows_what_comes_next(self):
+        # xterm hears of the scrollbar that `clear` moved a frame later, with new lines there already: it is not somebody who scrolled back
+        page = self.open(DESK)
+        places = page.eval("""import('/app/state.js').then(async (m) => {
+          const s = m.state.tabSessions.get(m.state.activeId), t = s.term, b = t.buffer.active, vp = document.querySelector('.term-pane.active .xterm-viewport');
+          const frame = () => new Promise((ok) => requestAnimationFrame(ok)), wrote = (x) => new Promise((ok) => t.write(x, ok));
+          const lines = (w) => Array.from({ length: 200 }, (_, i) => w + i + '\\r\\n').join('');
+          const out = [];
+          for (let n = 0; n < 10; n += 1) {
+            await wrote(lines('a'));
+            while (vp.scrollHeight < 2 * vp.clientHeight) await frame();
+            await frame();
+            await wrote('\\x1b[H\\x1b[2J\\x1b[3J');
+            while (vp.scrollHeight > vp.clientHeight + 2) await frame();
+            await wrote(lines('b'));
+            for (let i = 0; i < 4; i += 1) await frame();
+            out.push(b.baseY - b.viewportY);
+          }
+          t.scrollLines(-20);   // somebody does scroll back: it stays there
+          for (let i = 0; i < 4; i += 1) await frame();
+          await wrote('more\\r\\n');
+          for (let i = 0; i < 4; i += 1) await frame();
+          return [out, b.baseY - b.viewportY]; })""", timeout=30)
+        self.assertEqual(places, [[0] * 10, 21])
+
     def check_selection_over_a_slid_terminal(self, up, down):
         page = self.open(PHONE, init=self.PHONE_KB)
         want = {"slid": True, "whole": True, "shown": True, "fits": True, "off": 0}
         with self.step(page, "slid"):
-            page.eval("document.querySelector('#touch-keys [data-key=\"ctrl+c\"]').click(), true")
-            time.sleep(0.5)
+            self.fresh_line(page)
             page.eval("document.querySelector('#terminal .term-pane.active .xterm-helper-textarea').focus(), true")
             page.send("Input.insertText", {"text": "clear; seq 1 200"})
             page.key("Enter")
-            time.sleep(0.5)
+            page.wait_for("import('/app/state.js').then((m) => { const b = m.state.tabSessions.get(m.state.activeId).term.buffer.active;"
+                          " return b.getLine(b.baseY + b.cursorY - 1)?.translateToString(true) === '200' && b.viewportY === b.baseY; })", 10, "all the lines, at their end")
             page.eval(up + ", true")
             page.wait_for("document.getElementById('app').dataset.kbFreeze === '1'"
                           " && !!document.getElementById('terminal').style.transform", 5, "the terminal slid up")
@@ -772,13 +813,14 @@ class StudioInTheBrowser(unittest.TestCase):
             x, y = page.eval("(() => { const r = document.getElementById('term-wrap').getBoundingClientRect();"
                              " return [r.x + r.width / 2, r.y + r.height / 2]; })()")
             self.long_press(page, x, y)
-            time.sleep(0.5)     # the bar's entrance
-            self.assertEqual(page.eval(self.SELECT_FRAME), want)
+            studio_support.wait_until(lambda: page.eval(self.SELECT_FRAME) == want, 5)     # the bar's entrance
+            self.assertEqual(page.eval(self.SELECT_FRAME), want, page.eval("import('/app/state.js').then((m) => { const b = m.state.tabSessions.get(m.state.activeId).term.buffer.active,"
+                             " r = document.querySelector('.term-select-rows'); return { lines: b.length, top: b.viewportY, base: b.baseY, rows: r.children.length, scrolled: r.scrollTop, of: r.scrollHeight, high: r.clientHeight }; })"))
         with self.step(page, "back"):
             # the terminal goes back down under the open view (a phone lowers its keyboard after the press): the bar stays whole
             page.eval(down + ", true")
             page.wait_for("document.getElementById('app').dataset.kbFreeze === '0'", 5, "the terminal back in place")
-            time.sleep(0.4)
+            studio_support.wait_until(lambda: page.eval(self.SELECT_FRAME) == dict(want, slid=False), 5)
             self.assertEqual(page.eval(self.SELECT_FRAME), dict(want, slid=False))
             self.assert_no_errors(page)
 

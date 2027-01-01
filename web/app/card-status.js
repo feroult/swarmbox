@@ -17,9 +17,9 @@ export function agentAxis(tState, { stuck = false, starting = false } = {}) {
 
 // agentTitle(agent, background) -> { key, vars } of the tooltip of the agent axis (tabs.agent_title_<key>). done and idle both wait
 // for a prompt; the words tell them apart (~/idle-vs-done.md): done = the last turn completed and its answer waits to be read;
-// idle = no completed turn (none ran yet, or the user stopped it), or, with background jobs (IDLE ⟳n), a turn that left them running
+// idle = no completed turn (none ran yet, or the user stopped it). With background jobs both say that the turn left them running
 export function agentTitle(agent, background = 0) {
-  if (agent === 'idle' && Number.isInteger(background) && background > 0) return { key: 'idle_background', vars: { n: background } };
+  if ((agent === 'idle' || agent === 'done') && Number.isInteger(background) && background > 0) return { key: 'idle_background', vars: { n: background } };
   return { key: agent, vars: {} };
 }
 
@@ -167,7 +167,6 @@ const UNSEEN_TO = new Set(['done', 'idle']);
 export function createUnseenTracker() {
   const prevAxis = new Map();
   const unseen = new Set();
-  const ended = new Set(); // its turn ended while this page looked, read or not
   return {
     update(entries, { activeId = null, visible = true } = {}) {
       const live = new Set();
@@ -180,18 +179,14 @@ export function createUnseenTracker() {
         } else if (!UNSEEN_TO.has(axis)) {
           unseen.delete(address);
         }
-        if (!UNSEEN_TO.has(axis)) ended.delete(address);
-        else if (prev && prev !== 'starting' && UNSEEN_FROM.has(prev)) ended.add(address);
         if (visible && address === activeId) unseen.delete(address);
         prevAxis.set(address, axis);
       }
       for (const addr of [...prevAxis.keys()]) if (!live.has(addr)) prevAxis.delete(addr);
       for (const addr of [...unseen]) if (!live.has(addr)) unseen.delete(addr);
-      for (const addr of [...ended]) if (!live.has(addr)) ended.delete(addr);
       return unseen;
     },
     has(address) { return unseen.has(address); },
-    ended(address) { return ended.has(address); },
     list() { return [...unseen].sort(); },
     // markSeen(addresses) -> the ones that were unseen ("mark as read"); unmark(addresses) puts them back (its undo)
     markSeen(addresses) {

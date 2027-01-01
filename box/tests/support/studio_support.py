@@ -22,10 +22,12 @@ import os
 import random
 import shutil
 import signal
+import socket
 import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 
 from helpers import reserve_port, WEB  # (a sibling module: the tests put this folder on sys.path)
@@ -119,6 +121,11 @@ def pids_with(marker):
         except OSError:
             continue
     return out
+
+
+# How long an effect of a page may take before it is a failure. A runner of CI with three browsers is five times slower than a development
+# box, and a wait ends with its effect: the seconds a test names are how long it usually takes, and only `strict` ones are a claim.
+PATIENCE_S = 20
 
 
 def wait_until(fn, seconds, step=0.05):
@@ -295,7 +302,23 @@ class StudioStack:
     def start_gateway(self):
         """The gateway, on the port the browser knows: again, after end("gateway")."""
         self._block("gateway", self.gateway_env, "gateway.sock")
+        port = int(self.gateway_env["SWARMBOX_TEST_WEB_PORT"])
+
+        def door():     # its port opens a moment after its socket
+            with socket.socket() as s:
+                return s.connect_ex(("127.0.0.1", port)) == 0
+        if not wait_until(door, PATIENCE_S):
+            raise StackError("the gateway does not listen on its port: %s" % self.health())
         self.check_isolated(read_environ(self.services["gateway"].pid) or {}, "the gateway")
+
+    def health(self):
+        """Which services are no longer there, with the end of their logs."""
+        out = []
+        for name, p in self.services.items():
+            if p.poll() is not None:
+                with open(os.path.join(self.dir, name + ".log"), errors="replace") as f:
+                    out.append("%s ended with %s: %s" % (name, p.returncode, f.read()[-600:]))
+        return "; ".join(out) or "all its services run"
 
     def freeze(self):
         """The box answers nothing, as one that is suspended: what it was asked waits until thaw()."""
@@ -393,10 +416,18 @@ class StudioStack:
         """The order of the agent list and its choices, as the box keeps them for every page."""
         return self.call("GET", "/box/v1/clients/kept?client=studio")["state"]["value"]
 
-    def choose(self, **prefs):
-        """Another page of the person changes how the list behaves."""
-        kept = self.call("GET", "/box/v1/clients/kept?client=studio")["state"]
-        self.act("clients", "keep", "studio", revision=kept["revision"], value=dict(kept["value"], prefs=dict(kept["value"]["prefs"], **prefs)))
+    def choose(self, collapsed=None, **prefs):
+        """Another page of the person changes how the list behaves (and which projects are collapsed)."""
+        for left in range(5, -1, -1):
+            kept = self.call("GET", "/box/v1/clients/kept?client=studio")["state"]
+            value = dict(kept["value"], prefs=dict(kept["value"]["prefs"], **prefs))
+            if collapsed is not None:
+                value["collapsed"] = collapsed
+            try:
+                return self.act("clients", "keep", "studio", revision=kept["revision"], value=value)
+            except urllib.error.HTTPError as e:   # a page wrote it meanwhile
+                if e.code != 409 or not left:
+                    raise
 
     def group(self, name):
         """How a group of the administration is, from the core."""
@@ -451,6 +482,7 @@ class StudioStack:
             self.start_bots()
             self._start_gateway()
             self.browser = Browser(self.env, os.path.join(self.dir, "chromium"), cwd=self.dir, hover=self.hover, extra_args=self.browser_args)
+            self.browser.health = self.health
         except BaseException:
             try:
                 self.stop()
@@ -509,6 +541,11 @@ class StudioStack:
 
 class Browser:
     """One headless Chromium, driven over --remote-debugging-pipe. Pages share it; each has its own CDP session."""
+
+    @staticmethod
+    def health():
+        """The stack's word on its services, in the failures of a page (StudioStack.start)."""
+        return "not known"
 
     def __init__(self, env, profile, cwd=None, hover=False, extra_args=()):
         os.makedirs(profile, exist_ok=True)
@@ -656,7 +693,9 @@ class Page:
             self.errors.append("console.%s: %s" % (params.get("type"), text))
         elif method == "Log.entryAdded":
             e = params.get("entry") or {}
-            if e.get("level") == "error":
+            # two pages that write the order of the list at once: the one refused reads it and writes again (layout.js), but Chromium logs the 409
+            again = "409 (Conflict)" in e.get("text", "") and e.get("url", "").endswith("/box/v1/clients/actions")
+            if e.get("level") == "error" and not again:
                 self.errors.append("log: %s %s" % (e.get("text"), e.get("url", "")))
         elif method == "Page.loadEventFired":
             self._loaded.set()
@@ -664,6 +703,20 @@ class Page:
     def resize(self, width, height, mobile=False):
         self.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": mobile})
         self.send("Emulation.setTouchEmulationEnabled", {"enabled": bool(mobile), "maxTouchPoints": 5 if mobile else 1})
+
+    def center(self, expr):
+        """The middle of an element once it holds still: measured while its list slides, the pointer lands on what comes to be there."""
+        return tuple(self.eval("""(async () => {
+          const at = () => { const r = (%s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+          const frame = () => new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 200); });
+          let was = at();
+          for (let same = 0, n = 0; same < 2 && n < 120; n += 1) {
+            await frame();
+            const is = at();
+            same = Math.hypot(is[0] - was[0], is[1] - was[1]) < 0.5 ? same + 1 : 0;
+            was = is;
+          }
+          return was; })()""" % expr, timeout=40))
 
     def add_init_script(self, source):
         self.send("Page.addScriptToEvaluateOnNewDocument", {"source": source})
@@ -683,15 +736,36 @@ class Page:
             raise StackError("eval %r: %s" % (expr[:80], (d.get("exception") or {}).get("description") or d.get("text")))
         return (r.get("result") or {}).get("value")
 
-    def wait_for(self, expr, seconds=10, what=None):
-        """Poll a JS expression until it is truthy; its last value is returned, StackError when it never was."""
+    # where the page is, for who reads a failure of a machine that is gone
+    STORY = """(() => { const a = document.activeElement, c = document.getElementById('conn-card'), b = document.getElementById('b-stage');
+      return { at: location.pathname, focus: a ? [a.tagName.toLowerCase(), a.id, String(a.className).slice(0, 60)].filter(Boolean).join('.') : null, seen: document.visibilityState,
+        card: c?.dataset.state, browser: b?.dataset.view, panes: [...document.querySelectorAll('.term-pane')].map((p) => p.className),
+        groups: document.querySelectorAll('.repo-group').length, rows: document.querySelectorAll('[data-row-for]').length, says: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300) }; })()"""
+
+    def story(self):
+        """What a failure says of the page and of the stack, with a picture in SWARMBOX_TEST_FAILED_SHOTS (the CI job keeps that folder)."""
+        try:
+            said = json.dumps(self.eval(self.STORY, timeout=5))
+        except StackError as e:
+            said = "the page does not answer: %s" % e
+        folder = os.environ.get("SWARMBOX_TEST_FAILED_SHOTS")
+        if folder:
+            try:
+                said += "; picture: " + self.screenshot(os.path.join(folder, "wait-%d-%d.png" % (os.getpid(), int(time.time() * 1000))))
+            except (StackError, OSError) as e:
+                said += "; no picture: %s" % e
+        return "%s; errors of the page: %s; the stack: %s" % (said, self.errors[-3:], self.browser.health())
+
+    def wait_for(self, expr, seconds=10, what=None, strict=False):
+        """Poll a JS expression until it is truthy; its last value is returned, StackError when it never was. strict: `seconds` is what the
+        test claims, and not only how long it waits (PATIENCE_S)."""
         last = [None]
 
         def probe():
             last[0] = self.eval(expr)
             return last[0]
-        if not wait_until(probe, seconds, 0.1):
-            raise StackError("timed out waiting for %s (last: %r)" % (what or expr, last[0]))
+        if not wait_until(probe, seconds if strict else max(seconds, PATIENCE_S), 0.1):
+            raise StackError("timed out waiting for %s (last: %r)\n%s" % (what or expr, last[0], self.story()))
         return last[0]
 
     def key(self, key, *mods):

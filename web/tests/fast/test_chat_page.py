@@ -19,7 +19,7 @@ from _node_runner import run_node_script  # noqa: E402
 PUBLIC = WEB
 PRELUDE = """
 import assert from 'node:assert/strict';
-import { createModel, blocksOf, childrenOf, askedMenu, matchCommands, shortPath, typedOf, inputOf, promptHistory, stepHistory } from './app/chat-model.js';
+import { createModel, blocksOf, childrenOf, askedMenu, matchCommands, shortPath, typedOf, inputOf, programsOf, promptHistory, stepHistory } from './app/chat-model.js';
 import { pathOf } from './app/box-rows.js';
 import { whole, piecesOf } from './app/chat-text.js';
 import { renderMarkdown } from './viewer/markdown.js';
@@ -128,6 +128,21 @@ class ChatPage(unittest.TestCase):
         assert.equal(pathOf({ root: 'session', path: '' }, '/home/me', '/home/me/work'), '/home/me/work');
         assert.equal(pathOf({ root: 'home', path: 'notes.md' }, '/home/me', '/home/me/work'), '/home/me/notes.md');
         assert.equal(pathOf({ root: 'box', path: 'etc/hosts' }, '/home/me', '/home/me/work'), '/etc/hosts');
+        """)
+
+    def test_a_command_is_told_by_its_programs_without_what_is_given_to_them(self):
+        self.run_js(r"""
+        for (const [command, said] of [
+          ['cd /w; git status --short; git merge --ff-only main 2>&1 | tail -1; sed -n 1,2p a', 'git · sed'],
+          ['grep -rn "a; b | c\\|d" web && ls', 'grep · ls'],
+          ['FOO=1 sudo -n /usr/bin/podman ps', 'podman'],
+          ['timeout 60 node x.mjs || true', 'node'],
+          ["python3 - <<'EOF'\nimport os; os.x()\nEOF\nls", 'python3 · ls'],
+          ['for f in *.py; do wc -l $f; done', 'wc'],
+          ['X=$(git log | head -1); cat "$X"', 'cat'],
+          ['make &> log; a; b; c', 'make · a · b …'],
+          ['cd /w', 'cd'], ['echo "never closed', 'echo'], ['', ''],
+        ]) assert.equal(programsOf(command), said, command);
         """)
 
     def test_the_letters_before_the_cursor_open_a_menu(self):

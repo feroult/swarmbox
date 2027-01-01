@@ -126,6 +126,7 @@ AREAS = {
         "test_doctor.py",
         "test_host_addon_prefetch.py",
         "test_host_config.py",
+        "test_host_connect.py",
         "test_host_connector.py",
         "test_host_create_flags.py",
         "test_host_help.py",
@@ -301,6 +302,7 @@ AREAS = {
     ),
     # The gateway (docs/gateway.md): the port, the devices, the previews, the notices.
     "gateway": (
+        "test_gateway_connect.mjs",
         "test_gateway_devices.mjs",
         "test_gateway_door.mjs",
         "test_gateway_main.mjs",
@@ -428,6 +430,7 @@ PATH_RULES = (
     ("container/scripts/swarmbox-agent-auth.py", "tests", ("test_agent_auth.py", "test_sysop_connect.py")),
     ("container/scripts/swarmbox_agent_auth.py", "tests", ("test_agent_auth.py", "test_sysop_connect.py")),
     ("container/scripts/swarmbox-context.py", "areas", ("bots", "core")),
+    ("container/scripts/swarmbox-connector.sh", "tests", ("test_host_connect.py",)),
     ("container/scripts/swarmbox-disk.py", "tests", ("test_disk.py", "test_storage_notice.py")),
     ("container/scripts/swarmbox-sockact.py", "tests", ("test_sockact.py",)),
     ("container/scripts/swarmbox_core.py", "areas", ("core", "bots", "tabs")),

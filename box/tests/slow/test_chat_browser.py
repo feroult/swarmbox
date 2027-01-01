@@ -8,6 +8,7 @@ scene, and of a step that failed.
 """
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -94,6 +95,28 @@ class TheChatPage(unittest.TestCase):
 
     def overflow(self, page):
         self.assertEqual(page.eval("[document.documentElement.scrollWidth <= innerWidth, %s.scrollWidth <= %s.clientWidth]" % (SCROLL, SCROLL)), [True, True])
+
+    def test_a_new_chat_has_its_line_all_along_and_one_name(self):
+        repo = os.path.join(self.stack.dir, "work", "shop")
+        for args in (["init", "-q", "-b", "main", repo], ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "one"]):
+            subprocess.run(["git", *args], check=True, env=self.stack.env)
+        here = self.stack.open("demo", repo, view="chat")["tab"]
+        page = self.open()
+        rows = "[...document.querySelectorAll('#sidebar-agents .agent-card')]"
+        page.wait_for("%s.some((r) => r.dataset.rowFor === %s) && import('/app/state.js').then((m) => m.state.bootDismissed)" % (rows, js(here)), 15, "the list")
+        for where, name in (("same", "shop"), ("new", "sb-wt-")):
+            page.eval("""(() => { const known = %s.map((r) => r.dataset.rowFor); window.__said = []; window.__eye?.disconnect();
+              window.__eye = new MutationObserver(() => { const r = %s.find((x) => !known.includes(x.dataset.rowFor)), n = r?.querySelector('.agent-card-name-text');
+                const said = !r ? 'no line' : n.classList.contains('is-unnamed') ? '' : n.textContent; if (said !== window.__said.at(-1)) window.__said.push(said); window.__row = r?.dataset.rowFor; });
+              window.__eye.observe(document.getElementById('sidebar-agents'), { childList: true, subtree: true });
+              import('/app/state.js').then((m) => m.actions.spawnTab('agent', { agent: 'demo', cwd: %s, worktree_choice: '%s', view: 'chat' })); })()""" % (rows, rows, js(repo), where))
+            page.wait_for("/^c\\d+$/.test(window.__row)", 15, "its session")
+            said = page.eval("window.__said")
+            if said[0] == "no line":      # the list was drawn for another reason before the page asked for it
+                said = said[1:]
+            self.assertEqual(len(said), 1 if where == "same" else 2, "its name, once it is known: %s" % said)
+            self.assertTrue(said[-1].startswith(name) and "no line" not in said and (where == "same" or said[0] == ""), said)
+            page.eval("window.__eye.disconnect()")
 
     # ---- a conversation, at both sizes
 
@@ -445,7 +468,7 @@ class TheChatPage(unittest.TestCase):
         self.ready(page, a)
         self.says(page, "Answer 40:")
         page.wait_for(AT_END)
-        x, y = page.eval("(() => { const r = %s.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()" % SCROLL)
+        x, y = page.center(SCROLL)
         top = page.eval(SCROLL + ".scrollTop")
         for _ in range(8):   # a touchpad, or the first frames of a smooth wheel: a few pixels each
             page.send("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": -6})
@@ -637,7 +660,7 @@ class TheChatPage(unittest.TestCase):
         page.wait_for(one(".c-feed .c-lit > .c-target") + " && " + one(".c-step[data-kind=execute] .c-chev"))
         head = PANE + ".querySelector('.c-step[data-kind=execute] > .c-step-head')"
         was = page.eval(head + ".getAttribute('aria-expanded')")
-        x, y = page.eval("(() => { const r = %s.querySelector('.c-verb').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()" % head)
+        x, y = page.center("%s.querySelector('.c-verb')" % head)
         press = lambda kind: page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
         press("mousePressed")
         page.eval("(() => { window.__verb = %s.querySelector('.c-verb'); })()" % head)
@@ -787,6 +810,55 @@ class TheChatPage(unittest.TestCase):
               return { failed, emptyPlans, rawTargets, badDiffs, badOpts };
             })()""")
             self.assertEqual(check, {"failed": [], "emptyPlans": 0, "rawTargets": [], "badDiffs": [], "badOpts": []})
+
+    def test_what_runs_in_the_background_is_one_drawer_over_the_composer(self):
+        for size in (DESK, PHONE):
+            page = self.open(size)
+            page.navigate(self.stack.url + "/chat-catalog")
+            page.wait_for("document.querySelectorAll('.c-ask').length > 4")
+            page.eval("""import('/app/chat-tasks.js').then(({ createTasks }) => {
+              window.__stopped = []; window.__take = false;
+              const d = window.__d = createTasks({ stop: async (id) => { __stopped.push(id); return __take; } });
+              d.el.id = 'drawer';
+              const at = document.querySelector('[data-group=tasks] .c-drawer'); at.replaceWith(d.el);
+              window.__jobs = ['a', 'b', 'c'].map((id) => ({ id, name: `Job ${id} with a name that is longer than the screen of a phone is wide, and goes on` }));
+              d.draw(__jobs.slice(0, 1), true); return true; })""")
+            # one: its stop is on the line. Refused, the button comes back
+            self.click(page, "#drawer .c-drawer-stop")
+            page.wait_for("__stopped.join() === 'a' && !!document.querySelector('#drawer .c-drawer-stop')")
+            inside = page.eval("(() => { const d = document.querySelector('#drawer').getBoundingClientRect(), c = document.querySelector('#drawer + .c-composer').getBoundingClientRect();"
+                               " return [d.left > c.left && d.right < c.right, d.bottom >= c.top, document.documentElement.scrollWidth <= innerWidth]; })()")
+            self.assertEqual(inside, [True, True, True])
+            # several: one line until it is opened, and "Stop all" asks once more
+            page.eval("(() => { __take = true; __stopped.length = 0; __d.draw(__jobs, true); })()")
+            self.assertEqual(page.eval("document.querySelectorAll('#drawer .c-drawer-all').length"), 0)
+            self.click(page, "#drawer .c-drawer-head")
+            page.wait_for("document.querySelector('#drawer .c-drawer-rows').getBoundingClientRect().height > 100")
+            page.eval("Promise.all(document.querySelector('#drawer').getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().iterations === 1).map((a) => a.finished)).then(() => true)")
+            self.assertEqual(page.eval("(() => { const r = document.querySelector('#drawer .c-drawer-rows'), c = document.querySelector('#drawer + .c-composer');"
+                                       " return [r.scrollHeight - r.clientHeight, r.getBoundingClientRect().bottom <= c.getBoundingClientRect().top + 2]; })()"), [0, True])
+            page.eval("document.querySelector('#drawer').scrollIntoView({ block: 'center' })")
+            self.shot(page, "drawer")
+            self.click(page, "#drawer .c-drawer-all")
+            self.assertEqual(page.eval("__stopped.length"), 0)
+            self.click(page, "#drawer .c-drawer-all.is-sure")
+            page.wait_for("__stopped.join() === 'a,b,c' && document.querySelectorAll('#drawer .c-drawer-word').length === 3")
+            page.eval("__d.draw([], true)")
+            self.assertTrue(page.eval("document.querySelector('#drawer').hidden"))
+
+    def test_a_line_under_the_pointer_is_as_wide_as_its_words_with_its_arrow_for_icon(self):
+        page = self.open()
+        page.navigate(self.stack.url + "/chat-catalog")
+        page.wait_for("document.querySelectorAll('.c-ask').length > 4")
+        line = "document.querySelector('[data-group=read] .c-step[data-status=done] > .c-step-head')"
+        look = ("(() => { const h = %s, o = (s) => getComputedStyle(h.querySelector(s)).opacity; return [h.offsetWidth < h.parentElement.offsetWidth / 2,"
+                " getComputedStyle(h).backgroundColor, o('.c-ico'), o('.c-chev')]; })()" % line)
+        none = "rgba(0, 0, 0, 0)"
+        self.assertEqual(page.eval(look), [True, none, "1", "0"])
+        x, y = page.eval("(() => { const h = %s; h.scrollIntoView({ block: 'center' }); const r = h.getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2]; })()" % line)
+        page.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
+        page.wait_for("%s.matches(':hover') && JSON.stringify(%s) === %s" % (line, look, js(json.dumps([True, none, "0", "1"], separators=(",", ":")))))
+        self.shot(page, "hover")
 
     def test_thoughts_folds_session_diffs_and_queued_bubbles_work_in_a_live_chat(self):
         a = self.chat(title="Export fix")

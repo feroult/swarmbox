@@ -90,6 +90,11 @@ def source_words():
 
 
 class Braces(unittest.TestCase):
+    def test_a_phone_on_its_side_keeps_the_size_of_the_text(self):
+        """Only Safari on an iPhone does otherwise, which no browser of the tests shows."""
+        with open(os.path.join(PUBLIC, "app.css"), encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"(?m)^html \{[^}]*-webkit-text-size-adjust: 100%;")
+
     def test_the_check_finds_an_open_media_block_and_ignores_braces_in_comments_and_strings(self):
         self.assertIsNone(unbalanced('a { b: 1; }\n/* { */\nc::after { content: "}"; }\n@media (x) { d { e: 2; } }\n'))
         self.assertEqual(unbalanced("a { b: 1; }\n@media (x) {\n  d { e: 2; }\n\nf { g: 3; }\n"), 2)

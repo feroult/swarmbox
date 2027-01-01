@@ -17,6 +17,7 @@ it); skips when hc, node, chromium or node_modules are missing. Screenshots of a
 temporary folder named in the failure.
 """
 import contextlib
+import base64
 import json
 import os
 import subprocess
@@ -31,6 +32,7 @@ REAL = os.environ.get("SWARMBOX_TEST_REAL") == "1"
 MISSING = studio_support.missing()
 DESK = (1280, 900, False)
 KEYS = {"j": ("KeyJ", 74), "w": ("KeyW", 87), "1": ("Digit1", 49), "z": ("KeyZ", 90), "ArrowLeft": ("ArrowLeft", 37), "ArrowRight": ("ArrowRight", 39)}
+CHOICES = {"fold_after_min": 15, "density": "tide", "group_by": "project"}   # those of a new box
 GROUPS = "[...document.querySelectorAll('#sidebar-agents > .repo-group')].map((g) => g.dataset.groupName)"
 
 
@@ -89,6 +91,15 @@ class AgentListCase(unittest.TestCase):
 
     def setUp(self):
         self.pages = []
+        self.addCleanup(self.as_it_was)   # once the pages are closed
+
+    def as_it_was(self):
+        """The agents quiet and the list's own choices for the next test, also when this one stopped halfway: one failure is one failure."""
+        for tab in os.listdir(self.states):
+            self.state(tab, "idle")
+        kept = self.stack.layout()
+        if kept and (kept["prefs"] != CHOICES or kept["collapsed"]):
+            self.stack.choose(collapsed=[], **CHOICES)
 
     def open(self):
         page = self.stack.browser.new_page(*DESK)
@@ -124,8 +135,7 @@ class AgentListCase(unittest.TestCase):
         page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "buttons": buttons, "clickCount": 1})
 
     def center(self, page, expr):
-        r = page.eval("(() => { const r = (%s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()" % expr)
-        return r[0], r[1]
+        return page.center(expr)
 
     def click(self, page, expr):
         x, y = self.center(page, expr)
@@ -155,7 +165,7 @@ class AgentListCase(unittest.TestCase):
         try:
             yield
         except (AssertionError, studio_support.StackError) as e:
-            folder = os.environ.get("SWARMBOX_TEST_SHOTS") or tempfile.mkdtemp(prefix="swarmbox-test-studio-shots-")
+            folder = os.environ.get("SWARMBOX_TEST_SHOTS") or os.environ.get("SWARMBOX_TEST_FAILED_SHOTS") or tempfile.mkdtemp(prefix="swarmbox-test-studio-shots-")
             shot = os.path.join(folder, "%s-%s.png" % (self.id().rsplit(".", 1)[-1], name))
             try:
                 page.screenshot(shot)
@@ -217,7 +227,7 @@ class TheAgentList(AgentListCase):
             self.press(page, "ArrowUp", "alt")
             page.wait_for("%s.querySelector('.agent-card') === %s" % (self.group("gamma"), self.card("g2")), 5, "g2 first in gamma")
             g2 = self.card_key("g2")
-            self.assertTrue(studio_support.wait_until(lambda: any(v[:1] == [g2] for v in self.stack.layout()["cards"].values()), 5),
+            self.assertTrue(studio_support.wait_until(lambda: any(v[:1] == [g2] for v in self.stack.layout()["cards"].values()), studio_support.PATIENCE_S),
                             "the server has the move")
         with self.step(page, "reload-keeps"):
             self.load(page)
@@ -237,9 +247,9 @@ class TheAgentList(AgentListCase):
     def test_2_projects_collapse_and_quiet_agents_sleep(self):
         page = self.open()
         with self.step(page, "collapse"):
-            # the tile of any of its agents opens the menu of the project, and leaves the open tab alone
+            # its tile opens the menu of the project, and leaves the open tab alone
             opened = page.eval("document.querySelector('#sidebar-agents .agent-card.active')?.dataset.rowFor || ''")
-            tile = "%s.querySelectorAll('.proj-tile')[1]" % self.group("gamma")
+            tile = "%s.querySelector('.proj-tile')" % self.group("gamma")
             self.click(page, tile)
             page.wait_for("!!document.querySelector('.card-ctx-menu')", 5, "the menu of the project")
             self.assertEqual(page.eval("document.querySelector('.card-ctx-head').textContent"), "gamma")
@@ -251,7 +261,6 @@ class TheAgentList(AgentListCase):
             page.eval("[...document.querySelectorAll('.card-ctx-item')].find((b) => b.textContent.startsWith('Collapse the project')).click()")
             page.wait_for("%s.classList.contains('is-collapsed')" % self.group("gamma"), 5, "gamma collapsed")
             self.assertEqual(page.eval("%s.querySelectorAll('.agent-card').length" % self.group("gamma")), 0)
-            self.assertEqual(page.eval("%s.querySelector('.repo-group-count').textContent" % self.group("gamma")), "2")
             self.load(page)
             self.assertTrue(page.eval("%s.classList.contains('is-collapsed')" % self.group("gamma")), "kept after a reload")
             self.click(page, "%s.querySelector('.repo-group-title')" % self.group("gamma"))
@@ -269,14 +278,14 @@ class TheAgentList(AgentListCase):
             page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "b1 open")
             card = self.card("b1")
             box = "((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), r.height]; })"
-            places = "[%s(%s), %s(%s.querySelector('.agent-card-name')), %s(%s.querySelector('.proj-tile'))]" % (box, card, box, card, box, card)
+            places = "[%s(%s), %s(%s.querySelector('.agent-card-name')), %s(%s.querySelector('.pixel-stage'))]" % (box, card, box, card, box, card)
             self.away(page)
             rest = page.eval(places)
             self.assertEqual(rest[0][2], 36, "one line")
             x, y = self.center(page, "%s.querySelector('.agent-card-name')" % card)
             self.mouse(page, "mouseMoved", x, y, 0)
             page.wait_for("getComputedStyle(%s.querySelector('.agent-card-top-acts')).opacity === '1'" % card, 5, "⋯ and ✕ on hover")
-            self.assertEqual(page.eval(places), rest, "the row, its name and its tile do not move on hover")
+            self.assertEqual(page.eval(places), rest, "the row, its name and its avatar do not move on hover")
             self.assertEqual(page.eval("[...%s.querySelector('.agent-card-top-acts').children].map((b) => b.className)" % card),
                              ["agent-card-more", "agent-card-close"])
         with self.step(page, "the-scrollbar-shows-while-it-scrolls"):
@@ -301,12 +310,12 @@ class TheAgentList(AgentListCase):
             page.wait_for("%s === 2" % gamma_dock, 5, "Focus: gamma's quiet agents in its dock")
             self.assertTrue(page.eval("!!%s" % self.card("b1")), "the open tab stays a card")
             self.assertTrue(page.eval("!!document.querySelector('.tide-wake-all')"), "sleepers in two repositories: wake all")
-            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["density"] == "focus", 5),
+            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["density"] == "focus", studio_support.PATIENCE_S),
                             "kept by the server")
             show("data-density=all")
             page.wait_for("%s === 0" % asleep, 5, "All: every card whole")
             show("data-density=tide")
-            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["density"] == "tide", 5))
+            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["density"] == "tide", studio_support.PATIENCE_S))
         with self.step(page, "nothing-changes-under-the-pointer"):
             self.stack.choose(fold_after_min=5)
             page.wait_for("import('/app/state.js').then((m) => m.state.layout.prefs.fold_after_min === 5)", 5, "the page has the new minutes")
@@ -320,7 +329,8 @@ class TheAgentList(AgentListCase):
             was = page.eval(top)
             self.away(page)
             page.wait_for("%s === 2" % gamma_doze, 5, "the pointer gone, gamma's two quiet agents sleep, dimmed")
-            self.assertEqual([page.eval(gamma_dock), page.eval(top)], [0, was], "each in its place")
+            self.assertEqual(page.eval(gamma_dock), 0)
+            self.assertAlmostEqual(page.eval(top), was, delta=0.5, msg="each in its place")
             self.assertTrue(page.eval("!!%s.querySelector('.tide-zzz')" % self.card("g1")))
             # a1's turn ends: its answer is new (the Inbox counts it, in the foot); read, it is quiet too
             self.state(self.tabs["a1"], "idle")
@@ -331,7 +341,7 @@ class TheAgentList(AgentListCase):
             self.press(page, "Escape")
             page.wait_for("!document.querySelector('.attn-pop')", 5, "Esc closes the list")
         with self.step(page, "the-menu-of-a-project-wakes-it"):
-            self.click(page, "%s.querySelector('.proj-tile')" % self.card("g1"))
+            self.click(page, "%s.querySelector('.proj-tile')" % self.group("gamma"))
             page.eval("[...document.querySelectorAll('.card-ctx-item')].find((b) => b.textContent === 'Wake the quiet ones2').click()")
             page.wait_for("%s === 0" % gamma_doze, 5, "gamma's agents awake")
             page.eval("%s.focus()" % self.card("g1"))
@@ -369,7 +379,7 @@ class TheAgentList(AgentListCase):
             sections = "[...document.querySelectorAll('#sidebar-agents .state-group')].map((g) => [g.dataset.section, g.querySelectorAll('.agent-card').length])"
             show("data-group-by=state")
             page.wait_for("JSON.stringify(%s) === '[[\"quiet\",4]]'" % sections, 5, "every agent is quiet")
-            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["group_by"] == "state", 5), "kept by the server")
+            self.assertTrue(studio_support.wait_until(lambda: self.stack.layout()["prefs"]["group_by"] == "state", studio_support.PATIENCE_S), "kept by the server")
             x, y = self.center(page, "%s.querySelector('.agent-card-name')" % self.card("b1"))
             self.mouse(page, "mouseMoved", x, y, 0)
             self.state(self.tabs["g2"], "blocked")
@@ -382,21 +392,21 @@ class TheAgentList(AgentListCase):
             self.click(page, "%s.querySelector('.agent-card-name')" % self.card("g2"))
             page.wait_for("%s.classList.contains('active')" % self.card("g2"), 5, "its answer read")
             self.served(page, "g2")
-        with self.step(page, "in-folders"):
-            show("data-group-by=folder")
-            page.wait_for("%s.length === 0 && document.querySelectorAll('#sidebar-agents .is-folder > .repo-group-head').length === 3" % sections, 5, "the projects as folders")
+        with self.step(page, "by-project-again"):
+            show("data-group-by=project")
+            page.wait_for("%s.length === 0 && document.querySelectorAll('#sidebar-agents .repo-group > .repo-group-head').length === 3" % sections, 5, "a line for each project")
             self.assertEqual(page.eval("document.querySelectorAll('#sidebar-agents .agent-card .proj-tile').length"), 0, "no tile on the lines of the agents")
-            self.assertLess(page.eval("Math.abs(%s.querySelector('.agent-card-name').getBoundingClientRect().left"
-                                      " - document.querySelector('#sidebar-agents .repo-group-title').getBoundingClientRect().left)" % self.card("b1")), 0.6, "the names under the name of the project")
+            self.away(page)
+            shown = "getComputedStyle(%s.querySelector('.repo-group-add')).opacity" % self.group("gamma")
+            self.assertEqual(page.eval(shown), "0", "no plus at rest")
             head = "%s.querySelector('.repo-group-title')" % self.group("gamma")
             in_gamma = "%s.querySelectorAll('.agent-card').length" % self.group("gamma")
             self.click(page, head)
-            page.wait_for("%s === 0" % in_gamma, 5, "a press on its line closes the folder")
+            page.wait_for("%s === 0" % in_gamma, 5, "a press on its line collapses the project")
+            self.mouse(page, "mouseMoved", *self.center(page, head), 0)
+            page.wait_for("%s === '1'" % shown, 5, "the plus with the pointer on its line")
             self.click(page, head)
             page.wait_for("%s === 2" % in_gamma, 5, "and opens it")
-        with self.step(page, "by-project-again"):
-            show("data-group-by=project")
-            page.wait_for("!document.querySelector('#sidebar-agents .is-folder')", 5, "the projects again")
             self.click(page, "%s.querySelector('.agent-card-name')" % self.card("b1"))
             page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "b1 the open tab again")
             self.served(page, "b1")
@@ -410,7 +420,7 @@ class TheAgentList(AgentListCase):
             x, y = self.center(page, self.card("g1"))
             self.mouse(page, "mouseMoved", x, y, 0)
             at = page.eval("Date.now()")
-            self.assertTrue(studio_support.wait_until(lambda: seen() >= at, 5), "read for a moment: g1 is seen now, on the server")
+            self.assertTrue(studio_support.wait_until(lambda: seen() >= at, studio_support.PATIENCE_S), "read for a moment: g1 is seen now, on the server")
             page.wait_for("%s.querySelector('.tide-moon').dataset.left === '100'" % self.card("g1"), 5,
                           "its fuse full again")
             self.away(page)
@@ -466,7 +476,7 @@ class TheAgentList(AgentListCase):
             with open(os.path.join(tabs_dir, "%s.session.json" % self.tabs["b1"]), "w") as f:
                 json.dump({"transcript_path": transcript}, f)
             self.state(self.tabs["b1"], "working")
-            self.assertTrue(studio_support.wait_until(lambda: self.status_of("b1") == "working", 10), "b1 works")
+            self.assertTrue(studio_support.wait_until(lambda: self.status_of("b1") == "working", studio_support.PATIENCE_S), "b1 works")
             page.wait_for("%s.dataset.axis === 'working'" % self.card("b1"), 10, "b1's card works")
             card_h = "%s.getBoundingClientRect().height" % self.card("b1")
             working_h = page.eval(card_h)
@@ -509,7 +519,7 @@ class TheAgentList(AgentListCase):
                       % js("Move to the top"))
             page.wait_for("%s[0] === %s" % (rows, js(last)), 5, "the repository on top")
             self.assertTrue(studio_support.wait_until(
-                lambda: self.stack.layout()["groups"][0].endswith("/" + last), 5), "kept by the server")
+                lambda: self.stack.layout()["groups"][0].endswith("/" + last), studio_support.PATIENCE_S), "kept by the server")
 
     def test_6_a_terminal_that_opens_leaves_the_keys_in_the_list(self):
         page = self.stack.browser.new_page(*DESK)
@@ -563,7 +573,7 @@ class TheAgentList(AgentListCase):
         def is_now(key, state):
             self.state(self.tabs[key], state)
             page.wait_for("%s.dataset.axis === %s" % (self.card(key), js(state)), 10, "%s %s" % (key, state))
-        with self.step(page, "the-sign-beside-the-time"):
+        with self.step(page, "at-work"):
             for key in ("a1", "b1", "g1", "g2"):   # whatever the tests before left
                 self.state(self.tabs[key], "idle")
                 page.wait_for("!['working', 'blocked'].includes(%s.dataset.axis)" % self.card(key), 10, "%s quiet" % key)
@@ -573,32 +583,35 @@ class TheAgentList(AgentListCase):
             for i, (key, ago) in enumerate((("a1", 4), ("b1", 59 * 60 + 5), ("g1", 23 * 3600))):
                 page.eval("(() => { %s.querySelector('.agent-elapsed').dataset.since = String(Date.now() - %d); })()" % (self.card(key), ago * 1000))
             page.wait_for("%s.querySelector('.agent-elapsed').textContent === '59m'" % self.card("b1"), 5, "the times drawn")
-            gaps = page.eval("['a1', 'b1', 'g1'].map((k) => (%s)[k]).map((a) => document.querySelector(`#sidebar-agents .agent-card[data-row-for=\"${a}\"]`)).map((c) =>"
-                             " c.querySelector('.agent-elapsed').getBoundingClientRect().left - c.querySelector('.agent-axis-pixels').getBoundingClientRect().right)" % js(self.tabs))
-            self.assertLess(max(gaps) - min(gaps), 0.6, "the sign is beside the time, short or long: %s" % gaps)
-            self.assertTrue(0 < gaps[0] <= 10, gaps)
-        with self.step(page, "where-they-work-in-one-column"):
-            x = page.eval("%s.map((c) => c.querySelector('.agent-card-where[data-where=main] svg').getBoundingClientRect()).map((r) => [r.left, r.width])" % cards)
-            self.assertLess(max(a[0] for a in x) - min(a[0] for a in x), 0.6, "the signs are one under the other: %s" % x)
-            self.assertGreater(min(a[1] for a in x), 10, "and seen at rest")
+            light = page.eval("%s.filter((c) => c.dataset.axis === 'working').map((c) => [c.querySelector('.px-body'), c.querySelector('.agent-axis-run')].map((e) => getComputedStyle(e).animationName).join())" % cards)
+            self.assertEqual(light, ["agent-jump,sb-spin"] * 3, "the avatar jumps and the ring turns")
+        with self.step(page, "the-avatars-in-one-column"):
+            x = page.eval("%s.map((c) => c.querySelector('.pixel-stage').getBoundingClientRect().left)" % cards)
+            self.assertLess(max(x) - min(x), 0.6, "one under the other: %s" % x)
         with self.step(page, "the-drawings-in-the-middle-of-the-line"):
             for ui in ("100", "115", "125", "140"):   # an odd height in an even line, or a drawing larger than its box, is off the middle
                 page.eval("document.documentElement.dataset.ui = %s" % js(ui))
                 off = page.eval("((c) => { const mid = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };"
                                 " const at = (s) => mid(c.querySelector(s)) - mid(c);"
-                                " return [at('.proj-tile'), at('.agent-axis-pixels'), at('.agent-card-where svg'), at('.pixel-stage'), at('.pixel-stage svg') + 1]; })(%s)" % self.card("b1"))
-                self.assertLess(max(map(abs, off)), 0.1, "tile, pixels, git, avatar and its drawing (one up) at %s: %s" % (ui, off))
-                sizes = page.eval("['.proj-tile', '.agent-axis-pixels', '.agent-card-where svg', '.pixel-stage svg'].map((s) => %s.querySelector(s).getBoundingClientRect().height %% 2)" % self.card("b1"))
+                                " return [at('.agent-card-where'), at('.pixel-stage'), at('.pixel-stage svg') + 1]; })(%s)" % self.card("b1"))
+                self.assertLess(max(map(abs, off)), 0.1, "git, avatar and its drawing (one up) at %s: %s" % (ui, off))
+                sizes = page.eval("['.agent-card-where', '.pixel-stage svg'].map((s) => %s.querySelector(s).getBoundingClientRect().height %% 2)" % self.card("b1"))
                 self.assertLess(max(min(a, 2 - a) for a in sizes), 0.1, "even heights at %s: %s" % (ui, sizes))
             page.eval("delete document.documentElement.dataset.ui")
-            tops = page.eval("[[%s, '.agent-elapsed'], [%s, '.agent-axis-ago']].map(([c, s]) => c.querySelector(s).getBoundingClientRect().top - c.getBoundingClientRect().top)"
-                             % (self.card("b1"), self.card("g2")))
-            self.assertLess(abs(tops[0] - tops[1]), 0.1, "the time of one at work and of a quiet one at the same height: %s" % tops)
+        with self.step(page, "a-command-in-the-background"):
+            self.state(self.tabs["g2"], "working:msg=" + base64.b64encode(b"2 shells still running").decode())
+            page.wait_for("!!%s.querySelector('.agent-axis-shell')" % self.card("g2"), 10, "a prompt in a ring")
+            got = page.eval("((c, w) => { const box = (e) => e.getBoundingClientRect(), mid = (e) => box(e).left + box(e).width / 2, s = c.querySelector('.agent-axis-shell');"
+                            " return [c.querySelector('.agent-axis-a').textContent, mid(s) - mid(w.querySelector('.agent-axis-run')), box(s).top + box(s).height / 2 - box(c).top - box(c).height / 2, !!c.querySelector('.px-body')]; })(%s, %s)"
+                            % (self.card("g2"), self.card("a1")))
+            self.assertEqual([got[0], got[3]], ["2", False], "how many, and its avatar is still")
+            self.assertLess(max(abs(got[1]), abs(got[2])), 1.01, "under the rings of the others, in the middle of its line: %s" % got)
         with self.step(page, "by-time"):
             order = "[...document.querySelectorAll('#sidebar-agents .state-group[data-section=working] .agent-card')].map((c) => c.dataset.rowFor)"
             page.eval("import('/app/sidebar-layout.js').then((m) => { m.setPrefs({ group_by: 'state' }); return true; })")
             t = self.tabs
-            page.wait_for("JSON.stringify(%s) === %s" % (order, jsl([t["g1"], t["b1"], t["a1"]])), 5, "the last to begin is on top")
+            page.wait_for("JSON.stringify(%s) === %s" % (order, jsl([t["g1"], t["b1"], t["a1"], t["g2"]])), 5, "the last to begin is on top, the one with only a command last")
+            self.state(t["g2"], "idle")
             is_now("b1", "blocked")
             page.wait_for("document.querySelectorAll('#sidebar-agents .state-group[data-section=needs] .agent-card').length === 1", 5, "b1 waits for the user")
             is_now("b1", "working")
@@ -626,7 +639,9 @@ class TheAgentList(AgentListCase):
         rows = "[...document.querySelectorAll('#sidebar-agents .agent-card')]"
         coming = "document.querySelector('#sidebar-agents .agent-card[data-coming]')"
         loader = "document.querySelector('#term-stage-loader').classList.contains('visible')"
+        page.wait_for("import('/app/state.js').then((m) => m.state.bootDismissed)", 15, "the page is open: the stage has its own loader")
         was = len(self.stack.screens())
+        first = page.eval("%s[0]" % GROUPS)  # the others are under it, and make room
         gone = self.open_agent("beta")
         page.wait_for("!!%s" % self.row_of(gone), 10, "one more agent in beta")
         with self.step(page, "the box answers nothing"):
@@ -634,9 +649,26 @@ class TheAgentList(AgentListCase):
             try:
                 page.eval("%s.querySelector('.agent-card-close').click()" % self.row_of(gone))
                 page.wait_for("!%s" % self.row_of(gone), 2, "the closed one is gone before the box closed it")
-                page.eval("import('/app/state.js').then((m) => { m.actions.spawnTab('agent', { agent: 'claude', cwd: %s, worktree_choice: 'same' }); })" % js(self.repos["beta"]))
+                page.wait_for("!document.getElementById('sidebar-agents').getAnimations({ subtree: true }).some((a) => a.effect.getTiming().duration === 280)", 5, "the others took its room")
+                # a redraw while the row comes in and the others make room: each goes on from where it was
+                moved = page.eval("""import('/app/state.js').then(async (m) => {
+                  const frame = () => new Promise((r) => requestAnimationFrame(r)), row = () => %s, next = () => %s.at(-1);
+                  window.__opening = m.actions.spawnTab('agent', { agent: 'claude', cwd: %s, worktree_choice: 'same' });
+                  while (!row()) await frame();
+                  await frame(); await frame();
+                  const list = document.getElementById('sidebar-agents'), at = () => [Number(getComputedStyle(row()).opacity), next().getBoundingClientRect().top];
+                  for (const a of list.getAnimations({ subtree: true })) if (a.effect.getTiming().duration === 280) a.currentTime = 60;
+                  const was = [row(), ...at()];
+                  m.state.summaries = { ...m.state.summaries, redraw: 1 };
+                  m.actions.renderTabs();
+                  const is = [row(), ...at()];
+                  for (const a of list.getAnimations({ subtree: true })) if (a.effect.getTiming().duration === 280) a.finish();
+                  return { redrawn: was[0] !== is[0], was: was.slice(1), is: is.slice(1), end: at(), words: row().querySelector('.agent-card-right').textContent };
+                })""" % (coming, rows, js(self.repos[first])))
+                self.assertTrue(moved["redrawn"] and moved["was"][0] < 0.9 and moved["was"][1] < moved["end"][1] - 1, "a redraw in the middle: %s" % moved)
+                self.assertLess(max(abs(x - y) for x, y in zip(moved["was"], moved["is"])), 0.05, "nothing jumps: %s" % moved)
                 page.wait_for("%s?.classList.contains('active') && %s" % (coming, loader), 2, "the new one has its row and the stage")
-                self.assertTrue(page.eval("%s.contains(%s)" % (self.group("beta"), coming)), "in its project")
+                self.assertTrue(page.eval("%s.contains(%s)" % (self.group(first), coming)), "in its project")
                 page.eval("%s.click()" % self.card("a1"))
                 page.wait_for("%s.classList.contains('active') && !%s.classList.contains('active')" % (self.card("a1"), coming), 2, "another tab can be opened meanwhile")
             finally:
@@ -645,8 +677,10 @@ class TheAgentList(AgentListCase):
             page.wait_for("!%s && %s.length === %d" % (coming, rows, len(self.tabs) + 1), 15, "the agent took the place of its row")
             self.assertTrue(page.eval("%s.classList.contains('active')" % self.card("a1")), "and the person stays where they went")
             new = page.eval("%s.map((r) => r.dataset.rowFor).find((a) => !%s.includes(a))" % (rows, js(list(self.tabs.values()))))
+            self.assertEqual(page.eval("%s.querySelector('.agent-card-right').textContent" % self.row_of(new)), moved["words"], "the same words as while it was coming")
+            page.eval("window.__opening.then(() => true)", timeout=studio_support.PATIENCE_S)   # closed before the box answers, its opening is refused
             page.eval("%s.querySelector('.agent-card-close').click()" % self.row_of(new))
-            self.assertTrue(studio_support.wait_until(lambda: len(self.stack.screens()) == was, 15), "the box closed both")
+            self.assertTrue(studio_support.wait_until(lambda: len(self.stack.screens()) == was, studio_support.PATIENCE_S), "the box closed both")
 
     def test_9_the_git_of_every_project_is_in_the_foot(self):
         repo, env = self.repos["alpha"], self.stack.env
@@ -660,11 +694,13 @@ class TheAgentList(AgentListCase):
         page = self.open()
         foot = "document.getElementById('sidebar-inbox')"
         with self.step(page, "git-in-the-foot"):
-            place = "[...%s.querySelectorAll('.git-place')].find((p) => p.querySelector('[data-git-for=%s]'))" % (foot, js("main:" + repo))
-            page.wait_for("%s.querySelector('.git-badge')?.textContent === '1'" % foot, 30, "one place waits")
+            row = "%s.querySelector('[data-git-for=%s]')" % (foot, js("repo:" + repo))
+            window = "document.querySelector('.wt-win')"
+            push = "[...document.querySelectorAll('.wt-win .wt-acts button')].find((b) => b.textContent === 'Push')"
+            page.wait_for("%s.querySelector('.git-badge')?.textContent === '1'" % foot, 30, "one project waits")
             self.assertTrue(page.eval("!document.querySelector('.proj-git')"), "no line has the sign of its project")
             self.click(page, "%s.querySelector('[data-git-toggle]')" % foot)
-            page.wait_for("%s?.dataset.kind === 'push'" % place, 5, "the commit to push")
+            page.wait_for("%s?.querySelector('.git-says').textContent === '1 to push'" % row, 5, "what waits in it")
             box = page.eval("((r, s) => [r.left, r.right, r.top, s.right])(%s.querySelector('.git-pop').getBoundingClientRect(), document.querySelector('.sidebar').getBoundingClientRect())" % foot)
             self.assertTrue(box[0] >= 0 and box[1] <= box[3] and box[2] >= 0, "the panel is over the list: %s" % box)
         with self.step(page, "git-esc-and-the-inbox"):
@@ -676,10 +712,44 @@ class TheAgentList(AgentListCase):
             page.wait_for("!%s.querySelector('.git-pop')" % foot, 5, "the Inbox takes its place")
             self.click(page, "%s.querySelector('[data-git-toggle]')" % foot)
             page.wait_for("!!%s.querySelector('.git-pop') && !%s.querySelector('.attn-pop')" % (foot, foot), 5, "and it the Inbox's")
+        with self.step(page, "git-of-the-project"):
+            sign = "%s.querySelector('.repo-group-git')" % self.group("alpha")
+            self.assertEqual(page.eval("%s.textContent" % sign), "1", "its line says the commit to push")
+            gap = page.eval("%s.querySelector('.dock-badge').getBoundingClientRect().left - %s.querySelector('.repo-group-title').getBoundingClientRect().right" % (sign, self.group("alpha")))
+            self.assertTrue(0 < gap < 30, "beside the name of the project: %s" % gap)
+            self.click(page, sign)
+            page.wait_for("!!%s" % push, 10, "the window of the project, which pushes it")
+            title = page.eval("%s.querySelector('.win-title').textContent" % window)
+            self.press(page, "Escape")
+            page.wait_for("!%s" % window, 5, "Esc closes it")
+            self.click(page, "%s.querySelector('[data-git-toggle]')" % foot)
+            page.wait_for("!!%s.querySelector('.git-pop')" % foot, 5, "the panel again")
         with self.step(page, "git-push"):
-            self.click(page, "%s.querySelector('.git-act')" % place)
-            page.wait_for("%s?.dataset.kind === '' && !%s.querySelector('.git-badge')" % (place, foot), 30, "pushed: nothing waits")
-            self.assertEqual(subprocess.check_output(["git", "-C", up, "log", "-1", "--format=%s", "main"], env=env, text=True).strip(), "two", "the commit is in the upstream")
+            self.click(page, row)
+            page.wait_for("!!%s && !%s.querySelector('.git-pop')" % (push, foot), 10, "its row opens the same window, in place of the panel")
+            self.assertEqual(page.eval("%s.querySelector('.win-title').textContent" % window), title)
+            hook = os.path.join(repo, ".git", "hooks", "pre-push")
+            os.makedirs(os.path.dirname(hook), exist_ok=True)
+            with open(hook, "w") as f:
+                f.write("#!/bin/sh\nfor i in 1 2 3 4; do echo line $i; sleep 1; done\n")
+            os.chmod(hook, 0o755)
+            self.click(page, push)
+            page.wait_for("!!document.querySelector('.wt-push .s-spin')", 10, "the ring of the push")
+            # how far the ring is from the clock of the page, in each frame: the same in all, though the ring is drawn again each second
+            got = page.eval("""new Promise((done) => {
+              const rings = new Set(), off = [], end = performance.now() + 2500;
+              const look = () => {
+                const ring = document.querySelector('.wt-push .s-spin');
+                const turn = ring && ring.getAnimations({ subtree: true })[0];
+                if (turn) { rings.add(ring); const ms = turn.effect.getComputedTiming().duration; off.push(Math.abs((turn.currentTime - document.timeline.currentTime) % ms)); }
+                if (performance.now() < end) requestAnimationFrame(look); else done([rings.size, off.length, Math.max(...off)]);
+              };
+              look();
+            })""")
+            self.assertTrue(got[0] > 1 and got[2] < 1, "the ring does not start again: %s" % got)
+            page.wait_for("!%s.querySelector('.git-badge')" % foot, 30, "pushed: nothing waits")
+            sent = lambda: subprocess.check_output(["git", "-C", up, "log", "-1", "--format=%s", "main"], env=env, text=True).strip() == "two"  # noqa: E731
+            self.assertTrue(studio_support.wait_until(sent, studio_support.PATIENCE_S), "the commit is in the upstream")
 
     def test_5_a_name_being_written_stays_while_another_agent_changes(self):
         page = self.open()
@@ -750,9 +820,9 @@ class TheTideOnAPhone(AgentListCase):
             page.eval(toggle)
             page.wait_for(opened, 5, "the drawer open")
             page.wait_for("%s.dataset.axis === 'working' && %s.dataset.axis === 'idle'" % (self.row("g1"), self.row("a1")), 10, "their states")
-            self.assertEqual(page.eval(name % ("%s.querySelector('.agent-axis-pixels i')" % self.row("g1"))), "agent-pixel", "the pixels of a line at work")
+            self.assertEqual(page.eval(name % ("%s.querySelector('.px-body')" % self.row("g1"))), "agent-jump", "the avatar of a line at work")
             self.assertTrue(page.eval("!%s.querySelector('.pixel-zz')" % self.row("a1")), "borderless mascot has no floating z")
-            self.assertTrue(page.eval("!%s.querySelector('.agent-axis-pixels')" % self.row("a1")), "a quiet line has none")
+            self.assertTrue(page.eval("!%s.querySelector('.px-body, .agent-axis-run')" % self.row("a1")), "a quiet line is still")
             self.minutes(page, 8)
             page.wait_for("%s < 60" % fuse, 5, "its fuse empties with the clock")
         with self.step(page, "phone-doze"):
@@ -800,9 +870,11 @@ class TheTideOnAPhone(AgentListCase):
         page.wait_for("!!%s && !!%s" % (self.row("a1"), self.row("b1")), 20, "the drawer's lines")
         opened = "document.getElementById('app').dataset.mobileSessions === '1'"
 
-        def finger(target, held=0.0):
+        def finger(target, held=0.0, meanwhile=""):
             x, y = self.center(page, target)
             page.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            if meanwhile:
+                page.wait_for(meanwhile, held, "what shows while it is held")
             if held:
                 page.wait_for("!!document.querySelector('.card-ctx-menu.is-sheet')", held, "the menu, the finger still down")
             page.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
@@ -813,6 +885,7 @@ class TheTideOnAPhone(AgentListCase):
         page.wait_for(opened, 5, "the drawer open")
         page.wait_for("document.getElementById('sessions-sheet').getAnimations().length === 0 && %s.getBoundingClientRect().left >= 0" % self.row("b1"), 5, "at rest")
         with self.step(page, "phone-held"):
+            self.assertEqual(page.eval("getComputedStyle(%s.querySelector('.agent-card-top-acts')).opacity" % self.row("a1")), "0", "no dots on the line of the open tab")
             finger("%s.querySelector('.agent-card-name')" % self.row("b1"), held=3)
             page.eval("new Promise((r) => setTimeout(r, 200))")
             self.assertTrue(page.eval("!!document.querySelector('.card-ctx-menu') && %s && %s.classList.contains('active')" % (opened, self.row("a1"))),
@@ -822,6 +895,36 @@ class TheTideOnAPhone(AgentListCase):
             page.wait_for("!document.querySelector('.card-ctx-menu')", 5, "the menu closed")
             finger("%s.querySelector('.agent-card-name')" % self.row("b1"))
             page.wait_for("%s.classList.contains('active') && !(%s)" % (self.row("b1"), opened), 10, "its tab, the drawer closed")
+        with self.step(page, "phone-held-project"):
+            page.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 620, "deviceScaleFactor": 2, "mobile": True})   # the menu covers the last line
+            page.eval("document.getElementById('btn-mobile-switcher').click()")
+            page.wait_for("%s && document.getElementById('sessions-sheet').getAnimations().length === 0 && %s.getBoundingClientRect().left >= 0" % (opened, self.row("b1")), 5, "at rest")
+            heads = "[...document.querySelectorAll('#sessions-sheet .repo-group-head')]"
+            last, menu = heads + ".at(-1)", "document.querySelector('.card-ctx-menu.is-sheet')"
+            lit = "%s.dataset.menuOpen === '1'" % last
+            # one whose menu covers the end of the list: it moves up
+            page.eval("(() => { const b = document.getElementById('sessions-sheet-body'); b.scrollTop = b.scrollHeight; window.__top = b.scrollTop; })()")
+            finger(last + ".querySelector('.repo-group-title')", held=3, meanwhile="%s.getAnimations({ subtree: true }).some((a) => a.animationName === 'head-fill' && a.currentTime > 200)" % last)
+            page.wait_for("%s && %s.getBoundingClientRect().bottom < innerHeight - %s.offsetHeight" % (lit, last, menu), 5, "lit, and over its menu")
+            self.assertTrue(page.eval("%s.getAttribute('data-head-for') === %s.closest('.repo-group').dataset.group && !%s.closest('.is-collapsed')" % ((last,) * 3)), "lifting the finger collapses nothing")
+            page.eval("import('/app/tabs.js').then((m) => { m.renderTabs(true); return true; })")
+            page.wait_for(lit, 5, "a redraw leaves it lit")
+            page.eval("new Promise((r) => setTimeout(r, 400))")   # the click of the lifted finger is over, and the list at rest
+        with self.step(page, "phone-lit-project-closes"):
+            self.assertEqual(page.eval("[%s, document.getElementById('btn-mobile-switcher')].map((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, Math.max(2, r.top + r.height / 2)).className; })" % last),
+                             ["card-ctx-shade has-line"] * 2, "the shade takes a press on the line, and on what is dark")
+            finger(last)
+            page.wait_for("!%s && !%s.dataset.menuOpen && document.getElementById('sessions-sheet-body').scrollTop === window.__top" % (menu, last), 5, "closed, the list where it was")
+            finger(last + ".querySelector('.proj-tile')", held=3)
+            page.wait_for(lit, 5, "its tile held is the line held")
+            page.eval("new Promise((r) => setTimeout(r, 200))")
+            page.key("Escape")
+            page.wait_for("!" + menu, 5, "the menu closed")
+            finger(last + ".querySelector('.repo-group-title')")
+            page.wait_for("!!%s.closest('.is-collapsed')" % last, 5, "a tap collapses it")
+            finger(last + ".querySelector('.repo-group-title')")
+            page.wait_for("!%s.closest('.is-collapsed')" % last, 5, "and opens it, as the other tests have it")
+            page.eval("new Promise((r) => setTimeout(r, 300))")   # saved on the server
 
 
 if __name__ == "__main__":

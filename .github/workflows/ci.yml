@@ -3,8 +3,8 @@
 # The jobs: linux (the fast tests, shellcheck, and the `swarmbox` script under dash and busybox), macos (the `swarmbox` script
 # and installer tests under macOS's /bin/sh, bash 3.2 in POSIX mode, plus probes of /bin/bash, podman and sort -V that print
 # only), smoke (the image build and the full image smoke test, tests/slow/smoke_image.py with SWARMBOX_SMOKE_FULL=1: it needs
-# the nested Podman that the development box cannot give), and on the weekly schedule or by hand browser (the slow tests with
-# Chromium) and real-addons (every addon installed for real). release.yml's
+# the nested Podman that the development box cannot give), browser (the slow tests with Chromium, in the image), and on the weekly
+# schedule or by hand real-addons (every addon installed for real). release.yml's
 # test gate is the run of this file on the same commit.
 # It uses no secrets, publishes nothing and binds no ports on the runner outside 127.0.0.1.
 name: ci
@@ -173,26 +173,38 @@ jobs:
       - name: The shell-level tests under /bin/sh with a fake podman (the list is tests/support/macos.list)
         run: sh tests/run.sh macos --github
 
-  # The slow tests (tests/slow) that need chromium and a container: the part that the linux job cannot run goes here, on the weekly schedule
-  # (and by hand), in a Debian container so that "chromium" is a real binary (on Ubuntu it is a snap stub). dev/test-slow.sh runs the same
-  # files in Podman, in the image of dev/test-image/Containerfile.
+  # The slow tests (tests/slow) with Chromium and a real herdr-core, on every push: nobody runs them to merge (AGENTS.md). They run in the
+  # image of the product, which has all they need (herdr-core, Chromium, Node, what the pages use that is not ours), over a copy of the
+  # checkout. A test that misses a program skips and the run is green, so a browser file that ran no test fails the job.
   browser:
-    name: browser tests (scheduled)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: browser tests (in the image)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    container:
-      image: debian:trixie
+    env:
+      SWARMBOX_IMAGE_TAG: swarmbox-test-img-ci-browser
     steps:
-      - name: Install browser test tools
-        # before the checkout box/ does not exist yet: the job's default folder would fail the step ("chdir to cwd ... box")
-        working-directory: .
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git python3 chromium procps jq nodejs dash busybox-static openssh-client
       - uses: actions/checkout@v4
-      - name: Slow tests (tests/run.sh slow, SWARMBOX_TEST_REAL=1 lets the browser and real-process files run, and only a container sets it)
-        run: SWARMBOX_TEST_REAL=1 sh tests/run.sh slow --github
+      - name: Build the image (not pushed)
+        run: podman build --build-context web=../web --build-arg SWARMBOX_COMMIT="$GITHUB_SHA" -t "$SWARMBOX_IMAGE_TAG" .
+      - name: Slow tests in the image (SWARMBOX_TEST_REAL=1 lets the browser and real-process files run, and only a container sets it)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/shots"
+          podman run --rm --network none --userns=keep-id:uid=1000,gid=1000 --entrypoint bash -v "$PWD/..:/src:ro" \
+            -v "$RUNNER_TEMP/shots:/shots" -e SWARMBOX_TEST_FAILED_SHOTS=/shots -e SWARMBOX_TEST_REAL=1 -e PYTHONDONTWRITEBYTECODE=1 "$SWARMBOX_IMAGE_TAG" \
+            -c 'cp -r /src /tmp/repo && cd /tmp/repo/box && exec sh tests/run.sh slow --github' 2>&1 | tee slow.out
+          if grep -E '^ran nothing: test_([a-z_]*browser[a-z_]*|studio_[a-z_]*)\.py' slow.out; then echo "a browser file ran no test"; exit 1; fi
+      - name: Keep the pictures of what failed
+        if: failure()
+        uses: actions/upload-artifact@v4.6.0
+        with:
+          name: browser-failures
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+      - name: Remove the image
+        if: always()
+        run: podman rmi "$SWARMBOX_IMAGE_TAG" || true
 
   # The real-installer tests: every addon of container/addons is installed for real in a throwaway container
   # ("no side effects", "survives a reset"). They download several hundred MB, so they run on the weekly schedule and by hand,

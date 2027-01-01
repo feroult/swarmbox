@@ -110,12 +110,15 @@
   --amber: #fbbf24;
   --red: #ff6b78;
   --peach: #f6a77a;
+  --blue: #4aa3df;
   --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   --mono: "JetBrains Mono", "SwarmBox Symbols", "PureNerdFont", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 * { box-sizing: border-box; }
 
+/* a phone on its side: Safari makes the text of wide blocks larger by itself, and may keep it so once upright again. The sizes are ours */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body {
   margin: 0;
   padding: 0;
@@ -525,34 +528,21 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   padding: 2px 0 4px;
 }
 
-/* A project of the list: its agents, and a gap before the next one (each row has the project's tile). Collapsed: one line */
+/* A project of the list: its line, its agents under it, and a gap before the next one. Collapsed: its line */
 .repo-group { display: flex; flex-direction: column; gap: 2px; }
 .repo-group + .repo-group { margin-top: 12px; }
 .repo-group.is-collapsed + .repo-group.is-collapsed { margin-top: 0; }
-/* as a folder: the line of the project over its agents, whose names begin under its name, along a thin line in its color */
-.is-folder:not(.is-collapsed) > .repo-group-head { color: var(--text); }
-.is-folder > .repo-group-cards::before {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  top: 2px;
-  bottom: 2px;
-  left: calc(10px + 11px * var(--ui, 1));
-  width: 1px;
-  background: color-mix(in srgb, var(--rg-accent, var(--accent)) 45%, transparent);
-  pointer-events: none;
-}
-.is-folder > .repo-group-cards > .agent-card { padding-left: calc(19px + 22px * var(--ui, 1)); }
-.is-folder > .repo-group-cards > .agent-card > .stuck-note { margin-left: 0; }
-.is-folder > .repo-dock { padding-left: calc(19px + 22px * var(--ui, 1)); }
+/* its agents go in by a little: the column of their avatars, and no line, ties them to it */
+.repo-group > .repo-group-cards > .agent-card { padding-left: 16px; }
+.repo-group > .repo-dock { padding-left: 12px; }
 .repo-group-head {
   display: flex;
   align-items: center;
   gap: 9px;
-  height: round(calc(36px * var(--ui, 1)), 2px);
+  height: round(calc(32px * var(--ui, 1)), 2px);
   padding: 0 10px;
   border-radius: 9px;
-  color: var(--text-muted);
+  color: var(--text-dim); /* quieter than the names of its agents */
   cursor: pointer;
   touch-action: pan-y;
   -webkit-user-select: none;
@@ -560,13 +550,12 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   transition: background var(--dur) ease;
 }
 @media (hover: hover) {
-  .repo-group-head:hover { background: var(--surface-hover); }
+  .repo-group-head:hover { background: var(--surface-hover); color: var(--text); }
 }
 .repo-group-title {
-  flex: 1;
   min-width: 0;
   font-family: var(--sans);
-  font-size: calc(13px * var(--ui, 1));
+  font-size: calc(12.5px * var(--ui, 1));
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -585,8 +574,8 @@ button.brand:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring);
   border-radius: 5px;
   display: grid;
   place-items: center;
-  background: var(--pc, var(--accent));
-  color: #fff;
+  background: color-mix(in srgb, var(--pc, var(--accent)) 24%, transparent);
+  color: color-mix(in srgb, var(--pc, var(--accent)) 60%, var(--text));
   font-family: var(--sans);
   font-size: calc(7.5px * var(--ui, 1));
   font-weight: 600;
@@ -635,8 +624,6 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 }
 .state-group-head span { flex: 1; }
 .state-group-head small { font-size: inherit; color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.state-group-head svg { transition: transform var(--dur-slow) var(--ease); }
-.state-group.is-collapsed .state-group-head svg { transform: rotate(-90deg); }
 .state-group-head:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring); }
 @media (hover: hover) { .state-group-head:hover { color: var(--text); } }
 
@@ -672,12 +659,13 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   white-space: nowrap;
 }
 
-/* An agent: one line, its project's tile, its name, its state at the end and its agent, small. The line and every drawing on it have an even
+/* An agent: one line, its avatar, its name and its state at the end. The line and every drawing on it have an even
    height at every size of the interface: an odd one among them would be half a pixel off the middle */
 .agent-card {
   --line: round(calc(36px * var(--ui, 1)), 2px);
   --face: round(calc(16px * var(--ui, 1)), 2px); /* the avatars are drawn on 16 by 16 */
   --where: round(calc(14px * var(--ui, 1)), 2px);
+  --name-at: calc(var(--face, 16px) + 9px);
   appearance: none;
   width: 100%;
   display: flex;
@@ -696,10 +684,42 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   position: relative;
   transition: background var(--dur) ease;
 }
+/* By state, the tile of its project comes right after the name and its signs */
+.state-group-cards > .agent-card > .agent-card-where { flex-grow: 0; }
+.state-group-cards > .agent-card > .agent-card-where:not([data-where]) { display: none; }
+.state-group-cards > .agent-card > button.proj-tile::after { inset: -10px -4px; }
+/* one that waits for the user has a second line, under its name: what it asks, why it failed, or how its answer begins */
+.agent-card[data-says] { align-content: flex-start; padding-top: calc((var(--line, 36px) - max(20px, var(--face, 16px))) / 2); }
+.agent-card-says {
+  flex: 1 0 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0 0 8px var(--name-at, 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--sans);
+  font-size: calc(12px * var(--ui, 1));
+  line-height: round(calc(16px * var(--ui, 1)), 2px);
+  color: var(--text-muted);
+}
+.agent-card-says[data-tone="blocked"] { color: var(--warn); }
+.agent-card-says[data-tone="error"] { color: var(--error); }
+/* a stuck one has its badge on that line, out of the way of the buttons: they come with the pointer, as on any other */
+.agent-card[data-says][data-axis="stuck"] .agent-card-name { color: var(--text); font-weight: 500; }
+@media (hover: hover) {
+  .agent-card[data-says][data-axis="stuck"]:not(.ms-row, :hover, [data-hover], :focus-within, [data-menu-open="1"], .is-close-armed) { padding-right: 12px; }
+  .agent-card[data-says][data-axis="stuck"]:not(.ms-row, :hover, [data-hover], :focus-within, [data-menu-open="1"], .is-close-armed) .agent-card-top-acts { opacity: 0; pointer-events: none; }
+}
+.agent-card-says > .stuck-badge { max-width: 100%; min-height: 0; height: auto; margin-left: -4px; font-size: inherit; line-height: inherit; }
+/* a quiet one steps back until it is looked at */
+.state-group[data-section="quiet"] .agent-card:not(.active, :hover, [data-hover], :focus-within) :is(.proj-tile, .pixel-stage) { opacity: 0.6; }
+.state-group[data-section="quiet"] .agent-card:not(.active, :hover, [data-hover], :focus-within) .agent-card-name { opacity: 0.75; }
 @media (hover: hover) {
   .agent-card:is(:hover, [data-hover]) {
     background: var(--surface-hover);
   }
+  .agent-card:is(:hover, [data-hover]) .agent-card-name { color: var(--text); }
 }
 .agent-card.active {
   background: var(--surface-active, var(--surface-hover));
@@ -725,28 +745,31 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 /* `zoom: 1`: the size above has --ui in it already. An agent is drawn from the third row of its 16 to the last, so it goes up by one */
 .agent-card .pixel-stage svg { width: var(--face, 16px); height: var(--face, 16px); zoom: 1; }
 .agent-card:not(.is-shell) .pixel-stage svg { position: relative; top: round(calc(var(--face, 16px) / -16), 1px); }
-/* Where it works, in a column before the avatar: a folder for the main one of its repository, a branch for a worktree */
+/* In the main folder of its repository: a folder after the name. Its box goes on to the state, with the sign or without */
 .agent-card-where {
   display: grid;
-  place-items: center;
-  flex: 0 0 var(--where, 14px);
+  place-items: center start;
+  flex: 1 0 var(--where, 14px);
   height: 20px;
   margin: 0 -2px;
-  color: var(--text-muted);
+  color: var(--text-dim);
 }
-.agent-card-where[data-where="worktree"] { color: var(--accent); }
+/* in a worktree, what changed in it is in this place */
+.agent-card-where:not([data-where]):has(+ .work-chip:not([data-hover])) { display: none; }
+.agent-card-where:has(+ .work-chip) { flex-grow: 0; }
 .agent-card .agent-card-where svg { display: block; width: var(--where, 14px); height: var(--where, 14px); zoom: 1; }
 .agent-card-name {
-  flex: 1 1 0;
+  flex: 1000 1 0; /* as wide as its words and no more; from 0, so a long one is cut and wraps nothing */
+  max-width: max-content;
   min-width: 0;
   display: flex;
   align-items: center;
   height: 20px;
   font-family: var(--sans);
-  font-size: calc(13.5px * var(--ui, 1));
-  font-weight: 500;
+  font-size: calc(13px * var(--ui, 1));
+  font-weight: 400;
   line-height: 20px;
-  color: var(--text);
+  color: var(--text-muted);
 }
 .agent-card-name-text {
   flex: 1;
@@ -758,7 +781,21 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   text-box: trim-both cap alphabetic;
   padding-block: 5px;
 }
+/* an agent being opened whose name is not known yet: a quiet bar where it will be */
+.is-unnamed { position: relative; min-width: 5em; color: transparent !important; }
+.is-unnamed::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 5em;
+  height: 0.55em;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-muted) 24%, transparent);
+}
 .agent-card-name.is-editing {
+  max-width: none;
   overflow: visible;
 }
 
@@ -770,6 +807,7 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   gap: 5px;
   height: 20px;
   flex-shrink: 0;
+  margin-left: auto;
   position: relative;
 }
 .agent-axis-a {
@@ -783,7 +821,7 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   white-space: nowrap;
   transition: opacity var(--dur) ease;
 }
-.agent-axis-ago,
+.agent-axis-a:empty { display: none; }
 .agent-axis-label,
 .agent-elapsed,
 .agent-elapsed-pct {
@@ -793,31 +831,42 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 .agent-axis-label { font-weight: 500; }
 .agent-axis-label.is-warn { color: var(--warn); }
 .agent-axis-label.is-err { color: var(--error); }
-.agent-axis-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  flex-shrink: 0;
+/* an answer not read yet. A dot says only this: what needs the user is a word */
+.agent-axis-new { flex: none; width: 7px; height: 7px; margin: 0 3px; border-radius: 50%; background: var(--ok); }
+/* at work: the time and, after it, a light with a tail that goes round a faint ring */
+.agent-card[data-axis="working"] .agent-axis-a { gap: 7px; color: var(--blue); }
+.agent-axis-run {
+  --track: color-mix(in srgb, currentColor 14%, transparent);
+  --hole: radial-gradient(closest-side, transparent calc(100% - 2.2px), #000 calc(100% - 1.6px));
+  flex: none;
+  width: round(calc(13px * var(--ui, 1)), 1px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(var(--track) 0 35%, currentColor 97%, var(--track));
+  -webkit-mask: var(--hole);
+  mask: var(--hole);
+  animation: sb-spin 2.4s linear infinite;
 }
-.agent-axis-dot.is-warn {
-  margin: 0 2px;
-  background: var(--warn);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 16%, transparent);
+/* the turn is over and a command still runs: a prompt in the same ring, larger, gray and slower. Its middle is under the one of the others */
+.agent-axis-shell { position: relative; flex: none; display: grid; place-items: center; width: round(calc(22px * var(--ui, 1)), 2px); aspect-ratio: 1; margin-right: calc(-4px * var(--ui, 1)); }
+.agent-axis-shell svg { width: 50%; height: 50%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.agent-axis-a .agent-axis-shell .agent-axis-run { position: absolute; inset: 0; width: 100%; animation-duration: 4s; }
+.agent-axis-many { text-box: trim-both cap alphabetic; }
+/* what asks for a look has a brighter name, and who is at work, in the weight of the others */
+.agent-card[data-axis="working"] .agent-card-name { color: var(--text); }
+.agent-card:is([data-unseen], [data-axis="blocked"], [data-axis="error"]) .agent-card-name { color: var(--text); font-weight: 500; }
+/* at work: whoever sits at the desk crouches, jumps and lands, then rests */
+.agent-card .pixel-stage svg { overflow: visible; }
+.px-body { transform-box: view-box; transform-origin: 8px 12px; animation: agent-jump 1.5s cubic-bezier(.3, 0, .4, 1) infinite; }
+@keyframes agent-jump {
+  0%, 50%, 100% { transform: none; }
+  8% { transform: scale(1.08, 0.84); }
+  24% { transform: translateY(-3px) scale(0.96, 1.05); }
+  40% { transform: scale(1.08, 0.86); }
 }
-.agent-axis-dot.is-err { background: var(--error); }
-/* finished: a check, on a disc until its answer is read. The moon of the tide takes its place */
-.agent-axis-done { flex: none; display: grid; border-radius: 50%; color: var(--ok); }
-.agent-axis-done svg { display: block; width: round(calc(14px * var(--ui, 1)), 2px); height: round(calc(14px * var(--ui, 1)), 2px); zoom: 1; }
-.agent-axis-done.is-new { background: var(--ok); color: var(--surface); }
-.agent-axis-done.is-new + .agent-axis-ago { color: var(--ok); font-weight: 600; }
-.tide-moon[data-near]:not([hidden]) ~ .agent-axis-done { display: none; }
-/* at work: four pixels, as the avatars are drawn, that light up in turn */
-.agent-axis-pixels { --px: round(calc(4px * var(--ui, 1)), 1px); display: grid; grid-template-columns: var(--px, 4px) var(--px, 4px); gap: 2px; margin-right: 1px; }
-.agent-axis-pixels i { width: var(--px, 4px); height: var(--px, 4px); background: var(--accent); animation: agent-pixel 1.4s linear infinite; }
-@keyframes agent-pixel { 0%, 100% { opacity: 1; } 35%, 80% { opacity: 0.2; } }
 @keyframes sb-spin { to { transform: rotate(360deg); } }
 
-/* The buttons ⋯ and ✕, in the place of the state and the agent on hover or focus: they are always laid out, so nothing moves */
+/* The buttons ⋯ and ✕, in the place of the state on hover or focus: they are always laid out, so nothing else moves */
 .agent-card-top-acts {
   position: absolute;
   right: 7px;
@@ -832,15 +881,11 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 /* what a click must still reach (the badge of a stuck agent, the wake of a parked one) stays: the buttons have a place of their own */
 .agent-card:is([data-axis="stuck"], .is-parked) { padding-right: 56px; }
 .agent-card:is([data-axis="stuck"], .is-parked) .agent-card-top-acts { right: 6px; }
-.agent-card[data-axis="stuck"] > .pixel-stage { position: absolute; right: 10px; top: calc(var(--line, 36px) / 2); transform: translateY(-50%); }
-.agent-card:is(:focus-within, [data-menu-open="1"], .is-close-armed) .agent-card-top-acts { opacity: 1; pointer-events: auto; }
+.agent-card:is([data-axis="stuck"], :focus-within, [data-menu-open="1"], .is-close-armed) .agent-card-top-acts { opacity: 1; pointer-events: auto; }
 .agent-card:is(:focus-within, [data-menu-open="1"], .is-close-armed) :is(.is-hide-hover, .agent-card-wait) { opacity: 0; }
-.agent-card:not(.is-parked):is(:focus-within, [data-menu-open="1"], .is-close-armed) > .pixel-stage,
-.agent-card:not(.ms-row, [data-axis="stuck"]):is(:focus-within, [data-menu-open="1"], .is-close-armed) > .agent-card-where { opacity: 0; }
 @media (hover: hover) {
   .agent-card:is(:hover, [data-hover]) .agent-card-top-acts { opacity: 1; pointer-events: auto; }
   .agent-card:is(:hover, [data-hover]) :is(.is-hide-hover, .agent-card-wait) { opacity: 0; }
-  .agent-card:not(.is-parked):is(:hover, [data-hover]) > .pixel-stage { opacity: 0; }
 }
 .agent-card-more,
 .agent-card-close {
@@ -938,7 +983,7 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
   line-height: 1.4;
   white-space: normal;
 }
-.agent-card > .stuck-note { flex: 1 0 100%; margin: 0 -48px 8px 32px; }
+.agent-card > .stuck-note { flex: 1 0 100%; margin: 0 -48px 8px var(--name-at, 24px); }
 .stuck-desc {
   position: absolute;
   width: 1px;
@@ -1042,13 +1087,17 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 .top-tab:focus-within .top-tab-close { opacity: 0.9; }
 .top-tab.is-close-armed .top-tab-close.is-armed { height: 18px; opacity: 1; }
 
+/* the state leaves its room to the buttons */
+.agent-card:not(.ms-row, .is-parked, [data-axis="stuck"]):is(:focus-within, [data-menu-open="1"]) { padding-right: 60px; }
+.agent-card:not(.ms-row, .is-parked, [data-axis="stuck"]):is(:focus-within, [data-menu-open="1"], .is-close-armed) > .agent-card-right { display: none; }
 @media (hover: hover) {
-  /* the state, the sign and the avatar leave their room to the buttons */
   .agent-card:not(.ms-row, .is-parked, [data-axis="stuck"]):is(:hover, [data-hover]) { padding-right: 60px; }
-  .agent-card:not(.ms-row, .is-parked, [data-axis="stuck"]):is(:hover, [data-hover]) > :is(.agent-card-right, .agent-card-where, .pixel-stage) { display: none; }
-  .agent-card.is-close-armed:not(.ms-row, .is-parked, [data-axis="stuck"]):is(:hover, [data-hover]) { padding-right: 92px; } /* its ✕ is a word */
+  .agent-card:not(.ms-row, .is-parked, [data-axis="stuck"]):is(:hover, [data-hover]) > .agent-card-right { display: none; }
 }
-/* The work that waits in its worktree, before the state: grey, only a conflict has a color */
+.agent-card.is-close-armed.is-close-armed:not(.ms-row, .is-parked, [data-axis="stuck"]) { padding-right: 92px; } /* its ✕ is a word */
+/* a sign is a letter in the color of its words: Windows draws ⚠ as a yellow picture */
+:is(.work-chip, .git-says, .top-tab-work) { font-variant-emoji: text; }
+/* How much changed in its worktree, after its name: gray, only a conflict has a color. Any other word of it comes with the pointer */
 .agent-card > .work-chip:not([data-work="conflict"]) { color: var(--text-dim); }
 .agent-card > .work-chip[data-hover] { display: none; }
 @media (hover: hover) { .agent-card:is(:hover, [data-hover]):not([data-axis="stuck"]) > .work-chip[data-hover] { display: inline-flex; } }
@@ -3265,30 +3314,56 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     user-select: none;
     -webkit-touch-callout: none;
   }
-  .sessions-sheet .repo-group-head { height: 44px; }
+  .sessions-sheet .repo-group-head { height: 44px; position: relative; isolation: isolate; }
+  /* the line of a project held: its color fills it until its menu opens (HOLD_MENU_MS: 450), after a moment, so a tap shows little of it. Then it keeps the color */
+  .sessions-sheet .repo-group-head.is-held { background: color-mix(in srgb, var(--rg-accent, var(--accent)) 8%, transparent); }
+  .sessions-sheet .repo-group-head.is-held::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: color-mix(in srgb, var(--rg-accent, var(--accent)) 30%, transparent);
+    animation: head-fill 380ms 70ms linear both;
+  }
+  @keyframes head-fill { from { clip-path: inset(0 100% 0 0 round 9px); } to { clip-path: inset(0 0 0 0 round 9px); } }
+  .sessions-sheet .repo-group-head:is([data-menu-open="1"], :has(> [data-menu-open="1"])) {
+    background: color-mix(in srgb, var(--rg-accent, var(--accent)) 24%, transparent);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--rg-accent, var(--accent)) 60%, transparent);
+    color: var(--text);
+  }
+  .sessions-sheet .repo-group-head > .proj-tile[data-menu-open="1"] { outline: none; }
   .ms-row.is-held { background: var(--surface-hover); }
-  .ms-row .agent-card-name, .sessions-sheet .repo-group-title { font-size: calc(15px * var(--ui, 1)); }
+  .ms-row .agent-card-name { font-size: calc(14.5px * var(--ui, 1)); }
+  .sessions-sheet .repo-group-title { font-size: calc(13.5px * var(--ui, 1)); }
   .ms-row .agent-axis-a, .ms-row .agent-card-wait, .ms-row > .work-chip { font-size: calc(13px * var(--ui, 1)); }
+  .ms-row .agent-axis-run { width: round(calc(15px * var(--ui, 1)), 1px); }
+  .ms-row .agent-axis-shell { width: round(calc(24px * var(--ui, 1)), 2px); }
   .ms-row { --face: 20px; --where: 16px; }
+  .ms-row[data-says] { padding-top: 12px; }
   .sessions-sheet .proj-tile { width: 26px; height: 18px; border-radius: 6px; font-size: calc(9px * var(--ui, 1)); }
   .sessions-sheet button.proj-tile::after { inset: -13px -9px -13px -10px; }
-  .sessions-sheet .is-folder > .repo-group-cards::before { left: 23px; }
-  .sessions-sheet .is-folder > .repo-group-cards > .agent-card, .sessions-sheet .is-folder > .repo-dock { padding-left: 45px; }
-  .sessions-sheet .repo-group-fold { width: 28px; height: 44px; margin-right: -4px; }
-  /* the ⋯ of the open tab is where its avatar was; its state stays */
+  .sessions-sheet .repo-group > .repo-dock { padding-left: 16px; }
+  .sessions-sheet .repo-group-add { width: 44px; height: 44px; margin-right: -15px; }
+  .sessions-sheet .repo-group-git { width: 40px; height: 44px; margin-left: -12px; }
+  .sessions-sheet .repo-group-git .dock-badge { top: 8px; left: 21px; }
+  /* a line held opens its menu, so its ⋯ is not drawn: a screen reader has it, and the keyboard shows it. A parked one keeps its ✕ */
   .ms-row .agent-card-top-acts, .ms-row[data-axis="stuck"] .agent-card-top-acts { top: 22px; right: 5px; }
   .ms-row .ms-act-btn { width: 34px; height: 44px; font-size: calc(14px * var(--ui, 1)); touch-action: manipulation; }
   .ms-row .ms-act-btn .mb-ico { width: 16px; height: 16px; }
   .ms-row .ms-act-btn::after { content: none; }
-  .ms-row:is(.active, .is-parked) .agent-card-top-acts { opacity: 1; pointer-events: auto; }
-  .ms-row.active:not(.is-shell, [data-coming]) > .pixel-stage { opacity: 0; }
+  .ms-row.is-parked .agent-card-top-acts { opacity: 1; pointer-events: auto; }
+  .ms-row.agent-card:not(.is-parked) .agent-card-top-acts { opacity: 0; pointer-events: none; }
+  @media (hover: hover) { .ms-row.agent-card:not(.is-parked):is(:focus-visible, :has(:focus-visible)) .agent-card-top-acts { opacity: 1; pointer-events: auto; } }
   .ms-row.agent-card:is(:hover, [data-hover], :focus-within, [data-menu-open="1"]) :is(.is-hide-hover, .agent-card-wait) { opacity: 1; }
-  .ms-row:is([data-axis="stuck"], .is-parked, .is-shell.active) { padding-right: 40px; }
-  .ms-row[data-axis="stuck"] > .pixel-stage { top: 22px; }
+  .ms-row[data-axis="stuck"] { padding-right: 12px; }
+  .ms-row.is-parked { padding-right: 40px; }
+  @media (hover: hover) { .ms-row.agent-card:is(:focus-visible, :has(:focus-visible)) { padding-right: 40px; } }
   .ms-row.is-shell > .pixel-stage { margin: 0 2px 0 3px; }
   .ms-row .stuck-badge { position: relative; height: 24px; }
   .ms-row .stuck-badge::after { content: ""; position: absolute; inset: -10px -4px; }
-  .ms-row > .stuck-note { margin: 0 -32px 8px 36px; }
+  .ms-row .agent-card-says > .stuck-badge { height: auto; }
+  .ms-row[data-says] > .stuck-ask { margin: -8px 0 -8px auto; } /* taller than its line, which stays as the others */
+  .ms-row > .stuck-note { margin-right: 0; }
   .ms-place { max-width: 45vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--sans); font-size: calc(13px * var(--ui, 1)); color: var(--text-dim); }
   .sessions-sheet .state-group-head { height: 40px; font-size: calc(13.5px * var(--ui, 1)); }
   .sessions-sheet .repo-dock { min-height: 44px; padding: 0 4px; }
@@ -3306,6 +3381,8 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
 
   /* a menu from the bottom of the screen */
   .card-ctx-shade { position: fixed; inset: 0; z-index: 139; background: rgba(0, 0, 0, 0.5); animation: ctx-shade-in var(--dur-slow) ease; }
+  .card-ctx-shade.has-line { background: none; }
+  .card-ctx-dark { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); pointer-events: none; }
   .card-ctx-menu.is-sheet {
     left: 0;
     right: 0;
@@ -3352,8 +3429,9 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .sessions-drawer-foot .dock-btn svg { width: 19px; height: 19px; }
   .sessions-drawer-foot .dock-badge { top: 3px; }
   .sessions-drawer-foot .attn-row { min-height: 52px; }
-  .sessions-drawer-foot :is(.git-repo, .git-open) { height: 44px; font-size: calc(15px * var(--ui, 1)); }
-  .sessions-drawer-foot .git-act { height: 36px; padding: 0 12px; font-size: calc(13px * var(--ui, 1)); }
+  .sessions-drawer-foot .git-repo { min-height: 54px; font-size: calc(15px * var(--ui, 1)); }
+  .sessions-drawer-foot .git-repo.is-calm { min-height: 44px; }
+  .sessions-drawer-foot .git-says { font-size: calc(13px * var(--ui, 1)); }
   .sessions-drawer-foot .attn-read-all { width: 40px; height: 36px; }
   /* The actions of the session on screen (a press on its name in the bar) */
   .ms-actions .win-ico svg { width: 60%; height: 60%; image-rendering: pixelated; }
@@ -4276,6 +4354,7 @@ details.s-adv:not([open]) > summary.s-adv-summary::after { transform: rotate(-45
   --amber: var(--warn);
   --red: var(--error);
   --peach: #b44a00;
+  --blue: #1f78b4;
 }
 :root[data-color-scheme="light"] .agent-card.active,
 :root[data-color-scheme="light"] .ms-row.active {
@@ -5224,11 +5303,21 @@ ol.win-card { margin: 0; padding: 0; list-style: none; }
 .wt-name { appearance: none; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font-family: var(--sans); text-align: left; }
 button.wt-name { align-self: flex-start; border-radius: 5px; cursor: pointer; }
 button.wt-name:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
-@media (hover: hover) { button.wt-name:hover { text-decoration: underline; text-underline-offset: 3px; } }
-.win-row-desc.is-warn { color: var(--warn); }
-.win-row-desc.is-ok { color: var(--ok); }
+.win-row-desc > .is-warn { color: var(--warn); }
+.win-row-desc > .is-ok { color: var(--ok); }
+.win-row-desc > .is-bad { color: var(--error); }
+/* a project and an agent by their own drawing */
+.wt-win .win-ico:has(> .proj-tile) { border: 0; background: none; }
+.wt-win .win-ico > .proj-tile { width: 100%; height: 100%; border-radius: inherit; font-size: calc(13px * var(--ui, 1)); }
+.wt-face { display: grid; }
+.wt-face svg { width: 22px; height: 22px; image-rendering: pixelated; }
+.wt-back { appearance: none; flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-left: -6px; border: 0; border-radius: 8px; background: none; color: var(--text-muted); cursor: pointer; }
+.wt-back:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring); }
+.wt-opens { cursor: pointer; }
+.wt-go { flex: none; display: grid; margin-left: -4px; color: var(--text-dim); }
+@media (hover: hover) { .wt-opens:hover, .wt-back:hover { background: var(--surface-hover); } .wt-opens:hover .wt-go, .wt-back:hover { color: var(--text); } }
+@media (max-width: 860px) { .wt-opens { position: relative; } .wt-opens > .wt-go { position: absolute; top: 24px; right: 14px; } .wt-opens > .win-row-words { padding-right: 20px; } }
 .wt-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
-.wt-bar { padding: 12px 14px; }
 .wt-push-more > .wt-acts { width: 100%; }
 .wt-line { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: calc(38px * var(--ui, 1)); padding: 6px 14px; font-size: calc(13px * var(--ui, 1)); font-variant-numeric: tabular-nums; }
 .wt-line-main { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -6489,6 +6578,7 @@ button.wt-name:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring);
 .nag-agent.is-failed .nag-agent-inst { color: var(--error); }
 .nag-opt .is-warn { color: var(--warn); }
 
+@media (max-width: 860px) { .app #question-input { font-size: 16px; } }   /* no zoom on focus (iOS) */
 @media (max-width: 860px) {
   .nag-list { max-height: 58vh; }
   .nag[data-stage="where"] .win-foot { display: none; }   /* only keys */
@@ -7484,28 +7574,44 @@ body.page-one { display: grid; place-items: center; min-height: 100vh; min-heigh
 }
 
 /* ---- The user's agent list (box/docs/sidebar-order.md): order, folds, "For you" ---------------------------------------------------
-   One line for each agent, with its project's tile; a project collapses to one line; an agent drags by its line and a project by its
-   tile; what waits on the user is a plain list at the top (colour in its dot only). */
+   One line for each project and its agents under it; a project collapses to that line; an agent drags by its line and a project by its
+   own; what waits on the user is a plain list at the top (colour in its dot only). */
 #sidebar-agents { position: relative; }
 .repo-group-cards { position: relative; }
-.repo-group-fold {
+.repo-group-fold:focus-visible { outline: none; border-radius: var(--r-sm); box-shadow: 0 0 0 1.5px var(--ring); }
+/* its plus comes with the pointer or the keyboard */
+@media (hover: hover) {
+  .repo-group-head:not(:hover, :has(:focus-visible, [data-menu-open="1"])) .repo-group-add { opacity: 0; }
+}
+/* after its name, what its git waits for; at its end, a new agent, whose plus ends where the times of the agents do */
+.repo-group-ends { display: inline-flex; align-items: center; flex: none; margin-left: auto; }
+.repo-group-git, .repo-group-add {
   appearance: none;
-  flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: none;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--text-dim);
-  display: grid;
+  display: inline-grid;
   place-items: center;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
   cursor: pointer;
 }
-.repo-group.is-collapsed .repo-group-fold svg { transform: rotate(-90deg); }
-.repo-group-fold:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring); }
+.repo-group-add { width: 24px; margin-right: -7px; color: var(--text-muted); }
+.repo-group-git {
+  position: relative;
+  flex: none;
+  width: 24px;
+  margin-left: -5px; /* beside the name */
+  color: var(--text-muted);
+}
+.repo-group-git .dock-badge { top: -2px; left: 13px; min-width: 14px; height: 14px; line-height: 14px; font-size: calc(9px * var(--ui, 1)); background: var(--ok); color: var(--bg); }
+.repo-group-git[data-kind="merge"] .dock-badge { background: var(--accent); }
+.repo-group-git[data-kind="dirty"] .dock-badge { background: var(--text-muted); }
+.repo-group-git:is([data-kind="failed"], [data-kind="conflict"]) .dock-badge { background: var(--error); }
+:is(.repo-group-git, .repo-group-add):focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring); }
+.repo-group-git[data-menu-open="1"] { background: var(--surface-active, var(--surface-hover)); color: var(--text); }
 @media (hover: hover) {
-  .repo-group-fold:hover { background: var(--surface-active, var(--surface-hover)); color: var(--text); }
+  :is(.repo-group-git, .repo-group-add):hover { background: var(--surface-active, var(--surface-hover)); color: var(--text); }
 }
 .repo-group-count {
   display: inline-flex;
@@ -7516,11 +7622,10 @@ body.page-one { display: grid; place-items: center; min-height: 100vh; min-heigh
   font-family: var(--sans);
   font-size: var(--fs-sm);
   font-weight: 500;
-  color: var(--text-dim);
+  color: var(--warn);
   background: transparent;
 }
-.repo-group-count[data-needs] { color: var(--warn); }
-.repo-group-count[data-needs]::after { content: ''; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--warn); }
+.repo-group-count::after { content: ''; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--warn); }
 /* a card moves: whole card is the handle (mouse: press and move; touch: hold, then move) */
 .repo-group-cards > .agent-card { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .agent-card.is-dragging,
@@ -7535,7 +7640,8 @@ body.page-one { display: grid; place-items: center; min-height: 100vh; min-heigh
 body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 
 /* an agent that sleeps: dimmed, in its place */
-.agent-card.is-folded:not(.active, :hover, [data-hover], :focus-within) :is(.agent-card-name, .proj-tile, .pixel-stage) { opacity: 0.55; }
+.agent-card.is-folded:not(.active, :hover, [data-hover], :focus-within) :is(.proj-tile, .pixel-stage) { opacity: 0.55; }
+.agent-card.is-folded:not(.active, :hover, [data-hover], :focus-within) .agent-card-name { opacity: 0.7; }
 
 /* ===== The tide, the Inbox and T3 minimalist repo header & dock ========================================================================== */
 
@@ -7736,22 +7842,26 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .attn-row:hover .attn-go, .attn-row:focus-visible .attn-go { opacity: 1; transform: none; }
 .attn-l2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--sans); font-size: var(--fs-sm); color: var(--text-dim); }
 
-/* The git of every project (git-panel.js): each repository, its main folder and its worktrees, with what waits and the button for it */
+/* The git of every project (git-panel.js): a line for each, with what waits there; a press opens its window */
 .git-badge[data-kind="failed"] { background: var(--error); }
-.git-badge[data-kind="running"] { background: var(--accent); }
+/* a push or a check runs: the drawing of git grows and shrinks, on the button of the foot, the line of its project and its line in the panel */
+.git-runs { display: grid; }
+.git-runs svg { width: 13px; height: 13px; zoom: 1; }
+:is(.git-runs, .git-strip .dock-btn[data-running] > svg, .repo-group-git[data-kind="running"] > svg) { animation: sb-pulse var(--dur-pulse) ease-in-out infinite; }
 .git-strip .git-pop { max-height: min(70vh, 560px); overflow: hidden; }
 .git-head { flex: none; min-height: 32px; }
 .git-list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.git-repo, .git-open {
+.git-repo {
   appearance: none;
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  height: calc(32px * var(--ui, 1));
-  padding: 0 6px 0 8px;
+  min-height: calc(46px * var(--ui, 1));
+  padding: 6px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text);
   font-family: var(--sans);
@@ -7759,36 +7869,20 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   text-align: left;
   cursor: pointer;
 }
-.git-repo { flex: none; font-weight: 600; }
-.git-repo:not(:first-child) { margin-top: 4px; }
-.git-place { display: flex; flex: none; align-items: center; gap: 6px; padding-right: 4px; border-radius: 7px; }
-.git-open { flex: 1; padding-left: 20px; }
-.git-open svg { flex: none; width: 13px; height: 13px; color: var(--text-muted); zoom: 1; }
-.git-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.git-says { flex: none; font-size: calc(12px * var(--ui, 1)); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted); }
-.git-place.is-calm .git-open { color: var(--text-dim); }
-.git-place.is-calm .git-says { font-weight: 400; color: var(--text-dim); }
-.git-place[data-kind="push"] .git-says { color: var(--ok); }
-.git-place:is([data-kind="merge"], [data-kind="running"]) .git-says { color: var(--accent); }
-.git-place:is([data-kind="failed"], [data-kind="conflict"]) :is(.git-says, .git-act) { color: var(--error); }
-.git-act {
-  appearance: none;
-  flex: none;
-  height: calc(24px * var(--ui, 1));
-  padding: 0 9px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  font-family: var(--sans);
-  font-size: calc(12px * var(--ui, 1));
-  font-weight: 600;
-  cursor: pointer;
-}
-:is(.git-repo, .git-open, .git-act):focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--ring); }
+.git-words { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.git-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.git-says { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; font-size: calc(12px * var(--ui, 1)); font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.git-repo.is-bad .git-says { color: var(--error); }
+.git-go { flex: none; display: grid; color: var(--text-dim); }
+.git-go svg { width: 14px; height: 14px; }
+.git-repo.is-calm { min-height: calc(34px * var(--ui, 1)); color: var(--text-muted); }
+.git-repo.is-calm .git-words { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+.git-repo.is-calm .git-name { font-weight: 500; }
+.git-repo.is-calm .git-says { flex: none; color: var(--text-dim); }
+.git-repo:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--ring); }
 @media (hover: hover) {
-  :is(.git-repo, .git-place):hover { background: var(--surface-hover); }
-  .git-act:hover { background: var(--surface-active, var(--surface-hover)); }
+  .git-repo:hover { background: var(--surface-hover); }
+  .git-repo:hover .git-go { color: var(--text); }
 }
 
 @media (prefers-reduced-motion: reduce) {

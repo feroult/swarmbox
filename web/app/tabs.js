@@ -21,6 +21,7 @@ import {
   tabFolder,
   tabSummaryText,
   tabAgentKind,
+  pixelIconAtWork,
   pixelIconHtml,
   makeMiniPixelIcon,
   stateBadgeText,
@@ -75,7 +76,7 @@ import {
   projectLetters,
   PROJECT_ICON_NAMES,
 } from './sidebar-order.js';
-import { gitFootEl, gitPanelOpen, initGitPanel, placesOf, pushesSent, setGitPanel } from './git-panel.js';
+import { GIT_SVG, PULSE_MS, gitFootEl, headGitOf, gitPanelOpen, initGitPanel, placesOf, setGitPanel } from './git-panel.js';
 import {
   initSidebarLayout,
   isCollapsed,
@@ -283,6 +284,7 @@ function focusKey(el) {
   if (ds.attnToggle) return `attn|toggle|${ds.place}`;
   if (ds.attnFor) return `attn|${ds.attnFor}|${ds.place}`;
   if (ds.tileFor) return `tile|${ds.tileFor}|${ds.place}`;
+  if (ds.groupAdd) return `gadd|${ds.groupAdd}|${ds.place}`;
   // a group's own buttons share its chevron's key: when one goes with a redraw, the focus comes back to the chevron
   if (ds.groupFold || ds.groupFocus) return `gfold|${ds.groupFold || ds.groupFocus}|${ds.place}`;
   return '';
@@ -523,12 +525,12 @@ function moveCardEl(card, how) {
   const wrap = card.parentElement;
   const t = state.terminals.find((x) => x.address === card.dataset.rowFor);
   if (!t || !wrap || !wrap.dataset.group) return false; // (by state, the order is the state's)
-  return moveCard(t, how, cardKeysIn(wrap), wrap.dataset.group, card.dataset.cardName || '');
+  return moveCard(t, how, cardKeysIn(wrap), wrap.dataset.group);
 }
 
 function moveGroupEl(groupEl, how) {
   if (!groupEl || !groupEl.dataset.group) return false;
-  return moveGroup(groupEl.dataset.group, how, groupKeysShown(groupEl), groupEl.dataset.groupName || '');
+  return moveGroup(groupEl.dataset.group, how, groupKeysShown(groupEl));
 }
 
 // Alt+↑/↓ moves the card in focus, or the project on its tile or its collapsed line (with Shift: to the top / the bottom), → opens a collapsed one,
@@ -617,16 +619,19 @@ function projectNews(grp) {
   if (check && check.state === 'failed') return [{ words: tr('tabs.head_check_failed'), tone: 'failed', title: tr('tabs.check_failed_title', { branch }) }];
   const out = [];
   if (rs.ahead_origin > 0) out.push({ words: tr('tabs.head_ahead', { n: rs.ahead_origin }), tone: 'ahead', push: true, n: rs.ahead_origin, title: tr('tabs.ahead_title', { branch, n: rs.ahead_origin, upstream: rs.upstream || 'origin' }) });
-  if (rs.dirty) out.push({ words: tr('tabs.head_dirty', { n: rs.uncommitted_count || 1 }), tone: 'dirty', title: tr('tabs.dirty_title', { branch }) });
+  if (rs.dirty) out.push({ words: tr('tabs.head_dirty', { n: rs.uncommitted_count || 1 }), tone: 'dirty', n: rs.uncommitted_count || 0, title: tr('tabs.dirty_title', { branch }) });
   return out;
 }
 
-// waitingWork(cs) -> whether the work of a worktree waits for the user, so its line says it at rest: a conflict always, commits to merge and
+// waitingWork(cs) -> whether the work of a worktree waits for the user, for the signs of git: a conflict always, commits to merge and
 // files to commit only while its agent does not work (they change by the second then)
 function waitingWork(cs) {
   const key = cs.work && cs.work.key;
   return key === 'conflict' || ((key === 'unmerged' || key === 'dirty') && cs.agent !== 'working' && cs.agent !== 'starting');
 }
+
+// changedWork(cs) -> whether a worktree has something of its own: its line always says it then, at work too
+const changedWork = (cs) => Boolean(cs.work) && ['unmerged', 'dirty', 'conflict'].includes(cs.work.key);
 
 // gitPlaces(groups, parked) -> what the panel of git lists (git-panel.js): the projects of the list, then the ones with worktrees that wait and no agent open
 function gitPlaces(groups, parked) {
@@ -636,17 +641,15 @@ function gitPlaces(groups, parked) {
     if (mine.has(w)) continue;
     const key = `repo:${w.repo_root || w.repo_name}`;
     if (!others.has(key)) {
-      others.set(key, { key, name: w.repo_name || shortDisplayPath(w.repo_root || w.path), isGit: true, root: '', parkedOnly: true, accent: accentOf(key, REPO_GROUP_ACCENTS, state.layout),
-        letters: projectLetters(w.repo_name || ''), activeWorktrees: [], pendingWorktrees: [] });
+      others.set(key, { key, name: w.repo_name || shortDisplayPath(w.repo_root || w.path), isGit: true, root: w.repo_root || '', cwd: w.repo_root || '', accent: accentOf(key, REPO_GROUP_ACCENTS, state.layout),
+        letters: projectLetters(w.repo_name || ''), terms: [], activeWorktrees: [], pendingWorktrees: [] });
     }
     others.get(key).pendingWorktrees.push(w);
   }
-  const rs = (g) => (g.root && state.repoStatuses[g.root]) || {};
-  return placesOf([...groups.map((g) => ({ ...g, branch: rs(g).branch })), ...others.values()], {
+  return placesOf([...groups, ...others.values()], {
     news: projectNews,
     work: (t) => { const cs = cardStatus(t); return cs.work && { key: cs.work.key, n: cs.work.n, title: cs.workTitle, waits: waitingWork(cs) }; },
     busy: (g) => g.terms.some((t) => !g.activeWorktrees.includes(t) && ['working', 'starting'].includes(axisOf(t))),
-    sent: pushesSent(state.repoStatuses),
   });
 }
 
@@ -661,21 +664,20 @@ function fillTile(el, grp) {
   el.appendChild(mark);
 }
 
-initGitPanel({
-  tile: (grp) => {
-    const tile = document.createElement('span');
-    tile.className = 'proj-tile';
-    fillTile(tile, grp);
-    return tile;
-  },
-  render: () => renderTabs(true),
-  opening: () => setAttnOpen(false),
-});
+// The tile of a project as a drawing, for the panel of git and the window of the project (which a tab may open, with no project drawn)
+function tileFace(grp) {
+  const tile = document.createElement('span');
+  tile.className = 'proj-tile';
+  fillTile(tile, { ...grp, accent: grp.accent || accentOf(grp.key, REPO_GROUP_ACCENTS, state.layout), letters: grp.letters || projectLetters(grp.name) });
+  return tile;
+}
+actions.projectTile = tileFace;
+initGitPanel({ tile: tileFace, phase, opening: () => setAttnOpen(false) });
 
 // What a tile shows in place of its letters under the pointer: it opens a menu
 const MENU_SIGN = '<svg viewBox="0 0 14 14" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="2.8" cy="7" r="1.35"/><circle cx="7" cy="7" r="1.35"/><circle cx="11.2" cy="7" r="1.35"/></svg>';
 
-// The tile of a project, before the name of each of its agents and on its line while it is collapsed: its color and its two letters (or the
+// The tile of a project, on its line and, by state, after the name of each of its agents: its color and its two letters (or the
 // drawing the user gave it). A press opens the project's menu, a drag moves the project; the rest of the row is the agent's
 function projectTile(grp, tileFor) {
   const b = document.createElement('button');
@@ -700,7 +702,12 @@ function projectTile(grp, tileFor) {
   return b;
 }
 
-// A project's menu (a press on its tile, a right click on its collapsed line): a new agent in it, its git and worktrees, its context, then
+function newAgentIn(grp) {
+  if (drawerOpen()) actions.setMobileSessions(false);
+  openNewAgentPopover(false, grp.cwd);
+}
+
+// A project's menu (a press on its tile, a right click on its line): a new agent in it, its git and worktrees, its context, then
 // what it does to the list
 function openProjectMenu(grp, anchor, owner = null) {
   const g = grp.key;
@@ -711,7 +718,7 @@ function openProjectMenu(grp, anchor, owner = null) {
   const asleep = sleepersOf(groupTerms(g));
   const items = [{
     label: tr('tabs.project_new_agent'), ico: MI('<path d="M8 3.2v9.6M3.2 8h9.6"/>'),
-    onClick: () => { if (drawerOpen()) actions.setMobileSessions(false); openNewAgentPopover(false, grp.cwd); },
+    onClick: () => newAgentIn(grp),
   }];
   if (grp.isGit) {
     const news = projectNews(grp);
@@ -831,10 +838,13 @@ function closeSection(k, on) {
   try { localStorage.setItem(SECTIONS_KEY, JSON.stringify(sectionsClosed)); } catch (_) {}
   renderTabs(true);
 }
-const sectionNow = (t) => (tideHeld() && sectionBefore.get(t.address)) || sectionOf(axisOf(t), unseenDone.has(t.address));
+const sectionNow = (t) => (tideHeld() && sectionBefore.get(t.address)) || sectionOf(axisOf(t), unseenDone.has(t.address), tabBackground(t));
 const sinceNow = (t) => (tideHeld() && sinceBefore.get(t.address)) || Number(t.status_ms) || Number(t.created_ms) || 0;
-// those that work, the one that began last first: who comes back from waiting for the user is on top
-const workingNow = (terms) => newestFirst(terms.filter((t) => sectionNow(t) === 'working'), sinceNow);
+// those that work, the one that began last first: who comes back from waiting for the user is on top. Then those with only a command running
+const workingNow = (terms) => {
+  const list = newestFirst(terms.filter((t) => sectionNow(t) === 'working'), sinceNow);
+  return [...list.filter((t) => !tabBackground(t)), ...list.filter(tabBackground)];
+};
 
 // groupTerms(g) -> the agent tabs of a repository group
 function groupTerms(g) {
@@ -848,6 +858,7 @@ function tideInput(t, now) {
   return {
     axis: axisOf(t),
     unseen: unseenDone.has(t.address),
+    background: tabBackground(t),
     active: t.address === state.activeId,
     override: foldOverride(t),
     density: density(),
@@ -1021,7 +1032,7 @@ function fmtElapsed(sinceMs, now = Date.now()) {
   return `${Math.floor(h / 24)}d`;
 }
 
-// Live 1s ticker for .agent-elapsed[data-since] (working / starting elapsed clock without full re-render)
+// Live 1s ticker for .agent-elapsed[data-since] (the clock of one at work, without full re-render)
 let elapsedTicker = 0;
 function tickElapsed(el, sinceMs) {
   if (!sinceMs) return;
@@ -1037,23 +1048,10 @@ function tickElapsed(el, sinceMs) {
   }, 1000);
 }
 
-// Quiet Axis A right-hand signal for an agent card (Row 1 right slot)
-// At work: four pixels that light up in turn, clockwise (app.css). They follow the clock, so a redraw goes on from where they were and every
-// line keeps the same time
-const PIXEL_MS = 1400;
-function pixelsEl() {
-  const el = document.createElement('span');
-  el.className = 'agent-axis-pixels';
-  for (const ahead of [0, 0.75, 0.25, 0.5]) {
-    const i = document.createElement('i');
-    i.style.animationDelay = `-${(Date.now() + ahead * PIXEL_MS) % PIXEL_MS}ms`;
-    el.appendChild(i);
-  }
-  return el;
-}
-
-const DONE_SIGN = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 7.2l2.2 2.3 4.2-5"/></svg>';
-function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = null } = {}) {
+// The state at the end of a line: only what asks for a look. At work, how long and a light that
+// goes round a ring; a word when it needs the user or failed; a green dot for an answer
+// not read yet; a prompt in a slow gray ring for a turn that is over with something still running. A quiet agent has nothing: how long ago is in the words on hover
+function axisSignalEl(t, cs, { isUnseen = false, said = false } = {}) {
   if (cs.agent === 'stuck') return null; // rendered as clickable .stuck-badge button
   const wrap = document.createElement('span');
   wrap.className = 'agent-axis-a is-hide-hover';
@@ -1069,55 +1067,67 @@ function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = nul
       timeEl.className = 'agent-elapsed';
       tickElapsed(timeEl, t.status_ms || t.created_ms || Date.now());
     }
-    wrap.append(pixelsEl(), timeEl); // before the time, which keeps its place beside the avatar in every row
+    const ring = document.createElement('span');
+    ring.className = 'agent-axis-run';
+    wrap.append(timeEl, phase(ring, RING_MS)); // last, so the rings are one column, the one of the green dot
     return wrap;
   }
 
-  if (cs.agent === 'blocked') {
+  const word = { blocked: ['is-warn', 'tabs.attn_needs'], error: ['is-err', 'chrome.st_error'] }[cs.agent];
+  if (word && said) return wrap; // its second line says it (saysEl)
+  if (word) {
     const lbl = document.createElement('span');
-    lbl.className = 'agent-axis-label is-warn';
-    lbl.textContent = ago(t.status_ms || t.created_ms || Date.now());
+    lbl.className = `agent-axis-label ${word[0]}`;
+    lbl.textContent = tr(word[1]);
+    wrap.append(lbl);
+  } else if (isUnseen) {
     const dot = document.createElement('span');
-    dot.className = 'agent-axis-dot is-warn';
-    wrap.append(dot, lbl);
-    return wrap;
-  }
-
-  if (cs.agent === 'error') {
-    const lbl = document.createElement('span');
-    lbl.className = 'agent-axis-label is-err';
-    lbl.textContent = tr('chrome.st_error');
-    const dot = document.createElement('span');
-    dot.className = 'agent-axis-dot is-err';
-    wrap.append(dot, lbl);
-    return wrap;
-  }
-
-  if (cs.agent === 'starting') {
-    const timeEl = document.createElement('span');
-    timeEl.className = 'agent-elapsed';
-    tickElapsed(timeEl, (stackLoad && stackLoad.at) || (ctxSess && ctxSess.at) || t.created_ms || Date.now());
-    wrap.append(timeEl);
-    return wrap;
-  }
-
-  // done / idle: how long ago, and a check when it finished something: on a green disc until its answer is read, then the check alone. One that
-  // did nothing yet has none
-  const ts = t.status_ms || t.created_ms || 0;
-  if (ts) {
-    const rel = document.createElement('span');
-    rel.className = 'agent-axis-ago';
-    rel.textContent = ago(ts);
-    wrap.append(rel);
-  }
-  if (isUnseen || cs.agent === 'done' || unseenDone.ended(t.address) || (state.replies && state.replies[t.address])) {
-    const done = document.createElement('span');
-    done.className = `agent-axis-done${isUnseen ? ' is-new' : ''}`;
-    done.innerHTML = DONE_SIGN;
-    wrap.prepend(done);
+    dot.className = 'agent-axis-new';
+    wrap.append(dot);
+  } else if (tabBackground(t)) {
+    const n = tabBackground(t);
+    const shell = document.createElement('span');
+    shell.className = 'agent-axis-shell';
+    shell.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 4l4 4-4 4M8.6 12.2h5"/></svg>';
+    const ring = document.createElement('span');
+    ring.className = 'agent-axis-run';
+    shell.append(phase(ring, SHELL_RING_MS));
+    if (n > 1) {
+      const many = document.createElement('span');
+      many.className = 'agent-axis-many';
+      many.textContent = String(n);
+      wrap.append(many);
+    }
+    wrap.append(shell);
   }
   return wrap;
 }
+
+// By state, the second line of an agent that waits for the user: what it asks, why it failed, since when it is stuck (its badge, whose press
+// explains it) or the first line of its new answer. One whose state changed under the pointer keeps the line, so nothing moves there
+function saysEl(t, cs, { isUnseen = false, stuck = null } = {}) {
+  const el = document.createElement('div');
+  el.className = 'agent-card-says';
+  if (stuck) {
+    stuck.textContent = cs.stepText;
+    el.append(stuck);
+    return { el, tell() {} };
+  }
+  const word = { blocked: 'tabs.attn_needs', error: 'chrome.st_error' }[cs.agent];
+  if (word) el.dataset.tone = cs.agent;
+  const tell = (nt) => {
+    const reply = state.replies && state.replies[t.address];
+    const words = word ? tabLive(nt) || tr(word) : (reply && firstLine(reply.text)) || (isUnseen ? tr('tabs.attn_ready') : '');
+    el.textContent = words || '\u00a0';
+    el.title = words;
+  };
+  tell(t);
+  return { el, tell };
+}
+
+// workAtRest(cs, section) -> whether the line of an agent says what changed in its worktree with no pointer on it; by state (`section`), only a
+// quiet one does, and a conflict always
+const workAtRest = (cs, section) => changedWork(cs) && (!section || section === 'quiet' || cs.work.key === 'conflict');
 
 // Whether the Inbox's list is open, and what it lists (the last full render's): a redraw draws it again as it was
 let attnOpen = false;
@@ -1298,55 +1308,106 @@ function zzzEl() {
   return el;
 }
 
-// A project in the sidebar: its agents, with nothing above them (each row has the project's tile); collapsed, one line with its tile, its
-// name, how many agents it has and who needs the user, which a click opens. As a folder, that line stays over its agents, which have no tile. `sheet`: in the phone's drawer; `open`: whole, as a search shows it
+// What the git of a project waits for, on its line: a press opens the window of the project
+function headGitEl(grp, collapsed, sheet) {
+  const places = (grp.git && grp.git.places) || [];
+  const g = headGitOf(places, collapsed);
+  if (!g) return null;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'repo-group-git';
+  b.dataset.kind = g.kind;
+  b.dataset.tileFor = `${sheet ? 'sheet:' : ''}git:${grp.key}`;
+  b.dataset.place = sheet ? 'sheet' : 'card';
+  b.innerHTML = GIT_SVG;
+  if (g.kind === 'running') phase(b.firstElementChild, PULSE_MS); // the drawing itself says it, with no badge
+  else {
+    const n = document.createElement('span');
+    n.className = 'dock-badge';
+    n.setAttribute('aria-hidden', 'true');
+    n.textContent = g.n;
+    b.appendChild(n);
+  }
+  b.title = g.words;
+  b.setAttribute('aria-label', tr('tabs.group_git', { repo: grp.name, words: g.words }));
+  b.setAttribute('aria-haspopup', 'dialog');
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeCardMenu();
+    openRepoWorktreesPopover(grp);
+  });
+  return b;
+}
+
+// A project in the sidebar: its line (its tile, its name, what its git waits for, a new agent in it), and its agents under it. A press on the line
+// collapses it: it says then how many of its agents need the user. `sheet`: in the phone's drawer; `open`: whole, as a search shows it
 function projectEl(grp, { sheet = false, open = false } = {}) {
   const collapsed = isCollapsed(grp.key) && !open;
-  const folder = groupBy() === 'folder';
   const groupEl = document.createElement('div');
-  groupEl.className = `repo-group${sheet ? ' ms-group' : ''}${collapsed ? ' is-collapsed' : ''}${folder ? ' is-folder' : ''}`;
+  groupEl.className = `repo-group${sheet ? ' ms-group' : ''}${collapsed ? ' is-collapsed' : ''}`;
   groupEl.dataset.group = grp.key;
   groupEl.dataset.groupName = grp.name;
   groupEl.style.setProperty('--rg-accent', grp.accent);
-  if (collapsed || folder) {
-    const head = document.createElement('div');
-    head.className = 'repo-group-head';
-    const name = document.createElement('span');
-    name.className = 'repo-group-title';
-    name.textContent = grp.name;
-    const count = (st) => grp.terms.filter((x) => tabState(x) === st).length;
-    const needs = count('blocked');
-    const working = count('working');
-    const words = [tr('tabs.group_summary', { n: grp.terms.length })];
-    if (needs) words.push(tr('tabs.group_summary_needs', { n: needs }));
-    if (working) words.push(tr('tabs.group_summary_working', { n: working }));
+  const head = document.createElement('div');
+  head.className = 'repo-group-head';
+  if (sheet) head.dataset.headFor = grp.key;
+  const name = document.createElement('span');
+  name.className = 'repo-group-title repo-group-fold';
+  name.textContent = grp.name;
+  const count = (st) => grp.terms.filter((x) => tabState(x) === st).length;
+  const needs = count('blocked');
+  const working = count('working');
+  const words = [tr('tabs.group_summary', { n: grp.terms.length })];
+  if (needs) words.push(tr('tabs.group_summary_needs', { n: needs }));
+  if (working) words.push(tr('tabs.group_summary_working', { n: working }));
+  const ends = document.createElement('span');
+  ends.className = 'repo-group-ends';
+  const git = headGitEl(grp, collapsed, sheet);
+  if (collapsed && needs) { // open, the lines of the agents say it
     const sum = document.createElement('span');
     sum.className = 'repo-group-count';
-    if (needs && collapsed) sum.dataset.needs = '1'; // open, the line of the agent says it
-    sum.textContent = String((collapsed && needs) || grp.terms.length);
-    const fold = document.createElement('button');
-    fold.type = 'button';
-    fold.className = 'repo-group-fold';
-    fold.innerHTML = CHEVRON_SVG;
-    fold.dataset.groupFold = grp.key;
-    fold.dataset.place = 'card';
-    fold.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-    fold.setAttribute('aria-label', `${tr(collapsed ? 'tabs.group_expand' : 'tabs.group_collapse', { repo: grp.name })}: ${words.join(', ')}`);
-    head.title = [grp.name, words.join(' · ')].join('\n');
-    fold.addEventListener('click', (e) => { e.stopPropagation(); closeCardMenu(); collapseGroup(grp.key, !collapsed); });
-    head.append(projectTile(grp, `${sheet ? 'sheet:' : ''}head:${grp.key}`), name, sum, fold);
-    head.addEventListener('click', (e) => {
-      if (e.target && e.target.closest('button')) return;
-      closeCardMenu();
-      setCollapsed(grp.key, !collapsed);
-    });
-    head.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      if (!isDragging()) openProjectMenu(grp, { x: e.clientX, y: e.clientY });
-    });
-    groupEl.appendChild(head);
-    if (collapsed) return groupEl;
+    sum.textContent = String(needs);
+    ends.appendChild(sum);
   }
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'repo-group-add';
+  add.innerHTML = MI('<path d="M8 3.2v9.6M3.2 8h9.6"/>');
+  add.dataset.groupAdd = grp.key;
+  add.dataset.place = sheet ? 'sheet' : 'card';
+  add.title = tr('tabs.project_new_agent_in', { repo: grp.name });
+  add.setAttribute('aria-label', add.title);
+  add.addEventListener('click', (e) => { e.stopPropagation(); closeCardMenu(); newAgentIn(grp); });
+  // the name is the control of the line for the keyboard and a screen reader; not a <button>, so a drag may begin on it
+  name.setAttribute('role', 'button');
+  name.tabIndex = 0;
+  name.dataset.groupFold = grp.key;
+  name.dataset.place = 'card';
+  name.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  name.setAttribute('aria-label', `${tr(collapsed ? 'tabs.group_expand' : 'tabs.group_collapse', { repo: grp.name })}: ${words.join(', ')}`);
+  head.title = [grp.name, words.join(' · ')].join('\n');
+  name.addEventListener('mousedown', (e) => e.preventDefault()); // a press leaves the focus where the user types
+  name.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    closeCardMenu();
+    collapseGroup(grp.key, !collapsed);
+  });
+  ends.append(add);
+  head.append(projectTile(grp, `${sheet ? 'sheet:' : ''}head:${grp.key}`), name, ...(git ? [git] : []), ends);
+  head.addEventListener('click', (e) => {
+    if (e.target && e.target.closest('button')) return;
+    closeCardMenu();
+    setCollapsed(grp.key, !collapsed);
+  });
+  head.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (head.dataset.menuOpen === '1' || isDragging()) return; // a press held opened it (bindHold)
+    openProjectMenu(grp, { x: e.clientX, y: e.clientY }, sheet ? head : null);
+  });
+  if (sheet) head.addEventListener('swarmbox-hold', () => openProjectMenu(grp, head, head));
+  groupEl.appendChild(head);
+  if (collapsed) return groupEl;
   const wrap = document.createElement('div');
   wrap.className = 'repo-group-cards';
   wrap.dataset.group = grp.key;
@@ -1368,7 +1429,7 @@ function sectionEl(k, cards) {
   head.type = 'button';
   head.className = 'state-group-head';
   head.setAttribute('aria-expanded', closed ? 'false' : 'true');
-  head.innerHTML = `${CHEVRON_SVG}<span></span><small></small>`;
+  head.innerHTML = '<span></span><small></small>';
   head.querySelector('span').textContent = tr(`tabs.section_${k}`);
   head.querySelector('small').textContent = String(cards.length);
   head.addEventListener('click', () => { closeCardMenu(); closeSection(k, !closed); });
@@ -1442,30 +1503,82 @@ function flipKey(el) {
   if (el.dataset.group) return `g:${el.dataset.group}`;
   return el.className;
 }
+// A redraw makes every row again, also in the middle of a move: what was moving goes on from the same point in the new row
+const moves = new WeakMap(); // list -> Map(key of a row -> { fade, slide }), its animations
+const going = (a) => Boolean(a && a.playState === 'running');
+const isMoving = (list) => [...((list && moves.get(list)) || new Map()).values()].some((m) => going(m.fade) || going(m.slide));
+function play(el, frames, time, old = null) {
+  const a = el.animate(frames, time);
+  if (old && old.startTime !== null) a.startTime = old.startTime;
+  else if (old) a.currentTime = old.currentTime; // the browser has not begun it yet
+  return a;
+}
 function slideFrom(list, before, { delay = 0, duration = 280 } = {}) {
   if (!before || !before.size || !list || typeof window === 'undefined') return;
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const time = { duration, delay, fill: 'backwards', easing: 'cubic-bezier(.22,1,.36,1)' };
   const items = [...list.querySelectorAll(FLIP_ITEMS)].filter((el) => el.animate && typeof el.getBoundingClientRect === 'function');
   const after = new Map(items.map((el) => [el, el.getBoundingClientRect()]));
-  const carried = new Map(); // how far each one starts from its place, what holds it included: a group takes its cards along
+  const carried = new Map(); // how far each one is from its place, what holds it included: a group takes its cards along
+  const was = moves.get(list) || new Map();
+  const now = new Map();
+  moves.set(list, now);
   for (const el of items) {
-    const b = before.get(flipKey(el)) || before.get(`c:${cameFrom(el.dataset.rowFor)}`); // a new agent is where its coming row was
+    const key = flipKey(el);
+    const from = before.has(key) ? key : `c:${cameFrom(el.dataset.rowFor)}`; // a new agent is where its coming row was
+    const b = before.get(from);
     const a = after.get(el);
+    const old = was.get(from) || {};
     const host = el.parentElement && el.parentElement.closest(FLIP_ITEMS);
     const along = carried.get(host) || 0;
+    const m = {};
+    now.set(key, m);
     carried.set(el, along);
-    if (!b) { el.animate([{ opacity: 0 }, { opacity: 1 }], time); continue; }
-    const from = {};
-    const to = {};
+    if (!b) { m.fade = play(el, [{ opacity: 0 }, { opacity: 1 }], time); continue; }
+    if (going(old.fade)) m.fade = play(el, old.fade.effect.getKeyframes().map(({ opacity }) => ({ opacity })), old.fade.effect.getTiming(), old.fade);
+    if (going(old.slide)) {
+      m.slide = play(el, old.slide.effect.getKeyframes().map(({ transform }) => ({ transform })), old.slide.effect.getTiming(), old.slide);
+      const top = el.getBoundingClientRect().top;
+      if (Math.abs(top - b.top) <= 1) { carried.set(el, top - a.top); continue; }
+      m.slide.cancel(); // its place is another one now
+      m.slide = null;
+    }
     const dy = b.top - a.top - along;
     if (Math.abs(dy) > 1) {
       carried.set(el, along + dy);
-      Object.assign(from, { transform: `translateY(${dy}px)` });
-      Object.assign(to, { transform: 'none' });
+      m.slide = play(el, [{ transform: `translateY(${dy}px)` }, { transform: 'none' }], time);
     }
-    if (Object.keys(from).length) el.animate([from, to], time);
   }
+}
+
+// What a line says changes by itself as its agent starts: what it waits for takes the place of its time (waitEl) and gives it back, and its name
+// comes. The new words fade in, and a redraw meanwhile does not begin them again. `what`: the part of the line, and the list it is in; `soft`: a
+// change the person did not write
+const said = new Map(); // `what:address` -> { value, fade }
+function fadeNew(what, address, value, els, { soft = true, first = value } = {}) {
+  const key = `${what}:${address}`;
+  const old = said.get(key) || said.get(`${what}:${cameFrom(address)}`) || { value: first };
+  const now = { value, fade: null };
+  said.set(key, now);
+  const turned = old.value !== value;
+  if (!soft || (!turned && !going(old.fade))) return;
+  if (typeof window === 'undefined' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  for (const el of els) if (el && el.animate) now.fade = play(el, [{ opacity: 0, offset: 0 }], { duration: 240, easing: 'ease-out' }, turned ? null : old.fade);
+}
+function fadeName(list, t, label, el, where = null) { // the sign of its place is beside the name, and comes with it
+  el.classList.toggle('is-unnamed', Boolean(t.unnamed));
+  if (where && t.unnamed) where.style.visibility = 'hidden';
+  fadeNew(`name-${list}`, t.address, t.unnamed ? '' : label, [el, where], { soft: !t.unnamed && (t.labels || {})['swarmbox.title_source'] !== 'user' });
+}
+function forgetSaid(live) {
+  for (const key of [...said.keys()]) if (!live.has(key.slice(key.indexOf(':') + 1))) said.delete(key);
+}
+// The name over the stage
+function stageName(el, t, title) {
+  const came = el.classList.contains('is-unnamed') && !t.unnamed;
+  el.textContent = title;
+  el.classList.toggle('is-unnamed', Boolean(t.unnamed));
+  if (came && el.animate) el.animate([{ opacity: 0, offset: 0 }], { duration: 240, easing: 'ease-out' });
 }
 
 // The phone's drawer is closed most of the time, so the tide moves out of sight: the places of its rows before the first move since
@@ -1485,8 +1598,6 @@ export function drawerOpening() {
   drawerBefore = null;
   slideFrom(dom.sessionsSheetBodyEl, before, { delay: DRAWER_SLIDE_MS, duration: 420 });
 }
-
-const CHEVRON_SVG = '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>';
 
 // axisOf(t): the agent axis of a tab, as the cards draw it (also what the unseen tracker follows)
 function axisOf(t) {
@@ -1584,13 +1695,14 @@ export function placeOfAgent(t) {
 }
 const placeSvg = (place) => (place.wt ? ICO_BRANCH_SVG : ICO_FOLDER_SVG);
 
-// The sign of it on a line, in a column of its own before the avatar: a folder or a branch; empty without git, so the column holds
+// The sign of an agent that works in the main folder of its repository, after the name; empty in a worktree, which says what changed in it
+// (workChip) and no more. It takes the room up to the state
 function whereEl(place) {
   const el = document.createElement('span');
   el.className = 'agent-card-where';
   el.setAttribute('aria-hidden', 'true'); // the line says it in words
-  if (place) {
-    el.dataset.where = place.wt ? 'worktree' : 'main';
+  if (place && !place.wt) {
+    el.dataset.where = 'main';
     el.title = place.words;
     el.innerHTML = placeSvg(place);
   }
@@ -1676,6 +1788,16 @@ function drawerLine(rowFor, name, cls = '') {
   return { row, nm, right, acts };
 }
 
+// An agent at work: its avatar jumps at its desk and a light goes round the ring beside its time (axisSignalEl). Both follow the clock, so a
+// redraw goes on from where they were and every line keeps the same time
+const JUMP_MS = 1500;
+const RING_MS = 2400;
+const SHELL_RING_MS = 4000; // around a prompt: what the agent left running
+function atWorkOn(face, kind) {
+  face.innerHTML = pixelIconAtWork(kind);
+  phase(face.querySelector('.px-body'), JUMP_MS);
+}
+
 function lineFace(kind) {
   const face = document.createElement('div');
   face.className = 'pixel-stage';
@@ -1684,8 +1806,9 @@ function lineFace(kind) {
   return face;
 }
 
-// buildMobileSessionRow(t, { grp, level, tideAt }) -> the line of a tab: an agent of the project `grp`, or a shell without one
-export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 0 } = {}) {
+// buildMobileSessionRow(t, { grp, level, tideAt, section, tile }) -> the line of a tab: an agent of the project `grp`, or a shell without one. `section`:
+// the one it is in, by state; `tile`: with the tile of its project
+export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 0, section = '', tile = false } = {}) {
   const tState = tabState(t);
   const { title: label } = tabTitleParts(t);
   const { row, nm, right, acts } = drawerLine(t.address, label, `${t.address === (state.activeId || (comingShown() || {}).address) ? ' active' : ''}${state.leavingSoon.has(t.address) ? ' is-leaving' : ''}`);
@@ -1717,31 +1840,38 @@ export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 
     if (isUnseen) row.dataset.unseen = '1';
     if (foldOverride(t) === false) row.dataset.awake = '1';
     if (level === 'doze') row.classList.add('is-folded');
-    if (groupBy() !== 'folder') row.append(projectTile(grp, `sheet:${t.address}`));
-    row.append(nm);
-    if (cs.work && waitingWork(cs)) row.appendChild(workChip(cs, true, true));
+    const place = placeOfAgent(t);
+    const face = lineFace(kind);
+    if (cs.agent === 'working') atWorkOn(face, kind);
+    row.append(face, nm, whereEl(place));
+    if (workAtRest(cs, section)) row.appendChild(workChip(cs, true, true));
+    if (tile) row.append(projectTile(grp, `sheet:${t.address}`));
     const stuck = stuckBadge(t);
+    const says = section === 'needs' ? saysEl(t, cs, { isUnseen, stuck }) : null;
     if (stuck) {
       const min = Math.max(1, Math.floor((Date.now() - (cs.silentSince || Date.now())) / 60000));
-      stuck.textContent = `◷ ${min}m`;
+      if (!says) { stuck.textContent = `◷ ${min}m`; right.appendChild(stuck); }
       stuck.setAttribute('aria-label', `${tr('tabs.stuck_badge')} ${min}m`);
-      right.appendChild(stuck);
       const ask = stuckAskButton(t, label, cs.silentSince, { short: true });
       ask.dataset.place = 'sheet';
       row.appendChild(ask);
     } else if (waiting) right.appendChild(waitEl(stackLoad, ctxSess));
     else {
-      const sign = level === 'doze' && !isFolded(t) ? zzzEl() : axisSignalEl(t, cs, { isUnseen, stackLoad, ctxSess });
-      const left = fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
+      const quiet = section === 'quiet'; // all of them are dimmed there: no sign of the tide
+      const sign = level === 'doze' && !isFolded(t) && !quiet ? zzzEl() : axisSignalEl(t, cs, { isUnseen, said: Boolean(says) });
+      const left = quiet ? null : fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
       if (left !== null) sign.prepend(fuseEl(t, left));
       right.appendChild(sign);
     }
-    const place = placeOfAgent(t);
-    row.append(right, whereEl(place), lineFace(kind), acts);
+    fadeNew('wait-sheet', t.address, waiting, [right.lastElementChild], { first: false });
+    fadeName('sheet', t, label, nm.querySelector('.agent-card-name-text'), row.querySelector('.agent-card-where'));
+    row.append(right, acts);
+    if (says) { row.append(says.el); row.dataset.says = '1'; }
     if (stuck) wireStuckBadge(stuck, t, row, row, 'sheet');
     const pct = right.querySelector('.agent-elapsed-pct');
     onStatusTick(t, (nt) => {
       row.setAttribute('aria-label', `${grp.name}: ${cardSentence(label, agentLabel(kind), waiting || t.coming ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs)}${place ? `, ${place.words}` : ''}`);
+      if (says) says.tell(nt);
       if (pct && nt.status && typeof nt.status.progress === 'number') pct.textContent = `${nt.status.progress}%`;
     });
   } else {
@@ -1764,7 +1894,7 @@ export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 
   return row;
 }
 
-// A press held still on a line opens its menu, as a right click does; the click that lifting the finger makes opens nothing. (An iPhone
+// A press held still on a line, an agent's or a project's with its tile, opens its menu, as a right click does; the click that lifting the finger makes opens nothing. (An iPhone
 // sends no contextmenu, Android sends it a little later.) A finger that moves scrolls the list or drags the drawer.
 const HOLD_MENU_MS = 450;
 const HOLD_MENU_PX = 10;
@@ -1772,6 +1902,11 @@ function bindHold(list) {
   let hold = null;
   const drop = () => { if (hold) { clearTimeout(hold.timer); hold.row.classList.remove('is-held'); hold = null; } };
   const open = (row, at) => {
+    if (row.dataset.headFor) { // the one there now: the list may have been drawn again since
+      const head = [...list.querySelectorAll('.repo-group-head')].find((x) => x.dataset.headFor === row.dataset.headFor);
+      if (head) head.dispatchEvent(new CustomEvent('swarmbox-hold'));
+      return;
+    }
     const t = state.terminals.find((x) => x.address === row.dataset.rowFor);
     if (t && row.dataset.menuOpen !== '1') openCardMenu(t, at, row);
   };
@@ -1782,8 +1917,8 @@ function bindHold(list) {
   };
   list.addEventListener('pointerdown', (e) => {
     drop();
-    const row = e.target.closest('.ms-row');
-    if (!row || e.pointerType === 'mouse' || e.target.closest('button')) return;
+    const row = e.target.closest('.ms-row, .repo-group-head');
+    if (!row || e.pointerType === 'mouse' || e.target.closest('button:not(.repo-group-head > .proj-tile)')) return;
     row.classList.add('is-held');
     hold = { row, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
       drop();
@@ -1831,7 +1966,7 @@ export function renderMobileSessions(repoGroups, shellTerms, parked, { tideAt = 
       const level = find ? 'card' : tide === 'dock' && (byState || density() !== 'focus') ? 'doze' : tide;
       if (level !== 'card' && !isFolded(t)) g.asleep += 1;
       if (level === 'dock') { g.docked.push(t); continue; }
-      const line = buildMobileSessionRow(t, { grp, level, tideAt });
+      const line = buildMobileSessionRow(t, { grp, level, tideAt, section: byState ? sectionBefore.get(t.address) : '', tile: byState && repoGroups.length > 1 });
       lines.set(t.address, line);
       g.cards.push(line);
     }
@@ -2031,7 +2166,7 @@ export function openMobileSessionSheet() {
 }
 
 // a looping animation keeps its phase across redraws (sidebar cards and the running sysop turn are drawn again on events): start it where the clock is
-export const phase = (el, ms) => { if (el) el.style.animationDelay = `-${Date.now() % ms}ms`; return el; };
+export function phase(el, ms) { if (el) el.style.animationDelay = `-${Date.now() % ms}ms`; return el; }
 
 let lastTabsRenderKey = '';
 let lastAgentReg = null;
@@ -2148,15 +2283,17 @@ export function renderTabs(force = false) {
   const agentsKey = [...state.terminals.filter((t) => tabAgentKind(t)), ...state.coming].map((t) => t.address).join(' ');
   const cameOrWent = Boolean(lastAgentsKey && agentsKey !== lastAgentsKey);
   lastAgentsKey = agentsKey;
-  const slide = tideMoved || cameOrWent ? listRects(dom.sidebarAgentsEl) : null;
-  const drawerSlide = (tideMoved && (drawerOpen() || !drawerBefore)) || (cameOrWent && drawerOpen()) ? listRects(dom.sessionsSheetBodyEl) : null;
+  const slide = tideMoved || cameOrWent || isMoving(dom.sidebarAgentsEl) ? listRects(dom.sidebarAgentsEl) : null;
+  const drawerSlide = (tideMoved && (drawerOpen() || !drawerBefore)) || ((cameOrWent || isMoving(dom.sessionsSheetBodyEl)) && drawerOpen()) ? listRects(dom.sessionsSheetBodyEl) : null;
   lastTideKey = tideNowKey;
   const tideAt = tideNow();
   if (dom.sidebarTabsEl) dom.sidebarTabsEl.innerHTML = '';
   if (dom.topbarTabsEl) dom.topbarTabsEl.innerHTML = '';
   if (dom.sidebarAgentsEl) dom.sidebarAgentsEl.innerHTML = '';
 
-  forgetWtStatuses(new Set(state.terminals.map((t) => t.address)));
+  const live = new Set(state.terminals.map((t) => t.address));
+  forgetWtStatuses(live);
+  forgetSaid(new Set([...live, ...[...live].map(cameFrom), ...state.coming.map((c) => c.address)]));
   let agentCount = 0;
   let shellCount = 0;
   const busy = { needs: 0, stuck: 0, working: 0 };
@@ -2175,6 +2312,7 @@ export function renderTabs(force = false) {
     sectionBefore = new Map(agents.map((t) => [t.address, sectionNow(t)]));
     sinceBefore = since;
   }
+  const manyProjects = byState && new Set(ordered.filter((t) => tabAgentKind(t)).map((t) => terminalRepoGroupInfo(t).key)).size > 1; // with one, its tile says nothing
   const place = (t) => (byState && sectionBefore.has(t.address) ? SECTIONS.indexOf(sectionBefore.get(t.address)) : SECTIONS.length);
   const shown = byState ? ordered.slice().sort((a, b) => place(a) - place(b) || (atWork.get(a.address) || 0) - (atWork.get(b.address) || 0)) : ordered;
   state.visualOrder = shown.filter((t) => !t.coming).map((t) => t.address);
@@ -2248,9 +2386,11 @@ export function renderTabs(force = false) {
         attnInfo.set(t.address, { name: label, repo: gInfo.name, t, kind: agentKind, accent: grp.accent });
       }
 
-      // One line: its project's tile, its name, its state at the end and its agent, small. On hover the
-      // buttons take the place of the state and the agent
-      const tile = groupBy() === 'folder' ? null : projectTile(grp, t.address);
+      // One line: its agent, small, its name and its state at the end (by state, the tile of its project after the name, and a second
+      // line for one that waits). On hover the buttons take the
+      // place of the state
+      const section = byState ? sectionBefore.get(t.address) : '';
+      const tile = manyProjects ? projectTile(grp, t.address) : null;
       const stage = document.createElement('div');
       stage.className = 'pixel-stage';
       stage.setAttribute('aria-hidden', 'true');
@@ -2297,6 +2437,8 @@ export function renderTabs(force = false) {
         });
       }
 
+      if (cs.agent === 'working') atWorkOn(stage, agentKind);
+
       const cRight = document.createElement('div');
       cRight.className = 'agent-card-right';
       const cTopActs = document.createElement('div');
@@ -2322,15 +2464,16 @@ export function renderTabs(force = false) {
       if (!t.coming) cTopActs.append(cMore, cClose); // there is nothing to act on yet
 
       const cStuck = stuckBadge(t);
+      const says = section === 'needs' ? saysEl(t, cs, { isUnseen, stuck: cStuck }) : null;
       if (cStuck) {
         const stuckMin = Math.max(1, Math.floor((Date.now() - (cs.silentSince || Date.now())) / 60000));
-        cStuck.textContent = `◷ ${stuckMin}m`;
+        if (!says) { cStuck.textContent = `◷ ${stuckMin}m`; cRight.appendChild(cStuck); }
         cStuck.setAttribute('aria-label', `${tr('tabs.stuck_badge')} ${stuckMin}m`);
-        cRight.appendChild(cStuck);
       }
-      const axisEl = tide === 'doze' && !isFolded(t) ? zzzEl() : axisSignalEl(t, cs, { isUnseen, stackLoad, ctxSess });
+      const quiet = section === 'quiet'; // all of them are dimmed there: no sign of the tide
+      const axisEl = tide === 'doze' && !isFolded(t) && !quiet ? zzzEl() : axisSignalEl(t, cs, { isUnseen, said: Boolean(says) });
       if (axisEl) axisEl.classList.add('is-hide-hover');
-      const left = fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
+      const left = quiet ? null : fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
       if (left !== null && axisEl) axisEl.prepend(fuseEl(t, left));
 
       // while its launcher waits (its environment, the project's first context), those words are in the place of the state
@@ -2347,7 +2490,7 @@ export function renderTabs(force = false) {
         if (cs.work.key === 'merged') placeWords = [placeWords, cs.workTitle].filter(Boolean).join('\n');
         else {
           cWork = workChip(cs, true, true);
-          if (!waitingWork(cs)) cWork.dataset.hover = '1';
+          if (!workAtRest(cs, section)) cWork.dataset.hover = '1';
         }
       }
       const cActs = document.createElement('span');
@@ -2361,20 +2504,24 @@ export function renderTabs(force = false) {
         ask.dataset.place = 'card';
         cActs.appendChild(ask);
       }
-      if (tile) card.append(tile);
-      card.append(cName);
+      card.append(stage, cName, whereEl(place));
       if (cWork) card.appendChild(cWork);
+      if (tile) card.append(tile);
       if (cActs.children.length) card.appendChild(cActs);
-      card.append(cRight, whereEl(place), stage, cTopActs);
+      card.append(cRight, cTopActs);
+      if (says) { card.append(says.el); card.dataset.says = '1'; }
       if (cStuck) wireStuckBadge(cStuck, t, card, card, 'card');
 
+      let waitBar = null;
       if (ctxWaiting) {
-        const bar = document.createElement('div');
+        const bar = waitBar = document.createElement('div');
         bar.className = 'ctx-progress';
         bar.innerHTML = '<i></i>';
         phase(bar.querySelector('i'), 1600);
         card.appendChild(bar);
       }
+      if (!isEditing) fadeName('card', t, label, cName.querySelector('.agent-card-name-text'), card.querySelector('.agent-card-where'));
+      fadeNew('wait-card', t.address, ctxWaiting, [cRight.lastElementChild, waitBar], { first: false });
 
       card.addEventListener('contextmenu', (e) => {
         e.preventDefault();
@@ -2396,8 +2543,10 @@ export function renderTabs(force = false) {
       onStatusTick(t, (nt) => {
         const sentence = cardSentence(label, agentLabel(agentKind), ctxWaiting || t.coming ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs);
         const now = ctxWaiting || cs.agent === 'stuck' ? '' : tabLive(nt);
-        card.title = [sentence, now, cs.agentTitle, summaryText, placeWords, tabHint].filter(Boolean).join('\n');
+        const since = ['idle', 'done', 'blocked', 'error'].includes(cs.agent) && (t.status_ms || t.created_ms);
+        card.title = [sentence, now, since ? `${cs.agentTitle} · ${ago(since)}` : cs.agentTitle, summaryText, placeWords, tabHint].filter(Boolean).join('\n');
         card.setAttribute('aria-label', place ? `${sentence}, ${place.words}` : sentence);
+        if (says) says.tell(nt);
         const pct = nt.status && nt.status.progress;
         if (typeof pct === 'number') {
           if (pctEl) pctEl.textContent = `${pct}%`;
@@ -2513,7 +2662,7 @@ export function renderTabs(force = false) {
       tt.setAttribute('role', 'tab');
       tt.setAttribute('aria-selected', isActive ? 'true' : 'false');
       markRow(tt, t.address, 'top');
-      const ttCs = agentKind ? cardStatus(t, tState, Boolean(t.coming)) : null;
+      const ttCs = agentKind ? cardStatus(t, tState) : null; // one being opened has no sign: it would go at once
       onStatusTick(t, (nt) => {
         tt.title = ttCs
           ? cardSentence(label, agentLabel(agentKind), stateBadgeText(tState, nt.status), ttCs)
@@ -2524,6 +2673,7 @@ export function renderTabs(force = false) {
       const ttName = document.createElement('span');
       ttName.className = 'top-tab-name';
       ttName.textContent = label;
+      fadeName('top', t, label, ttName);
       const ttNum = document.createElement('span');
       ttNum.className = 'top-tab-num';
       ttNum.textContent = idx < 9 ? String(idx + 1) : '';
@@ -2562,7 +2712,8 @@ export function renderTabs(force = false) {
         tw.textContent = ttCs.work.n > 0 ? `${WORK_GLYPH[ttCs.work.key]}${ttCs.work.n}` : WORK_GLYPH[ttCs.work.key];
         tt.appendChild(tw);
       }
-      if (!t.coming) tt.appendChild(ttClose);
+      if (t.coming) { ttClose.disabled = true; ttClose.style.visibility = 'hidden'; } // its room is there from the start
+      tt.appendChild(ttClose);
       tt.addEventListener('mousedown', (e) => { if (e.button === 0 && !(e.target && e.target.closest('button'))) e.preventDefault(); });
       tt.addEventListener('click', (e) => {
         if (e.target && e.target.closest('button')) return;
@@ -2662,6 +2813,7 @@ export function renderTabs(force = false) {
 
   lastAttention = attentionOf(attnEntries);
   const pWts = Array.isArray(state.pendingWorktrees) ? state.pendingWorktrees : [];
+  let places = null;
   if (dom.sidebarAgentsEl && repoGroups.length > 0) {
     for (const grp of repoGroups) {
       if (grp.isGit) {
@@ -2671,6 +2823,8 @@ export function renderTabs(force = false) {
         );
       }
     }
+    places = gitPlaces(repoGroups, pWts);
+    for (const grp of repoGroups) grp.git = places.find((x) => x.grp.key === grp.key) || null;
     if (byState) {
       for (const k of SECTIONS) {
         const cards = shown.filter((t) => sectionBefore.get(t.address) === k).map((t) => cardOf.get(t.address));
@@ -2683,7 +2837,7 @@ export function renderTabs(force = false) {
     }
   }
 
-  const places = gitPlaces(repoGroups, pWts);
+  places = places || gitPlaces(repoGroups, pWts);
   for (const [el, prefix] of [[dom.sidebarInboxEl, ''], [dom.sessionsInboxEl, 'm-']]) {
     if (el) el.replaceChildren(...[gitFootEl(places, el, prefix), inboxEl(lastAttention, attnInfo, el, prefix)].filter(Boolean));
   }
@@ -2850,7 +3004,7 @@ function renderActiveStrip(parked) {
     const aSub = aText === `✓ ${tr('chrome.st_done')}` ? '' : aText; // done with nothing to say of it: the card says it already
     const aRepo = terminalRepoGroupInfo(active).name || '';
     if (dom.activeDotEl) dom.activeDotEl.dataset.state = aState;
-    if (dom.activeNameEl) dom.activeNameEl.textContent = aParts.title;
+    if (dom.activeNameEl) stageName(dom.activeNameEl, active, aParts.title);
     if (dom.mobileSwitcherIcoEl) {
       dom.mobileSwitcherIcoEl.innerHTML = '';
       dom.mobileSwitcherIcoEl.appendChild(makeMiniPixelIcon(aKind));
@@ -2866,7 +3020,7 @@ function renderActiveStrip(parked) {
     }
     if (dom.termCtxIconEl) dom.termCtxIconEl.innerHTML = pixelIconHtml(aKind);
     if (dom.termCtxTitleEl) {
-      dom.termCtxTitleEl.textContent = aParts.title;
+      stageName(dom.termCtxTitleEl, active, aParts.title);
       dom.termCtxTitleEl.title = aParts.pill ? `${aParts.title} · ${agentLabel(aParts.pill)}` : aParts.title;
     }
     if (dom.termCtxRepoEl) {

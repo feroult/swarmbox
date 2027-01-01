@@ -1,0 +1,1 @@
+- Added: on a phone, press and hold the line of a project in the list of agents to open its menu, not only its small tile. The color of the project fills the line while you hold it, and the line stays lit while the menu is open.

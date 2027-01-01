@@ -121,6 +121,7 @@ chooses, then the last choice), and always starts a new conversation. The menu o
 | `app/chat-text.js` | Markdown that is still being written |
 | `app/chat-cards.js` | one element per item, and the requests. A card follows the item's kind and status, never the agent |
 | `app/chat-composer.js` | the box to write in: drafts, pictures, `/`, `@`, context, the model with its effort (one panel, with a search); under it, where the agent works and its permissions |
+| `app/chat-tasks.js` | what runs in the background: a drawer behind the composer, one line whatever their number, with their stop |
 | `app/chat-turns.js` | the marks at the left: one for each message of the person, the one being read longer; a press leads to it |
 | `app/chat-pane.js` | one conversation on the page: what is drawn, the requests that wait, what a person does in it |
 | `app/chat-socket.js` | its connection: it goes on from a number, comes back, and notices one that died without a word (the gateway says every 8 s that it lives) |
@@ -141,7 +142,8 @@ The rules that keep it calm:
 - **A request is one card**, over the composer, never drawn again under a finger, and gone when it is answered in any window.
 - **A lost connection** is told after 1.5 s, and the page goes on from the last change it saw. When the engine itself is away the conversation stays on
   the screen.
-- A step is one line without a frame; only what it shows (a change, an output) has one. Three or more in a row that worked and changed
+- A step is one line without a frame; only what it shows (a change, an output) has one. A command's line names only the programs it runs
+  (`git · grep`); all of it is under the line. Three or more in a row that worked and changed
   nothing become one line that counts them ("5 files read · 1 search") once the work went on; while the agent is at it the newest four stay
   in view, the one that runs included, and a step that went behind the line does not come back by itself. Edits show their change, in the colors of the language; a command that failed keeps its line and says so.
 - **Show the conversation as a chat**, in the card's menu of a terminal of an agent that has one, closes the terminal and goes on with its conversation here

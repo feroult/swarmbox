@@ -211,11 +211,13 @@ export function createComposer({ id, info, place = () => null, set, stop, send, 
   // ---- the settings of the agent
 
   const chip = (host, key, name, open) => {
-    const b = el('button', { type: 'button', class: 'c-chip', 'data-chip': key, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', title: name });
+    // not seen, and only its place kept, until the agent's state says what it has: a press before that did nothing
+    const b = el('button', { type: 'button', class: 'c-chip', style: { visibility: 'hidden' }, 'data-chip': key, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', title: name });
     b.addEventListener('click', (e) => open(e.detail === 0 ? 'keyboard' : 'pointer'));
     b.addEventListener('keydown', menuKey);
     host.append(b);
     return { b, set: (text, tone = '', more = '') => {
+      b.style.visibility = '';
       b.hidden = !text;
       if (b.dataset.text === text && b.dataset.tone === tone && b.dataset.more === more) return; // not made again under a finger
       Object.assign(b.dataset, { text, tone, more });

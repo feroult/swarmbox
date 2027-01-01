@@ -1,0 +1,1 @@
+- Fixed: the ring of a push that runs turns without a jump; it started again each second, as the output came.
