@@ -91,6 +91,26 @@ class RealStack(unittest.TestCase):
             hi = self.sh('SHLVL=1 bash -c "hello" </dev/null', cwd="/home/agent/" + d, timeout=900)
             self.assertEqual(hi.stdout.strip(), "Hello, world!", "project %s lost its environment: %s" % (d, hi.stderr))
 
+    def test_setup_repairs_a_store_whose_files_were_deleted(self):
+        """What is deleted: a library nix needs, a program of a project, and a library of a global package."""
+        r = self.sh("mkdir -p r && cd r && swarmbox-stack init --no-build && swarmbox-stack add hello && swarmbox-stack global add jq", timeout=1800)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.sh("set -e; P=/nix/var/swarmbox; lib=$(ldd $(readlink -f $P/profile/bin/nix) | grep -o '/nix/store/[^/]*nix-flake[^/]*' | head -1); "
+                    "oni=$(ldd $(readlink -f $P/global/bin/jq) | grep -o '/nix/store/[^/]*oniguruma[^/]*' | head -1); "
+                    "hi=$(cd r && direnv exec . sh -c 'readlink -f $(command -v hello)' 2>/dev/null | cut -d/ -f1-4); "
+                    "test -n \"$lib\" -a -n \"$oni\" -a -n \"$hi\"; chmod -R u+w $lib $oni $hi; rm -rf $lib $oni $hi")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        broken = self.sh("swarmbox-stack doctor --json")
+        self.assertEqual(json.loads(broken.stdout)["state"], "problems", broken.stdout + broken.stderr)
+        r = self.sh("swarmbox-stack setup", timeout=1800)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.sh("nix-store --verify && swarmbox-stack global list && echo '{\"a\":1}' | /nix/var/swarmbox/global/bin/jq .a && swarmbox-stack build r "
+                    "&& cd r && direnv exec . hello", timeout=1800)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("jq", r.stdout)
+        self.assertIn("Hello, world!", r.stdout)
+        self.assertEqual(json.loads(self.sh("swarmbox-stack doctor --json").stdout)["state"], "ready")
+
     def test_doctor_passes_in_a_set_up_box(self):
         r = self.sh("swarmbox-stack doctor --json")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

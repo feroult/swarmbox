@@ -1,0 +1,2 @@
+- Changed: in the Web Studio, an agent you open has its line and the screen at once, and one you close leaves at once; the worktree, the terminal and the environment are made in the background, and the other lines slide to their places.
+- Fixed: an agent that took long to open no longer takes the screen from the tab you went to meanwhile.

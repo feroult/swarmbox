@@ -6,10 +6,11 @@
 Run by the shell function of an agent before it starts it (swarmbox_agents.py, _sb_context), in a terminal and for the Chat. It asks the bots of
 the box by their API (bots-v1, `contexts`) and knows none of them. While the text is written it says so in one still line of the terminal (cut to
 its width: a line that wraps would stay behind), at most WAIT_S, and Enter begins at once: without it, or with the one before when there is one.
-Where there is no terminal nobody could skip, so it does not wait. At the end it tells how the agent began. A box without bots, or whose bots
+The Chat (SWARMBOX_LAUNCH_WORDS=1) waits too, without a line, when there is no text at all: its card says so. Where there is neither a terminal
+nor a Chat nobody would know why, so it does not wait. At the end it tells how the agent began. A box without bots, or whose bots
 do not answer, starts agents all the same: it prints nothing, and always exits 0.
 
-Environment: HC_TERMINAL_ID (the tab, or the chat), SWARMBOX_CONTEXT=0 (the person wants none), HOME, SB_RUN_DIR.
+Environment: HC_TERMINAL_ID (the tab, or the chat), SWARMBOX_LAUNCH_WORDS=1 (the Chat starts it), SWARMBOX_CONTEXT=0 (the person wants none), HOME, SB_RUN_DIR.
 """
 import os
 import re
@@ -73,6 +74,15 @@ def wait(bots, commit, said):
         line.end()
 
 
+def wait_unseen(bots, commit, said):
+    """The same for the Chat, which has no terminal to say it on."""
+    end = time.monotonic() + WAIT_S
+    while said["state"] == "writing" and time.monotonic() < end:
+        time.sleep(LOOK_S)
+        said = bots.call("GET", "/contexts?commit=" + commit)
+    return said
+
+
 def main(argv):
     if len(argv) != 2 or argv[0].startswith("-"):
         if argv[:1] in (["--help"], ["-h"], ["help"]):
@@ -94,6 +104,8 @@ def main(argv):
             if said["state"] == "writing" and os.isatty(0) and os.isatty(2):
                 said, skipped = wait(bots, commit, said)
                 outcome = "skipped" if skipped else None
+            elif said["state"] == "writing" and not said["file"] and os.environ.get("SWARMBOX_LAUNCH_WORDS") == "1":
+                said = wait_unseen(bots, commit, said)
             given = said["file"] and core.place_path(said["file"], home)
             if given and not (os.path.isfile(given) and os.path.getsize(given)):
                 given = None

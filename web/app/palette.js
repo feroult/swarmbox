@@ -10,6 +10,7 @@
 
 import { readGroup } from './box-api.js';
 import { parkTab as park } from './box-tabs.js';
+import { leaves } from './soon.js';
 import { state, actions, agentLabel } from './state.js';
 import { t } from './i18n.js';
 import WORDS from './i18n/palette.js';
@@ -80,7 +81,7 @@ export function isPaletteKey(e) {
 export async function parkTab(address) {
   const term = state.terminals.find((x) => x.address === address);
   if (!term) return false;
-  if (!(await tried(() => park(address), 'palette.park_failed'))) return false;
+  if (!(await tried(() => leaves(address, () => park(address)), 'palette.park_failed'))) return false;
   showTermToast(t('palette.parked', { title: tabDisplayName(term) }));
   return true;
 }

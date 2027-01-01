@@ -7,9 +7,11 @@ import {
   dom,
   actions,
   activeSession,
+  agentLabel,
   dismissBoot,
 } from './state.js';
 import { showViewOf, viewUp } from './tab-views.js';
+import { comingShown } from './soon.js';
 import { noteTypingHeld, syncConnection, terminalDownAlone } from './connection.js';
 import { boxHeardAt, boxReady } from './box-call.js';
 import { keepImage } from './box-files.js';
@@ -210,11 +212,15 @@ export function syncStageLoader() {
   // Before the launcher runs, the tab's shell may be loading the project's environment (a first time in a new worktree): the same
   // loader says so and counts, without a way out (the shell needs its programs).
   const stack = stackLoadingFor(state.activeId);
-  const waiting = Boolean(stack || (ctx && ctx.waiting));
+  const coming = comingShown();
+  const waiting = Boolean(coming || stack || (ctx && ctx.waiting));
   if (dom.stageLoaderCtxEl) {
     dom.stageLoaderCtxEl.hidden = !waiting;
-    if (dom.stageLoaderCtxSkipEl) dom.stageLoaderCtxSkipEl.hidden = Boolean(stack);
-    if (stack) {
+    if (dom.stageLoaderCtxSkipEl) dom.stageLoaderCtxSkipEl.hidden = Boolean(coming || stack);
+    if (coming) {
+      dom.stageLoaderCtxTitleEl.textContent = tr('terminal.opening_agent', { agent: agentLabel(coming.agent) });
+      dom.stageLoaderCtxSubEl.textContent = tr(coming.apart ? 'terminal.opening_worktree' : 'terminal.opening_terminal');
+    } else if (stack) {
       const secs = Math.max(0, Math.round((Date.now() - (stack.at || Date.now())) / 1000));
       dom.stageLoaderCtxTitleEl.textContent = tr('terminal.loading_env', { project: stack.project });
       dom.stageLoaderCtxSubEl.textContent = tr('terminal.loading_env_sub', { s: secs });
@@ -1792,6 +1798,25 @@ export function showUnder(address) {
   sess.paneEl.inert = false;
   if (sess.ws && sess.ws.readyState < 2) claimSessionViewport(sess);
   else openSessionSocket(sess, { silent: true, reset: Boolean(known) });
+}
+
+/** No tab has the stage: an agent is being opened (soon.js), or the last one just closed. */
+export function leaveStage() {
+  const sess = activeSession();
+  clearTouchOffset(sess);
+  if (sess) {
+    sess.paneEl.classList.remove('active');
+    sess.paneEl.inert = true;
+    if (sess.ws && sess.ws.readyState === 1) sess.ws.send(JSON.stringify({ type: 'focus', focused: false }));
+  }
+  state.activeId = null;
+  state.ptyConnected = false;
+  state.lastLocalTabSwitchMs = Date.now();
+  showViewOf('');
+  if (typeof actions.syncUnder === 'function') actions.syncUnder();
+  dom.termWrapEl.classList.remove('term-loading');
+  syncConnection();
+  syncStageLoader();
 }
 
 function tellPresence(here) { if (state.eventsWs && state.eventsWs.readyState === 1) state.eventsWs.here(here); }

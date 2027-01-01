@@ -76,8 +76,9 @@ export function accentOf(key, palette, layout = null) {
   return palette[hashOf(key) % palette.length];
 }
 
-// What the list is grouped by: 'project' (the user's order) or 'state' (what waits on the user, what works, what is quiet)
-export const GROUPINGS = ['project', 'state'];
+// What the list is grouped by: 'project' (the user's order), 'folder' (the same, each project a folder with its agents under it) or 'state' (what
+// waits on the user, what works, what is quiet)
+export const GROUPINGS = ['project', 'folder', 'state'];
 export const GROUPING_DEFAULT = 'project';
 export const SECTIONS = ['needs', 'working', 'quiet'];
 

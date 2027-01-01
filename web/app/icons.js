@@ -80,7 +80,6 @@ export const ICO_MB_PLUS_SVG = MB('<path d="M8 3.25v9.5M3.25 8h9.5"/>');
 export const ICO_MB_X_SVG = MB('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>');
 export const ICO_MB_CHEVRON_SVG = MB('<path d="M4 6l4 4 4-4"/>');
 export const ICO_MB_CHEVRON_UP_SVG = MB('<path d="M4 10l4-4 4 4"/>');
-export const ICO_T3_SPINNER_SVG = '<svg class="t3-spinner" viewBox="0 0 20 20" width="13" height="13" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="2" stroke-dasharray="2.5 3.5" stroke-linecap="round"/></svg>';
 export const ICO_PLUS_SM_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>';
 export const ICO_REFRESH_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.3-3.4"/><path d="M13.2 2.8v2.7h-2.7"/></svg>';
 

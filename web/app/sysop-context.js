@@ -30,6 +30,7 @@ const ctxPending = new Map();   // key -> when the rewrite was asked
 const ctxJustDone = new Map();  // key -> when a rewrite seen here ended with a new context (a check for a few seconds)
 let ctxPopKey = '';             // the repository whose context card is open
 let ctxPopSig = '';
+let ctxPopTab = '';             // the tab whose session's context card is open
 let ctxViewer = null;           // { kind: 'repo'|'session', key, tab, at } of the context in the file drawer
 let sysopContextInitialized = false;
 
@@ -175,7 +176,7 @@ export function ctxSessionWhy(s) {
   if (s.waiting && s.reason === 'behind') {
     return s.changes ? t('sysop.why_wait_behind_files', { repo: s.repo, n: s.changes }) : t('sysop.why_wait_behind_docs', { repo: s.repo });
   }
-  if (s.waiting) return t('sysop.why_wait_first', { repo: s.repo });
+  if (s.waiting) return t(/^c\d+$/.test(s.tab || '') ? 'sysop.why_wait_first_chat' : 'sysop.why_wait_first', { repo: s.repo });
   if (s.context) return t('sysop.why_started_with', { repo: s.repo, provenance: ctxProvenance(s) });
   if (s.off) return t('sysop.why_off');
   if (s.skipped) return t('sysop.why_skipped', { repo: s.repo });
@@ -183,8 +184,17 @@ export function ctxSessionWhy(s) {
     return repo && repo.call && repo.call.error ? t('sysop.why_failed_error', { error: repo.call.error }) : t('sysop.why_failed');
   }
   if (repo && repo.state === 'writing') return t('sysop.why_writing', { repo: s.repo });
-  return t('sysop.why_none', { repo: s.repo });
+  return t(ctxReadyNow(s) ? 'sysop.why_ready_now' : 'sysop.why_none', { repo: s.repo });
 }
+
+// The repository of a session has a context now, whatever the session began with
+export function ctxReadyNow(s) {
+  const repo = ctxRepoByKey(s.key);
+  return Boolean(repo && repo.state === 'ready' && repo.at);
+}
+
+// A card marks a session that waits for its context, or began without one while there is still none: once it is written nothing is left to do
+export const ctxNeedsMark = (s) => Boolean(s && (s.waiting || (!s.context && !s.off && !ctxReadyNow(s))));
 
 // The mark of a session's context: a book (pulsing: preparing; green: it started with it; amber: without), with words unless
 // `compact`. A click opens the session's context card.
@@ -265,7 +275,7 @@ export function openSessionContextPopover(address) {
   const s = term ? ctxSessionFor(term) : null;
   if (!term || !s) return;
   const repo = ctxRepoByKey(s.key);
-  openPopover(makeWindow({
+  const win = makeWindow({
     icon: ctxSign(),
     tone: s.waiting ? '' : s.context ? 'ok' : s.off ? '' : 'warn',
     cls: s.waiting ? 'is-wait' : '',
@@ -281,8 +291,17 @@ export function openSessionContextPopover(address) {
       [t('sysop.kv_changed_since'), s.context && s.base && s.commit && s.base.slice(0, 7) !== s.commit.slice(0, 7) ? t('sysop.n_files', { n: s.changes || 0 }) : ''],
     ]),
     actions: [ctxEventsButton(s.key), s.context ? ctxViewButton('primary', () => { closePopover(); openContextViewer({ tab: address }); }) : null],
-  }));
+  });
+  win.dataset.ctxTab = address;
+  ctxPopTab = address;
+  ctxPopSig = ctxSessionSig(s);
+  openPopover(win);
 }
+
+const ctxSessionSig = (s) => JSON.stringify([s, ctxRepoSig(ctxRepoByKey(s.key))]);
+
+// The context card of this session is still the open popover
+const ctxTabPopIsOpen = (tab) => Boolean(state.popoverOpen && dom.popoverEl && dom.popoverEl.querySelector(`.win[data-ctx-tab="${CSS.escape(tab)}"]`));
 
 export function ctxBusy(repo) {
   if (!repo) return false;
@@ -396,6 +415,13 @@ export function syncCtxSurfaces() {
     if (repo && ctxRepoSig(repo) !== ctxPopSig) openRepoContextPopover(ctxPopKey);
   } else {
     ctxPopKey = '';
+  }
+  if (ctxPopTab && ctxTabPopIsOpen(ctxPopTab)) {
+    const term = state.terminals.find((x) => x.address === ctxPopTab);
+    const s = term && ctxSessionFor(term);
+    if (s && ctxSessionSig(s) !== ctxPopSig) openSessionContextPopover(ctxPopTab);
+  } else {
+    ctxPopTab = '';
   }
   if (ctxViewer && ctxViewer.kind === 'repo') {
     const fv = typeof actions.getFileViewer === 'function' ? actions.getFileViewer() : null;

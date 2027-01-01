@@ -152,6 +152,9 @@ export const state = {
   sysopRunningId: '',     // the goal that runs now in the shown session (a timer run's Stop is on its row)
   sysopOwnRunning: false, // the goal that runs is the user's own, not a timer run: the composer's Stop and Esc follow only this
   terminals: [],
+  coming: [],             // the agents being opened, as rows of the list (soon.js), and the one that has the stage
+  comingOn: '',
+  leavingSoon: new Set(), // the tabs whose worktree is looked at before they close
   chatOn: false,          // the box's Chat is on and its engine answers (box/docs/chat-mode.md)
   parked: [],
   pendingWorktrees: [],
