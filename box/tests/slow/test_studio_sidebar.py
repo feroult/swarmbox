@@ -626,7 +626,9 @@ class TheAgentList(AgentListCase):
         rows = "[...document.querySelectorAll('#sidebar-agents .agent-card')]"
         coming = "document.querySelector('#sidebar-agents .agent-card[data-coming]')"
         loader = "document.querySelector('#term-stage-loader').classList.contains('visible')"
+        page.wait_for("import('/app/state.js').then((m) => m.state.bootDismissed)", 15, "the page is open: the stage has its own loader")
         was = len(self.stack.screens())
+        first = page.eval("%s[0]" % GROUPS)  # the others are under it, and make room
         gone = self.open_agent("beta")
         page.wait_for("!!%s" % self.row_of(gone), 10, "one more agent in beta")
         with self.step(page, "the box answers nothing"):
@@ -634,9 +636,25 @@ class TheAgentList(AgentListCase):
             try:
                 page.eval("%s.querySelector('.agent-card-close').click()" % self.row_of(gone))
                 page.wait_for("!%s" % self.row_of(gone), 2, "the closed one is gone before the box closed it")
-                page.eval("import('/app/state.js').then((m) => { m.actions.spawnTab('agent', { agent: 'claude', cwd: %s, worktree_choice: 'same' }); })" % js(self.repos["beta"]))
+                # a redraw while the row comes in and the others make room: each goes on from where it was
+                moved = page.eval("""import('/app/state.js').then(async (m) => {
+                  const frame = () => new Promise((r) => requestAnimationFrame(r)), row = () => %s, next = () => %s.at(-1);
+                  m.actions.spawnTab('agent', { agent: 'claude', cwd: %s, worktree_choice: 'same' });
+                  while (!row()) await frame();
+                  await frame(); await frame();
+                  const list = document.getElementById('sidebar-agents'), at = () => [Number(getComputedStyle(row()).opacity), next().getBoundingClientRect().top];
+                  for (const a of list.getAnimations({ subtree: true })) if (a.effect.getTiming().duration === 280) a.currentTime = 60;
+                  const was = [row(), ...at()];
+                  m.state.summaries = { ...m.state.summaries, redraw: 1 };
+                  m.actions.renderTabs();
+                  const is = [row(), ...at()];
+                  for (const a of list.getAnimations({ subtree: true })) a.finish();
+                  return { redrawn: was[0] !== is[0], was: was.slice(1), is: is.slice(1), end: at(), words: row().querySelector('.agent-card-right').textContent };
+                })""" % (coming, rows, js(self.repos[first])))
+                self.assertTrue(moved["redrawn"] and moved["was"][0] < 0.9 and moved["was"][1] < moved["end"][1] - 1, "a redraw in the middle: %s" % moved)
+                self.assertLess(max(abs(x - y) for x, y in zip(moved["was"], moved["is"])), 0.05, "nothing jumps: %s" % moved)
                 page.wait_for("%s?.classList.contains('active') && %s" % (coming, loader), 2, "the new one has its row and the stage")
-                self.assertTrue(page.eval("%s.contains(%s)" % (self.group("beta"), coming)), "in its project")
+                self.assertTrue(page.eval("%s.contains(%s)" % (self.group(first), coming)), "in its project")
                 page.eval("%s.click()" % self.card("a1"))
                 page.wait_for("%s.classList.contains('active') && !%s.classList.contains('active')" % (self.card("a1"), coming), 2, "another tab can be opened meanwhile")
             finally:
@@ -645,6 +663,7 @@ class TheAgentList(AgentListCase):
             page.wait_for("!%s && %s.length === %d" % (coming, rows, len(self.tabs) + 1), 15, "the agent took the place of its row")
             self.assertTrue(page.eval("%s.classList.contains('active')" % self.card("a1")), "and the person stays where they went")
             new = page.eval("%s.map((r) => r.dataset.rowFor).find((a) => !%s.includes(a))" % (rows, js(list(self.tabs.values()))))
+            self.assertEqual(page.eval("%s.querySelector('.agent-card-right').textContent" % self.row_of(new)), moved["words"], "the same words as while it was coming")
             page.eval("%s.querySelector('.agent-card-close').click()" % self.row_of(new))
             self.assertTrue(studio_support.wait_until(lambda: len(self.stack.screens()) == was, 15), "the box closed both")
 

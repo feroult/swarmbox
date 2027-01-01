@@ -85,7 +85,7 @@ export const SECTIONS = ['needs', 'working', 'quiet'];
 // sectionOf(axis, unseen) -> the section of an agent when the list is grouped by state
 export function sectionOf(axis, unseen = false) {
   if (unseen || axis === 'blocked' || axis === 'stuck' || axis === 'error') return 'needs';
-  return QUIET.has(axis) ? 'quiet' : 'working';
+  return QUIET.has(axis) || axis === 'starting' ? 'quiet' : 'working'; // one that starts has no work yet: it stays where it will be
 }
 
 // newestFirst(list, sinceOf) -> a new list, the ones whose time is the latest first; the order they came in for the same time

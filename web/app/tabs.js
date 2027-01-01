@@ -1021,7 +1021,7 @@ function fmtElapsed(sinceMs, now = Date.now()) {
   return `${Math.floor(h / 24)}d`;
 }
 
-// Live 1s ticker for .agent-elapsed[data-since] (working / starting elapsed clock without full re-render)
+// Live 1s ticker for .agent-elapsed[data-since] (the clock of one at work, without full re-render)
 let elapsedTicker = 0;
 function tickElapsed(el, sinceMs) {
   if (!sinceMs) return;
@@ -1053,7 +1053,7 @@ function pixelsEl() {
 }
 
 const DONE_SIGN = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 7.2l2.2 2.3 4.2-5"/></svg>';
-function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = null } = {}) {
+function axisSignalEl(t, cs, { isUnseen = false } = {}) {
   if (cs.agent === 'stuck') return null; // rendered as clickable .stuck-badge button
   const wrap = document.createElement('span');
   wrap.className = 'agent-axis-a is-hide-hover';
@@ -1093,16 +1093,8 @@ function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = nul
     return wrap;
   }
 
-  if (cs.agent === 'starting') {
-    const timeEl = document.createElement('span');
-    timeEl.className = 'agent-elapsed';
-    tickElapsed(timeEl, (stackLoad && stackLoad.at) || (ctxSess && ctxSess.at) || t.created_ms || Date.now());
-    wrap.append(timeEl);
-    return wrap;
-  }
-
   // done / idle: how long ago, and a check when it finished something: on a green disc until its answer is read, then the check alone. One that
-  // did nothing yet has none
+  // did nothing yet has none, as one being opened, which reads from the start as it will once it is there
   const ts = t.status_ms || t.created_ms || 0;
   if (ts) {
     const rel = document.createElement('span');
@@ -1442,30 +1434,69 @@ function flipKey(el) {
   if (el.dataset.group) return `g:${el.dataset.group}`;
   return el.className;
 }
+// A redraw makes every row again, also in the middle of a move: what was moving goes on from the same point in the new row
+const moves = new WeakMap(); // list -> Map(key of a row -> { fade, slide }), its animations
+const going = (a) => Boolean(a && a.playState === 'running');
+const isMoving = (list) => [...((list && moves.get(list)) || new Map()).values()].some((m) => going(m.fade) || going(m.slide));
+function play(el, frames, time, old = null) {
+  const a = el.animate(frames, time);
+  if (old && old.startTime !== null) a.startTime = old.startTime;
+  else if (old) a.currentTime = old.currentTime; // the browser has not begun it yet
+  return a;
+}
 function slideFrom(list, before, { delay = 0, duration = 280 } = {}) {
   if (!before || !before.size || !list || typeof window === 'undefined') return;
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const time = { duration, delay, fill: 'backwards', easing: 'cubic-bezier(.22,1,.36,1)' };
   const items = [...list.querySelectorAll(FLIP_ITEMS)].filter((el) => el.animate && typeof el.getBoundingClientRect === 'function');
   const after = new Map(items.map((el) => [el, el.getBoundingClientRect()]));
-  const carried = new Map(); // how far each one starts from its place, what holds it included: a group takes its cards along
+  const carried = new Map(); // how far each one is from its place, what holds it included: a group takes its cards along
+  const was = moves.get(list) || new Map();
+  const now = new Map();
+  moves.set(list, now);
   for (const el of items) {
-    const b = before.get(flipKey(el)) || before.get(`c:${cameFrom(el.dataset.rowFor)}`); // a new agent is where its coming row was
+    const key = flipKey(el);
+    const from = before.has(key) ? key : `c:${cameFrom(el.dataset.rowFor)}`; // a new agent is where its coming row was
+    const b = before.get(from);
     const a = after.get(el);
+    const old = was.get(from) || {};
     const host = el.parentElement && el.parentElement.closest(FLIP_ITEMS);
     const along = carried.get(host) || 0;
+    const m = {};
+    now.set(key, m);
     carried.set(el, along);
-    if (!b) { el.animate([{ opacity: 0 }, { opacity: 1 }], time); continue; }
-    const from = {};
-    const to = {};
+    if (!b) { m.fade = play(el, [{ opacity: 0 }, { opacity: 1 }], time); continue; }
+    if (going(old.fade)) m.fade = play(el, old.fade.effect.getKeyframes().map(({ opacity }) => ({ opacity })), old.fade.effect.getTiming(), old.fade);
+    if (going(old.slide)) {
+      m.slide = play(el, old.slide.effect.getKeyframes().map(({ transform }) => ({ transform })), old.slide.effect.getTiming(), old.slide);
+      const top = el.getBoundingClientRect().top;
+      if (Math.abs(top - b.top) <= 1) { carried.set(el, top - a.top); continue; }
+      m.slide.cancel(); // its place is another one now
+      m.slide = null;
+    }
     const dy = b.top - a.top - along;
     if (Math.abs(dy) > 1) {
       carried.set(el, along + dy);
-      Object.assign(from, { transform: `translateY(${dy}px)` });
-      Object.assign(to, { transform: 'none' });
+      m.slide = play(el, [{ transform: `translateY(${dy}px)` }, { transform: 'none' }], time);
     }
-    if (Object.keys(from).length) el.animate([from, to], time);
   }
+}
+
+// What an agent waits for as it starts (waitEl) takes the place of its time, and gives it back: the new words fade in, and a redraw meanwhile
+// does not begin them again. `place`: the list the row is in
+const waits = new Map(); // `place:address` -> { waiting, fade }
+function fadeSign(place, address, waiting, els) {
+  const key = `${place}:${address}`;
+  const old = waits.get(key);
+  const now = { waiting, fade: null };
+  waits.set(key, now);
+  const turned = old ? old.waiting !== waiting : waiting;
+  if (!turned && !(old && going(old.fade))) return;
+  if (typeof window === 'undefined' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  for (const el of els) if (el && el.animate) now.fade = play(el, [{ opacity: 0, offset: 0 }], { duration: 240, easing: 'ease-out' }, turned ? null : old.fade);
+}
+function forgetWaits(live) {
+  for (const key of [...waits.keys()]) if (!live.has(key.slice(key.indexOf(':') + 1))) waits.delete(key);
 }
 
 // The phone's drawer is closed most of the time, so the tide moves out of sight: the places of its rows before the first move since
@@ -1731,11 +1762,12 @@ export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 
       row.appendChild(ask);
     } else if (waiting) right.appendChild(waitEl(stackLoad, ctxSess));
     else {
-      const sign = level === 'doze' && !isFolded(t) ? zzzEl() : axisSignalEl(t, cs, { isUnseen, stackLoad, ctxSess });
+      const sign = level === 'doze' && !isFolded(t) ? zzzEl() : axisSignalEl(t, cs, { isUnseen });
       const left = fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
       if (left !== null) sign.prepend(fuseEl(t, left));
       right.appendChild(sign);
     }
+    if (!t.coming) fadeSign('sheet', t.address, waiting, [right.lastElementChild]);
     const place = placeOfAgent(t);
     row.append(right, whereEl(place), lineFace(kind), acts);
     if (stuck) wireStuckBadge(stuck, t, row, row, 'sheet');
@@ -2148,15 +2180,17 @@ export function renderTabs(force = false) {
   const agentsKey = [...state.terminals.filter((t) => tabAgentKind(t)), ...state.coming].map((t) => t.address).join(' ');
   const cameOrWent = Boolean(lastAgentsKey && agentsKey !== lastAgentsKey);
   lastAgentsKey = agentsKey;
-  const slide = tideMoved || cameOrWent ? listRects(dom.sidebarAgentsEl) : null;
-  const drawerSlide = (tideMoved && (drawerOpen() || !drawerBefore)) || (cameOrWent && drawerOpen()) ? listRects(dom.sessionsSheetBodyEl) : null;
+  const slide = tideMoved || cameOrWent || isMoving(dom.sidebarAgentsEl) ? listRects(dom.sidebarAgentsEl) : null;
+  const drawerSlide = (tideMoved && (drawerOpen() || !drawerBefore)) || ((cameOrWent || isMoving(dom.sessionsSheetBodyEl)) && drawerOpen()) ? listRects(dom.sessionsSheetBodyEl) : null;
   lastTideKey = tideNowKey;
   const tideAt = tideNow();
   if (dom.sidebarTabsEl) dom.sidebarTabsEl.innerHTML = '';
   if (dom.topbarTabsEl) dom.topbarTabsEl.innerHTML = '';
   if (dom.sidebarAgentsEl) dom.sidebarAgentsEl.innerHTML = '';
 
-  forgetWtStatuses(new Set(state.terminals.map((t) => t.address)));
+  const live = new Set(state.terminals.map((t) => t.address));
+  forgetWtStatuses(live);
+  forgetWaits(live);
   let agentCount = 0;
   let shellCount = 0;
   const busy = { needs: 0, stuck: 0, working: 0 };
@@ -2328,7 +2362,7 @@ export function renderTabs(force = false) {
         cStuck.setAttribute('aria-label', `${tr('tabs.stuck_badge')} ${stuckMin}m`);
         cRight.appendChild(cStuck);
       }
-      const axisEl = tide === 'doze' && !isFolded(t) ? zzzEl() : axisSignalEl(t, cs, { isUnseen, stackLoad, ctxSess });
+      const axisEl = tide === 'doze' && !isFolded(t) ? zzzEl() : axisSignalEl(t, cs, { isUnseen });
       if (axisEl) axisEl.classList.add('is-hide-hover');
       const left = fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
       if (left !== null && axisEl) axisEl.prepend(fuseEl(t, left));
@@ -2368,13 +2402,15 @@ export function renderTabs(force = false) {
       card.append(cRight, whereEl(place), stage, cTopActs);
       if (cStuck) wireStuckBadge(cStuck, t, card, card, 'card');
 
+      let waitBar = null;
       if (ctxWaiting) {
-        const bar = document.createElement('div');
+        const bar = waitBar = document.createElement('div');
         bar.className = 'ctx-progress';
         bar.innerHTML = '<i></i>';
         phase(bar.querySelector('i'), 1600);
         card.appendChild(bar);
       }
+      if (!t.coming) fadeSign('card', t.address, ctxWaiting, [cRight.lastElementChild, waitBar]);
 
       card.addEventListener('contextmenu', (e) => {
         e.preventDefault();
@@ -2513,7 +2549,7 @@ export function renderTabs(force = false) {
       tt.setAttribute('role', 'tab');
       tt.setAttribute('aria-selected', isActive ? 'true' : 'false');
       markRow(tt, t.address, 'top');
-      const ttCs = agentKind ? cardStatus(t, tState, Boolean(t.coming)) : null;
+      const ttCs = agentKind ? cardStatus(t, tState) : null; // one being opened has no sign: it would go at once
       onStatusTick(t, (nt) => {
         tt.title = ttCs
           ? cardSentence(label, agentLabel(agentKind), stateBadgeText(tState, nt.status), ttCs)
@@ -2562,7 +2598,8 @@ export function renderTabs(force = false) {
         tw.textContent = ttCs.work.n > 0 ? `${WORK_GLYPH[ttCs.work.key]}${ttCs.work.n}` : WORK_GLYPH[ttCs.work.key];
         tt.appendChild(tw);
       }
-      if (!t.coming) tt.appendChild(ttClose);
+      if (t.coming) { ttClose.disabled = true; ttClose.style.visibility = 'hidden'; } // its room is there from the start
+      tt.appendChild(ttClose);
       tt.addEventListener('mousedown', (e) => { if (e.button === 0 && !(e.target && e.target.closest('button'))) e.preventDefault(); });
       tt.addEventListener('click', (e) => {
         if (e.target && e.target.closest('button')) return;
