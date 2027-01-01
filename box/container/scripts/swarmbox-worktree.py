@@ -33,6 +33,8 @@ Output: JSON on stdout (recap --text prints a one-screen text instead). Failures
 (1 failure, 2 usage).
 """
 import codecs
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -672,6 +674,18 @@ def _adopt_stacks(source_wt, wt_path, env=None):
         return []
 
 
+@contextlib.contextmanager
+def _one_at_a_time(repo_root):
+    """Hold the repository while git adds a worktree: git reads the records of the others, and dies on one another git is still writing
+    ("failed to read .git/worktrees/x/commondir"). The lock is of the folder itself, so it leaves no file."""
+    fd = os.open(repo_root, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def create_worktree(target_dir, base=None, branch=None, copy_env=None, env=None):
     """Create a new isolated Git worktree from target_dir's current HEAD (or explicit base)."""
     info = inspect_dir(target_dir, env=env)
@@ -729,7 +743,8 @@ def create_worktree(target_dir, base=None, branch=None, copy_env=None, env=None)
     if not wt_path:
         raise WorktreeError("git_error", "could not allocate unique worktree path")
 
-    _git(source_wt, "worktree", "add", "-b", wt_branch, wt_path, start_point)
+    with _one_at_a_time(repo_root):
+        _git(source_wt, "worktree", "add", "-b", wt_branch, wt_path, start_point)
 
     prefs = read_prefs(env)
     do_copy = prefs["copy_env"] if copy_env is None else bool(copy_env)

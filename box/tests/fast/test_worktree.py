@@ -9,6 +9,7 @@ what holds one, dry run by default).
 
 Run: python3 tests/fast/test_worktree.py
 """
+import fcntl
 import importlib.util
 import io
 import json
@@ -197,6 +198,25 @@ class InspectAndCreate(WorktreeCase):
         res = wt.create_worktree(self.repo, env=env)
         self.assertTrue(res["ok"])
         self.assertEqual(res["stacks"], [])
+
+    def test_git_adds_one_worktree_at_a_time_in_a_repository(self):
+        real, held = wt._git, []
+
+        def git_(cwd, *args, **kw):
+            if args[:2] == ("worktree", "add"):
+                fd = os.open(self.repo, os.O_RDONLY)   # as another create of this repository would ask for it
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    held.append(False)
+                except BlockingIOError:
+                    held.append(True)
+                finally:
+                    os.close(fd)
+            return real(cwd, *args, **kw)
+        with mock.patch.object(wt, "_git", git_):
+            wt.create_worktree(self.repo, env=self.env)
+            wt.create_worktree(self.repo, env=self.env)   # and the first let it go
+        self.assertEqual(held, [True, True])
 
     def test_create_copies_root_env_and_manifest_skips_examples_and_large_files(self):
         with open(os.path.join(self.repo, ".env"), "w", encoding="utf-8") as f:
