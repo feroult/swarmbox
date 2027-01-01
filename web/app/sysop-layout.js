@@ -4,7 +4,7 @@
 export const SYSOP_DEFAULT_WIDTH = 316;
 export const SYSOP_MIN_WIDTH = 280;
 export const SYSOP_MIN_STAGE_WIDTH = 360;
-export const SIDEBAR_WIDTH = 262;
+export const SIDEBAR_WIDTH = 292;
 export const SYSOP_WIDTH_KEY = 'swarmbox-herdr-sysop-width';
 
 // the widest the panel may be: the stage keeps its SYSOP_MIN_STAGE_WIDTH even when that leaves less than SYSOP_MIN_WIDTH for the

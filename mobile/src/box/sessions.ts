@@ -12,12 +12,12 @@ export function withSession(all: Sessions, s: BoxSession): Sessions {
   return now;
 }
 
-export type Group = 'needs' | 'working' | 'rest' | 'parked';
-export const GROUPS: Group[] = ['needs', 'working', 'rest', 'parked'];
+export type Group = 'needs' | 'working' | 'rest' | 'interrupted' | 'settled';
+export const GROUPS: Group[] = ['needs', 'working', 'rest', 'interrupted', 'settled'];
 export function groupOf(s: BoxSession): Group {
   if (['waiting', 'login_needed', 'failed'].includes(s.state) || s.stuck_since) return 'needs';
   if (s.state === 'working' || s.state === 'starting') return 'working';
-  return s.state === 'parked' ? 'parked' : 'rest';
+  return s.state === 'parked' ? s.parked_for ?? 'settled' : 'rest';
 }
 
 /** What people see, in the order a person looks for it; within a group, what changed last first. */

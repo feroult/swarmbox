@@ -1,7 +1,7 @@
 // What is cut in the middle, between the sessions of the box and T3 Code: a turn that is stopped, a message during a turn, and T3, its agent or the
 // bridge that falls. Nothing is lost and nothing is said twice.
 import { test } from 'node:test';
-import { say } from '../support/core/kit.mjs';
+import { doing, say } from '../support/core/kit.mjs';
 import { boxAndT3 } from '../support/t3/box.mjs';
 import { assert, sleep, texts, until } from '../support/t3/kit.mjs';
 
@@ -94,6 +94,17 @@ test('the bridge dies: it says nothing twice, and gives what was written while i
   assert.equal(t.reply, 'You said: during the fall');
   await sleep(60);
   assert.deepEqual([t.turns.length, t3.threads.size], [2, count]);
+});
+
+test('a session closed while the bridge is away is archived when it is back, also when T3 comes later', async () => {
+  const s = await open('closed meanwhile');
+  const t = await t3.of('closed meanwhile');
+  await t.over();
+  await W.again(async () => { await api.act(s.id, 'actions', doing('close')); t3.down = true; });
+  await sleep(50);
+  assert.equal(t.left, undefined);
+  t3.down = false;
+  await until(() => t.left === 'archived', 'the archive');
 });
 
 test('the bridge dies in the middle of an answer: what is left of it reaches T3, whole, with nobody asking', async () => {

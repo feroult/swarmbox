@@ -96,6 +96,12 @@ export function focusTopDialog() {
   return Boolean(top);
 }
 
+// Whether a dialog is open
+export const anyDialog = () => stack.length > 0;
+
+// Whether the last thing the person did was a press (a mouse, a finger), not a key
+export const byPointer = () => modality === 'pointer';
+
 export function isDialogOpen(el) {
   return stack.some((r) => r.el === el);
 }
@@ -213,7 +219,7 @@ function onFocusIn(e) {
   }, 0);
 }
 
-function bind() {
+export function bind() {
   const d = doc();
   if (bound || !d || typeof d.addEventListener !== 'function') return;
   bound = true;

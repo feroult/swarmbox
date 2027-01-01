@@ -43,16 +43,15 @@ test('an agent at work when the box stopped goes on under the same id, where it 
   assert.equal((await w.list()).length, 1);
 });
 
-test('with `parked` an agent waits for a hand; its messages are refused, its name can change, and it comes back with it', async (t) => {
+test('with `parked` an agent waits for a hand: it was interrupted, its name can change, and it comes back with it', async (t) => {
   const w = await world(t);
   await w.set({ 'sessions.at_start': 'parked' });
   const s = await w.open();
   await w.reboot();
-  await w.is(s.id, 'parked');
+  assert.equal((await w.is(s.id, 'parked')).parked_for, 'interrupted');
   await until(() => w.tabs.rows.length === 0, 'its old terminal to close');
-  assert.equal((await w.api.bad('POST', `/v1/sessions/${s.id}/messages`, say('hello'))).code, 'parked');
   assert.equal((await w.api.bad('POST', `/v1/sessions/${s.id}/actions`, doing('to_chat'))).code, 'parked');
-  assert.equal((await w.api.good('PATCH', `/v1/sessions/${s.id}`, ask({ title: 'Later' }))).session.title, 'Later');
+  assert.equal((await w.api.good('PATCH', `/v1/sessions/${s.id}`, ask({ title: 'Later' }))).session.parked_for, 'interrupted');
   await w.act(s.id, 'stop');
   await w.reboot();
   await w.is(s.id, 'parked');
@@ -74,6 +73,35 @@ test('parked by hand it stays parked over a restart, and is forgotten when it is
   assert.equal(w.opened().length, 1);
   await w.act(s.id, 'close');
   assert.deepEqual(await w.list(), []);
+});
+
+test('a message wakes a parked terminal, and is sent again once its agent listens; one that was interrupted can be settled', async (t) => {
+  const w = await world(t);
+  await w.set({ 'sessions.at_start': 'parked' });
+  const s = await w.open();
+  await w.reboot();
+  await w.is(s.id, 'parked');
+  assert.equal((await w.act(s.id, 'park')).session.parked_for, 'settled');
+  await w.reboot();
+  assert.equal((await w.is(s.id, 'parked')).parked_for, 'settled', 'over a restart too');
+  const no = await w.api.bad('POST', `/v1/sessions/${s.id}/messages`, say('hello'));
+  assert.deepEqual([no.code, no.retryable], ['busy', true]);
+  assert.equal((await w.is(s.id, 'starting')).parked_for, null);
+});
+
+test('an agent at work in its terminal is not parked; a shell is, whatever runs in it', async (t) => {
+  const w = await world(t);
+  const [s, shell] = [await w.open(), await w.open({ agent: null })];
+  for (const [state, is] of [['working', 'working'], ['blocked', 'waiting']]) {
+    w.tabs.set('t1', { state });
+    await w.is(s.id, is);
+    assert.equal((await w.api.bad('POST', `/v1/sessions/${s.id}/actions`, doing('park'))).code, 'busy');
+  }
+  Object.assign(w.tabs.rows[1], { runs: 'npm' });
+  w.tabs.change();
+  await w.is(shell.id, 'working');
+  assert.equal((await w.act(shell.id, 'park')).session.state, 'parked');
+  assert.equal(w.tabs.rows.length, 1);
 });
 
 test('the core falls between saying that a session is parked and closing its terminal: it is at work, and parks when asked again', async (t) => {
@@ -159,7 +187,7 @@ test('one whose folder is gone stays parked and says why; the others come back',
   assert.equal(w.opened().length, n, 'it was tried once: another start of the core does not try again');
 });
 
-test('one of a worktree that went away with its folder is over', async (t) => {
+test('one of a worktree whose repository went away with it is over', async (t) => {
   const w = await world(t);
   const at = path.join(w.home, 'wt');
   fs.mkdirSync(at);

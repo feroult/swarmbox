@@ -3,12 +3,12 @@
 import { escHtml, fmtBytes } from './utils.js';
 import { t, errorText, locale } from '../app/i18n.js';
 import { listFolder, readText, statFile } from '../app/box-files.js';
-import { readSetting } from '../app/box-api.js';
 import { hostFetch } from '../app/box-host.js';
 import { followThemeChanges } from './mermaid.js';
 import {
   buildShellHtml,
   categoryLabel,
+  noteSign,
   renderBinaryCard,
   renderCodeBlock,
   renderCrumbs,
@@ -59,26 +59,9 @@ export function describeOpenError(data, target, unreachable = false) {
   return { title, hint: t('viewer.hint_other'), actions: ['retry'], folder: '' };
 }
 
-// The standalone /view takes the Studio's theme as previews and usage do: the one this browser's Studio last used (no flash of
-// another), then the box's (its setting `theme`); a switch in the Studio (the `storage` event) follows at once. In the drawer the Studio
-// itself sets the theme, so themes.js (whose state.js reads the Studio's page) is loaded only here.
-const THEME_KEY = 'swarmbox-herdr-theme';
-async function followStudioTheme() {
-  const { THEMES, DEFAULT_THEME } = await import('../app/themes.js');
-  const apply = (name) => {
-    const key = THEMES[name] ? name : DEFAULT_THEME;
-    const root = document.documentElement;
-    for (const [k, v] of Object.entries(THEMES[key].css)) root.style.setProperty(k, v);
-    root.dataset.theme = key;
-    root.dataset.colorScheme = THEMES[key].css['color-scheme'] || 'dark';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[key].css['--bg']);
-  };
-  try { apply(localStorage.getItem(THEME_KEY) || DEFAULT_THEME); } catch (_) { apply(DEFAULT_THEME); }
-  readSetting('theme').then((name) => { if (name) apply(name); }).catch(() => {});
-  window.addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) apply(e.newValue); });
-}
-
-if (typeof document !== 'undefined' && document.querySelector?.('.sbv-standalone-root')) followStudioTheme();
+// The standalone /view takes the Studio's theme, as the other pages do. In the drawer the Studio itself sets it, so page-theme.js (whose themes.js
+// reads the Studio's page) is loaded only here.
+if (typeof document !== 'undefined' && document.querySelector?.('.sbv-standalone-root')) import('../app/page-theme.js').then((m) => m.followTheme());
 
 const asked = { by: hostFetch };
 /** Whether a call failed with no answer of the box (the network, or a proxy's page when the tunnel is down), and not with its no. */
@@ -221,13 +204,14 @@ export function createViewer(opts) {
     setSubbar(subbarEl, []);
     bodyEl.innerHTML = '';
     const box = document.createElement('div');
-    box.className = 'sbv-error';
+    box.className = 'sbv-error page-note is-bad';
     box.setAttribute('role', 'alert');
+    box.innerHTML = noteSign('alert');
     const title = document.createElement('div');
-    title.className = 'sbv-error-title';
+    title.className = 'sbv-error-title page-note-title';
     title.textContent = info.title;
     const hint = document.createElement('div');
-    hint.className = 'sbv-error-hint';
+    hint.className = 'sbv-error-hint page-note-text';
     hint.textContent = info.hint;
     box.append(title, hint);
     if (target) {
@@ -237,12 +221,12 @@ export function createViewer(opts) {
       box.appendChild(code);
     }
     const acts = document.createElement('div');
-    acts.className = 'sbv-error-acts';
+    acts.className = 'page-note-acts';
     const last = state.lastOpen;
     const add = (label, onClick) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'sbv-pill-btn';
+      b.className = label === t('viewer.copy_path') ? 'sbtn-ghost' : 'sbtn-primary';
       b.textContent = label;
       b.addEventListener('click', onClick);
       acts.appendChild(b);

@@ -62,7 +62,10 @@ if [ "$1" != run ]; then exec node "$BLOCK/command.mjs" "$@"; fi
 
 if [ -r "$BLOCK/addon" ]; then
     read -r addon command < "$BLOCK/addon"
-    program=$(swarmbox-addon where "$addon" "$command" 2> /dev/null) || exec sleep infinity
+    program=$(swarmbox-addon where "$addon" "$command" 2> /dev/null) || {
+        rm -f "$SB_RUN_DIR/$NAME/program"   # nothing runs: an install of the same version is to start it
+        exec sleep infinity
+    }
     [ -r "$BLOCK/main.mjs" ] || exec "$program" serve   # the addon has the whole service
 fi
 # V8 without its compilers and with one helper thread: a service waits more than it computes, and each one is a process of its own (about 9 MB less in the

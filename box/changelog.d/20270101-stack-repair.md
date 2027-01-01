@@ -1,0 +1,3 @@
+- Fixed: `swarmbox doctor` and Settings › Stacks now say when files of the Nix store are gone or Nix does not start; they said "not set up yet" or "ready".
+- Added: `swarmbox stack setup` repairs a Nix store whose files were deleted, and keeps the packages of the whole box.
+- Fixed: `swarmbox stack build` (and `init`, `add` and `trust`) now fails when devenv could not build the environment; it said "ready".

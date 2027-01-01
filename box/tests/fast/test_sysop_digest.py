@@ -728,6 +728,15 @@ class LauncherContractTest(_Launcher):
                 bots.stop()
                 os.unlink(os.path.join(self.run_dir, "bots", "bots.sock"))
 
+    def test_the_chat_waits_for_the_first_context_and_not_for_a_newer_one(self):
+        bots, head = self.bots("wait"), self.head()
+        words = self.run_claude(self.repo, SWARMBOX_LAUNCH_WORDS="1").split("\0")
+        self.assertIn(self.store.file(head), words)
+        self.assertEqual((bots.began[0]["given"], bots.began[0]["outcome"]), (True, None))
+        bots.do, bots.done, bots.looks = "behindforever", None, 0
+        self.assertIn(self.store.file(head), self.run_claude(self.repo, SWARMBOX_LAUNCH_WORDS="1").split("\0"))
+        self.assertEqual(bots.looks, 1, "a chat that wakes begins at once with the one before")
+
     def test_a_session_started_with_the_context_off_asks_for_nothing_and_says_so(self):
         self.refresh()
         bots = self.bots()

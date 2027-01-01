@@ -73,11 +73,11 @@ function Chat({ id }: { id: string }) {
         />
       )}
       {reading ? <Pressable accessibilityRole="button" accessibilityLabel={t('now')} onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })} style={{ position: 'absolute', right: space.l, bottom: 110, width: 44, height: 44, borderRadius: 22, backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}><Icon name="down" size={20} color={c.accent} /></Pressable> : null}
-      {s.state === 'parked' ? <View style={{ padding: space.l, gap: space.m, backgroundColor: c.card }}><Text style={{ color: c.muted, textAlign: 'center' }}>{t('parked_about')}</Text><Button title={t('resume')} onPress={() => attempt(() => box.does(id, 'resume'))} /></View> : (
-        <Composer place={id} hint={t('message')} pictures={agent?.can.includes('images')} busy={Boolean(talk?.live.turn)} onStop={stop} disabled={!talk}
-          onSend={(text, { images }) => attempt(() => box.say(id, text, { images }))}
-          extra={mode || context ? <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.m, paddingBottom: space.xs }}><Text style={{ color: c.faint, fontSize: 13 }}>{mode ? known(`m_${mode.role}`, mode.name) : ''}</Text><Text style={{ color: c.faint, fontSize: 13 }}>{context ? t('context', { n: Math.round((100 * context.used) / context.size) }) : ''}</Text></View> : null} />
-      )}
+      {/* a message wakes it too: what is written below goes on with it */}
+      {s.state === 'parked' ? <View style={{ padding: space.l, gap: space.m, backgroundColor: c.card }}><Text style={{ color: c.muted, textAlign: 'center' }}>{t(s.parked_for === 'interrupted' ? 'interrupted_about' : 'settled_about')}</Text><Button title={t('resume')} onPress={() => attempt(() => box.does(id, 'resume'))} /></View> : null}
+      <Composer place={id} hint={t('message')} pictures={agent?.can.includes('images')} busy={Boolean(talk?.live.turn)} onStop={stop} disabled={!talk}
+        onSend={(text, { images }) => attempt(() => box.say(id, text, { images }))}
+        extra={mode || context ? <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.m, paddingBottom: space.xs }}><Text style={{ color: c.faint, fontSize: 13 }}>{mode ? known(`m_${mode.role}`, mode.name) : ''}</Text><Text style={{ color: c.faint, fontSize: 13 }}>{context ? t('context', { n: Math.round((100 * context.used) / context.size) }) : ''}</Text></View> : null} />
     </KeyboardAvoidingView>
   );
 }

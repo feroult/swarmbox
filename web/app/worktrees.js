@@ -2,21 +2,21 @@
 
 import { actGroup, api, readGroup } from './box-api.js';
 import { closeTab, openWorktree, resumeParked, sendTo } from './box-tabs.js';
+import { asking, leaves } from './soon.js';
 import { state, dom, actions } from './state.js';
-import { ICO_BRANCH_SVG, tabDisplayName } from './icons.js';
+import { el } from './dom.js';
+import { tabAgentKind, tabDisplayName } from './icons.js';
 import { openPopover, closePopover, showTermToast, gitPopSig, refreshGitPopover, tried } from './ui-chrome.js';
 import { agentLocale } from './language.js';
 import { t, has, errorText, relativeTime } from './i18n.js';
 import { noteWtStatus, expireWtStatus } from './card-status.js';
 import { repoGroupInfo } from './sidebar-order.js';
 import { jobOf, shownCheckJob, shownPushJob } from './repo-job.js';
+import { makeWindow, winButton, winCard, winGroup, winIcon, winKeys, winRow } from './window.js';
 
 export { shownPushJob, shownCheckJob };
 
-const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-// ' → Verify' / ' → Verify & Push' / '' for an after-merge choice.
-const afterSuffix = (m) => (m === 'verify' ? ` → ${t('worktrees.after_verify')}` : m === 'verify_push' ? ` → ${t('worktrees.after_verify_push')}` : '');
-// The same choice in a spoken name (', then verify'): the arrow and the hint beside it would read as one word ("Merge → Verifymain").
+// What follows a merge, in the spoken name of its button (', then verify'): in sight it is a row of the window.
 const afterSpoken = (m) => (m === 'verify' ? `, ${t('worktrees.aria_then_verify')}` : m === 'verify_push' ? `, ${t('worktrees.aria_then_verify_push')}` : '');
 
 // The words of a failed worktree call: the codes this popover words itself (worktrees.err_<code>, with the parameters the box
@@ -57,7 +57,6 @@ export function mergeBlockText(st) {
 // A button that asks twice (an action that drops work or rewrites main): the first press arms it (its words say what the second
 // press does, in the danger colours), the second runs it; it disarms by itself after ARM_MS.
 const ARM_MS = 4000;
-const ARMED_LOOK = 'background: rgba(229, 72, 77, 0.14); border-color: rgba(255, 107, 120, 0.4); color: #fda4af';
 function armTwice(btn, armedText, run) {
   let timer = null;
   const idleText = btn.textContent;
@@ -65,28 +64,91 @@ function armTwice(btn, armedText, run) {
     clearTimeout(timer);
     timer = null;
     btn.textContent = idleText;
-    btn.style.cssText = '';
     btn.classList.remove('is-armed');
     btn.removeAttribute('aria-pressed');
   };
   btn.addEventListener('click', () => {
     if (timer) { disarm(); run(); return; }
     btn.textContent = armedText;
-    btn.style.cssText = ARMED_LOOK;
     btn.classList.add('is-armed');
     btn.setAttribute('aria-pressed', 'true');
     timer = setTimeout(disarm, ARM_MS);
   });
 }
 
-// A merge button's accessible name is a sentence; its hint (the small mono text) is its description, said after a pause.
-let hintSeq = 0;
-function nameMergeButton(btn, name) {
-  btn.setAttribute('aria-label', name);
-  const hint = btn.querySelector('.spop-hint');
-  if (!hint) return;
-  if (!hint.id) hint.id = `spop-hint-${++hintSeq}`;
-  btn.setAttribute('aria-describedby', hint.id);
+// ---- The parts of the Git windows (window.js has the ones of every window; their style is "Git windows" in app.css) ----
+
+const code = (text) => el('code', { text });
+const badge = (tone, text) => el('span', { class: `s-badge ${tone}`, text });
+const lines = (added, deleted) => [el('span', { class: 'wt-add', text: `+${added || 0}` }), el('span', { class: 'wt-del', text: `−${deleted || 0}` })];
+
+// "a into b", the two branches as code
+function intoWords(branch, base) {
+  const names = [branch, base];
+  return t('worktrees.into', { branch: '\u00010\u0001', base: '\u00011\u0001' }).split('\u0001').map((part, i) => (i % 2 ? code(names[part]) : part));
+}
+
+let nameSeq = 0;
+const newId = () => `wt-name-${++nameSeq}`;
+
+// A row of the "How" of a merge: one of a few ways, all in sight. items: [[value, label]].
+function choiceRow({ title, name = title, desc = null, items, current, onChange }) {
+  const buttons = items.map(([val, label]) => el('button', { type: 'button', role: 'radio', 'data-val': val, 'aria-checked': String(val === current), text: label,
+    onClick: () => {
+      if (val === current) return;
+      current = val;
+      for (const b of buttons) b.setAttribute('aria-checked', String(b.getAttribute('data-val') === val));
+      onChange(val);
+    } }));
+  return winRow({ title, desc, cls: 'wt-choice', control: el('div', { class: 's-seg', role: 'radiogroup', 'aria-label': name }, buttons) });
+}
+
+function switchRow({ title, desc, on, onChange }) {
+  const id = newId();
+  const sw = el('button', { type: 'button', class: 's-switch', role: 'switch', 'aria-checked': String(on), 'aria-label': title, 'aria-describedby': id,
+    onClick: () => { on = !on; sw.setAttribute('aria-checked', String(on)); onChange(on); } });
+  return winRow({ title, desc: el('span', { id, text: desc }), control: sw });
+}
+
+const afterMergeRow = (current, onChange, desc = null) => choiceRow({
+  title: t('worktrees.after_merge'), name: t('worktrees.after_merge_aria'), desc, current, onChange,
+  items: [['none', t('worktrees.after_none')], ['verify', t('worktrees.after_verify')], ['verify_push', t('worktrees.after_verify_push')]],
+});
+
+const spinner = () => el('span', { class: 's-spin' });
+const loadingWindow = (icon, title, text) => makeWindow({ icon, title, body: [winCard(el('div', { class: 'win-row wt-loading', role: 'status' }, [spinner(), text]))] });
+
+// The tab comes to the front, with the keys in it
+function goTo(tab) {
+  closePopover();
+  if (state.activeId !== tab) {
+    if (typeof actions.connectPty === 'function') actions.connectPty(tab);
+  } else if (typeof actions.focusTerminalIfDesktop === 'function') {
+    actions.focusTerminalIfDesktop();
+  }
+}
+
+// Where the person is in what is about to be drawn again: how far it is scrolled, and the button with the focus, known by its words within
+// the same row (data-key). Gives what puts them back in the new one.
+function holdPlace(root) {
+  const nameOf = (b) => [b.closest('[data-key]')?.dataset.key, b.dataset.val, b.getAttribute('aria-label') || b.textContent].join('\n');
+  const top = root.querySelector('.win-body')?.scrollTop || 0;
+  const a = document.activeElement;
+  const held = a && a.matches('button') && root.contains(a) ? nameOf(a) : null;
+  return (next) => {
+    const body = next.querySelector('.win-body');
+    if (body) body.scrollTop = top;
+    const same = held === null ? null : [...next.querySelectorAll('button')].find((b) => !b.disabled && nameOf(b) === held);
+    if (same) same.focus({ preventScroll: true });
+  };
+}
+
+// Shows a Git window that reads its state again by itself (refreshGitPopover): run(r) draws it anew. refresh: it is being drawn again.
+function openGitWindow(win, { label, refresh, sig, run }) {
+  const back = refresh && dom.popoverEl ? holdPlace(dom.popoverEl) : null;
+  openPopover(win, null, { label });
+  if (back) back(dom.popoverEl);
+  state.gitPopRefresh = { sig, run };
 }
 
 // After a merge closed its tab: the focus goes to the card that took its place (the next one, else the one before), else to
@@ -111,58 +173,39 @@ function focusAfterTabClosed(termId, order) {
 
 export function openCollisionPopover(ctx) {
   const col = ctx.collision || {};
-  const frag = document.createDocumentFragment();
-  const head = document.createElement('div');
-  head.className = 'spop-head';
-  head.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px">${ICO_BRANCH_SVG}<span>${esc(t('worktrees.collision_title', { repo: (col.repository && col.repository.name) || t('worktrees.repo_fallback') }))}</span></span><span class="spop-badge">${esc(col.branch || 'HEAD')}</span>`;
-  const sub = document.createElement('div');
-  sub.className = 'spop-sub';
-  const n = (col.here && col.here.length) || 1;
-  sub.textContent = t('worktrees.collision_sub', { n });
-
-  const btnWt = document.createElement('button');
-  btnWt.type = 'button';
-  btnWt.className = 'spop-btn primary';
-  btnWt.innerHTML = `<span style="display:inline-flex;align-items:center;gap:7px">${ICO_BRANCH_SVG}<span>${esc(t('worktrees.new_worktree'))}</span></span><span class="spop-hint">Enter ↵</span>`;
-  btnWt.addEventListener('click', () => {
-    closePopover();
-    if (ctx.kind === 'parked') resumeSession(ctx.session, 'new');
-    else if (typeof actions.spawnTab === 'function') actions.spawnTab(ctx.preset || 'agent', { cwd: ctx.cwd, agent: ctx.agent, worktree_choice: 'new', context: ctx.context, view: ctx.view });
-  });
-
-  const meta = document.createElement('div');
-  meta.className = 'spop-meta';
-  const isolated = t('worktrees.isolated_branch', { branch: col.branch || 'HEAD' });
-  meta.textContent = ctx.kind === 'parked'
-    ? `${isolated} · ${t('worktrees.starts_fresh')}`
-    : `${isolated}${state.worktreePrefs.copy_env ? ` · ${t('worktrees.copies_env')}` : ''}`;
-
-  const btnSame = document.createElement('button');
-  btnSame.type = 'button';
-  btnSame.className = 'spop-btn secondary';
-  btnSame.innerHTML = `<span>${esc(t('worktrees.same_folder'))}</span><span class="spop-hint">${ctx.kind === 'parked' ? esc(t('worktrees.goes_on')) : esc(t('worktrees.hint_share'))}</span>`;
-  btnSame.addEventListener('click', () => {
-    closePopover();
-    if (ctx.kind === 'parked') resumeSession(ctx.session, 'same');
-    else if (typeof actions.spawnTab === 'function') actions.spawnTab(ctx.preset || 'agent', { cwd: ctx.cwd, agent: ctx.agent, worktree_choice: 'same', context: ctx.context, view: ctx.view });
-  });
-
-  const links = document.createElement('div');
-  links.className = 'spop-links';
+  const parked = ctx.kind === 'parked';
   const mode = state.worktreePrefs.mode;
-  links.innerHTML = `<span>${esc(t('worktrees.mode_label'))} <strong>${esc(['ask', 'auto', 'off'].includes(mode) ? t(`settings.worktree_mode_${mode}`) : mode)}</strong></span>`;
-  const cfgLink = document.createElement('button');
-  cfgLink.type = 'button';
-  cfgLink.className = 'spop-link-btn';
-  cfgLink.textContent = t('worktrees.change_in_settings');
-  cfgLink.addEventListener('click', () => {
+  const open = (where) => {
     closePopover();
-    if (typeof actions.openSettings === 'function') actions.openSettings('box');
-  });
-  links.appendChild(cfgLink);
-
-  frag.append(head, sub, btnWt, meta, btnSame, links);
-  openPopover(frag);
+    if (parked) resumeSession(ctx.session, where);
+    else if (typeof actions.spawnTab === 'function') actions.spawnTab(ctx.preset || 'agent', { cwd: ctx.cwd, agent: ctx.agent, worktree_choice: where, context: ctx.context, view: ctx.view });
+  };
+  const extra = parked ? t('worktrees.starts_fresh') : state.worktreePrefs.copy_env ? t('worktrees.copies_env') : '';
+  const title = t('worktrees.collision_title', { repo: (col.repository && col.repository.name) || t('worktrees.repo_fallback') });
+  openPopover(makeWindow({
+    icon: 'folder',
+    title,
+    sub: t('worktrees.collision_sub', { n: (col.here && col.here.length) || 1 }),
+    body: [
+      winCard(
+        winRow({ lead: 'branch', title: t('worktrees.new_worktree'), desc: [t('worktrees.isolated_branch', { branch: col.branch || 'HEAD' }), extra].filter(Boolean).join(' ') }),
+        winRow({ lead: 'folder', title: t('worktrees.same_folder'), desc: t(parked ? 'worktrees.goes_on' : 'worktrees.hint_share') }),
+      ),
+      winCard(winRow({
+        title: t('worktrees.mode_label'),
+        desc: ['ask', 'auto', 'off'].includes(mode) ? t(`settings.worktree_mode_${mode}`) : mode,
+        control: winButton(t('worktrees.change_in_settings'), { onClick: () => {
+          closePopover();
+          if (typeof actions.openSettings === 'function') actions.openSettings('box');
+        } }),
+      })),
+    ],
+    hint: winKeys(['↵', t('worktrees.new_worktree')]),
+    actions: [
+      winButton(t('worktrees.same_folder'), { onClick: () => open('same') }),
+      winButton(t('worktrees.new_worktree'), { kind: 'primary', onClick: () => open('new') }),
+    ],
+  }), null, { label: title });
 }
 
 export const MERGE_PREFS_KEY = 'swarmbox.mergePrefs.v1';
@@ -194,50 +237,6 @@ export function saveMergePrefs(next) {
   } catch (_) {}
 }
 
-export function buildAfterMergeSeg(initialVal, onChange) {
-  const row = document.createElement('div');
-  row.className = 'spop-seg-row';
-  const lbl = document.createElement('span');
-  lbl.className = 'spop-seg-label';
-  lbl.textContent = t('worktrees.after_merge');
-  const seg = document.createElement('div');
-  seg.className = 'spop-seg';
-  seg.setAttribute('role', 'radiogroup');
-  seg.setAttribute('aria-label', t('worktrees.after_merge_aria'));
-  const items = [
-    { val: 'verify', label: t('worktrees.after_verify') },
-    { val: 'verify_push', label: t('worktrees.after_verify_push') },
-    { val: 'none', label: t('worktrees.after_none') },
-  ];
-  let cur = initialVal;
-  const btns = [];
-  const syncUi = () => {
-    for (const b of btns) {
-      const active = b.dataset.val === cur;
-      b.classList.toggle('is-active', active);
-      b.setAttribute('aria-checked', active ? 'true' : 'false');
-    }
-  };
-  for (const it of items) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'spop-seg-btn';
-    b.dataset.val = it.val;
-    b.setAttribute('role', 'radio');
-    b.textContent = it.label;
-    b.addEventListener('click', () => {
-      if (cur === it.val) return;
-      cur = it.val;
-      syncUi();
-      if (onChange) onChange(cur);
-    });
-    btns.push(b);
-    seg.appendChild(b);
-  }
-  syncUi();
-  row.append(lbl, seg);
-  return { row, getVal: () => cur };
-}
 
 // What happens to a merge now (`after` of the core): its agent checks it, the box does, or nobody; '' when nothing was asked.
 export function afterText(after) {
@@ -262,19 +261,15 @@ export function tellMerge(event) {
 
 // Main brought up to its upstream by the box (fetch, then fast-forward only): no agent, nothing to resolve. The popover stays open
 // and reads the state again (a branch merged by a pull request then shows as landed, ready to close).
-function pullMainButton(repoRoot, base, upstream, n, cls) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = cls;
-  b.innerHTML = `<span>${esc(t('worktrees.pull_base', { base, upstream }))}</span><span class="spop-hint">${esc(t('worktrees.hint_ff', { n }))}</span>`;
-  b.addEventListener('click', async () => {
+function pullMainButton(repoRoot, base, upstream, kind = '') {
+  const b = winButton(t('worktrees.pull_base', { base, upstream }), { kind, onClick: async () => {
     b.disabled = true;
     const d = await runMainRepoAction(repoRoot, 'pull', (r) => (r.up_to_date
       ? t('worktrees.pull_up_to_date', { base, upstream: r.upstream || upstream })
       : t('worktrees.pulled', { n: r.commits, base, upstream: r.upstream || upstream })));
     b.disabled = false;
     if (d) refreshGitPopover();
-  });
+  } });
   return b;
 }
 
@@ -310,7 +305,7 @@ const pushWatch = new Map(); // repo root -> { job, toast }
 
 function pushSectionFor(root) {
   if (!dom.popoverEl) return null;
-  for (const el of dom.popoverEl.querySelectorAll('.spop-push')) if (el.dataset.repo === root) return el;
+  for (const sec of dom.popoverEl.querySelectorAll('.wt-push')) if (sec.dataset.repo === root) return sec;
   return null;
 }
 
@@ -328,7 +323,12 @@ export function followPush(root, id, { toast = false } = {}) {
     } catch (_) {}
     if (job) { job._seenAt = Date.now(); w.job = job; }
     const sec = pushSectionFor(root);
-    if (job && sec && sec._ctx) sec.replaceWith(renderPushSection(job, sec._ctx.rs, sec._ctx.group));
+    if (job && sec && sec._ctx) {
+      const next = renderPushSection(job, sec._ctx.rs, sec._ctx.group);
+      const back = holdPlace(sec);
+      sec.replaceWith(next);
+      back(next);
+    }
     if (job && job.state === 'pushing') { setTimeout(() => tick(true), 1000); return; }
     pushWatch.delete(root);
     if (sec) { refreshGitPopover(); return; }
@@ -341,195 +341,132 @@ export function followPush(root, id, { toast = false } = {}) {
   tick();
 }
 
-function pushStep(cls, icon, text) {
-  const el = document.createElement('div');
-  el.className = `spop-push-step${cls ? ` is-${cls}` : ''}`;
-  const ic = document.createElement('span');
-  ic.className = 'spop-push-ic';
-  ic.textContent = icon;
-  const tx = document.createElement('span');
-  tx.textContent = text;
-  el.append(ic, tx);
-  return el;
+const STEP_SIGN = { done: '✓', now: '●', bad: '✕' };
+const pushStep = (at, text) => el('div', { class: `wt-step${at ? ` is-${at}` : ''}` }, [el('span', { class: 'wt-step-sign', text: STEP_SIGN[at] || '○' }), el('span', { text })]);
+
+// How a push or a check goes: its sign, what it is doing, and at the right its time and its log
+function jobRow({ running, ok, title, desc = null, time = null, log = null }) {
+  return winRow({
+    lead: running ? spinner() : ok ? 'check' : 'alert',
+    title,
+    desc,
+    cls: running ? 'wt-job' : `wt-job is-${ok ? 'ok' : 'bad'}`,
+    control: [
+      time === null ? null : el('span', { class: 'win-value', text: time }),
+      log ? winButton(t('worktrees.view_log'), { onClick: () => {
+        closePopover();
+        if (typeof actions.openLogInDrawer === 'function') actions.openLogInDrawer(...log);
+      } }) : null,
+    ],
+  });
 }
 
 function renderPushSection(job, rs, group) {
-  const sec = document.createElement('div');
-  sec.className = 'spop-push';
-  sec.dataset.repo = group.root;
-  sec._ctx = { rs, group };
   const upstream = job.upstream || rs.upstream || 'origin';
   const elapsed = pushElapsed(job);
-
-  const strip = document.createElement('div');
-  strip.className = `spop-verify-strip is-${job.state === 'pushing' ? 'running' : job.state === 'pushed' ? 'pushed' : 'failed'}`;
-  const left = document.createElement('span');
-  left.className = 'spop-push-l';
-  const lead = document.createElement('span');
-  const txt = document.createElement('span');
-  txt.className = 'spop-push-txt';
-  if (job.state === 'pushing') {
-    lead.className = 'spop-spin';
-    lead.setAttribute('aria-hidden', 'true');
-    txt.textContent = job.phase === 'hook' ? t('worktrees.push_phase_hook') : t('worktrees.push_phase_send', { upstream });
-  } else if (job.state === 'pushed') {
-    lead.textContent = '✓';
+  const pushing = job.state === 'pushing';
+  const pushed = job.state === 'pushed';
+  const range = job.from && job.head ? `${job.from}..${job.head}` : '';
+  let title;
+  let desc = null;
+  if (pushing) {
+    title = job.phase === 'hook' ? t('worktrees.push_phase_hook') : t('worktrees.push_phase_send', { upstream });
+  } else if (pushed) {
     const sent = !job.up_to_date && job.commits > 0;
     const what = sent ? t('worktrees.pushed_commits', { n: job.commits, upstream }) : t('worktrees.push_up_to_date', { upstream });
-    txt.textContent = job.verified && sent ? `${t('worktrees.verified_pushed')} · ${what}` : what;
-    txt.title = txt.textContent;
+    title = job.verified && sent ? `${t('worktrees.verified_pushed')} · ${what}` : what;
+    // up to date: the branch looked ahead (the local view of the upstream was behind), so say plainly that this push sent nothing
+    if (job.up_to_date) desc = t('worktrees.push_nothing_sent', { upstream });
+    // with a hook the range goes on the "sent" step
+    else if (range && !job.hook) desc = code(range);
   } else {
-    lead.textContent = '✕';
-    txt.textContent = job.phase === 'hook' && job.hook ? t('worktrees.push_refused_hook') : t('worktrees.push_refused');
-  }
-  left.append(lead, txt);
-  const range = job.from && job.head ? `${job.from}..${job.head}` : '';
-  // with a hook the range goes on the "sent" step: the strip keeps room for what happened
-  if (job.state === 'pushed' && range && !job.hook) {
-    const sha = document.createElement('span');
-    sha.className = 'spop-push-sha';
-    sha.textContent = range;
-    left.appendChild(sha);
-  }
-  strip.appendChild(left);
-  const right = document.createElement('span');
-  right.className = 'spop-push-r';
-  if (elapsed != null) {
-    const tm = document.createElement('span');
-    tm.className = 'spop-push-tmr';
-    tm.textContent = fmtDur(elapsed);
-    right.appendChild(tm);
-  }
-  if (job.output) {
-    const logBtn = document.createElement('button');
-    logBtn.type = 'button';
-    logBtn.className = 'spop-link-btn';
-    logBtn.textContent = t('worktrees.view_log');
-    logBtn.addEventListener('click', () => {
-      closePopover();
-      if (typeof actions.openLogInDrawer === 'function') {
-        actions.openLogInDrawer(`${group.name} · ${t('worktrees.log_push')}`, job.hook || '', job.output || t('worktrees.no_output'));
-      }
-    });
-    right.appendChild(logBtn);
-  }
-  strip.appendChild(right);
-  sec.appendChild(strip);
-  // up to date: the branch looked ahead (the local view of the upstream was behind), so say plainly that this push sent nothing
-  if (job.state === 'pushed' && job.up_to_date) {
-    const note = document.createElement('div');
-    note.className = 'spop-meta';
-    note.textContent = t('worktrees.push_nothing_sent', { upstream });
-    sec.appendChild(note);
+    title = job.phase === 'hook' && job.hook ? t('worktrees.push_refused_hook') : t('worktrees.push_refused');
   }
 
   // The steps, when a hook runs first: what runs now, what comes next, how long each took. A push that found the upstream up to date has
   // none: git ran the hook with nothing to check and sent nothing, so "hook 0:00 · sent 0:00" would tell of work that did not happen.
-  if (job.hook && !(job.state === 'pushed' && job.up_to_date)) {
-    const steps = document.createElement('div');
-    steps.className = 'spop-push-steps';
+  const steps = [];
+  if (job.hook && !(pushed && job.up_to_date)) {
     const hookMs = job.hook_ms;
     const sendMs = hookMs != null && job.elapsed_ms != null ? job.elapsed_ms - hookMs : null;
     const n = rs.ahead_origin > 0 ? rs.ahead_origin : (job.commits || 0);
-    if (job.state === 'pushing' && job.phase === 'hook') {
-      steps.append(pushStep('now', '●', t('worktrees.push_step_hook', { hook: job.hook })),
-        pushStep('', '○', t('worktrees.push_step_send', { n, upstream })));
-    } else if (job.state === 'pushing') {
-      steps.append(pushStep('done', '✓', hookMs != null ? t('worktrees.push_step_hook_done', { time: fmtDur(hookMs) }) : t('worktrees.push_step_hook', { hook: job.hook })),
-        pushStep('now', '●', t('worktrees.push_step_send', { n, upstream })));
-    } else if (job.state === 'pushed') {
-      steps.append(pushStep('done', '✓', t('worktrees.push_step_hook_done', { time: fmtDur(hookMs) })),
-        pushStep('done', '✓', `${t('worktrees.push_step_sent', { time: fmtDur(sendMs) })}${range ? ` · ${range}` : ''}`));
+    if (pushing && job.phase === 'hook') {
+      steps.push(pushStep('now', t('worktrees.push_step_hook', { hook: job.hook })), pushStep('', t('worktrees.push_step_send', { n, upstream })));
+    } else if (pushing) {
+      steps.push(pushStep('done', hookMs != null ? t('worktrees.push_step_hook_done', { time: fmtDur(hookMs) }) : t('worktrees.push_step_hook', { hook: job.hook })),
+        pushStep('now', t('worktrees.push_step_send', { n, upstream })));
+    } else if (pushed) {
+      steps.push(pushStep('done', t('worktrees.push_step_hook_done', { time: fmtDur(hookMs) })),
+        pushStep('done', `${t('worktrees.push_step_sent', { time: fmtDur(sendMs) })}${range ? ` · ${range}` : ''}`));
     } else if (job.phase === 'hook') {
-      steps.append(pushStep('bad', '✕', t('worktrees.push_step_hook', { hook: job.hook })));
+      steps.push(pushStep('bad', t('worktrees.push_step_hook', { hook: job.hook })));
     }
-    if (steps.childNodes.length) sec.appendChild(steps);
   }
 
   // What the hook or git printed last: progress while it runs, the reason when it was refused
-  if (job.state !== 'pushed') {
-    const lines = pushTail(job);
-    if (job.state === 'push_failed' && !lines.length && job.error) lines.push(job.error);
-    if (lines.length) {
-      const tail = document.createElement('div');
-      tail.className = `spop-push-tail${job.state === 'push_failed' ? ' is-failed' : ''}`;
-      for (const line of lines) {
-        const ln = document.createElement('div');
-        ln.textContent = line;
-        ln.title = line;
-        tail.appendChild(ln);
-      }
-      sec.appendChild(tail);
-    }
-  }
+  const tail = pushed ? [] : pushTail(job);
+  if (job.state === 'push_failed' && !tail.length && job.error) tail.push(job.error);
 
-  if (job.state === 'push_failed' && rs.agent) {
-    const fix = document.createElement('button');
-    fix.type = 'button';
-    fix.className = 'spop-btn primary spop-btn-sm';
-    fix.textContent = t('worktrees.ask_agent_fix');
-    fix.addEventListener('click', async () => {
-      closePopover();
-      await runMainRepoAction(group.root, 'fix_push', t('worktrees.asked_fix_push'));
-    });
-    sec.appendChild(fix);
-  }
+  const fix = job.state === 'push_failed' && rs.agent ? winButton(t('worktrees.ask_agent_fix'), { kind: 'primary', onClick: async () => {
+    closePopover();
+    await runMainRepoAction(group.root, 'fix_push', t('worktrees.asked_fix_push'));
+  } }) : null;
+
+  const sec = el('div', { class: 'wt-push' }, [
+    jobRow({ running: pushing, ok: pushed, title, desc, time: elapsed == null ? null : fmtDur(elapsed),
+      log: job.output ? [`${group.name} · ${t('worktrees.log_push')}`, job.hook || '', job.output] : null }),
+    steps.length || tail.length || fix ? el('div', { class: 'wt-push-more' }, [
+      steps.length ? el('div', { class: 'wt-steps' }, steps) : null,
+      tail.length ? el('div', { class: 'wt-tail' }, tail.map((line) => el('div', { text: line, title: line }))) : null,
+      fix ? el('div', { class: 'wt-acts' }, [fix]) : null,
+    ]) : null,
+  ]);
+  sec.dataset.repo = group.root;
+  sec._ctx = { rs, group };
   return sec;
 }
 
-const deleteTab = (termId) => tried(() => closeTab(termId), 'chrome.close_failed');
+const deleteTab = (termId) => tried(() => leaves(termId, () => closeTab(termId)), 'chrome.close_failed');
 
 // Every close button goes through here: an agent in a worktree that still holds work (uncommitted changes or
-// commits ahead) opens the worktree popover to decide what to do with it; anything else closes at once, unless opts.arm, asked
+// commits ahead) opens the worktree popover to decide what to do with it, unless another agent is still in that worktree; anything else closes at once, unless opts.arm, asked
 // just before, says this press only arms the button (a tab mid-turn: tabs.js closeTab).
 export async function requestCloseTab(termId, opts = {}) {
   const close = () => (typeof opts.arm === 'function' && opts.arm() ? null : deleteTab(termId));
   const term = state.terminals.find((x) => x.address === termId);
-  if (!term || !term.labels || !term.labels['swarmbox.worktree']) return close();
+  const dir = term && term.labels && term.labels['swarmbox.worktree'];
+  if (!dir) return close();
+  if (state.terminals.some((x) => x !== term && tabAgentKind(x) && x.labels && x.labels['swarmbox.worktree'] === dir)) return close();
   let st = null;
-  try { st = await readGroup('worktrees', { view: 'status', query: { worktree: placeOf(term) } }); } catch (_) {}
+  try { st = await asking(termId, () => readGroup('worktrees', { view: 'status', query: { worktree: placeOf(term) } })); } catch (_) {}
   if (!st || (!st.dirty && !(st.ahead > 0))) return close();
   return openWorktreePopover(termId, { closing: true, status: st });
 }
 
-// The rows under a merge button: what follows the merge (seg), Squash and, unless the tab is closing anyway, Close & remove.
-// Each change is saved as the merge preference and calls onChange.
-function buildMergeOptionRows(mPrefs, closing, onChange) {
-  const segCtrl = buildAfterMergeSeg(mPrefs.afterMerge, (val) => {
-    mPrefs.afterMerge = val;
-    saveMergePrefs(mPrefs);
-    onChange();
-  });
-  const checksRow = document.createElement('div');
-  checksRow.className = 'spop-opts-row';
-  const mkCheck = (key, text) => {
-    const label = document.createElement('label');
-    label.className = 'spop-check';
-    const chk = document.createElement('input');
-    chk.type = 'checkbox';
-    chk.checked = Boolean(mPrefs[key]);
-    chk.addEventListener('change', () => {
-      mPrefs[key] = chk.checked;
-      saveMergePrefs(mPrefs);
-      onChange();
-    });
-    const span = document.createElement('span');
-    span.textContent = text;
-    label.append(chk, span);
-    return { label };
+// The merge of a window: `how`, the card with its ways (squash or not, what follows it and, unless the tab is closing anyway, whether the
+// worktree goes), and `button`, whose words follow them. Each change is saved as the merge preference. words(squash) -> [label, spoken name].
+// afterBy(after): who does what follows, or ''.
+function mergePlan({ closing, words, afterBy, onMerge }) {
+  const prefs = loadMergePrefs();
+  const byId = newId();
+  const by = el('span', { id: byId });
+  const button = winButton('', { kind: 'primary', 'aria-describedby': byId, onClick: () => onMerge(prefs) });
+  const sync = () => {
+    const [label, name] = words(prefs.squash);
+    button.textContent = label;
+    button.setAttribute('aria-label', `${name}${afterSpoken(prefs.afterMerge)}`);
+    by.textContent = afterBy(prefs.afterMerge);
   };
-  checksRow.append(mkCheck('squash', t('worktrees.opt_squash')).label);
-  // Closing already means the tab goes away, so the merge always cleans up
-  if (closing) return [segCtrl.row, checksRow];
-  const clean = mkCheck('clean', t('worktrees.opt_clean')).label;
-  checksRow.append(clean);
-  // what Close & remove does, where it sits
-  const hint = document.createElement('div');
-  hint.className = 'spop-meta';
-  hint.id = `spop-hint-${++hintSeq}`;
-  hint.textContent = t('worktrees.opt_clean_hint');
-  clean.querySelector('input').setAttribute('aria-describedby', hint.id);
-  return [segCtrl.row, checksRow, hint];
+  const set = (key) => (value) => { prefs[key] = value; saveMergePrefs(prefs); sync(); };
+  sync();
+  const how = winGroup(t('worktrees.how'), winCard(
+    choiceRow({ title: t('worktrees.opt_commits'), current: prefs.squash ? 'one' : 'all', onChange: (v) => set('squash')(v === 'one'),
+      items: [['all', t('worktrees.opt_commits_all')], ['one', t('worktrees.opt_commits_one')]] }),
+    afterMergeRow(prefs.afterMerge, set('afterMerge'), by),
+    // Closing already means the tab goes away, so the merge always cleans up
+    closing ? null : switchRow({ title: t('worktrees.opt_clean'), desc: t('worktrees.opt_clean_hint'), on: prefs.clean, onChange: set('clean') }),
+  ));
+  return { how, button };
 }
 
 // How to merge, for the merge preferences (`merge` of the core's worktrees, `then` of its `commit`).
@@ -542,17 +479,82 @@ function mergeRequestOpts(mPrefs, closing) {
   };
 }
 
+const FILES_SHOWN = 4;
+const COMMITS_SHOWN = 4;
+
+// What a merge of this worktree takes: its files with the lines of each, and its commits
+function whatGoesIn(st) {
+  if (!(st.ahead > 0)) return [];
+  const files = Array.isArray(st.files) ? st.files : [];
+  const commits = Array.isArray(st.commits) ? st.commits : [];
+  const ds = st.diff_stat;
+  const counted = ds && typeof ds.files === 'number';
+  if (!commits.length && !ds) return [];
+  return [
+    winGroup(t('worktrees.what_goes_in'), winCard(
+      files.slice(0, FILES_SHOWN).map((f) => el('div', { class: 'wt-line' }, [el('code', { class: 'wt-line-main', text: f.path, title: f.path }), ...lines(f.added, f.deleted)])),
+      el('div', { class: 'wt-line wt-total' }, [
+        el('span', { class: 'wt-line-main' }, counted ? [t('worktrees.files_count', { n: ds.files }), ' ', ...lines(ds.insertions, ds.deletions)] : t('worktrees.commits_ahead', { n: st.ahead })),
+        winButton(t('worktrees.view_diff'), { onClick: () => {
+          closePopover();
+          if (typeof actions.openDiffInDrawer === 'function') actions.openDiffInDrawer(st.path, `${st.branch} vs ${st.base}`);
+        } }),
+      ]),
+    )),
+    commits.length ? winGroup(t('worktrees.commits'), winCard(
+      commits.slice(0, COMMITS_SHOWN).map((c) => el('div', { class: 'wt-line' }, [
+        el('span', { class: 'wt-line-main', text: c.subject || '', title: c.subject || '' }),
+        el('code', { class: 'wt-dim', text: String(c.sha || '').slice(0, 7) }),
+        c.time || c.rel_time ? el('span', { class: 'wt-dim', text: c.time ? relativeTime(c.time) : c.rel_time }) : null,
+      ])),
+      commits.length > COMMITS_SHOWN ? el('div', { class: 'wt-line wt-dim', text: t('worktrees.more_commits', { n: commits.length - COMMITS_SHOWN }) }) : null,
+    )) : null,
+  ];
+}
+
+// How the worktree stands, when something is to be known before a merge: { tone, icon, title, desc }, or null when it can just go in.
+// A desc that is why Merge is not offered is a note of its own (role).
+function standingOf(st, canPullMain) {
+  const { base } = st;
+  const block = mergeBlockText(st);
+  const why = (text) => el('span', { role: 'note', text });
+  if (st.dirty) {
+    return { tone: 'warn', icon: 'pencil', title: t('worktrees.uncommitted_changes', { n: st.uncommitted_count }),
+      desc: block ? why(block) : st.main_dirty ? why(t('worktrees.base_uncommitted', { base })) : t('worktrees.dirty_sub') };
+  }
+  if (block && (st.ahead > 0 || st.base_missing)) return { tone: 'warn', icon: 'alert', title: t('worktrees.no_merge_title'), desc: why(block) };
+  if (st.ahead === 0) {
+    return { tone: 'ok', icon: 'check', title: t('worktrees.nothing_to_merge'),
+      desc: st.landed_in && st.landed_in !== base ? t('worktrees.already_in', { ref: st.landed_in }) : t('worktrees.no_commits_ahead', { base }) };
+  }
+  if (st.landed_upstream) {
+    const upstream = st.base_upstream;
+    return { tone: 'ok', icon: 'check', title: t('worktrees.landed_title', { upstream }),
+      desc: canPullMain ? t('worktrees.landed_upstream_sub', { base, n: st.main_behind_origin })
+        : why(st.main_branch !== base ? t('worktrees.landed_upstream_other_branch', { base })
+          : st.main_dirty ? t('worktrees.base_uncommitted', { base }) : t('worktrees.landed_upstream_diverged', { base, upstream })) };
+  }
+  if (!st.can_merge) {
+    return { tone: 'warn', icon: 'alert', title: t('worktrees.conflict_title', { base }),
+      desc: t('worktrees.conflict_in', { files: (st.conflict_files || []).join(', ') || t('worktrees.files_fallback') }) };
+  }
+  if (st.main_dirty) return { tone: 'warn', icon: 'pencil', title: t('worktrees.base_uncommitted', { base }), desc: t('worktrees.base_dirty_sub') };
+  return null;
+}
+
+function worktreeBadge(st) {
+  const [tone, key] = st.dirty ? ['warn', 'dirty'] : st.base_missing ? ['warn', 'base_missing'] : st.merge_block ? ['warn', 'blocked']
+    : !st.can_merge ? ['warn', 'conflict'] : st.ahead > 0 ? [st.main_dirty ? 'warn' : 'ok', st.main_dirty ? 'waits' : 'no_conflicts'] : ['ok', 'empty'];
+  return badge(tone, t(`worktrees.badge_${key}`));
+}
+
 export async function openWorktreePopover(termId, opts = {}) {
   const refresh = opts.refresh || null;
   const closing = !!opts.closing;
   const term = state.terminals.find((x) => x.address === termId);
   if (!term) return;
-  if (!refresh && !opts.status) {
-    const loading = document.createElement('div');
-    loading.className = 'spop-sub';
-    loading.textContent = t('worktrees.checking_status');
-    openPopover(loading);
-  }
+  const title = t(closing ? 'worktrees.closing_title' : 'worktrees.finish_title');
+  if (!refresh && !opts.status) openPopover(loadingWindow('merge', title, t('worktrees.checking_status')), null, { label: title });
 
   let st = opts.status || null;
   if (!st) try {
@@ -560,20 +562,8 @@ export async function openWorktreePopover(termId, opts = {}) {
     st = await readGroup('worktrees', { view: 'status', query: { worktree: placeOf(term) }, background: Boolean(refresh), fallback: t('worktrees.not_a_worktree') });
   } catch (err) {
     if (refresh) return;
-    const box = document.createDocumentFragment();
-    const errHead = document.createElement('div');
-    errHead.className = 'spop-head';
-    errHead.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px">${ICO_BRANCH_SVG}<span>${esc(t('worktrees.unavailable_title'))}</span></span><span class="wt-kbd desktop-only">Esc</span>`;
-    const m = document.createElement('div');
-    m.className = 'spop-sub';
-    m.textContent = err.message || t('worktrees.unavailable_body');
-    const c = document.createElement('button');
-    c.type = 'button';
-    c.className = 'spop-btn secondary';
-    c.textContent = t('worktrees.close');
-    c.addEventListener('click', closePopover);
-    box.append(errHead, m, c);
-    openPopover(box);
+    openPopover(makeWindow({ icon: 'alert', tone: 'warn', title: t('worktrees.unavailable_title'), sub: err.message || t('worktrees.unavailable_body'),
+      actions: winButton(t('worktrees.close'), { onClick: closePopover }) }), null, { label: t('worktrees.unavailable_title') });
     return;
   }
 
@@ -584,453 +574,217 @@ export async function openWorktreePopover(termId, opts = {}) {
   }
   const sig = gitPopSig([st, repoSt]);
   if (refresh && (state.gitPopRefresh !== refresh || !state.popoverOpen || refresh.sig === sig)) return;
+  const { base } = st;
   const mainAgent = (repoSt && repoSt.agent) || null;
   const verifyCmd = st.verify_cmd || (repoSt && repoSt.verify_cmd) || '';
-  const behindSuffix = (!st.dirty && st.behind > 0) ? ` · ${t('worktrees.behind_base', { n: st.behind, base: st.base })}` : '';
   // main can be brought up to its upstream by fast-forward: on the base, no tracked change, no commit of its own, behind it
-  const canPullMain = Boolean(st.repo_root && st.main_upstream && st.main_branch === st.base && !st.main_dirty
+  const canPullMain = Boolean(st.repo_root && st.main_upstream && st.main_branch === base && !st.main_dirty
     && !(st.main_ahead_origin > 0) && st.main_behind_origin > 0);
+  const afterBy = (after) => (after === 'none' ? '' : mainAgent ? t('worktrees.after_by_agent', { base })
+    : verifyCmd ? t('worktrees.after_by_box', { cmd: verifyCmd }) : t('worktrees.after_by_nobody', { base }));
 
-  const frag = document.createDocumentFragment();
-  const head = document.createElement('div');
-  head.className = 'spop-head';
-  const block = mergeBlockText(st);
-  const conflict = !st.can_merge && !st.merge_block;
-  const badgeCls = st.dirty || !st.can_merge || st.main_dirty ? 'warn' : 'ok';
-  const badgeTxt = t(st.dirty ? 'worktrees.badge_dirty' : st.base_missing ? 'worktrees.badge_base_missing' : conflict ? 'worktrees.badge_conflict'
-    : st.ahead > 0 ? 'worktrees.badge_clean' : 'worktrees.badge_empty');
-  const headLeft = document.createElement('span');
-  headLeft.style.cssText = 'display:inline-flex;align-items:center;gap:6px;min-width:0';
-  headLeft.innerHTML = `${ICO_BRANCH_SVG}<span></span>`;
-  headLeft.querySelector('span').textContent = st.branch
-    ? `${st.branch} → ${st.base}`
-    : t('worktrees.detached_at', { sha: String(st.head || '').slice(0, 7), base: st.base });
-  const headBadge = document.createElement('span');
-  headBadge.className = `spop-badge ${badgeCls}`;
-  headBadge.textContent = badgeTxt;
-  head.append(headLeft, headBadge);
-
-  const sub = document.createElement('div');
-  sub.className = 'spop-sub';
-  const aheadTxt = `${t('worktrees.commits_ahead', { n: st.ahead })}${behindSuffix}`;
-  if (st.dirty) {
-    sub.textContent = t('worktrees.uncommitted_in_worktree', { n: st.uncommitted_count });
-  } else if (st.base_missing) {
-    sub.textContent = t('worktrees.base_missing_sub', { base: st.base });
-  } else if (st.ahead === 0 && st.landed_in && st.landed_in !== st.base) {
-    sub.textContent = t('worktrees.already_in', { ref: st.landed_in });
-  } else if (st.ahead === 0) {
-    sub.textContent = t('worktrees.no_commits_ahead', { base: st.base, behind: behindSuffix });
-  } else if (block) {
-    sub.textContent = aheadTxt;
-  } else if (st.landed_upstream) {
-    sub.textContent = `${aheadTxt} · ${t('worktrees.landed_upstream_sub', { base: st.base, upstream: st.base_upstream })}`;
-  } else if (!st.can_merge) {
-    const files = (st.conflict_files || []).join(', ') || t('worktrees.files_fallback');
-    sub.textContent = `${aheadTxt} · ${t('worktrees.conflict_with_in', { base: st.base, files })}`;
-  } else if (st.main_dirty) {
-    sub.textContent = `${aheadTxt} · ${t('worktrees.base_uncommitted', { base: st.base })}`;
-  } else {
-    sub.textContent = `${aheadTxt} · ${t('worktrees.zero_conflicts')}`;
-  }
-
-  frag.append(head, sub);
-  if (closing) {
-    const note = document.createElement('div');
-    note.className = 'spop-sub spop-closing-note';
-    note.textContent = t('worktrees.closing_note');
-    frag.appendChild(note);
-  }
-
-  // Rich preview block (commits + diff stat + View diff) when ahead > 0
-  if (st.ahead > 0 && ((Array.isArray(st.commits) && st.commits.length > 0) || st.diff_stat)) {
-    const preview = document.createElement('div');
-    preview.className = 'spop-wt-preview';
-
-    if (Array.isArray(st.commits) && st.commits.length > 0) {
-      const cList = document.createElement('div');
-      cList.className = 'spop-commit-list';
-      const shown = st.commits.slice(0, 4);
-      for (const c of shown) {
-        const row = document.createElement('div');
-        row.className = 'spop-commit-row';
-        const sha = document.createElement('span');
-        sha.className = 'spop-commit-sha';
-        sha.textContent = String(c.sha || '').slice(0, 7);
-        const subj = document.createElement('span');
-        subj.className = 'spop-commit-subj';
-        subj.textContent = c.subject || '';
-        subj.title = c.subject || '';
-        row.append(sha, subj);
-        if (c.time || c.rel_time) {
-          const tm = document.createElement('span');
-          tm.className = 'spop-commit-time';
-          tm.textContent = c.time ? relativeTime(c.time) : c.rel_time;
-          row.appendChild(tm);
-        }
-        cList.appendChild(row);
-      }
-      if (st.commits.length > 4) {
-        const more = document.createElement('div');
-        more.className = 'spop-commit-more';
-        more.textContent = t('worktrees.more_commits', { n: st.commits.length - 4 });
-        cList.appendChild(more);
-      }
-      preview.appendChild(cList);
-    }
-
-    const statRow = document.createElement('div');
-    statRow.className = 'spop-diff-stat';
-    const statTxt = document.createElement('span');
-    const ds = st.diff_stat;
-    if (ds && typeof ds.files === 'number') {
-      const filesLabel = esc(t('worktrees.files_count', { n: ds.files }));
-      statTxt.innerHTML = `${filesLabel} · <span class="spop-stat-add">+${ds.insertions || 0}</span> <span class="spop-stat-del">-${ds.deletions || 0}</span>`;
-    } else {
-      statTxt.textContent = t('worktrees.commits_ahead', { n: st.ahead });
-    }
-    const diffBtn = document.createElement('button');
-    diffBtn.type = 'button';
-    diffBtn.className = 'spop-link-btn';
-    diffBtn.textContent = t('worktrees.view_diff');
-    diffBtn.addEventListener('click', () => {
-      closePopover();
-      if (typeof actions.openDiffInDrawer === 'function') actions.openDiffInDrawer(st.path, `${st.branch} vs ${st.base}`);
-    });
-    statRow.append(statTxt, diffBtn);
-    preview.appendChild(statRow);
-    frag.appendChild(preview);
-  }
-
-  if (st.waiting) {
-    const queued = document.createElement('div');
-    queued.className = 'spop-sub spop-queued-note';
-    queued.textContent = t('worktrees.merge_queued', { base: st.base });
-    const cancelQ = document.createElement('button');
-    cancelQ.type = 'button';
-    cancelQ.className = 'spop-link-btn';
-    cancelQ.textContent = t('worktrees.cancel_merge');
-    cancelQ.addEventListener('click', async () => {
-      closePopover();
-      if (await act('worktrees', 'cancel_merge', st.path, {}, t('worktrees.action_failed', { action: 'cancel' }))) showTermToast(t('worktrees.queued_cancelled'));
-    });
-    queued.append(' ', cancelQ);
-    frag.appendChild(queued);
-  }
-
+  let how = null;       // the card of a merge's ways
+  let control = null;   // beside how the worktree stands
+  const does = [];      // the main button of the foot
   if (st.dirty) {
     const askCommit = async (thenMerge) => {
       closePopover();
       if (!await act('worktrees', 'commit', st.path, { session: termId, ...(thenMerge ? { then: thenMerge } : {}) }, t('worktrees.commit_failed'))) return;
       showTermToast(thenMerge
-        ? t('worktrees.asked_commit_then_merge', { base: st.base })
+        ? t('worktrees.asked_commit_then_merge', { base })
         : t('worktrees.asked_commit'), 'ok', thenMerge ? 3600 : 2600);
     };
     // Commit & merge: the agent commits, the box merges once its turn ends (not offered while the base is dirty).
     if (!st.main_dirty && !st.waiting && !st.merge_block) {
-      const mPrefs = loadMergePrefs();
-      const optsBox = document.createElement('div');
-      optsBox.className = 'spop-merge-opts';
-      const btnCm = document.createElement('button');
-      btnCm.type = 'button';
-      btnCm.className = 'spop-btn green';
-      btnCm.innerHTML = '<span class="spop-btn-lbl"></span><span class="spop-hint"></span>';
-      const syncCm = () => {
-        const what = t(mPrefs.squash ? 'worktrees.commit_squash_into' : 'worktrees.commit_merge_into', { base: st.base });
-        btnCm.querySelector('.spop-btn-lbl').textContent = `${what}${afterSuffix(mPrefs.afterMerge)}`;
-        btnCm.querySelector('.spop-hint').textContent = t((mPrefs.clean || closing) ? 'worktrees.hint_then_close' : 'worktrees.hint_by_agent');
-        nameMergeButton(btnCm, `${what}${afterSpoken(mPrefs.afterMerge)}`);
-      };
-      optsBox.append(...buildMergeOptionRows(mPrefs, closing, syncCm));
-      syncCm();
-      btnCm.addEventListener('click', () => askCommit(mergeRequestOpts(mPrefs, closing)));
-      frag.append(optsBox, btnCm);
-    }
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = (st.main_dirty || st.waiting || st.merge_block) ? 'spop-btn primary' : 'spop-btn secondary';
-    btn.innerHTML = `<span>${esc(t('worktrees.ask_commit'))}</span><span class="spop-hint">${esc(t('worktrees.hint_commit_only'))}</span>`;
-    btn.addEventListener('click', () => askCommit(null));
-    frag.appendChild(btn);
-  } else if (block && (st.ahead > 0 || st.base_missing)) {
-    // Merge is not offered: the reason, in its place
-    const reason = document.createElement('div');
-    reason.className = 'spop-meta spop-merge-block';
-    reason.setAttribute('role', 'note');
-    reason.textContent = block;
-    frag.appendChild(reason);
-  } else if (st.ahead > 0 && st.landed_upstream) {
-    // merged upstream (a pull request): pulling main lands it; a merge here would fork main from its upstream
-    if (canPullMain) {
-      frag.appendChild(pullMainButton(st.repo_root, st.base, st.base_upstream, st.main_behind_origin, 'spop-btn green'));
+      const plan = mergePlan({ closing, afterBy, onMerge: (prefs) => askCommit(mergeRequestOpts(prefs, closing)),
+        words: (squash) => (squash ? [t('worktrees.commit_squash'), t('worktrees.commit_squash_into', { base })] : [t('worktrees.commit_merge'), t('worktrees.commit_merge_into', { base })]) });
+      how = plan.how;
+      control = winButton(t('worktrees.ask_commit'), { onClick: () => askCommit(null) });
+      does.push(plan.button);
     } else {
-      const note = document.createElement('div');
-      note.className = 'spop-meta spop-merge-block';
-      note.setAttribute('role', 'note');
-      note.textContent = st.main_branch !== st.base
-        ? t('worktrees.landed_upstream_other_branch', { base: st.base })
-        : st.main_dirty ? t('worktrees.base_uncommitted', { base: st.base })
-          : t('worktrees.landed_upstream_diverged', { base: st.base, upstream: st.base_upstream });
-      frag.appendChild(note);
+      does.push(winButton(t('worktrees.ask_commit'), { kind: 'primary', onClick: () => askCommit(null) }));
     }
+  } else if (st.merge_block && (st.ahead > 0 || st.base_missing)) {
+    // Merge is not offered: the reason is in how it stands
+  } else if (st.ahead > 0 && st.landed_upstream) {
     // its changes are all in the upstream already: the worktree holds nothing to lose, whatever state main is in here
-    if (!st.dirty) frag.appendChild(removeWorktreeButton(st.path, t('worktrees.removed_landed', { upstream: st.base_upstream })));
+    control = removeWorktreeButton(st.path, t('worktrees.removed_landed', { upstream: st.base_upstream }));
+    // merged upstream (a pull request): pulling main lands it; a merge here would fork main from its upstream
+    if (canPullMain) does.push(pullMainButton(st.repo_root, base, st.base_upstream, 'primary'));
   } else if (st.ahead > 0 && !st.can_merge) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'spop-btn amber';
-    btn.innerHTML = `<span>${esc(t('worktrees.resolve_with_agent'))}</span><span class="spop-hint">${esc(t('worktrees.hint_in_worktree'))}</span>`;
-    btn.addEventListener('click', async () => {
-      closePopover();
-      await askResolve(term, t('worktrees.asked_resolve', { base: st.base }));
-    });
-    frag.appendChild(btn);
+    does.push(resolveButton(term, base, 'primary'));
   } else if (st.ahead > 0 && st.main_dirty) {
     if (mainAgent && st.repo_root) {
-      const btnCommitMain = document.createElement('button');
-      btnCommitMain.type = 'button';
-      btnCommitMain.className = 'spop-btn primary';
-      btnCommitMain.innerHTML = `<span>${esc(t('worktrees.ask_main_commit'))}</span><span class="spop-hint"></span>`;
-      btnCommitMain.querySelector('.spop-hint').textContent = mainAgent.title || st.base;
-      btnCommitMain.addEventListener('click', async () => {
+      control = winButton(t('worktrees.focus_base', { base }), { onClick: () => goTo(mainAgent.tab) });
+      does.push(winButton(t('worktrees.ask_main_commit'), { kind: 'primary', onClick: async () => {
         closePopover();
         await runMainRepoAction(st.repo_root, 'commit', t('worktrees.asked_title_commit', { title: mainAgent.title || t('worktrees.main_agent') }));
-      });
-      const btnFocusMain = document.createElement('button');
-      btnFocusMain.type = 'button';
-      btnFocusMain.className = 'spop-btn secondary';
-      btnFocusMain.innerHTML = `<span>${esc(t('worktrees.focus_base', { base: st.base }))}</span><span class="spop-hint">${esc(t('worktrees.hint_switch_tab'))}</span>`;
-      btnFocusMain.addEventListener('click', () => {
-        closePopover();
-        if (state.activeId !== mainAgent.tab) {
-          if (typeof actions.connectPty === 'function') actions.connectPty(mainAgent.tab);
-        } else if (typeof actions.focusTerminalIfDesktop === 'function') {
-          actions.focusTerminalIfDesktop();
-        }
-      });
-      frag.append(btnCommitMain, btnFocusMain);
+      } }));
     } else {
-      const mainTerm = state.terminals.find((x) =>
-        x.repo && x.repo.root === st.repo_root && !(x.labels && x.labels['swarmbox.worktree']),
-      );
-      if (mainTerm) {
-        const btnFocusMain = document.createElement('button');
-        btnFocusMain.type = 'button';
-        btnFocusMain.className = 'spop-btn primary';
-        btnFocusMain.innerHTML = `<span>${esc(t('worktrees.focus_base', { base: st.base }))}</span><span class="spop-hint">${esc(t('worktrees.hint_commit_there'))}</span>`;
-        btnFocusMain.addEventListener('click', () => {
-          closePopover();
-          if (state.activeId !== mainTerm.address) {
-            if (typeof actions.connectPty === 'function') actions.connectPty(mainTerm.address);
-          } else if (typeof actions.focusTerminalIfDesktop === 'function') {
-            actions.focusTerminalIfDesktop();
-          }
-        });
-        frag.appendChild(btnFocusMain);
-      }
+      const mainTerm = state.terminals.find((x) => x.repo && x.repo.root === st.repo_root && !(x.labels && x.labels['swarmbox.worktree']));
+      if (mainTerm) does.push(winButton(t('worktrees.focus_base', { base }), { kind: 'primary', onClick: () => goTo(mainTerm.address) }));
     }
-  } else if (st.ahead > 0 && st.can_merge && !st.main_dirty) {
-    const mPrefs = loadMergePrefs();
-    const optsBox = document.createElement('div');
-    optsBox.className = 'spop-merge-opts';
-
-    const btnExec = document.createElement('button');
-    btnExec.type = 'button';
-    btnExec.className = 'spop-btn green';
-    btnExec.innerHTML = '<span class="spop-btn-lbl"></span><span class="spop-hint"></span>';
-    const lblEl = btnExec.querySelector('.spop-btn-lbl');
-    const hintEl = btnExec.querySelector('.spop-hint');
-
-    const updatePrimaryBtn = () => {
-      const verb = t(mPrefs.squash ? 'worktrees.verb_squash' : 'worktrees.verb_merge');
-      if (mPrefs.afterMerge === 'verify') {
-        lblEl.textContent = `${verb}${afterSuffix('verify')}`;
-        hintEl.textContent = mainAgent ? t('worktrees.hint_via_main') : (verifyCmd ? t('worktrees.hint_run_check') : st.base);
-      } else if (mPrefs.afterMerge === 'verify_push') {
-        lblEl.textContent = `${verb}${afterSuffix('verify_push')}`;
-        hintEl.textContent = t(mainAgent ? 'worktrees.hint_via_main' : (verifyCmd ? 'worktrees.hint_check_push' : 'worktrees.hint_merge_push'));
-      } else {
-        lblEl.textContent = t('worktrees.verb_into', { verb, base: st.base });
-        hintEl.textContent = t((mPrefs.clean || closing) ? 'worktrees.hint_local_only' : 'worktrees.hint_keep_tab');
-      }
-      nameMergeButton(btnExec, `${t('worktrees.verb_into', { verb, base: st.base })}${afterSpoken(mPrefs.afterMerge)}`);
-    };
-
-    optsBox.append(...buildMergeOptionRows(mPrefs, closing, updatePrimaryBtn));
-    updatePrimaryBtn();
-
-    btnExec.addEventListener('click', async () => {
-      const cardOrder = [...document.querySelectorAll('[data-row-for][data-place="card"]')].map((c) => c.dataset.rowFor);
-      closePopover();
-      const d = await act('worktrees', 'merge', st.path, mergeRequestOpts(mPrefs, closing), t('worktrees.merge_failed'));
-      if (!d) return;
-      // one toast says what happened: merged, whether the worktree went with its tab, and what the verification step does next
-      const removed = d.cleaned === undefined ? Boolean(mPrefs.clean || closing) : Boolean(d.cleaned);
-      const merged = t(removed ? 'worktrees.merged_cleaned' : 'worktrees.merged', { branch: st.branch, base: st.base });
-      // the tab stays (kept, or git kept the worktree): its card still counts the commits it had ahead until it reads them again
-      expireWtStatus(termId);
-      if (typeof actions.renderTabs === 'function') actions.renderTabs();
-      if (d.clean_error) {
-        // merged, but git kept the worktree: say both, and why
-        showTermToast(`${merged} · ${wtErrorText({ error: d.clean_error.err, message: d.clean_error.msg }, t('worktrees.remove_failed'))}`, 'error', 8000);
-        return;
-      }
-      const next = afterText(d.after);
-      showTermToast(next ? `${merged} · ${next}` : merged, 'ok', 3600);
-      if (removed) focusAfterTabClosed(termId, cardOrder);
-    });
-
-    frag.append(optsBox, btnExec);
-  } else if (st.ahead === 0 && !st.dirty) {
-    frag.appendChild(removeWorktreeButton(st.path, t('worktrees.removed_empty')));
+  } else if (st.ahead > 0) {
+    const plan = mergePlan({ closing, afterBy, onMerge: (prefs) => mergeNow(termId, st, prefs, closing),
+      words: (squash) => { const verb = t(squash ? 'worktrees.verb_squash' : 'worktrees.verb_merge'); return [verb, t('worktrees.verb_into', { verb, base })]; } });
+    how = plan.how;
+    does.push(plan.button);
+  } else {
+    does.push(removeWorktreeButton(st.path, t('worktrees.removed_empty'), 'primary'));
   }
 
+  const stands = standingOf(st, canPullMain);
+  const more = [];
   // main behind its upstream: pull it first (what the worktree is measured, merged and synced against), unless the pull is the
   // main action above already
   if (canPullMain && !(st.ahead > 0 && st.landed_upstream)) {
-    frag.appendChild(pullMainButton(st.repo_root, st.base, st.main_upstream, st.main_behind_origin, 'spop-btn secondary'));
+    more.push(winRow({ title: t('worktrees.pull_title', { n: st.main_behind_origin, base, upstream: st.main_upstream }), desc: t('worktrees.pull_desc'),
+      control: pullMainButton(st.repo_root, base, st.main_upstream) }));
   }
-
-  // Sync with base button when clean and behind
-  if (!st.dirty && st.behind > 0) {
-    const syncSlot = document.createElement('div');
-    syncSlot.className = 'spop-sync-slot';
-    const btnSync = document.createElement('button');
-    btnSync.type = 'button';
-    btnSync.className = 'spop-btn secondary';
-    const behindHint = t('worktrees.behind_n', { n: st.behind });
-    btnSync.innerHTML = `<span>${esc(t('worktrees.sync_with', { base: st.base }))}</span><span class="spop-hint">${esc(behindHint)}</span>`;
-    btnSync.addEventListener('click', async () => {
-      btnSync.disabled = true;
-      btnSync.querySelector('.spop-hint').textContent = t('worktrees.syncing');
-      try {
-        await actGroup('worktrees', 'sync', st.path);
-        showTermToast(t('worktrees.synced', { branch: st.branch, base: st.base }), 'ok');
-        openWorktreePopover(termId, { closing });
-      } catch (err) {
-        if (err.data && err.data.error === 'sync_conflict') {
-          const cFiles = (err.data.conflict_files || []).join(', ');
-          showTermToast(cFiles ? t('worktrees.sync_conflict_in', { files: cFiles }) : t('worktrees.sync_conflict'), 'error', 3600);
-          syncSlot.innerHTML = '';
-          const btnRes = document.createElement('button');
-          btnRes.type = 'button';
-          btnRes.className = 'spop-btn amber';
-          btnRes.innerHTML = `<span>${esc(t('worktrees.resolve_with_agent'))}</span><span class="spop-hint">${esc(t('worktrees.hint_in_worktree'))}</span>`;
-          btnRes.addEventListener('click', () => { closePopover(); askResolve(term, t('worktrees.asked_resolve', { base: st.base })); });
-          syncSlot.appendChild(btnRes);
-          return;
-        }
-        btnSync.disabled = false;
-        btnSync.querySelector('.spop-hint').textContent = behindHint;
-        showTermToast(wtErrorText(err.data, t('worktrees.sync_failed')), 'error', 8000);
-      }
-    });
-    syncSlot.appendChild(btnSync);
-    frag.appendChild(syncSlot);
-  }
-
-  const links = document.createElement('div');
-  links.className = 'spop-links';
-  const leftLinks = document.createElement('div');
-  leftLinks.className = 'spop-links-group';
-
-  const prBtn = document.createElement('button');
-  prBtn.type = 'button';
-  prBtn.className = 'spop-link-btn';
-  prBtn.textContent = t('worktrees.push_pr');
-  prBtn.addEventListener('click', async () => {
+  if (!st.dirty && st.behind > 0) more.push(syncRow(term, st, closing));
+  more.push(winRow({ title: t('worktrees.pr_title'), desc: t('worktrees.pr_desc'), control: winButton(t('worktrees.push_pr'), { onClick: async () => {
     closePopover();
-    if (!(await tried(() => sendTo(termId, buildPushPrPrompt(st.branch, st.base)), 'worktrees.ask_failed'))) return;
+    if (!(await tried(() => sendTo(termId, buildPushPrPrompt(st.branch, base)), 'worktrees.ask_failed'))) return;
     showTermToast(t('worktrees.asked_push_pr'));
-  });
-  leftLinks.appendChild(prBtn);
+  } }) }));
 
-  const closeLink = document.createElement('button');
-  closeLink.type = 'button';
-  closeLink.className = 'spop-link-btn';
-  if (closing) {
-    closeLink.textContent = t('worktrees.close_keep');
-    closeLink.addEventListener('click', async () => {
+  const keep = closing
+    ? winButton(t('worktrees.close_keep'), { kind: 'quiet', onClick: async () => {
       closePopover();
       if (await deleteTab(termId)) showTermToast(t('worktrees.closed_kept', { branch: st.branch }));
-    });
-  } else {
-    closeLink.textContent = t('worktrees.keep_worktree');
-    closeLink.addEventListener('click', closePopover);
+    } })
+    : winButton(t('worktrees.keep_worktree'), { kind: 'quiet', onClick: closePopover });
+
+  openGitWindow(makeWindow({
+    cls: 'wt-win',
+    icon: 'merge',
+    title,
+    sub: st.branch ? intoWords(st.branch, base) : t('worktrees.detached_at', { sha: String(st.head || '').slice(0, 7) }),
+    aside: worktreeBadge(st),
+    body: [
+      closing ? el('p', { class: 'wt-closing', text: t('worktrees.closing_note') }) : null,
+      st.waiting ? winCard(winRow({ lead: 'merge', title: t('worktrees.queued_title'), desc: t('worktrees.merge_queued', { base }), cls: 'wt-item',
+        control: winButton(t('worktrees.cancel_merge'), { onClick: async () => {
+          closePopover();
+          if (await act('worktrees', 'cancel_merge', st.path, {}, t('worktrees.action_failed', { action: 'cancel' }))) showTermToast(t('worktrees.queued_cancelled'));
+        } }) })) : null,
+      stands ? winCard(winRow({ lead: stands.icon, title: stands.title, desc: stands.desc, control, cls: `wt-item is-${stands.tone}` })) : null,
+      whatGoesIn(st),
+      how,
+      winGroup(t('worktrees.more_actions'), el('div', { class: 'win-card wt-more' }, more)),
+    ],
+    hint: st.ahead > 0 ? t('worktrees.commits_ahead', { n: st.ahead }) : null,
+    actions: [keep, ...does],
+  }), { label: title, refresh, sig, run: (r) => openWorktreePopover(termId, { refresh: r, closing }) });
+}
+
+async function mergeNow(termId, st, prefs, closing) {
+  const cardOrder = [...document.querySelectorAll('[data-row-for][data-place="card"]')].map((c) => c.dataset.rowFor);
+  closePopover();
+  const d = await act('worktrees', 'merge', st.path, mergeRequestOpts(prefs, closing), t('worktrees.merge_failed'));
+  if (!d) return;
+  // one toast says what happened: merged, whether the worktree went with its tab, and what the verification step does next
+  const removed = d.cleaned === undefined ? Boolean(prefs.clean || closing) : Boolean(d.cleaned);
+  const merged = t(removed ? 'worktrees.merged_cleaned' : 'worktrees.merged', { branch: st.branch, base: st.base });
+  // the tab stays (kept, or git kept the worktree): its card still counts the commits it had ahead until it reads them again
+  expireWtStatus(termId);
+  if (typeof actions.renderTabs === 'function') actions.renderTabs();
+  if (d.clean_error) {
+    // merged, but git kept the worktree: say both, and why
+    showTermToast(`${merged} · ${wtErrorText({ error: d.clean_error.err, message: d.clean_error.msg }, t('worktrees.remove_failed'))}`, 'error', 8000);
+    return;
   }
-  links.append(leftLinks, closeLink);
-  frag.appendChild(links);
-  openPopover(frag);
-  state.gitPopRefresh = { sig, run: (r) => openWorktreePopover(termId, { refresh: r, closing }) };
+  const next = afterText(d.after);
+  showTermToast(next ? `${merged} · ${next}` : merged, 'ok', 3600);
+  if (removed) focusAfterTabClosed(termId, cardOrder);
+}
+
+function resolveButton(term, base, kind = '') {
+  return winButton(t('worktrees.resolve_with_agent'), { kind, onClick: async () => {
+    closePopover();
+    await askResolve(term, t('worktrees.asked_resolve', { base }));
+  } });
+}
+
+// The base brought into a clean worktree that is behind it; a conflict leaves the button that asks the agent to resolve it
+function syncRow(term, st, closing) {
+  const { base } = st;
+  const words = t('worktrees.sync_with', { base });
+  const btn = winButton(words, { onClick: async () => {
+    btn.disabled = true;
+    btn.textContent = t('worktrees.syncing');
+    try {
+      await actGroup('worktrees', 'sync', st.path);
+      showTermToast(t('worktrees.synced', { branch: st.branch, base }), 'ok');
+      openWorktreePopover(term.address, { closing });
+    } catch (err) {
+      if (err.data && err.data.error === 'sync_conflict') {
+        const files = (err.data.conflict_files || []).join(', ');
+        showTermToast(files ? t('worktrees.sync_conflict_in', { files }) : t('worktrees.sync_conflict'), 'error', 3600);
+        btn.replaceWith(resolveButton(term, base));
+        return;
+      }
+      btn.disabled = false;
+      btn.textContent = words;
+      showTermToast(wtErrorText(err.data, t('worktrees.sync_failed')), 'error', 8000);
+    }
+  } });
+  return winRow({ title: t('worktrees.behind_base', { n: st.behind, base }), desc: t('worktrees.sync_desc', { base }), control: btn });
 }
 
 // Close the tab and remove its worktree, unforced: the server refuses one that still holds work (uncommitted, or commits that are
 // neither in the base nor in its upstream), and the toast says why.
-function removeWorktreeButton(wtPath, doneText) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'spop-btn secondary';
-  btn.textContent = t('worktrees.close_remove_worktree');
-  btn.addEventListener('click', async () => {
+function removeWorktreeButton(wtPath, doneText, kind = '') {
+  return winButton(t('worktrees.close_remove_worktree'), { kind, onClick: async () => {
     closePopover();
     if (await act('worktrees', 'remove', wtPath, {}, t('worktrees.remove_failed'))) showTermToast(doneText, 'ok');
-  });
-  return btn;
+  } });
 }
 
-export function openPendingWorktreesPopover() {
-  const frag = document.createDocumentFragment();
-  const head = document.createElement('div');
-  head.className = 'spop-head';
-  head.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px">${ICO_BRANCH_SVG}<span>${esc(t('worktrees.pending_title'))}</span></span><span class="spop-badge warn">${state.pendingWorktrees.length}</span>`;
-  const sub = document.createElement('div');
-  sub.className = 'spop-sub';
-  sub.textContent = t('worktrees.pending_sub');
-  const list = document.createElement('div');
-  list.className = 'spop-wt-list';
+// A worktree in a list: its branch (a press goes to its tab), how it is, and what can be done with it
+function worktreeRow({ key, lead = 'branch', name, open = null, openTitle = null, desc, tone = '', acts }) {
+  return el('div', { class: 'win-row wt-item', 'data-key': key }, [
+    el('span', { class: 'row-face', 'aria-hidden': 'true' }, [winIcon(lead)]),
+    el('span', { class: 'win-row-words' }, [
+      open ? el('button', { type: 'button', class: 'win-row-title wt-name', text: name, title: openTitle, onClick: open }) : el('span', { class: 'win-row-title wt-name', text: name }),
+      el('span', { class: `win-row-desc${tone ? ` is-${tone}` : ''}` }, desc),
+    ]),
+    el('span', { class: 'wt-acts' }, acts),
+  ]);
+}
 
-  for (const w of state.pendingWorktrees) {
-    const row = document.createElement('div');
-    row.className = 'spop-wt-row';
-    const top = document.createElement('div');
-    top.className = 'spop-wt-row-top';
-    top.innerHTML = `<span>${esc(w.repo_name)} · <strong>${esc(w.branch || t('worktrees.detached'))}</strong></span><span class="spop-badge ${w.dirty || !w.can_merge ? 'warn' : 'ok'}">${esc(w.dirty ? t('worktrees.n_dirty', { n: w.uncommitted_count }) : t('worktrees.n_ahead', { n: w.ahead }))}</span>`;
-    const btns = document.createElement('div');
-    btns.className = 'spop-wt-row-btns';
-    const bOpen = document.createElement('button');
-    bOpen.type = 'button';
-    bOpen.textContent = t('worktrees.reopen');
-    bOpen.addEventListener('click', async () => {
-      closePopover();
-      show(await tried(() => openWorktree(w.path), 'worktrees.reopen_failed'));
-    });
-    const bRm = document.createElement('button');
-    bRm.type = 'button';
-    bRm.textContent = t('worktrees.discard_remove');
+function reopenButton(w) {
+  return winButton(t('worktrees.reopen'), { onClick: async () => {
+    closePopover();
+    show(await tried(() => openWorktree(w.path), 'worktrees.reopen_failed'));
+  } });
+}
+
+const parkedState = (w) => (w.dirty ? t('worktrees.uncommitted_changes', { n: w.uncommitted_count || 1 }) : t('worktrees.commits_ahead', { n: w.ahead || 0 }));
+
+export function openPendingWorktreesPopover() {
+  const row = (w) => {
+    const discard = winButton(t('worktrees.discard_remove'), { kind: 'danger' });
     // what the second press drops: the unmerged commits (status ahead), else the uncommitted changes
     const armedText = w.ahead > 0 ? t('worktrees.discard_armed_commits', { n: w.ahead })
       : w.dirty ? t('worktrees.discard_armed_changes', { n: w.uncommitted_count || 1 }) : t('worktrees.discard_armed');
-    armTwice(bRm, armedText, async () => {
-      bRm.disabled = true;
+    armTwice(discard, armedText, async () => {
+      discard.disabled = true;
       const gone = await act('worktrees', 'remove', w.path, { force: true }, t('worktrees.remove_failed'));
       closePopover();
       if (gone) showTermToast(t('worktrees.removed_worktree', { branch: w.branch || t('worktrees.detached') }), 'ok');
     });
-    btns.append(bOpen, bRm);
-    row.append(top, btns);
-    list.appendChild(row);
-  }
-
-  const foot = document.createElement('div');
-  foot.className = 'spop-links';
-  const doneBtn = document.createElement('button');
-  doneBtn.type = 'button';
-  doneBtn.className = 'spop-link-btn';
-  doneBtn.textContent = t('worktrees.close');
-  doneBtn.addEventListener('click', closePopover);
-  foot.appendChild(doneBtn);
-  frag.append(head, sub, list, foot);
-  openPopover(frag);
+    return worktreeRow({ key: w.path, name: w.branch || t('worktrees.detached'), desc: `${w.repo_name} · ${parkedState(w)}`, tone: w.dirty || !w.can_merge ? 'warn' : '',
+      acts: [reopenButton(w), discard] });
+  };
+  openPopover(makeWindow({
+    cls: 'wt-win',
+    icon: 'branch',
+    title: t('worktrees.pending_title'),
+    sub: t('worktrees.pending_sub'),
+    body: [winCard(state.pendingWorktrees.map(row))],
+    actions: winButton(t('worktrees.close'), { onClick: closePopover }),
+  }), null, { label: t('worktrees.pending_title') });
 }
 
 // Typed to the worktree's agent, so in the box's language for agents (not the interface's).
@@ -1116,6 +870,97 @@ export function buildSysopMergeAllGoal({ repoName, repoRoot, targetBranch, mainD
   ].join('\n');
 }
 
+// The main checkout: how it stands, the push or the check that runs or ended, and what can be done with it. main: one of its buttons is the
+// main one of the window.
+function mainCheckout(rs, group) {
+  const branch = rs.branch || 'main';
+  const vj = shownCheckJob(rs);
+  // A running push: the follower's copy is a second old at most, the status's up to 4 seconds
+  let pj = shownPushJob(rs);
+  const livePj = pj && pushWatch.get(group.root) && pushWatch.get(group.root).job;
+  if (livePj && livePj.id === pj.id && pj.state === 'pushing' && livePj.state === 'pushing') pj = livePj;
+  const pushing = Boolean(pj && pj.state === 'pushing');
+  if (pushing) followPush(group.root, pj.id);
+  const [tone, key] = pushing ? ['info', 'pushing'] : pj && pj.state === 'push_failed' ? ['danger', 'push_refused']
+    : vj && vj.state === 'running' ? ['info', 'checking'] : vj && vj.state === 'failed' ? ['danger', 'check_failed']
+      : rs.dirty ? ['warn', 'dirty'] : ['ok', 'clean'];
+
+  const facts = [
+    rs.dirty ? t('worktrees.uncommitted_changes', { n: rs.uncommitted_count || 1 }) : '',
+    rs.ahead_origin > 0 ? t('worktrees.ahead_of', { n: rs.ahead_origin, upstream: rs.upstream || 'origin' }) : '',
+    rs.behind_origin > 0 ? t('worktrees.behind_arrow', { n: rs.behind_origin }) : '',
+    rs.untracked_count > 0 ? t('worktrees.untracked_n', { n: rs.untracked_count }) : '',
+  ].filter(Boolean);
+  if (!facts.length) facts.push(rs.upstream ? t('worktrees.synced_with', { upstream: rs.upstream }) : t('worktrees.tree_clean'));
+
+  let job = null;
+  if (pj) {
+    job = renderPushSection(pj, rs, group);
+  } else if (vj) {
+    const failed = vj.state === 'failed';
+    const title = vj.state === 'running' ? t('worktrees.running_cmd', { cmd: vj.cmd || t('worktrees.verification') })
+      : failed ? (vj.exit_code != null ? t('worktrees.check_failed_exit', { code: vj.exit_code }) : t('worktrees.check_failed'))
+        : t(vj.state === 'pushed' ? 'worktrees.verified_pushed' : 'worktrees.checks_passed');
+    job = jobRow({ running: vj.state === 'running', ok: !failed, title, desc: vj.cmd && vj.state !== 'running' ? code(vj.cmd) : null,
+      log: failed || vj.output || vj.error ? [`${group.name} · ${t(failed ? 'worktrees.log_check_failed' : 'worktrees.log_check_output')}`, vj.cmd || '',
+        vj.output || vj.error || t('worktrees.no_output')] : null });
+  }
+
+  const fixes = Boolean(pj && pj.state === 'push_failed' && rs.agent);   // its own button is the main one
+  const kind = fixes ? '' : 'primary';
+  const acts = [];
+  if (rs.dirty && rs.agent) {
+    acts.push(
+      winButton(t('worktrees.focus'), { onClick: () => goTo(rs.agent.tab) }),
+      winButton(t('worktrees.ask_main_commit'), { kind, onClick: async () => {
+        closePopover();
+        await runMainRepoAction(group.root, 'commit', t('worktrees.asked_main_commit'));
+      } }),
+    );
+  } else if (!rs.dirty && rs.ahead_origin > 0) {
+    const both = (off) => { testPush.disabled = off; push.disabled = off; push.textContent = t(off ? 'worktrees.pushing_btn' : 'worktrees.push_now'); };
+    const testPush = winButton(t('worktrees.test_push'), { kind, onClick: async () => {
+      closePopover();
+      await runMainRepoAction(group.root, 'verify', (d) => (d.job ? afterText({ by: 'box', push: true, cmd: d.job.detail && d.job.detail.cmd }) : afterText(d)), { push: true });
+    } });
+    // The popover stays open: the main card follows the push (its phase, the hook's output, how it ended)
+    const push = winButton('', { onClick: async () => {
+      both(true);
+      const d = await runMainRepoAction(group.root, 'push', null);
+      if (!d) { both(false); return; }
+      followPush(group.root, d.job.id, { toast: true });
+      refreshGitPopover();
+    } });
+    both(pushing);
+    acts.push(push, testPush);
+  } else if (!rs.dirty && rs.behind_origin > 0 && rs.upstream && rs.branch) {
+    acts.push(pullMainButton(group.root, rs.branch, rs.upstream, kind));
+  }
+
+  let undo = null;
+  if (rs.can_undo_merge) {
+    const lm = rs.last_merge || {};
+    const btn = winButton(t('worktrees.undo_merge'), { title: t('worktrees.undo_merge_title') });
+    armTwice(btn, t('worktrees.undo_armed', { base: branch, branch: lm.branch || '' }), async () => {
+      closePopover();
+      await runMainRepoAction(group.root, 'undo_merge', (d) => (d && d.restored_branch
+        ? t('worktrees.undid_merge_restored', { base: branch, branch: d.restored_branch })
+        : t('worktrees.undid_merge', { branch })));
+    });
+    undo = winRow({ title: t('worktrees.last_merge'), desc: lm.branch ? code(lm.branch) : null, control: btn, cls: 'wt-item' });
+  }
+
+  return {
+    main: fixes || acts.length > 0,
+    node: winGroup(t('worktrees.main_checkout'), winCard(
+      winRow({ lead: 'folder', title: branch, desc: facts.join(' · '), control: badge(tone, t(`worktrees.badge_${key}`)) }),
+      job,
+      acts.length ? el('div', { class: 'wt-acts wt-bar' }, acts) : null,
+      undo,
+    )),
+  };
+}
+
 export async function openRepoWorktreesPopover(group, opts = {}) {
   const refresh = opts.refresh || null;
   if (!group) return;
@@ -1125,10 +970,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
   const cachedRs = (group.root && state.repoStatuses[group.root]) || null;
   if (total === 0 && !cachedRs && !group.root) return;
 
-  const loading = document.createElement('div');
-  loading.className = 'spop-sub';
-  loading.textContent = t('worktrees.loading_status', { name: group.name });
-  if (!refresh) openPopover(loading);
+  if (!refresh) openPopover(loadingWindow('branch', group.name, t('worktrees.loading_status', { name: group.name })), null, { label: group.name });
 
   // the 4-s refresh of an open popover is a timer's: background requests (background.js), and one that fails keeps what shows
   const read = (group_, view, query) => readGroup(group_, { view, query, background: Boolean(refresh) }).catch(() => { failed = true; return null; });
@@ -1142,472 +984,136 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
   const sig = gitPopSig([rs, statuses.map(({ st }) => st), pendingWts]);
   if (refresh && (state.gitPopRefresh !== refresh || !state.popoverOpen || refresh.sig === sig)) return;
 
-  const frag = document.createDocumentFragment();
-  const head = document.createElement('div');
-  head.className = 'spop-head';
-  const titleEl = document.createElement('span');
-  titleEl.style.cssText = 'display:inline-flex;align-items:center;gap:6px';
-  titleEl.innerHTML = `${ICO_BRANCH_SVG}<span></span>`;
-  titleEl.querySelector('span').textContent = total > 0
-    ? t('worktrees.repo_title_count', { name: group.name, n: total })
-    : `${group.name} · ${(rs && rs.branch) || 'main'}`;
-  const escBadge = document.createElement('span');
-  escBadge.className = 'wt-kbd desktop-only';
-  escBadge.textContent = 'Esc';
-  head.append(titleEl, escBadge);
-  frag.appendChild(head);
-
-  // Top Card: main branch control
-  if (rs) {
-    const mainCard = document.createElement('div');
-    mainCard.className = 'spop-main-card';
-
-    const mTop = document.createElement('div');
-    mTop.className = 'spop-main-top';
-    const mLeft = document.createElement('div');
-    mLeft.className = 'spop-main-branch';
-    mLeft.textContent = rs.branch || 'main';
-
-    const vj = shownCheckJob(rs);
-    // A running push: the follower's copy is a second old at most, the status's up to 4 seconds
-    let pj = shownPushJob(rs);
-    const livePj = pj && pushWatch.get(group.root) && pushWatch.get(group.root).job;
-    if (livePj && livePj.id === pj.id && pj.state === 'pushing' && livePj.state === 'pushing') pj = livePj;
-    const pushing = Boolean(pj && pj.state === 'pushing');
-    const mBadge = document.createElement('span');
-    if (pushing) {
-      mBadge.className = 'spop-badge checking';
-      mBadge.textContent = t('worktrees.badge_pushing');
-    } else if (pj && pj.state === 'push_failed') {
-      mBadge.className = 'spop-badge err';
-      mBadge.textContent = t('worktrees.badge_push_refused');
-    } else if (vj && vj.state === 'running') {
-      mBadge.className = 'spop-badge checking';
-      mBadge.textContent = t('worktrees.badge_checking');
-    } else if (vj && vj.state === 'failed') {
-      mBadge.className = 'spop-badge err';
-      mBadge.textContent = t('worktrees.badge_check_failed');
-    } else if (rs.dirty) {
-      mBadge.className = 'spop-badge warn';
-      mBadge.textContent = t('worktrees.badge_dirty');
-    } else {
-      mBadge.className = 'spop-badge ok';
-      mBadge.textContent = t('worktrees.badge_clean');
-    }
-    mTop.append(mLeft, mBadge);
-
-    const mSync = document.createElement('div');
-    mSync.className = 'spop-main-sync';
-    const syncParts = [];
-    if (rs.dirty) {
-      syncParts.push(t('worktrees.uncommitted_changes', { n: rs.uncommitted_count || 1 }));
-    }
-    if (rs.ahead_origin > 0) {
-      syncParts.push(t('worktrees.ahead_of', { n: rs.ahead_origin, upstream: rs.upstream || 'origin' }));
-    }
-    if (rs.behind_origin > 0) {
-      syncParts.push(t('worktrees.behind_arrow', { n: rs.behind_origin }));
-    }
-    if (rs.untracked_count > 0) {
-      syncParts.push(t('worktrees.untracked_n', { n: rs.untracked_count }));
-    }
-    if (!syncParts.length) {
-      syncParts.push(rs.upstream ? t('worktrees.synced_with', { upstream: rs.upstream }) : t('worktrees.tree_clean'));
-    }
-    mSync.textContent = syncParts.join(' · ');
-    mainCard.append(mTop, mSync);
-
-    if (pj) {
-      mainCard.appendChild(renderPushSection(pj, rs, group));
-      if (pushing) followPush(group.root, pj.id);
-    } else if (vj) {
-      const strip = document.createElement('div');
-      strip.className = `spop-verify-strip is-${vj.state}`;
-      const stripTxt = document.createElement('span');
-      if (vj.state === 'running') {
-        stripTxt.textContent = t('worktrees.running_cmd', { cmd: vj.cmd || t('worktrees.verification') });
-      } else if (vj.state === 'failed') {
-        stripTxt.textContent = vj.exit_code != null ? t('worktrees.check_failed_exit', { code: vj.exit_code }) : t('worktrees.check_failed');
-      } else if (vj.state === 'pushed') {
-        stripTxt.textContent = t('worktrees.verified_pushed');
-      } else {
-        stripTxt.textContent = t('worktrees.checks_passed');
-      }
-      strip.appendChild(stripTxt);
-      if (vj.state === 'failed' || vj.output || vj.error) {
-        const logBtn = document.createElement('button');
-        logBtn.type = 'button';
-        logBtn.className = 'spop-link-btn';
-        logBtn.textContent = t('worktrees.view_log');
-        logBtn.addEventListener('click', () => {
-          closePopover();
-          if (typeof actions.openLogInDrawer === 'function') {
-            actions.openLogInDrawer(
-              `${group.name} · ${t(vj.state === 'failed' ? 'worktrees.log_check_failed' : 'worktrees.log_check_output')}`,
-              vj.cmd || '',
-              vj.output || vj.error || t('worktrees.no_output'),
-            );
-          }
-        });
-        strip.appendChild(logBtn);
-      }
-      mainCard.appendChild(strip);
-    }
-
-    const mActs = document.createElement('div');
-    mActs.className = 'spop-main-acts';
-    if (rs.dirty && rs.agent) {
-      const bCommit = document.createElement('button');
-      bCommit.type = 'button';
-      bCommit.className = 'spop-btn primary spop-btn-sm';
-      bCommit.innerHTML = `<span>${esc(t('worktrees.commit_main'))}</span><span class="spop-hint">${esc(t('worktrees.hint_via_agent'))}</span>`;
-      bCommit.addEventListener('click', async () => {
-        closePopover();
-        await runMainRepoAction(group.root, 'commit', t('worktrees.asked_main_commit'));
-      });
-      const bFocus = document.createElement('button');
-      bFocus.type = 'button';
-      bFocus.className = 'spop-btn secondary spop-btn-sm spop-btn-fit';
-      bFocus.textContent = t('worktrees.focus');
-      bFocus.addEventListener('click', () => {
-        closePopover();
-        if (state.activeId !== rs.agent.tab) {
-          if (typeof actions.connectPty === 'function') actions.connectPty(rs.agent.tab);
-        } else if (typeof actions.focusTerminalIfDesktop === 'function') {
-          actions.focusTerminalIfDesktop();
-        }
-      });
-      mActs.append(bCommit, bFocus);
-    } else if (!rs.dirty && rs.ahead_origin > 0) {
-      const bTestPush = document.createElement('button');
-      bTestPush.type = 'button';
-      bTestPush.className = 'spop-btn green spop-btn-sm';
-      const hint = t(rs.agent ? 'worktrees.hint_via_main' : (rs.verify_cmd ? 'worktrees.hint_check_push' : 'worktrees.hint_push'));
-      bTestPush.innerHTML = `<span>${esc(t('worktrees.test_push'))}</span><span class="spop-hint">${esc(hint)}</span>`;
-      bTestPush.addEventListener('click', async () => {
-        closePopover();
-        await runMainRepoAction(group.root, 'verify', (d) => (d.job ? afterText({ by: 'box', push: true, cmd: d.job.detail && d.job.detail.cmd }) : afterText(d)), { push: true });
-      });
-      const bPush = document.createElement('button');
-      bPush.type = 'button';
-      bPush.className = 'spop-btn secondary spop-btn-sm spop-btn-fit';
-      bPush.textContent = t(pushing ? 'worktrees.pushing_btn' : 'worktrees.push_now');
-      bPush.disabled = pushing;
-      bTestPush.disabled = pushing;
-      // The popover stays open: the main card follows the push (its phase, the hook's output, how it ended)
-      bPush.addEventListener('click', async () => {
-        bPush.disabled = true;
-        bTestPush.disabled = true;
-        bPush.textContent = t('worktrees.pushing_btn');
-        const d = await runMainRepoAction(group.root, 'push', null);
-        if (!d) {
-          bPush.disabled = false;
-          bTestPush.disabled = false;
-          bPush.textContent = t('worktrees.push_now');
-          return;
-        }
-        followPush(group.root, d.job.id, { toast: true });
-        refreshGitPopover();
-      });
-      mActs.append(bTestPush, bPush);
-    }
-    if (!rs.dirty && !(rs.ahead_origin > 0) && rs.behind_origin > 0 && rs.upstream && rs.branch) {
-      mActs.appendChild(pullMainButton(group.root, rs.branch, rs.upstream, rs.behind_origin, 'spop-btn green spop-btn-sm'));
-    }
-    if (mActs.childNodes.length > 0) mainCard.appendChild(mActs);
-
-    if (rs.can_undo_merge) {
-      const undoRow = document.createElement('div');
-      undoRow.className = 'spop-main-undo';
-      const undoBtn = document.createElement('button');
-      undoBtn.type = 'button';
-      undoBtn.className = 'spop-link-btn';
-      undoBtn.textContent = t('worktrees.undo_merge');
-      undoBtn.title = t('worktrees.undo_merge_title');
-      const lm = rs.last_merge || {};
-      armTwice(undoBtn, t('worktrees.undo_armed', { base: rs.branch || 'main', branch: lm.branch || '' }), async () => {
-        closePopover();
-        await runMainRepoAction(group.root, 'undo_merge', (d) => (d && d.restored_branch
-          ? t('worktrees.undid_merge_restored', { base: rs.branch || 'main', branch: d.restored_branch })
-          : t('worktrees.undid_merge', { branch: rs.branch || 'main' })));
-      });
-      undoRow.appendChild(undoBtn);
-      mainCard.appendChild(undoRow);
-    }
-
-    frag.appendChild(mainCard);
-  }
-
-  // Batch merge bar: deterministic Merge all (when >= 2 ready) and/or Ask Sysop to merge all (when Sysop is up)
-  const repoMergePrefs = loadMergePrefs();
-  const readyCount = statuses.filter(({ st }) => st && !st.dirty && st.ahead > 0 && st.can_merge && !st.main_dirty).length;
-  const sysopUp = Boolean(state.lastSysopSnap && state.lastSysopSnap.up);
+  const checkout = rs ? mainCheckout(rs, group) : null;
   const targetBranch = (rs && rs.branch) || 'main';
-  const showDeterministicBatch = readyCount >= 2 && Boolean(group.root);
-  const showSysopMergeAll = sysopUp && total >= 1 && Boolean(group.root);
+  const prefs = loadMergePrefs();
+  const verify = () => prefs.afterMerge === 'verify' || prefs.afterMerge === 'verify_push';
+  const push = () => prefs.afterMerge === 'verify_push';
   const rowMergeBtns = [];
-  const rowMergeLabel = (m) => t(m === 'verify' ? 'worktrees.merge_and_verify' : m === 'verify_push' ? 'worktrees.merge_and_push' : 'worktrees.verb_merge');
-  const syncBatchLabels = () => {
-    for (const b of rowMergeBtns) b.textContent = rowMergeLabel(repoMergePrefs.afterMerge);
-  };
-  if (showDeterministicBatch || showSysopMergeAll) {
-    const batchBox = document.createElement('div');
-    batchBox.className = 'spop-merge-opts';
-    let mAllLbl = null;
-    let sysopMergeLbl = null;
-    const updateBatchBtn = () => {
-      const m = repoMergePrefs.afterMerge;
-      if (mAllLbl) mAllLbl.textContent = `${t('worktrees.merge_all', { n: readyCount })}${afterSuffix(m)}`;
-      if (sysopMergeLbl) {
-        const base = total === 1 ? t('worktrees.ask_sysop_merge') : t('worktrees.ask_sysop_merge_all', { n: total });
-        sysopMergeLbl.textContent = `${base}${afterSuffix(m)}`;
-      }
-      syncBatchLabels();
-    };
-    const segCtrl = buildAfterMergeSeg(repoMergePrefs.afterMerge, (val) => {
-      repoMergePrefs.afterMerge = val;
-      saveMergePrefs(repoMergePrefs);
-      updateBatchBtn();
-    });
-    batchBox.appendChild(segCtrl.row);
+  const rowMergeLabel = () => t(prefs.afterMerge === 'verify' ? 'worktrees.merge_and_verify' : push() ? 'worktrees.merge_and_push' : 'worktrees.verb_merge');
 
-    if (showDeterministicBatch) {
-      const mergeAllBtn = document.createElement('button');
-      mergeAllBtn.type = 'button';
-      mergeAllBtn.className = 'spop-btn green spop-btn-sm';
-      mergeAllBtn.innerHTML = `<span class="spop-btn-lbl"></span><span class="spop-hint">${esc(t('worktrees.hint_batch'))}</span>`;
-      mAllLbl = mergeAllBtn.querySelector('.spop-btn-lbl');
-      mergeAllBtn.addEventListener('click', async () => {
-        const doVerify = repoMergePrefs.afterMerge === 'verify' || repoMergePrefs.afterMerge === 'verify_push';
-        const doPush = repoMergePrefs.afterMerge === 'verify_push';
+  // All of them at once: the box merges the ready ones (when >= 2), or the Sysop (when it is up) takes each to its end
+  const readyCount = statuses.filter(({ st }) => st && !st.dirty && st.ahead > 0 && st.can_merge && !st.main_dirty).length;
+  const batch = [];
+  if (readyCount >= 2 && group.root) {
+    batch.push(winRow({ title: t('worktrees.ready_title', { n: readyCount }), desc: t('worktrees.ready_desc'), cls: 'wt-item',
+      control: winButton(t('worktrees.merge_all'), { kind: checkout && checkout.main ? '' : 'primary', onClick: async () => {
         closePopover();
-        const d = await act('repositories', 'merge_all', group.root, { clean: true, verify: doVerify, push: doPush }, t('worktrees.batch_failed'));
+        const d = await act('repositories', 'merge_all', group.root, { clean: true, verify: verify(), push: push() }, t('worktrees.batch_failed'));
         if (!d) return;
         const failedOnes = d.left.filter((x) => x.reason === 'failed').length;
         const said = `${t('worktrees.merged_n', { n: d.merged.length })}${failedOnes ? ` (${t('worktrees.n_failed', { n: failedOnes })})` : ''}`;
         const next = afterText(d.after);
         showTermToast(next ? `${said} · ${next}` : said, failedOnes ? '' : 'ok', 3800);
-      });
-      batchBox.appendChild(mergeAllBtn);
-    }
-
-    if (showSysopMergeAll) {
-      const sysopMergeBtn = document.createElement('button');
-      sysopMergeBtn.type = 'button';
-      sysopMergeBtn.className = 'spop-btn primary spop-btn-sm';
-      const lblSpan = document.createElement('span');
-      lblSpan.className = 'spop-btn-lbl';
-      const hintSpan = document.createElement('span');
-      hintSpan.className = 'spop-hint';
-      hintSpan.textContent = `→ ${targetBranch}`;
-      sysopMergeBtn.append(lblSpan, hintSpan);
-      sysopMergeBtn.title = t('worktrees.sysop_merge_title', { repo: group.name, target: targetBranch });
-      sysopMergeLbl = lblSpan;
-      sysopMergeBtn.addEventListener('click', () => {
-        const goal = buildSysopMergeAllGoal({
-          repoName: group.name,
-          repoRoot: group.root,
-          targetBranch,
-          mainDirty: Boolean(rs && rs.dirty),
-          activeWorktrees: statuses,
-          pendingWorktrees: pendingWts,
-          afterMerge: repoMergePrefs.afterMerge,
-        });
-        closePopover();
-        const isMob = typeof actions.isMobileLayout === 'function' ? actions.isMobileLayout() : false;
-        if (!isMob && dom.appEl && dom.appEl.dataset.sysopOpen !== '1') {
-          if (typeof actions.setDesktopSysop === 'function') actions.setDesktopSysop(true);
-        }
-        if (typeof actions.sendGoal === 'function') {
-          const label = buildSysopMergeAllLabel({
+      } }) }));
+  }
+  if (state.lastSysopSnap && state.lastSysopSnap.up && total >= 1 && group.root) {
+    batch.push(winRow({ title: t('worktrees.sysop_merge_row', { n: total }), desc: t('worktrees.sysop_merge_desc', { target: targetBranch }), cls: 'wt-item',
+      control: winButton(t('worktrees.ask_sysop'), {
+        kind: batch.length || (checkout && checkout.main) ? '' : 'primary',
+        title: t('worktrees.sysop_merge_title', { repo: group.name, target: targetBranch }),
+        onClick: () => {
+          const goal = buildSysopMergeAllGoal({
             repoName: group.name,
+            repoRoot: group.root,
             targetBranch,
-            total,
-            afterMerge: repoMergePrefs.afterMerge,
+            mainDirty: Boolean(rs && rs.dirty),
+            activeWorktrees: statuses,
+            pendingWorktrees: pendingWts,
+            afterMerge: prefs.afterMerge,
           });
-          actions.sendGoal(goal, { source: 'ui', label });
-        }
-        showTermToast(
-          t('worktrees.asked_sysop_merge', { n: total, target: targetBranch }),
-          'ok',
-          3200,
-        );
-      });
-      batchBox.appendChild(sysopMergeBtn);
-    }
-
-    updateBatchBtn();
-    frag.appendChild(batchBox);
+          closePopover();
+          const isMob = typeof actions.isMobileLayout === 'function' ? actions.isMobileLayout() : false;
+          if (!isMob && dom.appEl && dom.appEl.dataset.sysopOpen !== '1') {
+            if (typeof actions.setDesktopSysop === 'function') actions.setDesktopSysop(true);
+          }
+          if (typeof actions.sendGoal === 'function') {
+            const label = buildSysopMergeAllLabel({ repoName: group.name, targetBranch, total, afterMerge: prefs.afterMerge });
+            actions.sendGoal(goal, { source: 'ui', label });
+          }
+          showTermToast(t('worktrees.asked_sysop_merge', { n: total, target: targetBranch }), 'ok', 3200);
+        },
+      }) }));
   }
 
-  if (total > 0) {
-    const list = document.createElement('div');
-    list.className = 'spop-rec-list';
-
-    for (const { t: term, st } of statuses) {
-      const row = document.createElement('div');
-      row.className = 'spop-rec-row';
-      const info = document.createElement('div');
-      info.className = 'spop-rec-info';
-
-      const rawBr = (st && st.branch) || (term.labels && term.labels['swarmbox.branch']) || 'worktree';
-      const base = (st && st.base) || (term.labels && term.labels['swarmbox.base']) || 'main';
-      const shortBr = rawBr.replace(/^sb\//, '');
-      const behindTxt = (st && st.behind > 0) ? ` · ${t('worktrees.behind_n', { n: st.behind })}` : '';
-
-      const brBtn = document.createElement('button');
-      brBtn.type = 'button';
-      brBtn.className = 'spop-rec-branch';
-      brBtn.textContent = `${shortBr} → ${base}`;
-      brBtn.title = t('worktrees.focus_tab_title', { name: tabDisplayName(term), branch: rawBr });
-      brBtn.addEventListener('click', () => {
+  const rowOf = ({ t: term, st }) => {
+    const rawBr = (st && st.branch) || (term.labels && term.labels['swarmbox.branch']) || 'worktree';
+    const base = (st && st.base) || (term.labels && term.labels['swarmbox.base']) || 'main';
+    const branch = rawBr.replace(/^sb\//, '');
+    const inspect = () => { closePopover(); openWorktreePopover(term.address); };
+    const ahead = st && st.ahead > 0 ? t('worktrees.n_ahead', { n: st.ahead }) : '';
+    const behind = st && st.behind > 0 ? t('worktrees.behind_n', { n: st.behind }) : '';
+    let says;            // the last words of the row: what is with it
+    let tone = 'warn';
+    let button = null;   // what comes next for it, beside Inspect (alone when there is nothing else to press)
+    if (!st) {
+      says = [t('worktrees.status_unavailable')];
+      tone = '';
+    } else if (st.dirty) {
+      says = [ahead, st.uncommitted_count ? t('worktrees.n_dirty', { n: st.uncommitted_count }) : t('worktrees.word_dirty'), behind];
+      button = winButton(t('worktrees.ask_to_commit'), { onClick: async () => {
         closePopover();
-        if (state.activeId !== term.address) {
-          if (typeof actions.connectPty === 'function') actions.connectPty(term.address);
-        } else if (typeof actions.focusTerminalIfDesktop === 'function') {
-          actions.focusTerminalIfDesktop();
-        }
-      });
-
-      const meta = document.createElement('div');
-      meta.className = 'spop-rec-meta';
-      const rowActs = document.createElement('div');
-      rowActs.className = 'spop-rec-acts';
-      const actBtn = document.createElement('button');
-      actBtn.type = 'button';
-      actBtn.className = 'spop-rec-act';
-      let needsInspectBtn = true;
-
-      if (!st) {
-        meta.textContent = t('worktrees.status_unavailable');
-        actBtn.textContent = t('worktrees.inspect');
-        needsInspectBtn = false;
-        actBtn.addEventListener('click', () => {
-          closePopover();
-          openWorktreePopover(term.address);
-        });
-      } else if (st.dirty) {
-        const n = st.uncommitted_count || 0;
-        meta.textContent = `${st.ahead > 0 ? `${t('worktrees.n_ahead', { n: st.ahead })} · ` : ''}${n ? t('worktrees.n_dirty', { n }) : t('worktrees.word_dirty')}${behindTxt}`;
-        meta.classList.add('is-warn');
-        actBtn.textContent = t('worktrees.ask_to_commit');
-        actBtn.addEventListener('click', async () => {
-          closePopover();
-          if (await act('worktrees', 'commit', st.path, { session: term.address }, t('worktrees.commit_failed'))) showTermToast(t('worktrees.asked_agent_on_commit', { branch: shortBr }));
-        });
-      } else if (st.merge_block && (st.ahead > 0 || st.base_missing)) {
-        // not mergeable from here (detached, base gone, base checked out elsewhere): the reason, and Inspect
-        meta.textContent = mergeBlockText(st);
-        meta.classList.add('is-warn');
-        actBtn.textContent = t('worktrees.inspect');
-        needsInspectBtn = false;
-        actBtn.addEventListener('click', () => {
-          closePopover();
-          openWorktreePopover(term.address);
-        });
-      } else if (st.ahead > 0 && !st.can_merge) {
-        meta.textContent = `${t('worktrees.n_ahead', { n: st.ahead })}${behindTxt} · ${t('worktrees.word_conflict')}`;
-        meta.classList.add('is-warn');
-        actBtn.classList.add('amber');
-        actBtn.textContent = t('worktrees.resolve');
-        actBtn.addEventListener('click', async () => {
-          closePopover();
-          await askResolve(term, t('worktrees.asked_agent_on_resolve', { branch: shortBr }));
-        });
-      } else if (st.ahead > 0 && st.can_merge && !st.main_dirty) {
-        meta.textContent = `${t('worktrees.n_ahead', { n: st.ahead })}${behindTxt} · ${t('worktrees.word_clean')}`;
-        meta.classList.add('is-ok');
-        actBtn.classList.add('green');
-        actBtn.textContent = rowMergeLabel(repoMergePrefs.afterMerge);
-        rowMergeBtns.push(actBtn);
-        actBtn.title = t('worktrees.merge_row_title', { branch: shortBr, base });
-        actBtn.addEventListener('click', async () => {
-          const doVerify = repoMergePrefs.afterMerge === 'verify' || repoMergePrefs.afterMerge === 'verify_push';
-          const doPush = repoMergePrefs.afterMerge === 'verify_push';
-          closePopover();
-          const d = await act('worktrees', 'merge', st.path, { clean: true, verify: doVerify, push: doPush }, t('worktrees.merge_failed'));
-          if (!d) return;
-          const said = t('worktrees.merged_closed', { branch: shortBr, base });
-          const next = afterText(d.after);
-          showTermToast(next ? `${said} · ${next}` : said, 'ok', 3600);
-        });
-      } else if (st.ahead > 0 && st.main_dirty) {
-        meta.textContent = `${t('worktrees.n_ahead', { n: st.ahead })}${behindTxt} · ${t('worktrees.base_dirty', { base })}`;
-        meta.classList.add('is-warn');
-        actBtn.textContent = t('worktrees.inspect');
-        needsInspectBtn = false;
-        actBtn.addEventListener('click', () => {
-          closePopover();
-          openWorktreePopover(term.address);
-        });
-      } else {
-        meta.textContent = `${t('worktrees.n_ahead', { n: 0 })}${behindTxt} · ${t('worktrees.word_empty')}`;
-        actBtn.textContent = t('worktrees.close_clean');
-        actBtn.title = t('worktrees.close_clean_title', { branch: shortBr });
-        actBtn.addEventListener('click', async () => {
-          closePopover();
-          if (await act('worktrees', 'remove', st.path, {}, t('worktrees.remove_failed'))) showTermToast(t('worktrees.closed_removed', { branch: shortBr }), 'ok');
-        });
-      }
-
-      if (needsInspectBtn) {
-        const inspBtn = document.createElement('button');
-        inspBtn.type = 'button';
-        inspBtn.className = 'spop-rec-insp';
-        inspBtn.textContent = t('worktrees.inspect');
-        inspBtn.title = t('worktrees.inspect_title', { branch: shortBr });
-        inspBtn.addEventListener('click', () => {
-          closePopover();
-          openWorktreePopover(term.address);
-        });
-        rowActs.appendChild(inspBtn);
-      }
-      rowActs.appendChild(actBtn);
-      info.append(brBtn, meta);
-      row.append(info, rowActs);
-      list.appendChild(row);
-    }
-
-    for (const w of pendingWts) {
-      const row = document.createElement('div');
-      row.className = 'spop-rec-row';
-      const info = document.createElement('div');
-      info.className = 'spop-rec-info';
-      const shortBr = String(w.branch || 'worktree').replace(/^sb\//, '');
-      const brEl = document.createElement('div');
-      brEl.className = 'spop-rec-branch';
-      brEl.style.cursor = 'default';
-      brEl.textContent = t('worktrees.parked_branch', { branch: shortBr });
-      const meta = document.createElement('div');
-      meta.className = `spop-rec-meta${w.dirty || !w.can_merge ? ' is-warn' : ' is-ok'}`;
-      meta.textContent = w.dirty ? t('worktrees.n_dirty', { n: w.uncommitted_count || 1 }) : t('worktrees.n_ahead', { n: w.ahead || 0 });
-      const reopenBtn = document.createElement('button');
-      reopenBtn.type = 'button';
-      reopenBtn.className = 'spop-rec-act';
-      reopenBtn.textContent = t('worktrees.reopen');
-      reopenBtn.addEventListener('click', async () => {
+        if (await act('worktrees', 'commit', st.path, { session: term.address }, t('worktrees.commit_failed'))) showTermToast(t('worktrees.asked_agent_on_commit', { branch }));
+      } });
+    } else if (st.merge_block && (st.ahead > 0 || st.base_missing)) {
+      // not mergeable from here (detached, base gone, base checked out elsewhere): the reason, and Inspect
+      says = [mergeBlockText(st)];
+    } else if (st.ahead > 0 && !st.can_merge) {
+      says = [ahead, behind, t('worktrees.word_conflict')];
+      button = winButton(t('worktrees.resolve'), { onClick: async () => {
         closePopover();
-        show(await tried(() => openWorktree(w.path), 'worktrees.reopen_failed'));
-      });
-      info.append(brEl, meta);
-      row.append(info, reopenBtn);
-      list.appendChild(row);
+        await askResolve(term, t('worktrees.asked_agent_on_resolve', { branch }));
+      } });
+    } else if (st.ahead > 0 && st.main_dirty) {
+      says = [ahead, behind, t('worktrees.base_dirty', { base })];
+    } else if (st.ahead > 0) {
+      says = [ahead, behind, t('worktrees.word_clean')];
+      tone = 'ok';
+      button = winButton(rowMergeLabel(), { title: t('worktrees.merge_row_title', { branch, base }), onClick: async () => {
+        closePopover();
+        const d = await act('worktrees', 'merge', st.path, { clean: true, verify: verify(), push: push() }, t('worktrees.merge_failed'));
+        if (!d) return;
+        const said = t('worktrees.merged_closed', { branch, base });
+        const next = afterText(d.after);
+        showTermToast(next ? `${said} · ${next}` : said, 'ok', 3600);
+      } });
+      rowMergeBtns.push(button);
+    } else {
+      says = [behind, t('worktrees.word_empty')];
+      tone = '';
+      button = winButton(t('worktrees.close_clean'), { title: t('worktrees.close_clean_title', { branch }), onClick: async () => {
+        closePopover();
+        if (await act('worktrees', 'remove', st.path, {}, t('worktrees.remove_failed'))) showTermToast(t('worktrees.closed_removed', { branch }), 'ok');
+      } });
     }
+    return worktreeRow({
+      key: term.address, name: branch, tone, desc: says.filter(Boolean).join(' · '),
+      open: () => goTo(term.address), openTitle: t('worktrees.focus_tab_title', { name: tabDisplayName(term), branch: rawBr }),
+      acts: [winButton(t('worktrees.inspect'), { kind: button ? 'quiet' : '', title: t('worktrees.inspect_title', { branch }), onClick: inspect }), button],
+    });
+  };
+  const parkedRow = (w) => worktreeRow({ key: w.path, lead: 'power', name: String(w.branch || 'worktree').replace(/^sb\//, ''),
+    desc: `${t('worktrees.parked')} · ${parkedState(w)}`, tone: w.dirty || !w.can_merge ? 'warn' : '', acts: [reopenButton(w)] });
 
-    frag.appendChild(list);
-  }
-
-  const foot = document.createElement('div');
-  foot.className = 'spop-links spop-links-end';
-  const doneBtn = document.createElement('button');
-  doneBtn.type = 'button';
-  doneBtn.className = 'spop-ghost-btn';
-  doneBtn.textContent = t('worktrees.close');
-  doneBtn.addEventListener('click', closePopover);
-  foot.appendChild(doneBtn);
-  frag.appendChild(foot);
-  openPopover(frag);
-  state.gitPopRefresh = { sig, run: (r) => openRepoWorktreesPopover(group, { refresh: r }) };
+  openGitWindow(makeWindow({
+    cls: 'wt-win',
+    icon: 'branch',
+    title: group.name,
+    sub: total > 0 ? t('worktrees.repo_sub', { n: total }) : t('worktrees.repo_sub_none'),
+    body: [
+      checkout ? checkout.node : null,
+      batch.length ? winGroup(t('worktrees.merge_group'), winCard(
+        afterMergeRow(prefs.afterMerge, (val) => {
+          prefs.afterMerge = val;
+          saveMergePrefs(prefs);
+          for (const b of rowMergeBtns) b.textContent = rowMergeLabel();
+        }),
+        batch,
+      )) : null,
+      total > 0 ? winGroup(t('worktrees.worktrees'), winCard(statuses.map(rowOf), pendingWts.map(parkedRow))) : null,
+    ],
+    actions: winButton(t('worktrees.close'), { onClick: closePopover }),
+  }), { label: group.name, refresh, sig, run: (r) => openRepoWorktreesPopover(group, { refresh: r }) });
 }
 
 /** The tab that was opened comes to the front. */

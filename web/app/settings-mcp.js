@@ -162,7 +162,7 @@ function armedButton(key, label, onConfirm, { disabled = false } = {}) {
   const isArmed = armed.has(key);
   return el('button', {
     type: 'button',
-    class: isArmed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
+    class: isArmed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost s-quiet',
     text: isArmed ? t('settings.confirm') : label,
     disabled: disabled ? 'disabled' : null,
     onClick: (e) => {
@@ -420,7 +420,7 @@ function verifiedBadge(item) {
   if (!item.verified) return null;
   const pub = item.publisher || {};
   return el('span', {
-    class: 's-badge mcp-verified',
+    class: 's-badge muted mcp-verified',
     title: pub.kind === 'github' ? t('settings.mcp_verified_title_github', { who: pub.who }) : t('settings.mcp_verified_title_domain', { who: pub.who }),
     text: `✓ ${pub.who}`,   // i18n-ok: a check mark and a domain or account name
   });
@@ -444,14 +444,14 @@ function renderResult(item) {
     right = el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.mcp_add'),
       'aria-label': t('settings.mcp_add_named', { name: titleOf(item) }), onClick: () => pick(item) });
   }
-  const row = el('div', { class: `s-row mcp-res${picked ? ' is-picked' : ''}` }, [
+  const row = el('div', { class: `s-row${picked ? ' is-picked' : ''}` }, [
     el('div', { class: 's-row-info' }, [
       el('div', { class: 's-row-title' }, [
         el('span', { class: 'addon-name', text: titleOf(item) }),
         verifiedBadge(item),
         ...kindBadges(item, source),
       ]),
-      el('div', { class: 's-row-key mcp-res-name', text: item.name }),
+      el('div', { class: 's-row-key', text: item.name }),
       item.description ? el('div', { class: 's-row-desc', text: item.description }) : null,
     ]),
     right,
@@ -500,7 +500,7 @@ function renderPick() {
       : el('button', { type: 'button', class: 'sbtn-primary', id: 'mcp-pick-add', disabled: p.probe && p.probe.state === 'checking' ? 'disabled' : null,
         text: oauth ? t('settings.mcp_pick_add_signin') : t('settings.mcp_add'), onClick: () => addPicked() }),
   ]));
-  return el('div', { class: 's-row s-row-col mcp-pick' }, parts);
+  return el('div', { class: 'mcp-open mcp-editor' }, parts);
 }
 
 function chip(on, label, onClick, attrs = {}) {
@@ -541,7 +541,7 @@ function renderFind() {
   });
   card.appendChild(el('div', { class: 's-row mcp-search-row' }, [
     el('div', { class: 's-search-bar' }, [
-      el('div', { style: { position: 'relative', flex: '1 1 180px', minWidth: '0', display: 'flex' } }, [
+      el('div', { class: 'mcp-search-field' }, [
         input,
         F.searching ? el('span', { class: 's-spin mcp-spin', role: 'status', 'aria-label': t('settings.mcp_searching') }) : null,
       ]),
@@ -555,8 +555,11 @@ function renderFind() {
     const listed = F.verifiedOnly ? usable.filter((i) => i.verified) : usable;
     const hidden = usable.length - listed.length;
     const cap = F.showAll ? listed : listed.slice(0, RESULTS_SHOWN);
-    card.appendChild(el('div', { class: 'mcp-filters' }, [
-      el('span', { class: 's-row-desc', role: 'status', text: t('settings.mcp_find_count', { n: listed.length }) }),
+    card.appendChild(el('div', { class: 's-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('span', { class: 's-row-title', role: 'status', text: t('settings.mcp_find_count', { n: listed.length }) }),
+        el('span', { class: 's-row-desc', text: t('settings.mcp_find_verified_note') }),
+      ]),
       el('span', { class: 'mcp-chips' }, [
         chip(F.verifiedOnly, t('settings.mcp_filter_verified'), () => { F.verifiedOnly = !F.verifiedOnly; rerender(); }, { id: 'mcp-f-verified' }),
         chip(F.local, t('settings.mcp_filter_local'), () => { F.local = !F.local; rerender(); }, { id: 'mcp-f-local' }),
@@ -575,17 +578,20 @@ function renderFind() {
       card.appendChild(el('button', { type: 'button', class: 'mcp-more', id: 'mcp-unverified', text: t('settings.mcp_find_unverified', { n: hidden }),
         onClick: () => { F.verifiedOnly = false; rerender(); } }));
     }
-    if (res.more) card.appendChild(el('div', { class: 'mcp-find-foot' }, [el('span', { class: 's-row-desc', text: t('settings.mcp_find_registry_more') })]));
+    if (res.more) card.appendChild(el('div', { class: 's-note', text: t('settings.mcp_find_registry_more') }));
   }
   if (S.draft && S.draft.mode === 'add') {
-    card.appendChild(el('div', { class: 's-row s-row-col mcp-custom' }, [renderForm()]));
+    card.appendChild(el('div', { class: 'mcp-open' }, [renderForm()]));
   } else {
-    card.appendChild(el('div', { class: 'mcp-find-foot' }, [
-      el('span', { class: 's-row-desc', text: res ? t('settings.mcp_find_verified_note') : t('settings.mcp_find_custom_hint') }),
+    card.appendChild(el('div', { class: 's-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title', text: t('settings.mcp_find_custom_title') }),
+        el('div', { class: 's-row-desc', text: t('settings.mcp_find_custom_hint') }),
+      ]),
       el('button', { type: 'button', class: 'sbtn-ghost', id: 'mcp-custom', text: t('settings.mcp_custom_add'), onClick: openCustom }),
     ]));
   }
-  return makeGroup(t('settings.mcp_find'), null, card);
+  return makeGroup(t('settings.mcp_find'), null, card, { desc: t('settings.mcp_find_desc') });
 }
 
 // ---- Your servers -----------------------------------------------------------------------------------------------------------------
@@ -637,7 +643,7 @@ function testSummary(s) {
   if (!tr) return t('settings.mcp_never_tested');
   const when = tr.at ? relativeTime(tr.at) : '';
   if (!tr.ok) return t('settings.mcp_test_summary_failed', { error: tr.error || '?', when });
-  return t('settings.mcp_test_summary', { n: (tr.tools || []).length, ms: tr.ms ?? '?', when });
+  return t('settings.mcp_test_summary', { ms: tr.ms ?? '?', when });
 }
 
 function toggleOpen(name) {
@@ -656,19 +662,20 @@ function reachNote(s) {
   return el('div', { class: 's-note', 'data-tone': 'warn', role: 'note', text: t(`settings.mcp_reach_${s.test.reach}${host}`, { where }) });
 }
 
-function quickAction(s) {
+function quickAction(s, open) {
   if (S.busy.get(s.name)) return null;
   if (s.enabled && s.state === 'needs_login' && s.auth === 'oauth') {
-    return el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.mcp_connect'),
+    return el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.mcp_connect'),
       onClick: (e) => { e.stopPropagation(); connect(s.name); } });
   }
+  if (open) return null;   // its details have the field, and Test
   if (s.enabled && s.state === 'needs_secret') {
     const first = (s.secrets || []).find((x) => !x.set);
-    return el('button', { type: 'button', class: 'sbtn-ghost mcp-attn-btn', text: t('settings.mcp_set_secret'),
+    return el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.mcp_set_secret'),
       onClick: (e) => { e.stopPropagation(); S.open.add(s.name); rerender(); if (first) focusSoon(`mcp-secret-${s.name}-${first.key}`); } });
   }
   if (testFailed(s) || hostOff(s)) {
-    return el('button', { type: 'button', class: 'sbtn-ghost mcp-attn-btn', text: t('settings.mcp_test_again'),
+    return el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.mcp_test_again'),
       onClick: (e) => { e.stopPropagation(); runTest(s.name); } });
   }
   return null;
@@ -690,19 +697,19 @@ function renderServer(s) {
     onClick: (e) => { e.stopPropagation(); toggleOpen(s.name); },
   }, [glyph(open)]);
   const dotState = attention(s) && s.state !== 'invalid' ? 'stopped' : (DOT[s.state] || 'idle');
-  const quick = quickAction(s);
+  const quick = quickAction(s, open);
   const head = el('div', { class: 'mcp-srv-head', onClick: () => toggleOpen(s.name) }, [
     el('span', { class: 'status-dot', 'data-state': dotState, 'aria-hidden': 'true' }),
     el('div', { class: 's-row-info' }, [
       el('div', { class: 's-row-title' }, [
         el('span', { class: 'addon-name', text: s.title || s.name }),
-        s.title && s.title !== s.name ? el('span', { class: 's-row-key', text: s.name }) : null,
+        s.title && s.title.toLowerCase() !== s.name ? el('span', { class: 's-row-key', text: s.name }) : null,
         el('span', { class: 's-badge muted', text: kindLabel(s) }),
         s.source !== 'user' ? el('span', { class: 's-badge muted', text: t('settings.mcp_builtin') }) : null,
       ]),
       el('div', { class: 's-row-desc mcp-line' }, [
         el('span', { class: 'mcp-line-state', 'data-tone': busy ? null : line.tone || null, text: busy ? t(`settings.mcp_busy_${busy}`) : line.text }),
-        el('span', { class: 'mcp-line-meta', text: ` · ${agentsText(s)}` }),   // i18n-ok: a separator
+        open ? null : el('span', { text: ` · ${agentsText(s)}` }),   // i18n-ok: a separator
       ]),
     ]),
     quick ? el('div', { class: 'mcp-srv-quick', onClick: (e) => e.stopPropagation() }, [quick]) : null,
@@ -716,7 +723,7 @@ function renderServer(s) {
 
 function renderServerBody(s, bodyId) {
   if (S.draft && S.draft.mode === 'edit' && S.draft.name === s.name) {
-    return el('div', { class: 'mcp-srv-body', id: bodyId }, [renderForm()]);
+    return el('div', { class: 'mcp-open', id: bodyId }, [renderForm()]);
   }
   const busy = S.busy.get(s.name);
   const msg = S.messages.get(s.name);
@@ -724,6 +731,7 @@ function renderServerBody(s, bodyId) {
   const tools = s.test && s.test.ok ? s.test.tools || [] : [];
   const toolsExpanded = S.toolsOpen.has(s.name);
   const visibleTools = toolsExpanded || tools.length <= TOOLS_SHOWN ? tools : tools.slice(0, TOOLS_SHOWN);
+  const line = testFailed(s) || hostOff(s);   // its row says why
   const dl = el('dl', { class: 'mcp-dl' }, [
     el('dt', { text: s.kind === 'stdio' ? t('settings.mcp_command') : t('settings.mcp_url') }),
     el('dd', { class: 'mcp-where', title: where, text: where }),
@@ -731,15 +739,14 @@ function renderServerBody(s, bodyId) {
     s.description ? el('dd', { text: s.description }) : null,
     el('dt', { text: t('settings.mcp_agents_label') }),
     el('dd', { text: agentsText(s) }),
-    el('dt', { text: t('settings.mcp_d_last_test') }),
-    el('dd', { text: testSummary(s) }),
+    line ? null : el('dt', { text: t('settings.mcp_d_last_test') }),
+    line ? null : el('dd', { text: testSummary(s) }),
     tools.length ? el('dt', { text: t('settings.mcp_tools', { n: tools.length }) }) : null,
     tools.length ? el('dd', {}, [
       el('ul', { class: 'mcp-tools' }, visibleTools.map((tool) => el('li', { title: tool.description || '' }, [el('code', { text: tool.name })]))),
       tools.length > TOOLS_SHOWN ? el('button', {
         type: 'button',
-        class: 'sbtn-ghost s-quiet',
-        style: { marginTop: '6px' },
+        class: 'mcp-tools-all',
         'aria-expanded': String(toolsExpanded),
         text: toolsExpanded ? t('settings.mcp_show_less') : t('settings.mcp_show_all', { n: tools.length }),
         onClick: () => {
@@ -750,7 +757,7 @@ function renderServerBody(s, bodyId) {
       }) : null,
     ]) : null,
   ]);
-  const body = el('div', { class: 'mcp-srv-body', id: bodyId }, [dl]);
+  const body = el('div', { class: 'mcp-open', id: bodyId }, [dl]);
 
   // a missing secret: one field per key, typed here and sent once
   const missing = (s.secrets || []).filter((x) => !x.set);
@@ -799,7 +806,7 @@ function renderServerBody(s, bodyId) {
     right.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.mcp_edit'), onClick: () => openEditor(s) }));
   }
   body.appendChild(el('div', { class: 'mcp-srv-actions' }, [
-    el('div', { class: 'addon-actions mcp-actions-left' }, left),
+    el('div', { class: 'addon-actions' }, left),
     el('div', { class: 'addon-actions' }, right),
   ]));
   return body;
@@ -812,18 +819,12 @@ function renderServers() {
   const off = servers.filter((s) => !s.enabled);
   if (S.filter === 'attention' && !attn.length) S.filter = 'all';
   if (S.filter === 'off' && !off.length) S.filter = 'all';
-  const filters = attn.length || off.length ? el('div', { class: 'mcp-group-filters mcp-chips' }, [
+  const filters = attn.length || off.length ? el('div', { class: 'mcp-chips' }, [
     chip(S.filter === 'all', t('settings.mcp_filter_all', { n: servers.length }), () => { S.filter = 'all'; rerender(); }),
     attn.length ? chip(S.filter === 'attention', t('settings.mcp_filter_attention', { n: attn.length }), () => { S.filter = 'attention'; rerender(); }) : null,
     off.length ? chip(S.filter === 'off', t('settings.mcp_filter_off', { n: off.length }), () => { S.filter = 'off'; rerender(); }) : null,
   ]) : null;
-  const head = el('div', { class: 's-group-head mcp-group-head' }, [
-    el('div', { class: 'mcp-group-top' }, [
-      el('span', { class: 's-group-label', text: t('settings.mcp_your_servers') }),
-      el('span', { class: `s-badge ${ready ? 'ok' : 'muted'}`, text: t('settings.mcp_ready_count', { n: ready, total: servers.length }) }),
-    ]),
-    filters,
-  ]);
+  const ok = el('span', { class: `s-badge ${ready ? 'ok' : 'muted'}`, text: t('settings.mcp_ready_count', { n: ready, total: servers.length }) });
   // the ones that need something first, then the others in the box's order
   let list = [...attn, ...servers.filter((s) => !attention(s))];
   if (S.filter === 'attention') list = attn;
@@ -831,7 +832,7 @@ function renderServers() {
   const card = servers.length
     ? el('div', { class: 's-card mcp-list' }, list.map(renderServer))
     : el('div', { class: 's-card' }, [el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: t('settings.mcp_empty') })])]);
-  return el('section', { class: 's-group' }, [head, card]);
+  return makeGroup(t('settings.mcp_your_servers'), ok, [filters, card], { desc: t('settings.mcp_your_servers_desc') });
 }
 
 // ---- the custom server and edit form -----------------------------------------------------------------------------------------------
@@ -1025,7 +1026,7 @@ function input(id, key, attrs = {}, after = null) {
 
 function seg(labelId, options, current, choose) {
   return el('div', { class: 's-seg', role: 'radiogroup', 'aria-labelledby': labelId }, options.map((o) => el('button', {
-    type: 'button', role: 'radio', class: `s-seg-btn${current === o.id ? ' active' : ''}`, 'aria-checked': String(current === o.id),
+    type: 'button', role: 'radio', 'aria-checked': String(current === o.id),
     id: `${labelId}-${o.id}`, text: o.label,
     onClick: () => { choose(o.id); rerender(); focusSoon(`${labelId}-${o.id}`); },
   })));
@@ -1102,7 +1103,7 @@ function renderForm() {
   const d = S.draft;
   const parts = [];
   const heading = d.mode === 'add' ? t('settings.mcp_add_custom') : t('settings.mcp_edit_named', { name: d.name });
-  parts.push(el('div', { class: 's-row-title', text: heading }));
+  parts.push(el('div', { class: 's-row-title mcp-form-title', text: heading }));
   if (d.docs) parts.push(el('a', { class: 's-row-desc', href: d.docs, target: '_blank', rel: 'noopener', text: t('settings.mcp_docs') }));
   if (d.builtin) {
     parts.push(el('div', { class: 's-row-desc', text: t('settings.mcp_builtin_edit') }));
@@ -1202,8 +1203,5 @@ export function renderMcpSection() {
   if (S.error) frag.appendChild(el('div', { class: 's-note', 'data-tone': 'warn', role: 'status', text: S.error }));
   frag.appendChild(renderFind());
   frag.appendChild(renderServers());
-  frag.appendChild(el('div', { class: 's-note mcp-foot', role: 'note' }, [
-    el('span', { text: t('settings.mcp_foot') }),
-  ]));
   return frag;
 }

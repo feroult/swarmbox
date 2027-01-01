@@ -157,10 +157,10 @@ export function createEngine(options = {}) {
     saveMeta(S);
   }
 
+  const closedOnes = () => { try { return fs.readdirSync(closedDir); } catch (_) { return []; } };
+
   function sweepClosed() {
-    let names = [];
-    try { names = fs.readdirSync(closedDir); } catch (_) { return; }
-    for (const n of names) {
+    for (const n of closedOnes()) {
       const dir = path.join(closedDir, n);
       let closed = { at: 0 };
       try { closed = JSON.parse(fs.readFileSync(path.join(dir, 'closed.json'), 'utf8')); } catch (_) { closed.at = fs.statSync(dir).mtimeMs; }
@@ -747,20 +747,55 @@ export function createEngine(options = {}) {
 
   // ---- the life of the engine
 
+  /** A conversation as its folder has it. */
+  async function read(id) {
+    const meta = JSON.parse(fs.readFileSync(path.join(stateDir, id, 'meta.json'), 'utf8'));
+    const { adapter } = await adapterOf(meta.agent);
+    const S = add(id, meta, adapter);
+    readLog(S);
+    const live = fs.existsSync(sockOf(S)) && await attach(S);
+    for (const w of [...S.asides.keys()]) await write(S, 'answer', { id: w, error: 'the box restarted before the answer came' });
+    if (!live && S.info.proc) await write(S, 'end', { code: null, signal: 'the box stopped' });
+    return S;
+  }
+
+  let reopening = Promise.resolve();
+  /** A closed conversation is open again as it was, while its folder is kept: the one with this label. Nothing of it runs until somebody writes. */
+  function reopen({ label, value }) {
+    const has = (meta) => Boolean(value) && (meta.labels || {})[label] === value;
+    const job = async () => {
+      const open = [...chats.values()].find((S) => has(S.meta));
+      if (open) return { id: open.id };
+      const metaOf = (id) => { try { return JSON.parse(fs.readFileSync(path.join(closedDir, id, 'meta.json'), 'utf8')); } catch (_) { return {}; } };
+      const id = closedOnes().filter((n) => /^c\d+$/.test(n) && has(metaOf(n))).sort((a, b) => b.slice(1) - a.slice(1))[0];
+      if (!id) throw new ChatError('no_such_chat', 'no such closed conversation is kept', 404);
+      const meta = metaOf(id);
+      if (!fs.statSync(meta.cwd, { throwIfNoEntry: false })?.isDirectory()) throw new ChatError('folder_gone', `its folder is gone: ${meta.cwd}`, 409, { labels: meta.labels });
+      await adapterOf(meta.agent);
+      const was = JSON.parse(fs.readFileSync(path.join(closedDir, id, 'closed.json'), 'utf8'));
+      await elsewhere(was.native_id);
+      fs.renameSync(path.join(closedDir, id), path.join(stateDir, id));
+      fs.rmSync(path.join(stateDir, id, 'closed.json'), { force: true });
+      const S = await read(id);
+      for (const w of [...S.wants.keys()]) await write(S, 'unwant', { id: w }); // closed before it was given: nobody waits for it now
+      delete S.meta.labels['swarmbox.parked'];
+      saveMeta(S);
+      if (S.info.place === 'terminal') await toChat(S, { gone: true });
+      tell(S);
+      return { id };
+    };
+    const done = reopening.then(job);
+    reopening = done.catch(() => {});
+    return done;
+  }
+
   async function start() {
     for (const d of [stateDir, runDir]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
     fs.chmodSync(stateDir, 0o700);
     for (const id of fs.readdirSync(stateDir).filter((d) => /^c\d+$/.test(d))) {
       try {
-        const meta = JSON.parse(fs.readFileSync(path.join(stateDir, id, 'meta.json'), 'utf8'));
-        const { adapter } = await adapterOf(meta.agent);
-        const S = add(id, meta, adapter);
-        readLog(S);
-        const live = fs.existsSync(sockOf(S)) && await attach(S);
-        for (const w of [...S.asides.keys()]) await write(S, 'answer', { id: w, error: 'the box restarted before the answer came' });
-        if (live) continue;
-        if (S.info.proc) await write(S, 'end', { code: null, signal: 'the box stopped' });
-        if (S.wants.size) up(S).catch((err) => failed(S, err)); // written down, never sent
+        const S = await read(id);
+        if (!S.sock && S.wants.size) up(S).catch((err) => failed(S, err)); // written down, never sent
       } catch (err) { log(`${id} was not read: ${err.message}`); }
     }
     sweepClosed();
@@ -786,7 +821,7 @@ export function createEngine(options = {}) {
   }
 
   return {
-    boot, env, stateDir, runDir, chats, agents, get, create, adopt, past, start, stop,
+    boot, env, stateDir, runDir, chats, agents, get, create, adopt, reopen, past, start, stop,
     call: (id, what, body = {}) => {
       if (!Object.hasOwn(calls, what)) throw new ChatError('no_such_call', `no call ${what}`, 404);
       return calls[what](get(id), body);

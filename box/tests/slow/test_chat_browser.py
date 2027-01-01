@@ -412,9 +412,9 @@ class TheChatPage(unittest.TestCase):
         self.write(page, "noisy")
         self.click(page, ".c-send")
         page.wait_for(one(".c-feed > .c-user + .c-working"))   # how long it works, under the message that began it
-        page.wait_for(one(".c-feed .c-verb.c-shine + .c-target.c-shine"))   # over the command too
+        page.wait_for(one(".c-feed .c-lit.c-shine > .c-verb + .c-target"))   # one light, over the command too
         # the light is seen in each quarter of its way, though no one piece of text lives for a quarter of it
-        page.eval("(() => { window.__quarters = new Set(); window.__words = new Set(); const look = () => { const e = %s.querySelector('.c-feed .c-verb.c-shine'); if (e) { __words.add(e);"
+        page.eval("(() => { window.__quarters = new Set(); window.__words = new Set(); const look = () => { const e = %s.querySelector('.c-feed .c-lit.c-shine'); if (e) { __words.add(e);"
                   " __quarters.add(Math.min(3, Math.floor(parseFloat(getComputedStyle(e).backgroundPositionX) / 25))); }"
                   " requestAnimationFrame(look); }; look(); })()" % PANE)
         page.wait_for("window.__words.size > 20 && window.__quarters.size === 4")
@@ -602,6 +602,61 @@ class TheChatPage(unittest.TestCase):
         self.assertEqual(page.eval(INPUT + ".value"), "not sent")
         page.navigate(self.stack.url + "/")      # the box remembers the tab that was open
         self.ready(page, a)
+
+    def test_the_keys_are_the_chats_from_another_window_and_from_another_agent(self):
+        a, b = self.chat("hello"), self.chat("many 3")
+        page = self.open()
+        page.wait_for("import('/app/state.js').then((m) => %s.every((x) => m.state.visualOrder.includes(x)))" % js([a, b]), 15, "both in the list")
+        page.wait_for(PANE + " !== null", 15, "a chat")
+        writes = "document.activeElement === %s" % INPUT
+        go = "import('/app/state.js').then((m) => { const n = m.state.visualOrder.indexOf(%s) + 1; document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: String(n), code: 'Digit' + n, altKey: true, bubbles: true, cancelable: true })); return true; })"
+        for at in (a, b, a):   # by the keyboard, from the message box of the other
+            page.eval(go % js(at))
+            self.ready(page, at)
+            page.eval("new Promise((r) => setTimeout(r, 120))")   # the focus of what was hidden goes at the next frame
+            self.assertTrue(page.eval(writes), "the message box of the chat shown has the keys")
+        page.eval("document.querySelector('.agent-card[data-row-for=%s]').click()" % js(b))
+        self.ready(page, b)
+        self.assertTrue(page.eval(writes))
+        back = "window.dispatchEvent(new Event('focus')), true"
+        self.click(page, ".c-answer")
+        self.assertFalse(page.eval(writes), "a click on the conversation takes the keys from the message box")
+        page.eval(back)
+        self.assertTrue(page.eval(writes), "back in the window")
+        page.eval("document.getElementById('goal-input').focus({ preventScroll: true })")
+        had = page.eval("document.activeElement.id")
+        page.eval(back)
+        self.assertEqual(page.eval("document.activeElement.id"), had, "a field keeps them")
+
+    def test_a_press_on_the_words_of_a_line_opens_it_while_it_is_drawn_again(self):
+        a = self.chat("hello")
+        page = self.open()
+        self.ready(page, a)
+        self.write(page, "noisy")
+        self.click(page, ".c-send")
+        page.wait_for(one(".c-feed .c-lit > .c-target") + " && " + one(".c-step[data-kind=execute] .c-chev"))
+        head = PANE + ".querySelector('.c-step[data-kind=execute] > .c-step-head')"
+        was = page.eval(head + ".getAttribute('aria-expanded')")
+        x, y = page.eval("(() => { const r = %s.querySelector('.c-verb').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()" % head)
+        press = lambda kind: page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
+        press("mousePressed")
+        page.eval("(() => { window.__verb = %s.querySelector('.c-verb'); })()" % head)
+        page.wait_for("!window.__verb.isConnected", 5, "the words drawn again under the press")
+        press("mouseReleased")
+        page.wait_for("%s.getAttribute('aria-expanded') !== %s" % (head, js(was)), 3, "the press opened or closed it")
+
+    def test_the_light_is_one_for_the_page_after_another_tab_and_back(self):
+        a = self.chat("hello")
+        page = self.open()
+        self.ready(page, a)
+        # a line that is not drawn again, one made later, and both hidden and shown again
+        page.eval("import('/app/chat-cards.js').then(async (m) => { const s = %s; window.__lit = []; for (let i = 0; i < 2; i += 1) { const e = m.shineEl('Reading'); __lit.push(e); s.append(e);"
+                  " await new Promise((r) => setTimeout(r, 330)); } return true; })" % SCROLL)
+        page.eval("new Promise((r) => { const p = %s; p.style.display = 'none'; setTimeout(() => { p.style.display = ''; setTimeout(r, 200); }, 170); })" % PANE)
+        x = page.eval("window.__lit.map((e) => e.getAnimations()[0]).map((n) => n.currentTime + Number(-n.effect.getTiming().delay) - document.timeline.currentTime)")
+        self.assertEqual(len(x), 2)
+        for off in x:
+            self.assertAlmostEqual(off, 0, delta=40, msg="counted from the beginning of the page: %s" % x)
 
     def test_a_click_in_the_message_box_closes_what_a_button_opened(self):
         a = self.chat("hello")

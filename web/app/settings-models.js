@@ -11,7 +11,7 @@ import { state } from './state.js';
 import { t, has, locale, errorText } from './i18n.js';
 import { followJob, kindOf, lineOf, problemOf, startJob, stopJob } from './jobs.js';
 import {
-  copyTextWithFeedback, el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, renderAddonCard, renderSettingsBody,
+  addonGroup, copyTextWithFeedback, el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSettingRow, makeSkeleton, renderAddonCard, renderSettingsBody,
 } from './settings.js';
 
 // numbers in the page's language ('1,5 GB', '12,3 MB/s' in pt-BR): `digits` fixed decimals, else up to one
@@ -390,7 +390,7 @@ function renderFiles(blocked) {
       el('div', { class: 'addon-actions' }, [
         el('button', {
           id: `models-file-add-${idOf(m.ref || m.file)}`,
-          type: 'button', class: best ? 'sbtn-primary' : 'sbtn-ghost', text: t('settings.models_add'),
+          type: 'button', class: 'sbtn-ghost', text: t('settings.models_add'),
           disabled: blocked || m.fit === 'too_big' ? 'disabled' : null,
           onClick: () => { state.modelsAddRef = m.ref; state.modelsAddName = ''; addModel(); },
         }),
@@ -413,7 +413,7 @@ function clearSearchModels() {
 
 // Search: the GGUF repositories of the Hub, with the score (relevance, popularity, trust) and what it is made of; one opens its models
 function renderSearch(blocked) {
-  const wrap = el('div', {});
+  const wrap = document.createDocumentFragment();
   const showClear = Boolean(state.modelsSearchQ.trim() || state.modelsSearch) && !state.modelsSearching;
   const clearBtn = el('button', {
     id: 'models-search-clear', type: 'button',
@@ -455,8 +455,8 @@ function renderSearch(blocked) {
   const r = state.modelsSearch;
   if (!r) return wrap;
   if (r.error) { wrap.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', 'data-tone': 'warn', ...STATUS, text: r.error })])); return wrap; }
-  const list = el('div', { class: 'addon-list' });
-  if (!(r.results || []).length) list.appendChild(el('div', { class: 's-row-desc', text: t('settings.models_search_none') }));
+  const list = wrap;
+  if (!(r.results || []).length) list.appendChild(el('div', { class: 's-note', text: t('settings.models_search_none') }));
   for (const row of r.results || []) {
     const open = state.modelsFilesRepo === row.repo;
     const parts = t('settings.models_score_parts', {
@@ -466,11 +466,11 @@ function renderSearch(blocked) {
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
           el('a', { class: 'addon-name', href: row.url, target: '_blank', rel: 'noopener noreferrer', text: row.repo }),
-          el('span', { class: `s-badge ${row.score >= 75 ? 'ok' : row.score >= 50 ? 'muted' : 'warn'}`, text: String(row.score), title: parts }),
+          el('span', { class: `s-badge ${row.score >= 75 ? 'ok' : row.score >= 50 ? 'muted' : 'warn'}`, text: t('settings.models_score', { score: row.score }), title: parts }),
           el('span', { class: 's-badge muted', text: t(`settings.models_trust_${row.trust_why}`), title: t('settings.models_trust_title') }),
           row.gated ? el('span', { class: 's-badge warn', text: t('settings.models_gated'), title: t('settings.models_gated_title') }) : null,
         ]),
-        el('div', { class: 'addon-desc', text: t('settings.models_search_row', { downloads: fmtCount(row.downloads), likes: fmtCount(row.likes) }) + ` · ${parts}` }),
+        el('div', { class: 'addon-desc', text: t('settings.models_search_row', { downloads: fmtCount(row.downloads), likes: fmtCount(row.likes) }) }),
       ]),
       el('div', { class: 'addon-actions' }, [
         el('button', {
@@ -482,7 +482,6 @@ function renderSearch(blocked) {
     ]));
     if (open) list.appendChild(renderFiles(blocked));
   }
-  wrap.appendChild(list);
   return wrap;
 }
 
@@ -543,7 +542,7 @@ function renderAdd() {
       }),
     ]));
   }
-  return makeGroup(t('settings.models_add_title'), null, card);
+  return makeGroup(t('settings.models_add_title'), null, card, { desc: t('settings.models_add_group_desc') });
 }
 
 const saveParams = (name, reset = false) => keepFocus(() => saveParamsNow(name, reset));
@@ -695,7 +694,7 @@ function renderTune(m) {
     el('span', { id: 'models-tune-head', class: 's-row-title', text: v.head }),
     running ? el('button', {
       id: 'models-tune-cancel',
-      type: 'button', class: 'sbtn-ghost sbtn-danger', text: state.modelsCancelling ? t('settings.tune_cancelling') : t('settings.tune_cancel'),
+      type: 'button', class: 'sbtn-ghost', text: state.modelsCancelling ? t('settings.tune_cancelling') : t('settings.tune_cancel'),
       title: t('settings.tune_cancel_title'), disabled: state.modelsCancelling || !job.stoppable ? 'disabled' : null,
       onClick: async () => {
         state.modelsCancelling = true;
@@ -779,17 +778,17 @@ function renderParams(m, st) {
   const tuning = busy && state.modelsAction === 'tune';
   const saving = busy && state.modelsAction === 'params';
   rows.push(el('div', { class: 'addon-actions' }, [
-    withId(saving
-      ? makeBusyBtn(t('settings.working'), 'sbtn-primary')
-      : el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.models_params_save'), disabled: blocked ? 'disabled' : null, onClick: () => saveParams(m.name) }),
-    'models-params-save'),
-    el('button', { id: 'models-params-reset', type: 'button', class: 'sbtn-ghost', text: t('settings.models_params_reset'), title: t('settings.models_params_reset_title'), disabled: blocked ? 'disabled' : null, onClick: () => saveParams(m.name, true) }),
+    el('button', { id: 'models-params-reset', type: 'button', class: 'sbtn-ghost s-quiet', text: t('settings.models_params_reset'), title: t('settings.models_params_reset_title'), disabled: blocked ? 'disabled' : null, onClick: () => saveParams(m.name, true) }),
     canTune ? withId(tuning
       ? makeBusyBtn(t('settings.models_tuning'))
       : el('button', {
         type: 'button', class: 'sbtn-ghost', text: t('settings.models_tune'), title: t('settings.models_tune_title'),
         disabled: blocked ? 'disabled' : null, onClick: () => { state.modelsParamsMsg = null; state.modelsTune = null; modelAction(m.name, 'tune'); },
       }), 'models-tune') : null,
+    withId(saving
+      ? makeBusyBtn(t('settings.working'), 'sbtn-primary')
+      : el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.models_params_save'), disabled: blocked ? 'disabled' : null, onClick: () => saveParams(m.name) }),
+    'models-params-save'),
   ]));
   const tune = canTune || tuning ? renderTune(m) : null;
   if (tune) rows.push(tune);
@@ -820,7 +819,7 @@ async function applySettingsNow(changes) {
   renderSettingsBody();
 }
 
-function boxSettingRow(st, key, { options = null, placeholder = '', extraDesc = '' }) {
+function boxSettingRow(st, key, { options = null, placeholder = '' }) {
   const box = (st.box_settings || {})[key];
   const host = (st.host_settings || {})[key];
   const cur = String((st.settings || {})[key] ?? '');
@@ -857,14 +856,9 @@ function boxSettingRow(st, key, { options = null, placeholder = '', extraDesc = 
       type: 'button', class: 'sbtn-ghost s-quiet', text: t('settings.models_back_to_host', { value: String(host) }), disabled,
       title: t('settings.models_back_to_host_title'), onClick: () => applySettings({ [key]: null }),
     }) : null;
-  return el('div', { class: 's-row' }, [
-    el('div', { class: 's-row-info' }, [
-      el('div', { class: 's-row-title' }, [el('span', { text: t(`settings.field_models_${key}_title`) }), el('span', { class: 's-row-key', text: `models.${key}` })]),
-      el('div', { class: 's-row-desc', text: t(`settings.field_models_${key}_desc`) }),
-      extraDesc ? el('div', { class: 's-row-desc', text: extraDesc }) : null,
-    ]),
-    el('div', { class: 'addon-actions' }, [hostNote, control]),
-  ]);
+  return makeSettingRow({
+    title: t(`settings.field_models_${key}_title`), keyBadge: `models.${key}`, desc: t(`settings.field_models_${key}_desc`), control, more: hostNote,
+  });
 }
 
 // armOrRun(key, run): the first press arms (the button says what a second press does, for 4 s), the second runs; the redraw gives the
@@ -899,7 +893,7 @@ export function renderModelsSection() {
   const frag = document.createDocumentFragment();
   const card = addonCard();
   if (st.available === false) {
-    if (card) frag.appendChild(card);
+    if (card) frag.appendChild(addonGroup(card, false));
     else frag.appendChild(note('off', t('settings.addon_card_local_models_absent')));
     return frag;
   }
@@ -911,7 +905,7 @@ export function renderModelsSection() {
     ? t('settings.models_on_gpu', { free: fmtMB(st.gpu.free_mb), total: fmtMB(st.gpu.total_mb) })
     : st.device === 'cpu' ? t('settings.models_on_cpu') : st.problem;
   const service = !svc.running ? t('settings.models_service_down')
-    : svc.loaded ? t('settings.models_service_loaded', { model: svc.loaded_model, device: String(svc.loaded_device || '').toUpperCase() })
+    : svc.loaded ? t(st.device && svc.loaded_device && svc.loaded_device !== st.device ? 'settings.models_service_loaded_on' : 'settings.models_service_loaded', { model: svc.loaded_model, device: String(svc.loaded_device || '').toUpperCase() })
       : t('settings.models_service_idle', { model: st.model });
   const unloading = state.modelsBusy === UNLOAD;
   const unloadArmed = armed.has('unload');
@@ -925,15 +919,15 @@ export function renderModelsSection() {
     el('div', { class: 's-row-info' }, [
       el('div', { class: 's-row-title' }, [
         el('span', { class: 'status-dot', 'data-state': !st.device ? 'error' : svc.running ? 'done' : 'off' }),
-        el('span', { text: [where, service].filter(Boolean).join(' · ') }),
+        el('span', { text: service }),
       ]),
+      where ? el('div', { class: 'addon-desc', text: where }) : null,
       state.modelsUnloadMsg && !unloading
         ? el('div', { class: 'addon-desc model-msg', ...STATUS, 'data-tone': state.modelsUnloadMsg.tone, text: state.modelsUnloadMsg.text })
         : null,
     ]),
     unloadBtn ? el('div', { class: 'addon-actions' }, [unloadBtn]) : null,
   ]));
-  frag.appendChild(topCard);
 
   // Secondary infra details (OpenAI-compatible endpoint, llama.cpp & Basalt engines) in a collapsible disclosure
   const infraRows = [];
@@ -942,8 +936,8 @@ export function renderModelsSection() {
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
           el('span', { text: t('settings.models_endpoint') }),
-          el('code', { class: 's-row-key', style: { wordBreak: 'break-all', userSelect: 'all' }, text: svc.url }),
         ]),
+        el('code', { class: 's-code-text', text: svc.url }),
       ]),
       el('div', { class: 'addon-actions' }, [
         el('button', {
@@ -979,32 +973,37 @@ export function renderModelsSection() {
     const label = t(ei.source === 'custom' ? 'settings.models_engine_custom' : 'settings.models_engine_pinned', { version: ei.version || '' });
     infraRows.push(el('div', { class: 'addon-row' }, [
       el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-desc', text: t('settings.models_engine', { detail: label }) }),
+        el('div', { class: 's-row-title', text: ENGINE_NAME.llamacpp }),
+        el('div', { class: 's-row-desc', text: label }),
       ]),
       el('div', { class: 'addon-actions' }, [
         ei.source === 'custom' ? action('llamacpp', 'reset', t('settings.models_engine_reset'), () => resetEngine('llamacpp'),
           { title: t('settings.models_engine_reset_title') }) : null,
-        action('llamacpp', 'update', t('settings.models_engine_update', { engine: ENGINE_NAME.llamacpp }), () => updateEngine('llamacpp')),
+        action('llamacpp', 'update', t('settings.models_engine_update'), () => updateEngine('llamacpp'), { 'aria-label': `${t('settings.models_engine_update')} ${ENGINE_NAME.llamacpp}` }),
       ]),
     ]));
     if (basalt && (basalt.supported || basalt.installed)) {
       const bLabel = basalt.installed
-        ? t('settings.models_engine', { detail: t('settings.models_basalt_installed', { version: basalt.version || '' }) })
-        : t('settings.models_basalt_available');
+        ? [basalt.version, t('settings.models_basalt_about')].filter(Boolean).join(' · ')
+        : t('settings.models_basalt_about');
       infraRows.push(el('div', { class: 'addon-row' }, [
         el('div', { class: 's-row-info' }, [
+          el('div', { class: 's-row-title' }, [
+            el('span', { text: ENGINE_NAME.basalt }), basalt.installed ? null : el('span', { class: 's-badge muted', text: t('settings.voice_not_installed') }),
+          ]),
           el('div', { class: 's-row-desc', text: bLabel }),
         ]),
         el('div', { class: 'addon-actions' }, [
           basalt.installed ? action('basalt', 'reset', t('settings.models_engine_remove'), () => resetEngine('basalt')) : null,
-          action('basalt', 'update', t(basalt.installed ? 'settings.models_engine_update' : 'settings.models_engine_install', { engine: ENGINE_NAME.basalt }),
-            () => updateEngine('basalt')),
+          action('basalt', 'update', t(basalt.installed ? 'settings.models_engine_update' : 'settings.models_engine_install'),
+            () => updateEngine('basalt'), { 'aria-label': `${t(basalt.installed ? 'settings.models_engine_update' : 'settings.models_engine_install')} ${ENGINE_NAME.basalt}` }),
         ]),
       ]));
     } else if (basalt && st.gpu) {
       // an NVIDIA GPU older than Blackwell: say what Basalt needs and what this box has, instead of an Install that cannot work
       infraRows.push(el('div', { class: 'addon-row' }, [
         el('div', { class: 's-row-info' }, [
+          el('div', { class: 's-row-title', text: ENGINE_NAME.basalt }),
           el('div', { class: 's-row-desc', text: t('settings.models_basalt_unsupported', { gpu: t('settings.models_gpu_older', { total: fmtMB(st.gpu.total_mb) }) }) }),
         ]),
       ]));
@@ -1017,7 +1016,7 @@ export function renderModelsSection() {
           el('span', { class: 's-spin', 'aria-hidden': 'true' }), el('span', { id: 'models-engine-head', text: v.head }),
         ]),
         ej && ej.stoppable ? el('button', {
-          id: 'models-engine-cancel', type: 'button', class: 'sbtn-ghost sbtn-danger',
+          id: 'models-engine-cancel', type: 'button', class: 'sbtn-ghost',
           text: engineCancelling ? t('settings.tune_cancelling') : t('settings.tune_cancel'),
           disabled: engineCancelling ? 'disabled' : null, onClick: () => cancelEngine(ej),
         }) : null,
@@ -1037,6 +1036,7 @@ export function renderModelsSection() {
       ]));
     }
   }
+  let engines = null;
   if (infraRows.length) {
     const engineForceOpen = Boolean(
       state.modelsBusy === ENGINE
@@ -1046,7 +1046,7 @@ export function renderModelsSection() {
       || armed.has('reset:basalt'),
     );
     const openEngines = enginesAdvOpen !== null ? (enginesAdvOpen || engineForceOpen) : engineForceOpen;
-    frag.appendChild(el('details', {
+    engines = el('details', {
       class: 's-adv',
       open: openEngines ? '' : null,
       onToggle: (e) => { enginesAdvOpen = Boolean(e.currentTarget && e.currentTarget.open); },
@@ -1057,8 +1057,9 @@ export function renderModelsSection() {
       el('div', { class: 's-adv-body' }, [
         el('div', { class: 's-card' }, infraRows),
       ]),
-    ]));
+    ]);
   }
+  frag.appendChild(addonGroup([topCard, engines]));
 
   // 2. The catalogue: each model, what it takes, downloaded or not; the one of the settings, the one auto chooses
   const list = el('div', { class: 's-card addon-list' });
@@ -1069,7 +1070,6 @@ export function renderModelsSection() {
     const fits = m.plan ? m.plan.fits : (!st.gpu || m.need_mb <= st.gpu.total_mb);
     const open = state.modelsOpen === m.name;
     const actions = [];
-    if (msg && msg.text && !busy) actions.push(el('span', { class: `s-badge ${msg.tone}`, text: msg.text }));
     if (m.plan) {
       actions.push(el('button', {
         id: `models-params-${idOf(m.name)}`,
@@ -1102,7 +1102,7 @@ export function renderModelsSection() {
     } else {
       actions.push(el('button', {
         id: `models-download-${idOf(m.name)}`,
-        type: 'button', class: 'sbtn-primary', text: t('settings.models_download', { size: fmtGB(m.size) }),
+        type: 'button', class: 'sbtn-ghost', text: t('settings.models_download'),
         disabled: state.modelsBusy ? 'disabled' : null, onClick: () => modelAction(m.name, 'fetch'),
       }));
     }
@@ -1118,6 +1118,7 @@ export function renderModelsSection() {
           st.auto === m.name ? el('span', { class: 's-badge muted', text: t('settings.models_auto'), title: t('settings.models_auto_title') }) : null,
           m.custom ? el('span', { class: 's-badge muted', text: t('settings.models_custom'), title: t('settings.models_custom_title') }) : null,
           !fits ? el('span', { class: 's-badge warn', text: t('settings.models_too_big') }) : null,
+          msg && msg.text && !busy ? el('span', { class: `s-badge ${msg.tone}`, text: msg.text }) : null,
         ]),
         el('div', { class: 'addon-desc' }, [
           el('span', { text: desc }),
@@ -1131,7 +1132,7 @@ export function renderModelsSection() {
     ]));
     if (open) list.appendChild(renderParams(m, st));
   }
-  frag.appendChild(makeGroup(t('settings.models_catalogue'), el('span', { class: 's-badge muted', text: `${(st.models || []).filter((m) => m.downloaded).length}/${(st.models || []).length}` }), list));
+  frag.appendChild(makeGroup(t('settings.models_catalogue'), el('span', { class: 's-badge muted', text: t('settings.models_downloaded_count', { n: (st.models || []).filter((m) => m.downloaded).length, total: (st.models || []).length }) }), list, { desc: t('settings.models_catalogue_desc') }));
   frag.appendChild(renderAdd());
 
   // 3. The settings, applied in the box at once (over the host keys, which stay the defaults of a new box)
@@ -1142,7 +1143,7 @@ export function renderModelsSection() {
     boxSettingRow(st, 'device', {
       options: [{ value: 'auto', label: t('settings.device_auto') }, { value: 'gpu', label: t('settings.device_gpu') }, { value: 'cpu', label: t('settings.device_cpu') }],
     }),
-    boxSettingRow(st, 'context', { placeholder: 'auto', extraDesc: t('settings.models_context_override_hint') }),
+    boxSettingRow(st, 'context', { placeholder: 'auto' }),
   ]);
   const boxSet = st.box_settings || {};
   const effSet = st.settings || {};
@@ -1179,12 +1180,7 @@ export function renderModelsSection() {
       ]),
     ]),
   ]);
-  const settingsGroup = makeGroup(
-    t('settings.models_settings'),
-    null,
-    primarySettings,
-  );
-  settingsGroup.appendChild(el('details', {
+  const more = el('details', {
     class: 's-adv',
     open: openSettingsAdv ? '' : null,
     onToggle: (e) => { settingsAdvOpen = Boolean(e.currentTarget && e.currentTarget.open); },
@@ -1193,9 +1189,9 @@ export function renderModelsSection() {
       el('span', { text: t('settings.advanced_title') }),
     ]),
     el('div', { class: 's-adv-body' }, [advSettingsCard]),
-  ]));
-  frag.appendChild(settingsGroup);
-  if (state.modelsSettingsMsg) frag.appendChild(el('div', { class: 's-note', ...STATUS, 'data-tone': state.modelsSettingsMsg.tone || null, text: state.modelsSettingsMsg.text }));
-  frag.appendChild(el('div', { class: 's-note', text: t('settings.models_apply_note') }));
+  ]);
+  frag.appendChild(makeGroup(t('settings.models_settings'), null, [primarySettings, more,
+    state.modelsSettingsMsg ? el('div', { class: 's-note', ...STATUS, 'data-tone': state.modelsSettingsMsg.tone || null, text: state.modelsSettingsMsg.text }) : null,
+  ], { desc: t('settings.models_apply_note') }));
   return frag;
 }

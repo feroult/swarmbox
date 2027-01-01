@@ -21,34 +21,34 @@
   body.browser { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: var(--sans);
     font-size: var(--fs); overflow: hidden; }
   .b-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  .b-ico { width: var(--ctl); height: var(--ctl); flex: none; display: inline-flex; align-items: center; justify-content: center;
-    border: 0; border-radius: var(--r); background: transparent; color: var(--text-muted); cursor: pointer; padding: 0; }
+  .b-ico { box-sizing: border-box; width: var(--ctl); height: var(--ctl); flex: none; display: inline-flex; align-items: center; justify-content: center;
+    border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; padding: 0; }
   .b-ico:hover { background: var(--ctl-hover); color: var(--text); }
   .b-ico:disabled { opacity: var(--ctl-disabled); cursor: default; background: transparent; }
-  .b-ico.on { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
+  .b-ico.on { color: var(--accent); background: var(--accent-bg); }
   .b-ico svg { width: 15px; height: 15px; }
-  :is(.b-ico, .b-pick, .b-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  :is(.b-ico, .b-pick):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
   /* the strip of tabs */
-  .b-head { display: flex; align-items: center; gap: 2px; padding: 6px 8px 2px; min-height: 40px; box-sizing: border-box; }
-  .b-head h1 { font-size: calc(13.5px * var(--ui, 1)); font-weight: 600; margin: 0 8px 0 6px; white-space: nowrap; }
-  .b-head > a { color: var(--text-muted); text-decoration: none; font-size: var(--fs); margin: 0 10px 0 0; white-space: nowrap; }
-  body.embed .b-head h1, body.embed .b-head > a { display: none; }
-  .b-tabs { display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 0 1 auto; }
+  .b-head { display: flex; align-items: center; gap: 4px; padding: 7px 8px 0; min-height: 44px; box-sizing: border-box; background: var(--well); }
+  .b-head h1 { font-size: calc(14px * var(--ui, 1)); font-weight: 640; margin: 0 14px 0 2px; white-space: nowrap; }
+  .b-head .page-back { align-self: center; min-height: 28px; margin: 0 10px 0 4px; padding: 0 10px 0 6px; font-size: var(--fs-md); }
+  body.embed .b-head :is(h1, .page-back) { display: none; }
+  .b-tabs { display: flex; align-items: flex-end; align-self: stretch; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 0 1 auto; }
   .b-tab {
     display: flex;
     align-items: center;
     gap: 2px;
     width: 190px;
     min-width: 120px;
-    height: 28px;
-    padding: 0 3px 0 0;
+    height: 36px;
+    padding: 0 5px 0 0;
     box-sizing: border-box;
-    border: 0;
+    border: 1px solid transparent;
     border-bottom: 0;
-    border-radius: 8px;
+    border-radius: 10px 10px 0 0;
     background: transparent;
-    color: var(--text-dim);
+    color: var(--text-muted);
     flex: 0 1 190px;
   }
   .b-pick {
@@ -64,10 +64,11 @@
     color: inherit;
     font: inherit;
     cursor: pointer;
-    border-radius: 8px 0 0 8px;
+    border-radius: 10px 0 0 0;
   }
-  .b-tab:hover { color: var(--text); background: var(--surface-hover); }
-  .b-tab.on { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+  .b-tab:hover { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); }
+  /* the tab on show is of one piece with the bar of the address */
+  .b-tab.on { border-color: var(--card-line); background: var(--card); color: var(--text); font-weight: 580; }
   .b-tab .b-dot { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--text-dim); flex: none; opacity: .6; }
   .b-tab.on .b-dot { background: var(--ok); opacity: 1; }
   .b-tab .b-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
@@ -78,26 +79,27 @@
   .b-head .b-side { margin: 0; }
   .b-head .b-panel { display: none; margin: 0; }
   body.embed .b-head .b-panel { display: inline-flex; }
-  body.embed .b-head { padding-top: calc(6px + env(safe-area-inset-top)); }
+  body.embed .b-head { padding-top: calc(7px + env(safe-area-inset-top)); }
 
   /* the bar of the address */
-  .b-bar { position: relative; display: flex; align-items: center; gap: 4px; padding: 4px 8px 6px; background: none; border-bottom: 1px solid var(--border); }
+  .b-bar { position: relative; display: flex; align-items: center; gap: 4px; padding: 8px; background: var(--card); border-bottom: 1px solid var(--card-line); }
   .b-url {
     flex: 1;
     min-width: 0;
     display: flex;
     align-items: center;
     gap: 8px;
-    height: var(--ctl-lg);
-    padding: 0 10px;
+    height: calc(34px * var(--ui, 1));
+    margin: 0 4px;
+    padding: 0 12px;
     border-radius: 9px;
-    background: color-mix(in srgb, var(--text) 6%, transparent);
-    border: 0;
+    background: var(--field);
+    border: 1px solid var(--field-line);
     box-sizing: border-box;
   }
-  .b-url:focus-within { background: color-mix(in srgb, var(--text) 9%, transparent); }
+  .b-url:focus-within { border-color: var(--accent); }
   .b-url svg { width: 12px; height: 12px; flex: none; color: var(--text-dim); }
-  .b-url.secure svg { color: var(--text-muted); }
+  .b-url.secure svg { color: var(--ok); }
   .b-url input, .b-url input:focus-visible { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-family: var(--sans); font-size: calc(13px * var(--ui, 1)); }
   .b-menu { position: relative; }
   .b-pop {
@@ -105,10 +107,10 @@
     right: 0;
     top: calc(100% + 6px);
     z-index: 5;
-    min-width: 220px;
+    min-width: 250px;
     padding: 6px;
     background: var(--sheet);
-    border: 1px solid var(--border);
+    border: 1px solid var(--field-line);
     border-radius: 12px;
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.36);
     display: flex;
@@ -116,44 +118,38 @@
     gap: 0;
   }
   .b-pop[hidden] { display: none; }
-  .b-pop label { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: var(--r); cursor: pointer; }
+  .b-pop label { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 0 10px; border-radius: 8px; font-size: var(--fs-md); cursor: pointer; }
+  .b-pop label > span { flex: 1; }
+  /* a check box drawn as the switches of Settings */
+  .b-pop input { appearance: none; order: 1; position: relative; flex: none; box-sizing: border-box; width: 38px; height: 22px; margin: 0; border: 1px solid var(--field-line);
+    border-radius: var(--r-pill); background: var(--field-hover); cursor: pointer; transition: background var(--dur); }
+  .b-pop input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-muted); transition: transform var(--dur); }
+  .b-pop input:checked { border-color: transparent; background: var(--accent); }
+  .b-pop input:checked::after { transform: translateX(16px); background: var(--bg); }
   .b-pop label:hover, .b-pop button:hover:not(:disabled) { background: var(--surface-hover); }
-  .b-pop hr { height: 1px; margin: 6px 2px; border: 0; background: var(--border); }
-  .b-pop button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: var(--r);
-    background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .b-pop hr { height: 1px; margin: 6px 4px; border: 0; background: var(--row-line); }
+  .b-pop button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 0 10px; border: 0; border-radius: 8px;
+    background: none; color: inherit; font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer; }
   .b-pop button:disabled { opacity: .45; cursor: default; }
-  .b-pop button svg { width: 14px; height: 14px; flex: none; margin: 0 3px; color: var(--text-muted); }
+  .b-pop button svg { width: 15px; height: 15px; flex: none; color: var(--text-muted); }
 
   /* the notes over the page: an agent at work, the mode */
-  .b-note { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--border); font-size: var(--fs); }
+  .b-note { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--card-line); font-size: var(--fs-md); line-height: 1.45; }
   .b-note[hidden] { display: none; }
-  .b-note.agent { background: none; color: var(--text-muted); }
+  .b-note.agent { background: var(--accent-bg); color: var(--text); }
+  .b-note.agent > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .b-note.agent .b-pulse {
-    width: 6px;
-    height: 6px;
+    width: 8px;
+    height: 8px;
     border-radius: var(--r-pill);
     background: var(--accent);
     animation: b-pulse var(--dur-pulse) ease-in-out infinite;
     flex: none;
   }
-  .b-note.mode { background: none; color: var(--warn); }
-  .b-note code { font-family: var(--mono); color: inherit; }
-  .b-btn {
-    margin-left: auto;
-    height: 26px;
-    padding: 0 12px;
-    border-radius: 8px;
-    border: 0;
-    background: color-mix(in srgb, var(--text) 9%, transparent);
-    color: var(--text);
-    font: inherit;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .b-btn:hover { background: color-mix(in srgb, var(--text) 14%, transparent); }
+  .b-note.mode { background: color-mix(in srgb, var(--warn) 9%, transparent); color: var(--text); }
+  .b-note.mode::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--warn); }
+  .b-note code { font-family: var(--mono); font-size: var(--fs); color: var(--text-muted); }
   @keyframes b-pulse { 50% { opacity: .35; } }
-  .b-btn.primary { margin: 0; background: var(--accent); color: var(--bg); font-weight: 600; }
-  .b-btn.primary:hover { background: var(--accent-bright, var(--accent)); }
   /* the page loading: a thin bar under the address; Reload shows as Stop */
   .b-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; pointer-events: none; }
   .b-progress[hidden] { display: none; }
@@ -197,123 +193,88 @@
     pointer-events: none; transition: opacity 150ms; }
   body:not(.booting) .b-boot { opacity: 0; animation: none; }
   /* while it starts: a small ring turning above the words, nothing else; the page fades in with its first frame */
-  .b-msg.soft { font-size: var(--fs-sm, 12px); }
   /* reconnecting: the line under the ring that dims the last image */
   .b-msg.under { padding-top: 58px; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); color: var(--text); }
-  .b-msg.under::before { display: none; }
   /* a card in place of the page: empty, failed, crashed */
-  .b-state {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    padding: 24px;
-    text-align: center;
-    animation: b-rise 220ms ease-out;
-  }
+  .b-state { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; animation: b-rise 220ms ease-out; }
   .b-state[hidden] { display: none; }
-  .b-state-art {
-    width: auto;
-    height: auto;
-    display: grid;
-    place-items: center;
-    color: var(--text-muted);
-    margin-bottom: 4px;
-  }
-  .b-state-art svg { width: 26px; height: 26px; }
-  .b-state:is([data-kind="failed"], [data-kind="crashed"], [data-kind="blocked"]) .b-state-art { color: var(--warn); }
-  .b-state h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
-  .b-state p { margin: 0 0 6px; max-width: 360px; color: var(--text-muted); line-height: 1.5; }
-  .b-state .b-btn { height: 32px; padding: 0 16px; }
+  .b-state > .page-note { width: min(520px, 100%); max-height: 100%; box-sizing: border-box; padding: 34px 28px; overflow: auto; border: 1px solid var(--card-line); border-radius: 16px; background: var(--card); }
   @keyframes b-rise { from { opacity: 0; transform: translateY(6px); } }
   /* a dialog of the page (alert, confirm, prompt): over the dimmed page, answered here or by an agent */
   .b-dialog { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .45); z-index: 3; }
   .b-dialog[hidden] { display: none; }
-  .b-dialog-card {
-    width: min(420px, calc(100% - 32px));
-    padding: 18px;
-    border-radius: 14px;
-    background: var(--sheet);
-    border: 1px solid var(--border);
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.36);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    animation: b-rise 160ms ease-out;
-  }
-  .b-dialog-card h2 { margin: 0; font-size: var(--fs); font-weight: 600; color: var(--text-muted); }
-  .b-dialog-card p { margin: 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
-  .b-dialog-card input {
-    height: var(--ctl-lg);
-    padding: 0 10px;
-    border-radius: 9px;
-    border: 0;
-    background: color-mix(in srgb, var(--text) 9%, transparent);
-    color: var(--text);
-    font: inherit;
-  }
-  .b-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-  .b-dialog-actions .b-btn { margin: 0; height: 30px; }
-  @media (prefers-reduced-motion: reduce) { .b-state, .b-dialog-card { animation: none; } .b-progress::before { animation-duration: 3s; } }
-  .b-msg.soft::before { content: ""; width: 22px; height: 22px; border-radius: 50%; box-sizing: border-box;
+  .b-dialog > .win { width: min(440px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: hidden; border: 1px solid var(--field-line); border-radius: 16px;
+    background: var(--bg); box-shadow: 0 24px 70px rgba(0, 0, 0, .45); animation: b-rise 160ms ease-out; }
+  .b-dialog .win-head { padding-bottom: 10px; }
+  .b-dialog p { margin: 0; color: var(--text); font-size: var(--fs-lg); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .b-dialog .s-input { width: 100%; }
+  .b-dialog .win-foot { flex-direction: row; justify-content: flex-end; padding: 14px 20px; }
+  @media (prefers-reduced-motion: reduce) { .b-state, .b-dialog > .win { animation: none; } .b-progress::before { animation-duration: 3s; } }
+  .b-msg::before { content: ""; width: 22px; height: 22px; border-radius: 50%; box-sizing: border-box;
     border: 2px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); animation: b-spin .9s linear infinite; }
   @keyframes b-spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .b-msg.soft::before, .b-boot { animation-duration: 2.4s; } .b-stage img { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .b-msg::before, .b-boot { animation-duration: 2.4s; } .b-stage img { transition: none; } }
   .b-msg { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; color: var(--text-muted); }
   .b-msg[hidden] { display: none; }
+  .b-msg.under::before { display: none; }
   .b-kbd { position: absolute; opacity: 0; width: 1px; height: 1px; left: 0; bottom: 0; border: 0; padding: 0; }
-  .b-act { width: 300px; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: none; min-height: 0; }
+  .b-act { width: 300px; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--card-line); background: var(--surface); min-height: 0; }
   .b-act[hidden] { display: none; }
-  .b-act h2 { margin: 0; padding: 12px 16px 6px; font-size: calc(12.5px * var(--ui, 1)); color: var(--text-muted); font-weight: 600; }
-  .b-steps { flex: 1; overflow-y: auto; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 2px; }
-  .b-step { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 8px; padding: 6px 8px; border-radius: 9px; font-size: calc(12px * var(--ui, 1)); }
-  .b-step.fresh { background: var(--surface-hover); }
-  .b-step .who { color: var(--text); font-weight: 500; white-space: nowrap; }
+  .b-act h2 { margin: 0; padding: 14px 16px 10px; font-size: calc(14px * var(--ui, 1)); font-weight: 640; }
+  .b-steps { flex: 1; overflow-y: auto; padding: 0 12px 14px; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .b-step { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px 8px; flex: none; padding: 10px 12px; border: 1px solid var(--card-line); border-radius: 10px; background: var(--card); font-size: var(--fs); }
+  .b-step.fresh { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .b-step .who { color: var(--text); font-weight: 580; white-space: nowrap; }
   .b-step .tool { font-family: var(--sans); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .b-step .when { color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .b-step .args { grid-column: 1 / 4; font-family: var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+  .b-step .args { grid-column: 1 / 4; font-family: var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs); }
   .b-step .res { grid-column: 1 / 4; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .b-step .res.bad { color: var(--error); }
   .b-step .res.ok::before { content: '✓ '; color: var(--ok); }
-  .b-empty { color: var(--text-dim); padding: 4px 8px; line-height: 1.5; }
+  .b-empty { margin: 0; padding: 14px; border: 1px solid var(--card-line); border-radius: 10px; background: var(--card); color: var(--text-muted); font-size: var(--fs-md); line-height: 1.5; }
 
   .b-foot {
     display: flex;
     align-items: center;
     gap: 14px;
-    height: 26px;
+    height: 30px;
     padding: 0 14px;
-    background: none;
-    border-top: 0;
+    background: var(--well);
+    border-top: 1px solid var(--card-line);
     color: var(--text-dim);
     font-family: var(--sans);
-    font-size: calc(11.5px * var(--ui, 1));
+    font-size: var(--fs);
     white-space: nowrap;
     overflow: hidden;
   }
-  .b-foot .b-live { color: var(--text-muted); }
+  .b-foot .b-live { color: var(--ok); font-weight: 500; }
   .b-foot .b-live.off { color: var(--text-dim); }
   .b-foot .b-right { margin-left: auto; }
 
   @media (max-width: 760px) {
-    .b-act { background: var(--bg); position: absolute; right: 0; top: 0; bottom: 0; width: min(340px, 88vw); z-index: 4; box-shadow: -12px 0 32px rgba(0,0,0,.45); }
+    .b-act { position: absolute; right: 0; top: 0; bottom: 0; width: min(340px, 88vw); z-index: 4; box-shadow: -12px 0 32px rgba(0,0,0,.45); }
     .b-main { position: relative; }
     .b-head h1 { display: none; }
+    .b-head .page-back { width: auto; margin-right: 6px; padding: 0 6px; }
+    .b-head .page-back > span { display: none; }
     .b-tab { width: 150px; flex-basis: 150px; }
+    .b-state { padding: 16px; }
+    .b-bar { gap: 0; }
+    .b-state .sbtn-primary, .b-dialog .win-foot > :is(.sbtn-primary, .sbtn-ghost) { min-height: 44px; }
     .b-url input { font-size: 16px; }
     .b-foot .b-opt { display: none; }
   }
-  @media (pointer: coarse) { .b-ico { width: 40px; height: 40px; } .b-tab { height: 38px; } }
+  @media (pointer: coarse) { .b-ico { width: 40px; height: 40px; } .b-tab .b-x { width: 34px; height: 34px; } .b-tab { height: 40px; } .b-url { height: 40px; } .b-pop :is(label, button) { min-height: 44px; } }
 </style>
 </head>
 <body class="browser booting">
 <div class="b-boot" id="b-boot" role="status" aria-label="Starting the browser…" data-i18n-aria-label="browser.starting"></div>
 <div class="b-head">
+  <a class="sbtn-ghost page-back" href="/" data-i18n-title="browser.back" aria-label="Web Studio" data-i18n-aria-label="browser.back">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      <span data-i18n="browser.back">Web Studio</span>
+    </a>
   <h1 data-i18n="browser.heading">Browser</h1>
-  <a href="/" data-i18n="browser.back">← Web Studio</a>
   <div class="b-tabs" id="b-tabs" role="tablist" aria-label="Browser tabs" data-i18n-aria-label="browser.tabs"></div>
   <button type="button" class="b-ico b-new" id="b-new" title="New tab" data-i18n-title="browser.new_tab" aria-label="New tab" data-i18n-aria-label="browser.new_tab">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -377,19 +338,23 @@
     <textarea class="b-kbd" id="b-kbd" aria-label="Keyboard" data-i18n-aria-label="browser.keyboard" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
     <div class="b-msg" id="b-msg" role="status"><span id="b-msg-text" data-i18n="browser.starting">Starting the browser…</span></div>
     <div class="b-state" id="b-state" role="status" hidden>
-      <div class="b-state-art" id="b-state-art" aria-hidden="true"></div>
-      <h2 id="b-state-title"></h2>
-      <p id="b-state-text"></p>
-      <button type="button" class="b-btn primary" id="b-state-act"></button>
+      <div class="page-note" id="b-state-note">
+        <span class="win-ico" id="b-state-art" aria-hidden="true"></span>
+        <h2 class="page-note-title" id="b-state-title"></h2>
+        <p class="page-note-text" id="b-state-text"></p>
+        <div class="page-note-acts"><button type="button" class="sbtn-primary" id="b-state-act"></button></div>
+      </div>
     </div>
     <div class="b-dialog" id="b-dialog" role="alertdialog" aria-modal="true" aria-labelledby="b-dialog-title" aria-describedby="b-dialog-text" hidden>
-      <div class="b-dialog-card">
-        <h2 id="b-dialog-title"></h2>
-        <p id="b-dialog-text"></p>
-        <input id="b-dialog-input" type="text" autocomplete="off" aria-labelledby="b-dialog-text" hidden>
-        <div class="b-dialog-actions">
-          <button type="button" class="b-btn" id="b-dialog-cancel" data-i18n="browser.dialog_cancel">Cancel</button>
-          <button type="button" class="b-btn primary" id="b-dialog-ok" data-i18n="browser.dialog_ok">OK</button>
+      <div class="win">
+        <div class="win-head"><h2 class="win-title" id="b-dialog-title"></h2></div>
+        <div class="win-body">
+          <p id="b-dialog-text"></p>
+          <input class="s-input" id="b-dialog-input" type="text" autocomplete="off" aria-labelledby="b-dialog-text" hidden>
+        </div>
+        <div class="win-foot">
+          <button type="button" class="sbtn-ghost" id="b-dialog-cancel" data-i18n="browser.dialog_cancel">Cancel</button>
+          <button type="button" class="sbtn-primary" id="b-dialog-ok" data-i18n="browser.dialog_ok">OK</button>
         </div>
       </div>
     </div>

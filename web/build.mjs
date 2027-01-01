@@ -36,7 +36,10 @@ function copy(from, to) {
   fs.copyFileSync(from, to);
 }
 
-/** The modules the pages start with, by name. */
+/**
+ * The modules the pages start with, by name. A page has ONE: app/i18n.js waits for the box's language (a top-level await), and in Safari up to iOS 26
+ * a second module script does not wait for what the first one still waits for: it runs with its imports undefined, and the page stays an empty frame.
+ */
 export const entriesOf = (dir) => [...new Set(fs.readdirSync(dir).filter((n) => n.endsWith('.html')).flatMap((n) => [...fs.readFileSync(path.join(dir, n), 'utf8').matchAll(SCRIPT)].map((m) => m[1])))].sort();
 
 /** One file for each page, and what two of them share once: a page has one state, whichever of its scripts reads it. */
@@ -69,7 +72,7 @@ function pack(file) {
 export async function build(out, { plain = false, vendor = null } = {}) {
   fs.mkdirSync(out, { recursive: true });
   for (const name of fs.readdirSync(HERE)) {
-    if (!NOT_PAGES.has(name) || (plain && (name === 'app' || name === 'viewer'))) fs.cpSync(path.join(HERE, name), path.join(out, name), { recursive: true });
+    if (!(NOT_PAGES.has(name) || name === 'viewer.js') || (plain && ['app', 'viewer', 'viewer.js'].includes(name))) fs.cpSync(path.join(HERE, name), path.join(out, name), { recursive: true });
   }
   if (vendor) fs.cpSync(vendor, path.join(out, 'vendor'), { recursive: true });
   else for (const [name, from] of Object.entries(VENDOR)) copy(path.join(HERE, from), path.join(out, 'vendor', name));

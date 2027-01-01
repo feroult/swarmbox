@@ -357,7 +357,7 @@ def report(found, limit=60):
 class TheRepository(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.files = {rel: repo_scan.read(rel, REPO) for rel in repo_scan.repo_files(REPO)}   # the whole repository: box/, site/, the root files
+        cls.files = {rel: repo_scan.read(rel, REPO) for rel in repo_scan.repo_files(REPO)}   # the whole repository: box/, web/, mobile/, the root files
 
     def test_no_old_name_and_no_stray_tool_word_is_left(self):
         found = scan_old_names(self.files)

@@ -3,6 +3,8 @@
 import { state, dom, actions } from './state.js';
 import { t, has } from './i18n.js';
 import { archiveThread, clearThread, newThread, panelNow } from './bot-ask.js';
+import { el } from './dom.js';
+import { makeWindow, winButton, winCard, winRow } from './window.js';
 import { showTermToast, openPopover, closePopover, tried } from './ui-chrome.js';
 import { glyph, setExpanded } from './disclosure.js';
 import { DOWN_PANELS } from './sysop-layout.js';
@@ -499,56 +501,26 @@ export function renderSysopSessions(rawSysop, projected) {
 }
 
 export function openNewSessionPopover() {
-  const wrap = document.createElement('div');
-  wrap.className = 'sysop-sess-modal';
-  wrap.innerHTML = `
-    <div class="spop-head"><span class="spop-title"></span></div>
-    <p class="sysop-sess-modal-sub"></p>
-    <div class="sysop-sess-field">
-      <label for="sb-new-sess-name"></label>
-      <input type="text" id="sb-new-sess-name" maxlength="40" autocomplete="off">
-    </div>
-    <div class="sysop-sess-field">
-      <label for="sb-new-sess-scope"></label>
-      <input type="text" id="sb-new-sess-scope" maxlength="240" autocomplete="off">
-    </div>
-    <button type="button" class="sysop-sess-adv-btn" id="sb-new-sess-adv-btn"></button>
-    <div class="sysop-sess-field hidden" id="sb-new-sess-adv">
-      <label for="sb-new-sess-aut"></label>
-      <select id="sb-new-sess-aut">
-        <option value="inherit"></option>
-        <option value="full-auto">full-auto</option>
-        <option value="auto">auto</option>
-        <option value="confirm-risky">confirm-risky</option>
-        <option value="confirm-all">confirm-all</option>
-      </select>
-    </div>
-    <div class="sysop-sess-modal-foot">
-      <button type="button" class="sysop-sess-btn-ghost" id="sb-new-sess-cancel"></button>
-      <button type="button" class="sysop-sess-btn-primary" id="sb-new-sess-ok"></button>
-    </div>`;
-  wrap.querySelector('.spop-title').textContent = t('sysop.sess_new');
-  wrap.querySelector('.sysop-sess-modal-sub').textContent = t('sysop.sess_new_sub');
-  const nameIn = wrap.querySelector('#sb-new-sess-name');
-  wrap.querySelector('label[for="sb-new-sess-name"]').textContent = t('sysop.sess_name_label');
-  nameIn.placeholder = t('sysop.sess_name_placeholder');
-  const scopeIn = wrap.querySelector('#sb-new-sess-scope');
-  wrap.querySelector('label[for="sb-new-sess-scope"]').textContent = t('sysop.sess_scope_label');
-  scopeIn.placeholder = t('sysop.sess_scope_all');
-  const advBtn = wrap.querySelector('#sb-new-sess-adv-btn');
-  const advBox = wrap.querySelector('#sb-new-sess-adv');
-  advBtn.textContent = '';
-  advBtn.setAttribute('aria-expanded', 'false');
-  advBtn.append(glyph(false), document.createTextNode(` ${t('sysop.sess_adv_options')}`));
+  const field = (label, input) => el('label', { class: 'win-row win-field' }, [el('span', { class: 'win-row-title', text: label }), input]);
+  const input = (id, maxlength, placeholder) => el('input', { type: 'text', id, class: 's-input wide', maxlength, autocomplete: 'off', placeholder });
+  const nameIn = input('sb-new-sess-name', 40, t('sysop.sess_name_placeholder'));
+  const scopeIn = input('sb-new-sess-scope', 240, t('sysop.sess_scope_all'));
+  const autSel = el('select', { id: 'sb-new-sess-aut', class: 's-select', 'aria-label': t('sysop.sess_autonomy_label') },
+    ['inherit', 'full-auto', 'auto', 'confirm-risky', 'confirm-all'].map((v) => el('option', { value: v, text: v === 'inherit' ? t('sysop.sess_autonomy_inherit') : autonomyWord(v) })));
+  const advBox = winRow({ title: t('sysop.sess_autonomy_label'), desc: t('sysop.sess_autonomy_sub'), control: autSel });
+  advBox.classList.add('hidden');
+  const advBtn = el('button', { type: 'button', class: 'win-row sysop-sess-adv-btn', id: 'sb-new-sess-adv-btn', 'aria-expanded': 'false' },
+    [el('span', { class: 'win-row-words' }, [el('span', { class: 'win-row-title', text: t('sysop.sess_adv_options') })]), glyph(false)]);
   advBtn.addEventListener('click', () => setExpanded(advBtn, !advBox.classList.toggle('hidden')));
-  wrap.querySelector('label[for="sb-new-sess-aut"]').textContent = t('sysop.sess_autonomy_label');
-  const autSel = wrap.querySelector('#sb-new-sess-aut');
-  autSel.options[0].textContent = t('sysop.sess_autonomy_inherit');
-  for (const o of Array.from(autSel.options).slice(1)) o.textContent = autonomyWord(o.value);
-  const btnCancel = wrap.querySelector('#sb-new-sess-cancel');
-  const btnOk = wrap.querySelector('#sb-new-sess-ok');
-  btnCancel.textContent = t('sysop.sess_cancel');
-  btnOk.textContent = t('sysop.sess_create');
+  const btnCancel = winButton(t('sysop.sess_cancel'), { kind: 'quiet', id: 'sb-new-sess-cancel' });
+  const btnOk = winButton(t('sysop.sess_create'), { kind: 'primary', id: 'sb-new-sess-ok' });
+  const wrap = makeWindow({
+    icon: 'chat',
+    title: t('sysop.sess_new'),
+    sub: t('sysop.sess_new_sub'),
+    body: [winCard(field(t('sysop.sess_name_label'), nameIn), field(t('sysop.sess_scope_label'), scopeIn)), winCard(advBtn, advBox)],
+    actions: [btnCancel, btnOk],
+  });
 
   const submit = async () => {
     const name = nameIn.value.trim();

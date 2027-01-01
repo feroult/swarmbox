@@ -6,8 +6,8 @@ import readline from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { LEAVES_MS } from '../../container/t3/acp.mjs';
-import { effortOption } from '../../container/t3/shape.mjs';
-import { T3 } from '../../container/t3/t3.mjs';
+import { picked, pickOptions } from '../../container/t3/shape.mjs';
+import { T3, WAYS } from '../../container/t3/t3.mjs';
 import { assert, fs, path, sleep, until } from '../support/api/kit.mjs';
 
 const ME = fileURLToPath(import.meta.url);
@@ -19,14 +19,14 @@ async function agent(log) {
   const cwd = new Map();
   let n = 0;
   let model = 'one';
-  let effort = null;
+  const picks = {};
   readline.createInterface({ input: process.stdin }).on('line', (l) => {
     const { id, method, params: p = {} } = JSON.parse(l);
     if (!method) return;
     fs.appendFileSync(log, `${JSON.stringify([process.env.T3CODE_THREAD_ID || null, method, p.cwd || null, Date.now()])}\n`);
     const up = (update) => out({ method: 'session/update', params: { sessionId: p.sessionId, update } });
-    if (method === 'session/set_config_option') { if (p.configId === 'model') model = p.value; else effort = p.value; }
-    const options = { configOptions: [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: model, options: [{ value: 'one', name: 'One' }, { value: 'two', name: 'Two' }] }, effortOption(model === 'one' ? ['low', 'high'] : ['max'])] };
+    if (method === 'session/set_config_option') { const [k, v] = picked(p.configId, p.value) || []; if (k) picks[k] = v; else model = p.value; }
+    const options = { configOptions: [{ configId: 'model', name: 'Agent', category: 'model', type: 'select', currentValue: model, options: [{ value: 'one', name: 'One' }, { value: 'two', name: 'Two' }] }, ...pickOptions(model === 'one' ? { runs: [{ id: 'default', name: 'Small' }, { id: 'big', name: 'Big' }], modes: [{ id: 'default', name: 'Asks' }, { id: 'plan', name: 'Plan' }], efforts: ['low', 'high'] } : { efforts: ['max'] })] };
     let result = {};
     if (method === 'initialize') result = { protocolVersion: 2, info: { name: 'probe', title: 'Probe', version: '1' }, capabilities: { session: { prompt: { image: {} } } } };
     if (method === 'session/new') { const sessionId = `s-${process.pid}-${(n += 1)}`; cwd.set(sessionId, p.cwd); result = { sessionId, ...options }; }
@@ -34,12 +34,14 @@ async function agent(log) {
     if (method === 'session/set_config_option') result = options;
     if (method === 'session/list') result = { sessions: [] };
     if (id !== undefined) out({ id, result });
+    if (method === 'session/new') out({ method: 'session/update', params: { sessionId: result.sessionId, update: { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'compact', description: 'Shorten it' }] } } });
     if (method !== 'session/prompt') return;
     const slow = p.prompt.some((b) => /slowly/.test(b.text || ''));
     setImmediate(() => { up({ sessionUpdate: 'user_message', messageId: `u-${Date.now()}`, content: p.prompt }); up({ sessionUpdate: 'state_update', state: 'running' }); });
     setTimeout(() => {
-      up({ sessionUpdate: 'agent_message', messageId: `m-${Date.now()}`, content: [{ type: 'text', text: `${effort ? `With effort ${effort} ` : ''}I work in ${cwd.get(p.sessionId)}` }] });
+      up({ sessionUpdate: 'agent_message', messageId: `m-${Date.now()}`, content: [{ type: 'text', text: `${Object.values(picks).some(Boolean) ? `With ${picks.runs} ${picks.mode} ${picks.effort} ` : ''}I work in ${cwd.get(p.sessionId)}` }] });
       up({ sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
+      up({ sessionUpdate: 'usage_update', used: 21400, size: 200000, cost: { amount: 0.12, currency: 'USD' } }); // also between two turns
     }, slow ? 4000 : 50);
   });
 }
@@ -105,16 +107,23 @@ async function main(bin) {
       await is('one');
       await said(id, /I work in /);
     });
-    await step('T3 has the effort of each agent apart, and that of a thread reaches the agent and is of no other thread', async () => {
+    await step('T3 has the model, the mode and the effort of each agent apart, and those of a thread reach the agent and are of no other thread', async () => {
       const kept = path.join(t3.home, 'caches');
-      const levels = () => { const f = fs.readdirSync(kept).find((x) => x.startsWith('acp-model-options')); return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(kept, f), 'utf8')).models).map(([k, [o]]) => [k, [o.currentValue, ...o.options.map((x) => x.id)]])); };
-      await t3.choose(id, 'one', 'high');
+      const levels = () => { const f = fs.readdirSync(kept).find((x) => x.startsWith('acp-model-options')); return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(kept, f), 'utf8')).models).map(([k, all]) => [k, all.map((o) => [o.id, o.currentValue, ...o.options.map((x) => x.id)])])); };
+      await t3.choose(id, 'one', { runs: 'default', mode: 'plan', effort: 'high' });
       await until(() => threads.get(id).chosen.effort === 'high', 'the effort');
+      assert.deepEqual(threads.get(id).chosen, { model: 'one', runs: 'default', mode: 'plan', effort: 'high' });
       await t3.send(id, 'think');
-      await said(id, /^With effort high I work/);
-      assert.deepEqual(levels(), { one: ['default', 'default', 'low', 'high'], two: ['default', 'default', 'max'] });
+      await said(id, /^With default plan high I work/);
+      assert.deepEqual(levels(), { one: [['agent_model', 'unset', 'unset', 'default', 'big'], ['agent_mode', 'unset', 'unset', 'default', 'plan'], ['effort', 'default', 'default', 'low', 'high']], two: [['effort', 'default', 'default', 'max']] });
       await t3.choose(id, 'one', null);
       await until(() => threads.get(id).chosen.effort === null, 'no effort');
+    });
+    await step('T3 has how full the memory of a thread is and what it costs, and the commands of the agents', async () => {
+      const usage = () => { const db = new DatabaseSync(path.join(t3.home, 'userdata', 'statev2.sqlite'), { readOnly: true }); try { return db.prepare('SELECT payload_json AS p FROM orchestration_v2_projection_provider_threads WHERE thread_id = ?').all(id).map(({ p }) => JSON.parse(p).contextUsage).find(Boolean); } finally { db.close(); } };
+      assert.deepEqual(await until(usage, 'the context'), { usedTokens: 21400, maxTokens: 200000, cost: { amount: 0.12, currency: 'USD' } });
+      const { providers } = await t3.server.ask('server.getConfig', 'its agents', {});
+      assert.deepEqual(providers.find((p) => p.instanceId === 'swarmbox').slashCommands, [{ name: 'compact', description: 'Shorten it' }]);
     });
     await step('a thread goes back to its project', async () => { await placed(id, null); await t3.send(id, 'back'); await said(id, new RegExp(`I work in ${repo}$`)); });
     await step('out of the list and back in it is told, by whoever did it, and an archived thread takes no message', async () => {
@@ -127,6 +136,53 @@ async function main(bin) {
       assert.ok((await until(() => !threads.get(id).left && threads.get(id), 'the thread back')).sequence >= back);
       await t3.send(id, 'once more');
       await said(id, /I work in /);
+    });
+    await step('settled is told with numbers that grow, refused during a turn, and a message takes it back', async () => {
+      const is = (v) => until(() => threads.get(id)?.settled === v && threads.get(id), `settled ${v}`);
+      const n = await t3.settle(id);
+      assert.ok((await is(true)).sequence >= n);
+      await t3.unsettle(id);
+      await is(false);
+      await t3.unsettle(id); // it was back already
+      for (const person of [false, true]) {
+        await t3.settle(id);
+        await is(true);
+        await t3.send(id, person ? 'quick' : 'slowly', { person });
+        await is(false);
+        if (!person) await until(() => t3.settle(id).then(() => false, (err) => /still running/.test(err.message)), 'the refusal');
+        await said(id, /I work in /);
+      }
+    });
+    await step('an archived thread leaves its worktree, and is back in its project', async () => {
+      await placed(id, { folder: wt, branch: 'sb/wt-1', base: 'develop' });
+      await t3.archive(id);
+      await t3.place(id, null);
+      await t3.unarchive(id);
+      await t3.send(id, 'where');
+      await said(id, new RegExp(`I work in ${repo}$`));
+    });
+    await step('a thread is born in a worktree that is there, and goes on in its project once its folder is gone', async () => {
+      const it = await t3.start({ folder: wt, owner: '', model: 'one', title: 'Born', words: 'hello', person: true, at: { folder: wt, branch: 'sb/wt-1', base: 'develop' } });
+      await said(it, new RegExp(`I work in ${wt}$`));
+      assert.equal((await until(() => threads.get(it), 'the thread')).folder, wt);
+      git('-C', repo, 'worktree', 'remove', '--force', wt);
+      await t3.place(it, null);
+      await until(() => threads.get(it).folder === null, 'its project');
+      await t3.send(it, 'and now', { person: true });
+      await said(it, new RegExp(`I work in ${repo}$`));
+      git('-C', repo, 'worktree', 'add', '-q', wt, 'sb/wt-1');
+    });
+    await step('T3 begins with the ways of the box, and a choice of the person that T3 does not write down stays', async () => {
+      const now = async () => { const o = await t3.server.ask('server.getSettings', 'its settings', {}); return Object.fromEntries(Object.keys(WAYS).map((k) => [k, o[k]])); };
+      assert.deepEqual(await now(), WAYS);
+      await t3.server.ask('server.updateSettings', 'a setting', { patch: { sidebarAutoSettleAfterDays: 7 } });
+      const command = JSON.parse(fs.readFileSync(file, 'utf8')).providerInstances.swarmbox.config.commandArgs;
+      t3.configure('y', worktrees);
+      const o = JSON.parse(fs.readFileSync(file, 'utf8'));
+      o.providerInstances.swarmbox.config.commandArgs = command;
+      fs.writeFileSync(file, JSON.stringify(o));
+      await sleep(500);
+      assert.deepEqual(await now(), { ...WAYS, sidebarAutoSettleAfterDays: 7 });
     });
     await step('archived or deleted during a turn, its agent hears a stop, and the reason comes within the time the bridge waits for it', async () => {
       const heard = (x) => fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter(([thread]) => thread === x);

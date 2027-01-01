@@ -191,6 +191,7 @@ class BoxWorld(unittest.TestCase):
         os.mkdir(pts)
         self.env = {"PATH": bin_dir + ":" + os.environ["PATH"], "HOME": d, "SB_RUN_DIR": os.path.join(d, "run"), "SB_STATE_DIR": os.path.join(d, "state"), "SWARMBOX_TEST_RUN_DIR": os.path.join(d, "run"),
                     "SWARMBOX_TEST_LIB": os.path.join(ROOT, "container", "scripts"), "SWARMBOX_TEST_BLOCKS_DIR": os.path.join(ROOT, "container"),
+                    "SWARMBOX_IMAGE_ADDONS_DIR": os.path.join(ROOT, "container", "addons"),  # not those of the box the tests run in
                     "SWARMBOX_POWER_PTS_DIR": pts, "SWARMBOX_POWER_PROC_DIR": pts, "SWARMBOX_POWER_GRACE_S": "0"}
         with open(os.path.join(d, "log"), "w") as log:
             p = subprocess.Popen(["bash", launcher(self, "core"), "run"], env=self.env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)

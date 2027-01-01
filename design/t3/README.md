@@ -47,9 +47,9 @@ Read in T3's settings, not tried: `worktreesDirectory` says where T3 creates its
 | New agent in a worktree | T3 makes one the box does not manage | a worktree of the box |
 | Two agents in one folder | nobody warns | the box's `worktrees.when` is followed |
 | Commit, sync, merge, resolve | only by asking the agent | commands, with the box's checks |
-| Model, mode, effort | changed in the box | chosen in T3 |
-| Context and cost of a session | no | context meter; `/usage` |
-| Commands and skills of the agent | typed blind | in the `/` menu |
+| Model, mode, effort | chosen in T3 or in the box | keep |
+| Context and cost of a session | context meter, with the cost | `/usage` |
+| Commands and skills of the agent | in the `/` menu, one list for all agents | keep |
 | Agent not signed in | an error | the link to sign in, in the thread |
 | Previews | no | a link in the thread; `/previews` |
 | Administration of the box | no | the Sysop in plain words; a link to the Studio |
@@ -79,6 +79,69 @@ Read in T3's settings, not tried: `worktreesDirectory` says where T3 creates its
 | `/studio` | | a link to this session in the Studio |
 
 A command of the agent with the same name wins, and ours is then `/box-NAME`. The adapter runs its own commands and never sends them to the agent.
+
+## Settled: one concept for the box and T3
+
+**Agreed 2026-12-31: what the box calls parked is what T3 calls settled.** The order below is built, except T3's worktree scripts and the box's own commands (`/merge`...). The box may change for it, as long as the Studio stays whole.
+
+### What was found in real use (2026-12-30 and 31)
+
+- The bridge settles a thread when its session is closed, and never reads a settle made in T3.
+- It forgets the pair of a closed session. A message in that thread then opens a new agent with no memory, and nothing says so.
+- "New worktree" is adopted by the box, but T3 starts it from `origin`, and its page offers the default branch of the repository before the one checked out. One thread began on a `main` two days old while the work was on another branch.
+- Model, mode, context, cost, commands and background tasks are in `conversation.live`, and the bridge passes none of them on.
+- `worktree clean` holds every worktree that has a parked session.
+
+### The states
+
+| | In the box | In T3 |
+|---|---|---|
+| Settled: done for now | `parked`, by a person or a client | settled |
+| Interrupted: the box restarted | `parked`, by the box | stays in the list |
+| Closed: not needed any more | `closed` | archived; the pair is kept |
+
+- `parked` keeps its name in the API and gains its reason. The clients say "Settled" ("Resolvida").
+- A message to a settled session wakes it. The core does it, for every client; today each client has to.
+- An agent at work is not settled, in a chat or in a terminal: T3 and the chat refuse it already.
+- T3's own timers for settling are off. The box knows of the merges it makes itself; T3 only knows of pull requests.
+- A message in the thread of a closed session goes on with its conversation: `resume` opens a closed chat again, for every client. Where that cannot be, the thread says that it begins anew.
+
+### The worktrees of what is settled
+
+- One that is merged and has nothing uncommitted may be cleaned while its session stays settled, with its conversation.
+- When the session wakes, the box makes the worktree again in the same folder, from its branch, or from its base when the branch is gone. The folder has to be the same: agents find a conversation by it. Proved with the real T3 and the real agents (`tests/e2e/t3.sh`).
+- One that is not merged, or has changes, is held as today.
+- Cleaning stays something a person asks for, in the box's own assistant. T3's clean-up stays off.
+
+### A worktree made from T3 is like one made in the Studio
+
+- T3's settings: start from the local branch, prefix `sb`. What a person chose there stays.
+- When its base is behind the branch of the checkout, the person is asked before the agent starts. The worktree is still empty, so moving it loses nothing.
+- A folder changed in T3 is put back: an agent cannot move while it has a conversation.
+- A thread of a session that has a worktree is born in it, and is not moved there after its first turn.
+- A worktree removed on T3's page is made again by the next message. One merged by a pull request is "landed": the box says that the branch is to be pulled.
+- The worktree scripts of a project in T3 may prepare a worktree as the box does. To try.
+
+### A worktree nobody told the box of
+
+The box takes any worktree git knows of a repository, whatever its name, its folder and the program that made it: a later client gets this for nothing.
+
+- One outside the folder of the box is shown with its branch, its changes and its sessions. Its base is the one git or its program wrote down; otherwise it is the branch of the main checkout. The window of the merge names it, and `adopt` records another.
+- It is never removed by itself. The clean-up lists it and leaves it; a person removes it by itself.
+
+### How attributes stay the same
+
+The last value both sides had is kept. One side changed: the other takes it. Both changed: that of the box stays. Title and effort work so today; every other attribute uses the same code, and is compared again at every start. Each has four tests: changed in the box, in T3, in both, and while the bridge was away.
+
+T3's pins, tags, order and snooze stay in T3: they are how one person looks at a list.
+
+### The order
+
+1. Contract, then core: the reason of `parked`, a message that wakes, no parking of an agent at work.
+2. Bridge: settled both ways, the pair kept after a close, the conversation that goes on.
+3. Worktrees: T3's settings, the question about the base, the clean-up and the folder made again.
+4. Studio and phone app: the group and its words.
+5. Model, mode, context, cost and commands (stage 2 below).
 
 ## The stages
 
@@ -144,5 +207,6 @@ Terminals of the box's sessions, addons, stacks, settings, updates and the galle
 
 1. **One provider for each agent, or one "SwarmBox".** Today the agent takes the place of the model, which leaves no natural place for the real model.
    Agreed 2026-12-30: one for each agent, with its own models, if it is proved and old threads survive.
+   Found 2027-01-01: not needed for the models. T3 shows options of the category `model_config` beside the agent, so the model and the mode are there, and no old thread changes.
 2. **Default for a new agent from T3.** Agreed: follow `worktrees.when`, so that all clients behave alike.
 3. **Which client is offered first.** Agreed: the Studio until stage 3 is done, then T3 as the first choice of a new install.

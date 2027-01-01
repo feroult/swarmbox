@@ -96,7 +96,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     screen(target) { const r = sessions.get(target) || [...sessions.byId.values()].find((x) => x.address === target || tabOf(x) === target); return r && !isParked(r) ? { session: r.session.id, tab: tabOf(r) || r.address } : null; },
     sessions: () => sessions.list().filter((s) => s.listed),
     list: () => [...sessions.byId.values()].filter((r) => r.session.agent).map((r) => ({
-      session: r.session.id, tab: isChat(r) ? r.address : tabOf(r) || null, title: r.session.title, agent: r.session.agent, state: r.session.state, stuck: Boolean(r.session.stuck_since), tasks: (isChat(r) ? r.told && r.told.tasks : r.row && (r.row.status || {}).background) || 0, changed_at: r.session.changed_at, path: pathOf(r.session.folder, { home }),
+      session: r.session.id, tab: isChat(r) ? r.address : tabOf(r) || null, title: r.session.title, agent: r.session.agent, state: r.session.state, parked_for: r.session.parked_for, stuck: Boolean(r.session.stuck_since), tasks: (isChat(r) ? r.told && r.told.tasks : r.row && (r.row.status || {}).background) || 0, changed_at: r.session.changed_at, path: pathOf(r.session.folder, { home }),
     })),
     /** Once for a request, whatever falls: its name comes from that request's. */
     say: (session, text, request, about) => once({ name: 'message', session, body: { request: { ...request, id: idOf('req', `${request.id} ${session} ${about}`) }, content: { text, images: [] }, when: 'now' } }),
@@ -204,15 +204,43 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     const w = await onWorktrees(['create', folder, ...(base ? ['--base', base] : [])]);
     return { path: w.start_path || w.path, labels: ofWorktree(w), undo: () => onWorktrees(['remove', w.path]).catch(() => {}) };
   }
-  /** One of the box that stood empty, when the session is opened in it. */
+  /** One that is there, when the session is opened in it: of the box or not. */
   async function standing(folder) {
     const repo = repoOf(folder);
     if (!repo || !repo.worktree) return null;
     const w = await onWorktrees(['inspect', folder]).catch(() => null);
-    return w && w.managed && w.branch && w.base ? { path: folder, labels: ofWorktree({ ...w, path: w.worktree_path }), undo: () => {} } : null;
+    return w && w.is_worktree && w.branch && w.base ? { path: folder, labels: ofWorktree({ ...w, path: w.worktree_path }), undo: () => {} } : null;
   }
 
+  const making = new Map();
+  /** The worktree a session comes back to was cleaned, or somebody removed it: it is made again. `w`: { path, branch, base, repo }. */
+  function placeBack(folder, w) {
+    if (!w || !w.path || !w.branch || !w.repo || !`${folder}/`.startsWith(`${w.path}/`) || fs.existsSync(folder)) return null;
+    if (!making.has(w.path)) making.set(w.path, onWorktrees(['restore', w.path, '--repo', w.repo, '--branch', w.branch, ...(w.base ? ['--base', w.base] : [])]).then(() => changed('worktrees')).finally(() => making.delete(w.path)));
+    return making.get(w.path).catch((err) => { throw new Refusal('folder_gone', `its folder is gone, and its worktree is not made again: ${err.message}`, 409); });
+  }
+  const labelled = (labels = {}) => Object.fromEntries(['worktree', 'branch', 'base', 'repo'].map((k) => [k === 'worktree' ? 'path' : k, labels[`swarmbox.${k}`]]));
+  kept.placeBack = placeBack;
+  /** The same for a chat that is there: its agent starts with the next message. */
+  const chatBack = (r) => placeBack(pathOf(r.session.folder, { home }), labelled((r.told || {}).labels));
+
   const parked = () => new Refusal('parked', 'it is parked: resume it first', 409);
+  const atWork = () => new Refusal('busy', 'it is at work, or waits for an answer: it is parked once that is over', 409);
+  /** Somebody writes in a parked session: it is at work again, whoever that is. */
+  async function wake(r) {
+    await does.action(r, { action: 'resume' }, {});
+    if (!isChat(r)) throw new Refusal('busy', 'it was parked and is starting: send the message when it is idle', 409, true);
+  }
+  /** A session that was closed, at work again: a chat whose conversation the engine still keeps. */
+  async function reopened(session, request) {
+    sessions.coming.set(session, { back: true, request: request.id });
+    const ask = () => chats.post('chats/reopen', { label: 'swarmbox.session', value: session });
+    try {
+      const { id } = await ask().catch(async (err) => { if (err.code !== 'folder_gone' || !err.labels) throw err; const w = labelled(err.labels); await placeBack(w.path, w); return ask(); });
+      await sessions.then(() => sessions.touchChat(id));
+      return need(session).session;
+    } catch (err) { if (err.code === 'no_such_chat') throw notFound('session'); throw err; } finally { sessions.coming.delete(session); }
+  }
   const does = {
     async open(_, body, asked) {
       const { agent, view, mode, model, effort, message, owner = null, listed = true, profile = null } = body;
@@ -272,6 +300,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     async message(r, { content, when, request }, asked) {
       const tab = tabOf(r);
       if (!tab) {
+        await chatBack(r);
         await chats.post(`chats/${r.address}/prompt`, { text: content.text, images: content.images, id: uuidOf(asked.about), when });
         return { message: asked.about };
       }
@@ -330,10 +359,11 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     async action(r, { action, message_id: message, task_id: task, request }, asked) {
       const tab = tabOf(r);
       const away = async (yes) => { await chats.post(`chats/${r.address}/labels`, { labels: { 'swarmbox.parked': yes ? '1' : '' } }); await sessions.then(() => sessions.touchChat(r.address)); };
-      if (isParked(r) && isChat(r) && action === 'resume') { await away(false); return {}; }
+      if (isParked(r) && isChat(r) && action === 'resume') { await chatBack(r); await away(false); return {}; }
       if (isParked(r) && !(isChat(r) && action === 'close')) {
         if (action === 'close') await sessions.then(() => sessions.close(r));
         else if (action === 'resume') await kept.bring(r);
+        else if (action === 'park') await sessions.then(() => { r.due = false; sessions.tell(r, parkedView(r.session, 'settled'), []); });
         else if (action === 'to_chat' || action === 'to_terminal' || action === 'unqueue' || action === 'stop_task') throw parked();
         return {};
       }
@@ -341,11 +371,12 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
         case 'resume': return {};
         case 'park':
           if (isChat(r)) { // nothing of it runs while it is idle: it only leaves the list of those at work
-            if (r.session.state === 'working' || r.session.state === 'waiting' || r.session.state === 'starting') throw new Refusal('busy', 'it is at work, or waits for an answer: it is parked once that is over', 409);
+            if (r.session.state === 'working' || r.session.state === 'waiting' || r.session.state === 'starting') throw atWork();
             if (tab) await chats.post(`chats/${r.address}/chat`);
             await away(true);
             return {};
           }
+          if (r.session.agent && (r.session.state === 'working' || r.session.state === 'waiting')) throw atWork();
           await sessions.then(() => { r.leaving = tab; sessions.park(r); }); // said first: a terminal that is gone would be a session that is closed
           await tabs.run(['close', tab]).catch((err) => { if (err.code !== 'no_such_tab') { r.leaving = null; throw err; } });
           return {};
@@ -391,11 +422,13 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     const r = name === 'open' ? null : sessions.get(session);
     if (name !== 'open' && !r) {
       if (asked.again && body.action === 'close' && asked.was) return { session: asked.was, message: null };
+      if (body.action === 'resume') return { session: await reopened(session, request), message: null };
       throw notFound('session');
     }
     if (r) r.doing = request.id;
     try {
-      if (r && isParked(r) && (name === 'message' || name === 'answer')) throw parked();
+      if (r && isParked(r) && name === 'answer') throw parked();
+      if (r && isParked(r) && name === 'message') await wake(r);
       const o = await does[name](r, body, asked);
       crash('done');
       if (r && !isParked(r)) await sessions.settle(r);
@@ -408,7 +441,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     const { name, body } = what;
     const { request } = body;
     return requested.do(request, [name, what.session, { ...body, request: null }], (was) => {
-      const r = name === 'open' ? null : sessions.get(what.session) || (was && was.was ? null : need(what.session));
+      const r = name === 'open' ? null : sessions.get(what.session) || ((was && was.was) || body.action === 'resume' ? null : need(what.session));
       // a message typed in a terminal leaves no trace that can be asked for: whether it arrived before the fall is not known
       if (was && name === 'message' && r && tabOf(r)) throw new Refusal('outcome_unknown', 'the box fell while it typed this message: look at the session before sending it again');
       if (was) return null;

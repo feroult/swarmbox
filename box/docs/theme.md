@@ -28,7 +28,7 @@ palette below.
 The Starship prompt follows the Web Studio's default theme, Catppuccin Mocha, rather than the purple glow: grays, and one accent.
 
 ```
-main  /box/container/core*  4s  1
+main  /box/container/core  +2 ~3 ?1 ↑1  4s  1
 ❯
 ```
 
@@ -36,7 +36,7 @@ main  /box/container/core*  4s  1
 |---|---|
 | Where you are: the branch in a git repository, the path elsewhere | subtext0 `#a6adc8` |
 | The path below the root of the repository (nothing at the root) | overlay1 `#7f849c` |
-| The git status (a `*` for each kind of change, `↑↓` ahead and behind) | overlay1 `#7f849c` |
+| The git status, how many files of each kind: `+` staged, `~` modified, `-` deleted, `»` renamed, `?` new, `=` in conflict (maroon); `↑↓` the commits ahead and behind | overlay1 `#7f849c` |
 | How long a command took, from 2s | overlay1 `#7f849c` |
 | The `❯` | mauve `#cba6f7` |
 | The exit code of a failed command, and the `❯` after it | maroon `#eba0ac` |

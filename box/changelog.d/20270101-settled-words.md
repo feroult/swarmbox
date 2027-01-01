@@ -1,0 +1,3 @@
+- Changed: the Web Studio and the phone app say "Settled" for what was parked, the word of T3 Code for the same thing, and list apart what a restart of the box interrupted.
+- Added: the phone app can settle a chat at rest, as it could an agent in a terminal, and a message written in a settled one goes on with it.
+- Fixed: closing or settling the last open session in the Web Studio shows the empty page with what can be resumed. It stayed under the loading animation.

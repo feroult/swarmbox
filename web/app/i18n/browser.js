@@ -4,7 +4,7 @@ export default {
   'en-US': {
     page_title: 'Browser · SwarmBox',
     heading: 'Browser',
-    back: '← Web Studio',
+    back: 'Web Studio',
     tabs: 'Browser tabs',
     new_tab: 'New tab',
     close_tab: 'Close tab',
@@ -55,7 +55,7 @@ export default {
   'pt-BR': {
     page_title: 'Browser · SwarmBox',
     heading: 'Browser',
-    back: '← Web Studio',
+    back: 'Web Studio',
     tabs: 'Abas do browser',
     new_tab: 'Nova aba',
     close_tab: 'Fechar aba',

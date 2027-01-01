@@ -463,7 +463,6 @@ PATH_RULES = (
     ("docs/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
     ("changelog.d/", "tests", ("test_changelog_fragments.py", "test_guard_docs.py", "test_guard_names.py")),
     ("README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
-    ("site/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
     ("mobile/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
     ("contracts/README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
     ("contracts/bots-v1/README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
@@ -631,7 +630,7 @@ def git_changed_files(repo_root, since=None):
     """Return (paths, error_message). On success error_message is None.
 
     git names the files from the repository root, where the box is box/: a path under the folder the tests run in (box/) loses
-    that prefix, so the rules below are the box's own paths; the root's files (README.md, .github/, site/) keep theirs."""
+    that prefix, so the rules below are the box's own paths; the root's files (README.md, .github/, mobile/) keep theirs."""
     paths, err = _git_changed_files_raw(repo_root, since)
     if paths is None:
         return paths, err

@@ -4,8 +4,8 @@
 #
 # Quiet: two lines in the grays of Catppuccin Mocha, the default theme of the Web Studio, with one accent, the mauve ❯.
 # The first line says where you are: in a git repository the branch, then the path below its root (nothing at the root:
-# a worktree's folder is named after its branch); elsewhere the path. After it, only when there is something to say: a *
-# for changes, how long a command of 2s or more took, and the exit code of a failed command, in soft maroon like the ❯
+# a worktree's folder is named after its branch); elsewhere the path. After it, only when there is something to say: how
+# many files changed and in what way, how long a command of 2s or more took, and the exit code of a failed command, in soft maroon like the ❯
 # after it. The second line is where you type, so a command always starts in the same column. No Nerd Font glyphs.
 #
 # Every color lives in [palettes.swarmbox] (Catppuccin Mocha values; see docs/theme.md).
@@ -50,17 +50,17 @@ format = '[$path](fg:color_text)[$read_only]($read_only_style)'
 symbol = ''
 format = '[$branch](fg:color_text)'
 
-[git_status]   # one * for each kind of change
-format = '[(${conflicted}${staged}${modified}${renamed}${deleted}${untracked})( $ahead_behind)](fg:color_dim)'
-conflicted = '*'
-staged = '*'
-modified = '*'
-renamed = '*'
-deleted = '*'
-untracked = '*'
-ahead = '↑${count}'
-behind = '↓${count}'
-diverged = '↑${ahead_count}↓${behind_count}'
+[git_status]   # how many files of each kind: +2 staged, ~3 modified, -1 deleted, »1 renamed, ?4 new, =1 in conflict; then ↑↓ the commits
+format = '( [$conflicted](fg:color_err)[$staged$modified$deleted$renamed$untracked$ahead_behind](fg:color_dim))'
+conflicted = ' =${count}'
+staged = ' +${count}'
+modified = ' ~${count}'
+deleted = ' -${count}'
+renamed = ' »${count}'
+untracked = ' ?${count}'
+ahead = ' ↑${count}'
+behind = ' ↓${count}'
+diverged = ' ↑${ahead_count}↓${behind_count}'
 
 [cmd_duration]
 min_time = 2000

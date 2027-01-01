@@ -128,3 +128,11 @@ test('what is in a script changes its address, and only its own', (t) => {
   assert.deepEqual([was[0] === is[0], was[1] === is[1]], [true, false]);
   assert.throws(() => named('<script src="/none.js"></script>', dir), /not there/);
 });
+
+test('a page has one module script: Safari up to iOS 26 runs a second one before what both import is ready', () => {
+  const web = path.join(import.meta.dirname, '../../../web');
+  const pages = fs.readdirSync(web).filter((n) => n.endsWith('.html'));
+  assert.ok(pages.includes('index.html'));
+  const many = pages.filter((n) => [...fs.readFileSync(path.join(web, n), 'utf8').matchAll(/<script\b[^>]*\btype="?module\b/g)].length > 1);
+  assert.deepEqual(many, []);
+});

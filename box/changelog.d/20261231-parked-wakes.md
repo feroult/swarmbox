@@ -1,0 +1,8 @@
+- Added: the API of the box says why a session is parked (`parked_for`): `settled` by somebody, or `interrupted` by a restart of the box.
+- Changed: a message to a parked chat wakes it, from any client, instead of being refused. A parked terminal starts its agent, and takes the message once it is idle.
+- Changed: an agent at work in a terminal is no longer parked, which ended it in the middle of its work: stop it first, or wait until it is done.
+- Added: a closed chat can be opened again through the API (`resume`), the same session with its conversation, while the box keeps it.
+- Changed: settled in T3 Code is parked in the box, both ways. A session parked in the box was archived in T3 before.
+- Changed: a session closed in the box is archived in T3 Code, also when it was closed while T3 was away.
+- Changed: T3 Code no longer settles threads by its own clock, and starts new worktrees from the local branch with the prefix `sb`, unless you choose otherwise in its settings.
+- Fixed: a message in the T3 Code thread of a closed session goes on with the same conversation. It began another agent with no memory and did not say so.

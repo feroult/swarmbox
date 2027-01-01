@@ -2,6 +2,7 @@
 // core ends the sign-in. Settings > MCP of the Studio hears of it on the channel; this page closes itself when it was opened as a popup.
 import { actGroup } from './app/box-api.js';
 import { applyI18n, t } from './app/i18n.js';
+import { followTheme } from './app/page-theme.js';
 
 const ENDS_MS = 1200;
 
@@ -18,7 +19,7 @@ async function finish(main) {
   let name = '';
   let failed = '';
   try { name = (await actGroup('mcp', 'login_finish', '', answer)).result?.name || ''; } catch (err) { failed = err.message; }
-  main.dataset.ok = failed ? '0' : '1';
+  main.classList.add(failed ? 'is-bad' : 'is-ok');
   main.querySelector('h1').textContent = t(failed ? 'settings.mcp_back_failed' : 'settings.mcp_back_done');
   main.querySelector('p').textContent = failed || t('settings.mcp_back_text', { name });
   try {
@@ -30,6 +31,7 @@ async function finish(main) {
 }
 
 if (typeof document !== 'undefined') {
+  followTheme();
   applyI18n(document);
   finish(document.getElementById('mcp-result'));
 }

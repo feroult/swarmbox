@@ -40,6 +40,7 @@ browsers and applies its own checks.
 - `<state>/chat/cN/meta.json`: agent, folder, mode, model, labels. `start.json`: what the holder starts.
 - `<state>/chat/closed/cN/`: a closed chat, for `chat.keep_days` days (30). With 0 it is deleted when it is closed, unless the agent's own history of
   it is gone: the last copy of a conversation is never deleted at once. The agent's own history is never touched.
+  `reopen` (by a label) puts it back as it was, under its old address; nothing of it runs until somebody writes.
 - An address (`c1`, `c2`...) is never used twice.
 
 ## The rules that keep it correct
@@ -100,7 +101,7 @@ A chat is a tab with the address `cN`. Nothing that uses tabs learned what a cha
 What differs, on purpose:
 
 - **Parked, it only leaves the list.** The engine keeps a chat until it is closed, through a restart and a reset of the box, and nothing of it runs while it is idle. Parking puts the
-  label `swarmbox.parked` on it: it is under Parked until somebody resumes it. One that works or waits for an answer is not parked.
+  label `swarmbox.parked` on it: it is under Settled until somebody writes in it or resumes it. One that works or waits for an answer is not parked.
 - **A chat in a terminal is its tab.** The chat leaves the list, its tab carries `swarmbox.chat=cN`, and the
   chat's address leads to the tab.
 - **An engine that does not answer hides the chats, never the terminals.**

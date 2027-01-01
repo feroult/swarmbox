@@ -7,8 +7,9 @@ the terminals of herdr-core are in memory, the list of the core (`$XDG_STATE_HOM
 
 1. **An agent at work when the box stops goes on when it starts**, in its folder, with its name and its worktree, under the same id. The setting
    `sessions.at_start` ("Restore sessions on restart") says whether it starts by itself (`autostart`) or waits parked (`parked`).
-2. **Parking** ends the terminal and keeps the session: its card waits under the tabs until somebody resumes it or dismisses it. Parked by hand, it
-   stays parked over any number of restarts.
+2. **Parking** is for work that is done for now. It ends the terminal and keeps the session: its card waits under the tabs until somebody writes in it, resumes it or
+   dismisses it. Parked by hand, it stays parked over any number of restarts.
+   The API says `parked`, and why (`parked_for`); a person reads **Settled** (`settled`) or **Interrupted** (`interrupted`) in the Studio and in the app.
 3. **Naming without forms:** a tab shows its folder's name, can be renamed inline at any time, and the Sysop's namer gives an unnamed one a short title.
 
 ## 2. The states and who may change them
@@ -18,14 +19,14 @@ A session has `kept` (true unless its opener said `keep: false`) and, among its 
 | What happens | What becomes of the session |
 | :--- | :--- |
 | `close` | closed; its worktree goes too when it is empty |
-| `park` | parked; its worktree stays, and is held |
+| `park` | parked, `settled`; its worktree stays, and is held. An agent at work, or that waits for an answer, refuses (`busy`) |
+| a message to a parked one | a chat is at work again and takes it; an agent in a terminal starts, and the message is refused (`busy`, retryable) until it listens |
 | its person ends the terminal (exit) | closed |
-| the box stops | an agent: at work again or parked, as `sessions.at_start` says; a shell: its terminal comes back empty, in its folder; one with `keep: false`: over |
-| `resume` | at work again, in another terminal |
+| the box stops | an agent: at work again or parked (`interrupted`), as `sessions.at_start` says; a shell: its terminal comes back empty, in its folder; one with `keep: false`: over |
+| `resume` | at work again, in another terminal; a closed chat is open again, the same session with its conversation, while `chat.keep_days` keeps it |
 | the folder is gone | stays parked, and `resume` says `folder_gone`; when the folder was a worktree the session is over at the next start |
 
-A chat is kept by its engine, so `keep: false` is refused for it (`unsupported`). Parked, it has the label `swarmbox.parked` and is out of the list of tabs; while it works or waits for an
-answer it is not parked (`busy`). A message, an answer or a change of view of a
+A chat is kept by its engine, so `keep: false` is refused for it (`unsupported`). Parked, it has the label `swarmbox.parked` and is out of the list of tabs; an answer or a change of view of a
 parked session is refused with `parked`.
 
 - **The core says "parked" first and ends the terminal after.** A fall between the two leaves a session at work, which can be parked again; never a lost one.

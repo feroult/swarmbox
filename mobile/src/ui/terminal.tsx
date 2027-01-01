@@ -48,7 +48,7 @@ export function Terminal({ s }: { s: BoxSession }) {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={top}>
       <Stack.Screen options={{ title: s.title || agentName(hello, s.agent), headerRight: () => <IconButton name="more" label={t('more')} onPress={() => sessionMenu(box, s, router, null)} /> }} />
       <Line />
-      {s.state === 'parked' ? <View style={{ flex: 1, justifyContent: 'center', padding: space.xl, gap: space.l }}><Empty icon="terminal" title={t('st_parked')} about={t('parked_about')} /><Button title={t('resume')} onPress={() => attempt(() => box.does(s.id, 'resume'))} /></View>
+      {s.state === 'parked' ? <View style={{ flex: 1, justifyContent: 'center', padding: space.xl, gap: space.l }}><Empty icon="terminal" title={stateWords(s)} about={t(s.parked_for === 'interrupted' ? 'interrupted_about' : 'settled_about')} /><Button title={t('resume')} onPress={() => attempt(() => box.does(s.id, 'resume'))} /></View>
         : text === null ? (error ? <Empty icon="alert" title={saying(error)} /> : <Waiting />) : (
           <ScrollView ref={view} style={{ flex: 1, backgroundColor: c.code }} contentContainerStyle={{ padding: space.m }} keyboardDismissMode="interactive" scrollEventThrottle={100} onContentSizeChange={() => { if (end.current) view.current?.scrollToEnd({ animated: false }); }}
             onScroll={({ nativeEvent: e }) => { end.current = e.contentOffset.y + e.layoutMeasurement.height > e.contentSize.height - 60; }}>

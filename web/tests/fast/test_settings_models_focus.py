@@ -175,12 +175,12 @@ const read = (runsOn, recognizer) => {
 };
 console.log(JSON.stringify({ parakeet: read('cpu', 'parakeet'), gpu: read('gpu', 'whisper'), cpu: read('cpu', 'whisper'), old: read('cpu', '') }));
 """)
-        self.assertEqual(got["parakeet"]["box"], ["answers: Parakeet (fast)", "s-badge ok"], "never 'on the CPU (slower)' for Parakeet")
-        self.assertEqual(got["gpu"]["box"], ["answers: Whisper on the GPU (fast)", "s-badge ok"])
-        self.assertEqual(got["cpu"]["box"], ["answers: Whisper on the CPU (slower)", "s-badge warn"])
+        self.assertEqual(got["parakeet"]["box"], ["Ready: Parakeet (fast)", "s-badge ok"], "never 'on the CPU (slower)' for Parakeet")
+        self.assertEqual(got["gpu"]["box"], ["Ready: Whisper on the GPU (fast)", "s-badge ok"])
+        self.assertEqual(got["cpu"]["box"], ["Ready: Whisper on the CPU (slower)", "s-badge warn"])
         self.assertEqual(got["old"]["box"], got["cpu"]["box"], "an older box that does not name its recognizer: Whisper")
-        self.assertEqual(got["parakeet"]["auto"][0], "Active now: On the box (Parakeet)", "Automatic takes the box first")
-        self.assertEqual(got["gpu"]["auto"][0], "Active now: On the box (Whisper, GPU)")
+        self.assertEqual(got["parakeet"]["auto"][0], "Now: the box (Parakeet)", "Automatic takes the box first")
+        self.assertEqual(got["gpu"]["auto"][0], "Now: the box (Whisper, GPU)")
 
     def test_parakeet_is_the_recognizer_until_whisper_is_chosen_which_is_then_kept_as_auto(self):
         got = sj.run_node(self, r"""
@@ -188,13 +188,11 @@ state.settingsOpen = true; state.settingsSection = 'voice';
 const field = (value) => ({ value, default: 'parakeet-v3', custom: value !== 'parakeet-v3', box: value !== 'parakeet-v3' });
 state.boxConfig = { addons: [{ name: 'voice', installed: true, update: 'image' }],
   settings: { 'voice.stt.model': field('parakeet-v3') }, bot: NOBODY };
-const seen = () => ({ chosen: document.getElementById('s-seg-voice-recognizer-choice').children.find((o) => o.selected).textContent,
+const seen = () => ({ chosen: document.getElementById('s-seg-voice-recognizer-choice').children.find((o) => o.getAttribute('aria-pressed') === 'true').textContent,
   whisperModel: Boolean(document.getElementById('host-voice-voice-stt-model')) });
 settings.renderSettingsBody();
 const before = seen();
-const choice = document.getElementById('s-seg-voice-recognizer-choice');
-choice.value = choice.children.find((o) => o.textContent === 'Whisper').value;
-await choice.fire('change');
+await document.getElementById('s-seg-voice-recognizer-choice').children.find((o) => o.textContent === 'Whisper').click();
 await tick(5);
 const posted = asked();
 state.pendingBoxSettings.clear();

@@ -19,6 +19,7 @@ import {
 } from './themes.js';
 import { openPopover, scrollWithin } from './ui-chrome.js';
 import { LANGUAGE_NAMES, browserUiLocale, saveAgentLanguage, saveUiLanguage } from './language.js';
+import { makeWindow, winButton, winCard, winRow } from './window.js';
 import { t, has, locale, errorText } from './i18n.js';
 import { copyText, el } from './dom.js';
 import { SHORTCUTS, SHORTCUT_GROUPS, formatShortcut } from './shortcuts.js';
@@ -36,6 +37,7 @@ import { loadMcp, mcpBusy, renderMcpSection } from './settings-mcp.js';
 import { browserBusy, loadBrowser, renderBrowserSection } from './settings-browser.js';
 import { loadDevices, renderDevicesSection } from './settings-devices.js';
 import { loadT3, renderT3Section } from './settings-t3.js';
+import { makeArming, makeEmpty, makeEmptyCard, makeOutcome, makeRowWords, makeUnread } from './settings-parts.js';
 import { startTour } from './tour.js';
 import { pixelIconHtml } from './icons.js';
 import { findSettings } from './settings-find.js';
@@ -67,7 +69,7 @@ export const SECTION_META = {
   mcp: { title: t('settings.section_mcp_title'), sub: t('settings.section_mcp_sub') },
   browser: { title: t('settings.section_browser_title'), sub: t('settings.section_browser_sub') },
   models: { title: t('settings.section_models_title'), sub: t('settings.section_models_sub') },
-  sysop: { title: t('chrome.landmark_sysop'), sub: t('settings.section_sysop_sub') },
+  sysop: { get title() { return t('chrome.landmark_sysop'); }, sub: t('settings.section_sysop_sub') },
   voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
   t3: { title: 'T3 Code', sub: t('settings.section_t3_sub') },
   stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
@@ -151,30 +153,53 @@ function agentOfAddon(name) {
   return state.agentReg.byId.get(resolveAgentName(name)) || state.agentReg.list.find((x) => x.addon === name) || null;
 }
 
-// makeChoice(labelId, options, current, choose): one of a few values, as the value itself and its list; named by its row's title (labelId).
-// options: [{ id, label }]. choose(id) saves; until it answers the new value shows as pending, and a refused one goes back.
-export function makeChoice(labelId, options, current, choose) {
-  const sel = el('select', {
-    id: `${labelId}-choice`,
-    class: 's-select',
-    'aria-labelledby': labelId,
-    onChange: async () => {
-      const next = options.find((o) => String(o.id) === sel.value);
-      if (!next) return;
-      sel.classList.add('is-pending');   // it may wait for the box (box-call.js)
-      try {
-        await choose(next.id);
-      } finally {
-        sel.classList.remove('is-pending');
-        sel.value = String(current);   // a saved one was drawn again, in a new list
-      }
-    },
-  }, options.map((o) => {
+// Few and short values are all in sight, side by side; more, or longer ones, are a list.
+const SEG_MAX = 3;
+const SEG_CHARS = 30;
+const inSight = (options) => options.length > 1 && options.length <= SEG_MAX && options.reduce((n, o) => n + String(o.label).length, 0) <= SEG_CHARS;
+
+// valueChoice({ id, name, options, current, choose }): one of a few values, as segments or as a list (inSight). name: the attributes that
+// name it. choose(id) saves; until it answers the new value shows as pending, and a refused one goes back.
+function valueChoice({ id, name, options, current, choose }) {
+  const segs = inSight(options);
+  let node;
+  const show = (value) => {
+    if (!segs) { node.value = String(value); return; }
+    for (const b of node.children) b.setAttribute('aria-pressed', b.getAttribute('data-value') === String(value) ? 'true' : 'false');
+  };
+  const pick = async (value) => {
+    const next = options.find((o) => String(o.id) === value);
+    if (!next) return;
+    node.classList.add('is-pending');   // it may wait for the box (box-call.js)
+    try {
+      await choose(next.id);
+    } finally {
+      node.classList.remove('is-pending');
+      show(current);   // a saved one was drawn again, in a new control
+    }
+  };
+  if (segs) {
+    node = el('div', { id, class: 's-seg', role: 'group', ...name }, options.map((o) => el('button', {
+      type: 'button', id: `${id}-${o.id}`, 'data-value': String(o.id), 'aria-pressed': String(o.id) === String(current) ? 'true' : 'false', text: o.label,
+      onClick: (e) => {
+        if (e.currentTarget.getAttribute('aria-pressed') === 'true') return;
+        show(o.id);
+        return pick(String(o.id));
+      },
+    })));
+    return node;
+  }
+  node = el('select', { id, class: 's-select', ...name, onChange: () => pick(node.value) }, options.map((o) => {
     const opt = el('option', { value: String(o.id), text: o.label });
     if (String(o.id) === String(current)) opt.selected = true;
     return opt;
   }));
-  return sel;
+  return node;
+}
+
+// makeChoice(labelId, options, current, choose): the choice of a row, named by the row's title (labelId). options: [{ id, label }].
+export function makeChoice(labelId, options, current, choose) {
+  return valueChoice({ id: `${labelId}-choice`, name: { 'aria-labelledby': labelId }, options, current, choose });
 }
 
 export function flashSettingsFeedback(text, tone = 'ok') {
@@ -276,12 +301,23 @@ function syncNavFades(list) {
   list.toggleAttribute('data-more-right', max > 1 && list.scrollLeft < max - 1);
 }
 
+// What the nav says beside a section's name: how many agents the box has
+function navCount(sec) {
+  if (sec !== 'agents' || !state.boxConfig || !Array.isArray(state.boxConfig.addons)) return '';
+  const n = state.boxConfig.addons.filter((a) => a.agent && a.installed).length;
+  return n ? String(n) : '';
+}
+
 export function syncNavIndicators() {
   if (!dom.settingsNavEl) return;
   dom.settingsNavEl.querySelectorAll('.snav-item[data-section]').forEach((btn) => {
     const sec = btn.dataset.section;
     const busy = sectionBusy(sec);
     const edited = !busy && sectionEdited(sec);
+    const said = navCount(sec);
+    let count = btn.querySelector('.snav-count');
+    if (said && !count) { count = el('span', { class: 'snav-count' }); btn.appendChild(count); }
+    if (count) { if (said) count.textContent = said; else count.remove(); }
     let dot = btn.querySelector('.snav-dot');
     if (busy || edited) {
       if (!dot) {
@@ -327,39 +363,28 @@ export async function openAboutPopover() {
   const version = cfg.version || 'dev';
   const c = splitCommit(cfg.commit);
   const isRelease = /^\d+\.\d+\.\d+/.test(version);
-  const frag = document.createDocumentFragment();
-  const head = el('div', { class: 'spop-head' }, [
-    el('span', { class: 'about-title' }, [el('span', { class: 'brand-mark', 'aria-hidden': 'true' }), el('span', { text: 'SWARMBOX' })]),
-  ]);
-  const sub = el('div', { class: 'spop-sub', text: t('settings.about_tagline') });
-  const commitNode = c
-    ? el('span', {}, [
-      c.dirty
-        ? el('span', { text: c.sha.slice(0, 12), title: c.sha })
-        : el('a', { href: `${REPO_URL}/commit/${c.sha}`, target: '_blank', rel: 'noopener', text: c.sha.slice(0, 12), title: c.sha }),
-      c.dirty ? el('span', { class: 'about-dirty', text: t('settings.about_dirty'), title: t('settings.about_dirty_title') }) : null,
-    ])
-    : el('span', { class: 'about-k', text: t('settings.unknown') });
-  const grid = el('div', { class: 'about-grid' }, [
-    el('span', { class: 'about-k', text: t('settings.version') }),
-    el('span', { class: 'about-v' }, [isRelease
-      ? el('a', { href: `${REPO_URL}/releases/tag/v${version}`, target: '_blank', rel: 'noopener', text: `v${version}` })
-      : el('span', { text: version })]),
-    el('span', { class: 'about-k', text: t('settings.about_commit') }),
-    el('span', { class: 'about-v' }, [commitNode]),
-  ]);
+  const link = (href, text, title = null) => el('a', { href, target: '_blank', rel: 'noopener', text, title });
+  const mark = el('span', { class: 'brand-mark' });
   const line = aboutVersionLine(cfg);
-  const copyBtn = el('button', { type: 'button', class: 'spop-link-btn', text: t('settings.about_copy_version') });
+  const copyBtn = winButton(t('settings.about_copy_version'), { kind: 'primary' });
   copyBtn.addEventListener('click', () => copyTextWithFeedback(line, copyBtn, t('settings.about_copy_version')));
-  const links = el('div', { class: 'spop-links' }, [
-    el('span', { class: 'spop-links-group' }, [
-      el('a', { class: 'spop-link-btn', href: REPO_URL, target: '_blank', rel: 'noopener', text: 'GitHub' }),
-      el('a', { class: 'spop-link-btn', href: `${REPO_URL}/releases`, target: '_blank', rel: 'noopener', text: t('settings.about_releases') }),
-    ]),
-    copyBtn,
-  ]);
-  frag.append(head, sub, grid, links);
-  openPopover(frag);
+  openPopover(makeWindow({
+    icon: mark,
+    title: 'SwarmBox',
+    sub: t('settings.about_tagline'),
+    body: [winCard(
+      winRow({ title: t('settings.version'), control: el('span', { class: 'win-value' }, isRelease ? link(`${REPO_URL}/releases/tag/v${version}`, `v${version}`) : version) }),
+      winRow({
+        title: t('settings.about_commit'),
+        control: el('span', { class: 'win-value' }, !c ? t('settings.unknown') : [
+          c.dirty ? el('span', { text: c.sha.slice(0, 12), title: c.sha }) : link(`${REPO_URL}/commit/${c.sha}`, c.sha.slice(0, 12), c.sha),
+          c.dirty ? el('span', { class: 's-badge warn', text: t('settings.about_dirty'), title: t('settings.about_dirty_title') }) : null,
+        ]),
+      }),
+    )],
+    hint: [link(REPO_URL, 'GitHub'), link(`${REPO_URL}/releases`, t('settings.about_releases'))],
+    actions: copyBtn,
+  }), null, { label: 'SwarmBox' });
 }
 
 export async function loadBoxConfig(force = false) {
@@ -379,10 +404,16 @@ export async function loadBoxConfig(force = false) {
   }
 }
 
-// Where a group's settings count, beside its label: 'browser' (kept in this browser) or 'host' (set on the host). A setting of the box
+// Where a group's settings count, under its name: 'browser' (kept in this browser) or 'host' (set on the host). A setting of the box
 // applies at once, for every page: nothing to say.
+const SCOPE_ICONS = {
+  browser: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/>',
+  host: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+};
 export function makeScopeBadge(kind) {
-  return el('span', { class: 's-scope', text: t(`settings.scope_${kind}`) });
+  const sign = el('span', { class: 's-scope-ico', 'aria-hidden': 'true' });
+  sign.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${SCOPE_ICONS[kind]}</svg>`;
+  return el('span', { class: 's-scope' }, [sign, el('span', { text: t(`settings.scope_${kind}`) })]);
 }
 
 const advOpenState = new Map();
@@ -407,17 +438,68 @@ export function makeAdvanced(label, contentNode, { open = false, badge = null } 
   ]);
 }
 
-function hasCustomOrEdited(group, keys) {
-  return keys.some((k) => state.pendingBoxSettings.has(k) || currentHostField(group, k).custom);
+// makeChoiceList({ id, label, choices, current, choose }): one of a few ways, each with its words, its state and its own button: radios, moved
+// through by the arrows. choices: [{ id, title, desc, usable, meta, action, extra }]. choose(id) saves and draws again.
+export function makeChoiceList({ id, label, choices, current, choose }) {
+  const pick = (c) => {
+    choose(c.id);
+    const card = document.getElementById(`${id}-${c.id}`);
+    if (card) card.focus({ preventScroll: true });
+  };
+  const onButton = (e) => Boolean(e.target && typeof e.target.closest === 'function' && e.target.closest('button'));
+  const cards = choices.map((c) => {
+    const on = c.id === current;
+    const usable = c.usable !== false;
+    return el('div', {
+      id: `${id}-${c.id}`,
+      class: `s-choice-card${on ? ' active' : ''}${usable ? '' : ' is-disabled'}`,
+      role: 'radio',
+      'aria-checked': on ? 'true' : 'false',
+      'aria-disabled': usable ? null : 'true',
+      tabindex: on ? '0' : '-1',
+      onClick: (e) => { if (usable && !onButton(e)) choose(c.id); },
+      onKeydown: (e) => {
+        if ((e.key !== ' ' && e.key !== 'Enter') || onButton(e)) return;
+        e.preventDefault();
+        if (usable) pick(c);
+      },
+    }, [
+      el('span', { class: 's-choice-radio', 'aria-hidden': 'true' }),
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title' }, [el('span', { class: 's-row-name', text: c.title }), c.meta || null]),
+        c.desc ? el('div', { class: 's-row-desc', text: c.desc }) : null,
+        c.extra || null,
+      ]),
+      c.action || null,
+    ]);
+  });
+  return el('div', {
+    id,
+    class: 's-choice-list',
+    role: 'radiogroup',
+    'aria-label': label,
+    onKeydown: (e) => {
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+      const usable = choices.filter((c) => c.usable !== false);
+      if (!usable.length) return;
+      e.preventDefault();
+      const at = usable.indexOf(choices[cards.indexOf(document.activeElement)]);
+      pick(usable[(Math.max(at, 0) + step + usable.length) % usable.length]);
+    },
+  }, cards);
 }
 
-export function makeGroup(label, rightNode, contentNode) {
+// makeGroup(label, rightNode, content, { desc }): one group of a page: its name and what it is for on one side, its cards on the other.
+// rightNode: what goes under the name (a scope, a state, a button). content: a node or several.
+export function makeGroup(label, rightNode, contentNode, { desc = '' } = {}) {
   return el('section', { class: 's-group' }, [
     el('div', { class: 's-group-head' }, [
-      el('span', { class: 's-group-label', text: label }),
+      el('h3', { class: 's-group-label', text: label }),
+      desc ? el('p', { class: 's-group-desc', text: desc }) : null,
       rightNode || null,
     ]),
-    contentNode,
+    el('div', { class: 's-group-body' }, contentNode),
   ]);
 }
 
@@ -438,55 +520,26 @@ export function makeSkeleton(label, groups = [2, 3]) {
     }
     frag.appendChild(el('section', { class: 's-group', 'aria-hidden': 'true' }, [
       el('div', { class: 's-group-head' }, [el('span', { class: 'sk-line sk-label' })]),
-      card,
+      el('div', { class: 's-group-body' }, card),
     ]));
   });
   return frag;
 }
 
-// What a setting does is one press away: the sign beside its title (or the title itself) opens the words under it, and they stay open over
-// a redraw. makeWhy(key, title, words) -> { sign, body, toggle }, or null when there are no words.
-const openWhys = new Set();
-function makeWhy(key, title, words) {
-  const list = words.filter(Boolean);
-  if (!list.length) return null;
-  const id = `${state.settingsSection}:${key}`;
-  const bodyId = `s-why-${id}`.replace(/[^\w-]/g, '-');
-  const open = openWhys.has(id);
-  const body = el('div', { class: 's-why-body', id: bodyId, hidden: open ? null : '' }, list);
-  const toggle = () => {
-    const on = !openWhys.has(id);
-    if (on) openWhys.add(id); else openWhys.delete(id);
-    if (on) body.removeAttribute('hidden'); else body.setAttribute('hidden', '');
-    sign.setAttribute('aria-expanded', on ? 'true' : 'false');
-  };
-  const sign = el('button', {
-    type: 'button', class: 's-why', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': bodyId, 'aria-label': t('settings.why', { title }), title: t('settings.why', { title }),
-    onClick: (e) => { e.stopPropagation(); toggle(); },
-  });
-  return { sign, body, toggle };
-}
-
-// The words of a row: its title, what it says of its state (badge), and what it does behind the sign.
-function makeRowInfo(why, title, rest = []) {
-  return el('div', {
-    class: `s-row-info${why ? ' has-why' : ''}`,
-    onClick: why ? (e) => { if (!(e.target && e.target.closest && e.target.closest('button, a, .s-why-body'))) why.toggle(); } : null,
-  }, [title, ...rest, why ? why.body : null]);
-}
-
-// One setting on one line: its title and its control. said: desc is what the setting says now, not what it does, so it always shows.
-// more: what comes with its words (the way back to the host's value, a preview).
-export function makeSettingRow({ title, titleId = null, keyBadge, desc, badge, control, stacked = false, said = false, more = null }) {
-  const key = keyBadge ? el('span', { class: 's-row-key', text: keyBadge }) : null;
-  const words = desc ? el('div', { class: 's-row-desc', text: desc }) : null;
-  const why = makeWhy(titleId || keyBadge || title, title, said ? [key, more] : [words, key, more]);
-  const head = el('div', { class: 's-row-title' }, [
-    el('span', { id: titleId, class: 's-row-name', text: title }),
-    badge ? el('span', { class: `s-badge ${badge.tone || ''}`.trim(), text: badge.text }) : null,
-    why ? why.sign : null,
+// One setting: its title, what it does under it, and its control. keyBadge: the key in the config, in the title's tooltip.
+// more: what comes under the words (the way back to the host's value, a preview).
+export function makeSettingRow({ title, titleId = null, keyBadge, desc, badge, control, stacked = false, more = null }) {
+  return el('div', { class: `s-row${stacked ? ' s-row-col' : ''}` }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title' }, [
+        el('span', { id: titleId, class: 's-row-name', text: title, title: keyBadge || null }),
+        badge ? el('span', { class: `s-badge ${badge.tone || ''}`.trim(), text: badge.text }) : null,
+      ]),
+      desc ? el('div', { class: 's-row-desc', text: desc }) : null,
+      more ? el('div', { class: 's-row-more' }, [more]) : null,
+    ]),
+    control,
   ]);
-  return el('div', { class: `s-row${stacked ? ' s-row-col' : ''}` }, [makeRowInfo(why, head, said ? [words] : []), control]);
 }
 
 export function makeSwitch(checked, ariaLabel, onToggle) {
@@ -541,21 +594,17 @@ export function makeHostSelectRow(group, key, { title, desc, options, onSelect }
   const cur = effectiveHostValue(group, key);
   const hasCur = options.some((o) => o.value === cur);
   const list = hasCur ? options : [{ value: cur, label: cur || t('settings.option_default') }, ...options];
-  const sel = el('select', {
+  const sel = valueChoice({
     id: hostFieldId(group, key),
-    class: 's-select',
-    'aria-label': title,
-    onChange: (e) => {
-      const next = e.target.value;
+    name: { 'aria-label': title },
+    options: list.map((o) => ({ id: o.value, label: o.label })),
+    current: cur,
+    choose: (next) => {
       applyHostSetting(group, key, next);
       if (onSelect) onSelect(next);
       renderSettingsBody();
     },
-  }, list.map((o) => {
-    const opt = el('option', { value: o.value, text: o.label });
-    if (o.value === cur) opt.selected = true;
-    return opt;
-  }));
+  });
   return makeSettingRow({
     title,
     keyBadge: key,
@@ -616,26 +665,28 @@ export function makeHostInputRow(group, key, { title, desc, placeholder = '', ty
 export function renderAppearanceSection() {
   const frag = document.createDocumentFragment();
 
-  // 1. The themes, each a small tile in its own colors
-  const dots = el('div', { class: 'theme-dots', role: 'group', 'aria-labelledby': 's-theme-name' }, THEME_KEYS.map((key) => {
+  // 1. The themes: the Studio in small, each in its own colors
+  const cards = el('div', { class: 'theme-cards', role: 'group', 'aria-label': t('settings.theme_palette') }, THEME_KEYS.map((key) => {
     const { label, css } = THEMES[key];
     const on = key === state.currentThemeKey;
+    const line = (color, width, opacity = 1) => el('i', { style: { background: css[color], width, opacity: String(opacity) } });
     return el('button', {
       type: 'button',
-      class: `theme-dot${on ? ' active' : ''}`,
+      class: `theme-card${on ? ' active' : ''}`,
       'data-theme': key,
       'aria-pressed': on ? 'true' : 'false',
-      'aria-label': label || key,
-      title: label || key,
-      style: { background: css['--bg'], color: css['--accent'] },
       onClick: () => applyTheme(key, true),
-    });
+    }, [
+      el('span', { class: 'theme-mini', 'aria-hidden': 'true', style: { background: css['--bg'] } }, [
+        el('span', { style: { background: css['--surface-2'] } }, [line('--accent', '100%'), line('--text-dim', '80%', 0.6), line('--text-dim', '90%', 0.4)]),
+        el('span', {}, [line('--text', '62%'), line('--text-dim', '88%'), line('--accent', '36%')]),
+      ]),
+      el('span', { class: 'theme-card-name', text: label || key }),
+    ]);
   }));
-  frag.appendChild(makeGroup(t('settings.theme_palette'), null, el('div', { class: 's-card' }, [
-    makeSettingRow({ title: THEMES[state.currentThemeKey]?.label || state.currentThemeKey, titleId: 's-theme-name', desc: t('settings.theme_synced'), control: dots }),
-  ])));
+  frag.appendChild(makeGroup(t('settings.theme_palette'), null, el('div', { class: 's-card' }, [el('div', { class: 's-block' }, [cards])]), { desc: t('settings.theme_synced') }));
 
-  // 2. Text: the size of the interface, the terminal's font with a preview among its words, the height of a line
+  // 2. Text: the size of the interface, the terminal's font, the height of a line
   const sz = computeFontSize();
   const rangeEl = el('input', {
     id: 's-font-range',
@@ -649,23 +700,30 @@ export function renderAppearanceSection() {
     onInput: (e) => setFontOffset(Number(e.target.value)),
   });
   const value = el('button', { id: 's-font-val', type: 'button', class: 's-step-val', text: formatFontPx(sz), title: t('settings.font_reset'), onClick: () => setFontOffset(0) });
+  // a terminal in small: its font, line height and cursor as they are now
   const preview = el('div', {
     id: 's-font-preview',
     class: 'font-preview',
+    'aria-hidden': 'true',
     style: { fontSize: `${Math.min(22, Math.max(11, sz))}px`, lineHeight: String(computeLineHeight()) },
   }, [
-    el('span', { class: 'fp-band', text: '~/swarmbox' }),
-    el('span', { class: 'fp-branch', text: 'main ' }),
-    el('span', { class: 'fp-dirty', text: '● ' }),
-    el('span', { text: '❯ ' }),
-    el('span', { class: 'fp-dim', text: window.innerWidth <= 860 ? 'JetBrains Mono' : t('settings.font_preview_glyphs') }),
+    el('div', {}, [
+      el('span', { class: 'fp-band', text: '~/swarmbox' }),
+      el('span', { class: 'fp-branch', text: 'main ' }),
+      el('span', { class: 'fp-dirty', text: '● ' }),
+      el('span', { class: 'fp-dim', text: window.innerWidth <= 860 ? '' : t('settings.font_preview_glyphs') }),
+    ]),
+    el('div', {}, [
+      el('span', { class: 'fp-branch', text: '❯ ' }),
+      el('span', { text: 'npm test' }),
+      el('span', { class: `fp-cursor${state.cursorBlink ? ' is-blinking' : ''}`, 'data-style': state.cursorStyle }),
+    ]),
   ]);
 
   const fontRow = makeSettingRow({
     title: t('settings.font_size_title'),
     desc: t('settings.font_size_desc'),
     control: el('div', { class: 'font-control-row' }, [rangeEl, value]),
-    more: preview,
   });
 
   const sizeRow = window.innerWidth <= 860 ? null : makeSettingRow({
@@ -693,7 +751,7 @@ export function renderAppearanceSection() {
     ], effectiveLineHeightKey(), keep('lineHeightPreset', 'swarmbox-herdr-lh')),
   });
 
-  frag.appendChild(makeGroup(t('settings.typography'), makeScopeBadge('browser'), el('div', { class: 's-card' }, [sizeRow, fontRow, lhRow].filter(Boolean))));
+  frag.appendChild(makeGroup(t('settings.typography'), makeScopeBadge('browser'), el('div', { class: 's-card' }, [sizeRow, fontRow, lhRow]), { desc: t('settings.typography_desc') }));
 
   // 3. Terminal Canvas card: Cursor style, cursor blink, scrollback buffer
   const resetBtn = el('button', {
@@ -722,6 +780,7 @@ export function renderAppearanceSection() {
   });
 
   const canvasCard = el('div', { class: 's-card' }, [
+    el('div', { class: 's-block' }, [preview]),
     makeSettingRow({
       title: t('settings.cursor_style_title'),
       titleId: 's-cursor-style',
@@ -751,10 +810,10 @@ export function renderAppearanceSection() {
     }),
   ]);
 
-  frag.appendChild(makeGroup(t('settings.terminal_canvas'), makeScopeBadge('browser'), canvasCard));
+  frag.appendChild(makeGroup(t('settings.terminal_canvas'), makeScopeBadge('browser'), canvasCard, { desc: t('settings.terminal_canvas_desc') }));
 
   // The first-run tour again (app/tour.js) and a clear section-wide reset row at the bottom.
-  frag.appendChild(makeGroup(t('settings.tour_group'), null, el('div', { class: 's-card' }, [
+  frag.appendChild(makeGroup(t('settings.start_over'), null, el('div', { class: 's-card' }, [
     makeSettingRow({
       title: t('settings.tour_title'),
       desc: t('settings.tour_desc'),
@@ -768,7 +827,7 @@ export function renderAppearanceSection() {
     }),
     makeSettingRow({
       title: t('settings.reset_appearance'),
-      desc: t('settings.section_appearance_sub'),
+      desc: t('settings.reset_appearance_desc'),
       control: resetBtn,
     }),
   ])));
@@ -792,20 +851,21 @@ export function renderBoxSection() {
   const healthCount = Array.isArray(state.boxConfig.health) ? state.boxConfig.health.length : 0;
 
   // the box: its name, its health, its version (a press: About)
-  frag.appendChild(el('div', { class: 's-card' }, [
+  const boxCards = [el('div', { class: 's-card' }, [
     makeSettingRow({
       title: currentHostField('box', 'NAME').value || 'SwarmBox',
       badge: healthCount === 0 ? { text: t('settings.health_ok'), tone: 'ok' } : { text: t('settings.health_notices', { n: healthCount }), tone: 'warn' },
-      control: el('button', { type: 'button', class: 'sbtn-ghost', title: t('settings.about_title'), text: aboutVersionLine(state.boxConfig), onClick: () => openAboutPopover() }),
+      control: el('div', { class: 's-row-actions' }, [el('button', { type: 'button', class: 'sbtn-ghost', title: t('settings.about_title'), text: aboutVersionLine(state.boxConfig), onClick: () => openAboutPopover() })]),
     }),
-  ]));
-
+  ])];
   if (healthCount > 0) {
-    frag.appendChild(el('div', { class: 's-note', 'data-tone': 'warn' }, [
+    boxCards.push(el('div', { class: 's-note', 'data-tone': 'warn' }, [
       el('span', { class: 'status-dot', 'data-state': 'blocked' }),
       el('span', { text: state.boxConfig.health.join(' · ') }),
     ]));
   }
+
+  frag.appendChild(makeGroup(t('settings.this_box'), null, boxCards, { desc: t('settings.this_box_desc') }));
 
   // 1. Live preferences first: Sessions, Language, Git Worktrees
   const choose = (id, value) => applyBoxSettings({ [id]: value });
@@ -817,7 +877,7 @@ export function renderBoxSection() {
     makeSettingRow({ title: t('settings.restore_sessions_title'), titleId: 's-seg-boot-mode', desc: t('settings.restore_sessions_desc'), control: bootMode }),
     foldIdleRow(),
   ]);
-  frag.appendChild(makeGroup(t('settings.sessions'), null, sessCard));
+  frag.appendChild(makeGroup(t('settings.sessions'), null, sessCard, { desc: t('settings.sessions_desc') }));
 
   const lang = state.language || {};
   const localeNames = (lang.supported || Object.keys(LANGUAGE_NAMES)).map((id) => ({ id, label: LANGUAGE_NAMES[id] || id }));
@@ -842,7 +902,7 @@ export function renderBoxSection() {
       langChoice('s-seg-agent-language', lang.agent || 'auto', [{ id: 'auto', label: t('settings.language_agent_same') }, ...localeNames],
         saveAgentLanguage)),
   ]);
-  frag.appendChild(makeGroup(t('settings.language_group'), null, langCard));
+  frag.appendChild(makeGroup(t('settings.language_group'), null, langCard, { desc: t('settings.language_group_desc') }));
 
   const wtModeLabels = { ask: t('settings.worktree_mode_ask'), auto: t('settings.worktree_mode_auto'), off: t('settings.worktree_mode_off') };
   const wtMode = makeChoice('s-seg-worktree-mode', ['ask', 'auto', 'off'].map((m) => ({ id: m, label: wtModeLabels[m] })),
@@ -852,7 +912,7 @@ export function renderBoxSection() {
     makeSettingRow({ title: t('settings.worktree_collision_title'), titleId: 's-seg-worktree-mode', desc: t('settings.worktree_collision_desc'), control: wtMode }),
     makeSettingRow({ title: t('settings.worktree_env_title'), desc: t('settings.worktree_env_desc'), control: wtEnvSw }),
   ]);
-  frag.appendChild(makeGroup(t('settings.git_worktrees'), null, wtCard));
+  frag.appendChild(makeGroup(t('settings.git_worktrees'), null, wtCard, { desc: t('settings.git_worktrees_desc') }));
 
   // 2. What the box applies by itself: the default agent, auto-approve, the time zone, the addons of every start
   const coreCard = el('div', { class: 's-card' }, [
@@ -881,7 +941,7 @@ export function renderBoxSection() {
       placeholder: ['sysop', 'voice'].concat(state.agentReg.list.slice(0, 1).map((a) => a.addon || a.id)).join(','),
     }),
   ]);
-  frag.appendChild(makeGroup(t('settings.runtime_web'), null, coreCard));
+  frag.appendChild(makeGroup(t('settings.runtime_web'), null, coreCard, { desc: t('settings.runtime_web_desc') }));
 
   // 3. The creation settings: only the host creates the box, so they are shown, never changed here
   const hostAdvCard = el('div', { class: 's-card' }, [
@@ -898,7 +958,7 @@ export function renderBoxSection() {
       desc: t('settings.field_box_hostname_desc'),
     }),
   ]);
-  frag.appendChild(makeAdvanced(t('settings.advanced_host_title'), hostAdvCard));
+  frag.appendChild(makeGroup(t('settings.advanced_host_title'), null, hostAdvCard, { desc: t('settings.advanced_host_desc') }));
 
   return frag;
 }
@@ -910,6 +970,7 @@ function renderSysopLogin() {
   const login = state.lastRawSysop && state.lastRawSysop.login;
   if (!login || typeof login !== 'object') return null;
   const connect = () => { if (typeof actions.openSysopConnect === 'function') actions.openSysopConnect(); };
+  const on = login.via === 'env' || login.via === 'saved' ? true : login.via !== 'agent' && login.connect ? false : null;   // null: not known here
   let desc;
   const buttons = [];
   if (login.via === 'env') desc = t('settings.sysop_login_env');
@@ -923,7 +984,7 @@ function renderSysopLogin() {
         onClick: () => { askDisconnect = false; renderSettingsBody(); } }));
     } else {
       if (login.connect) buttons.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.sysop_login_reconnect'), onClick: connect }));
-      buttons.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.sysop_login_disconnect'),
+      buttons.push(el('button', { type: 'button', class: 'sbtn-ghost s-quiet', text: t('settings.sysop_login_disconnect'),
         onClick: () => {
           askDisconnect = true;
           renderSettingsBody();
@@ -941,6 +1002,9 @@ function renderSysopLogin() {
   return makeGroup(t('settings.sysop_login_title'), null, el('div', { class: 's-card' }, [
     el('div', { class: 's-row sysop-login-row', 'data-via': login.via }, [
       el('div', { class: 's-row-info' }, [
+        on === null ? null : el('div', { class: 's-row-title' }, [
+          el('span', { class: 'status-dot', 'data-state': on ? 'done' : 'blocked' }), el('span', { text: t(on ? 'auth.connected' : 'auth.not_connected') }),
+        ]),
         el('div', { class: 's-row-desc', role: 'status', text: desc }),
       ]),
       buttons.length ? el('div', { class: 's-row-actions' }, buttons) : null,
@@ -971,7 +1035,7 @@ export function renderSysopSection() {
     statusText: up ? t('settings.sysop_live', { state: st }) : t('settings.sysop_offline'),
     statusDot: up ? (st === 'idle' ? 'done' : st) : 'off',
   } : {});
-  if (card) frag.appendChild(card);
+  if (card) frag.appendChild(addonGroup(card, addonInstalled(botId)));
   const main = renderMainBot();
   if (main) frag.appendChild(main);
   if (addonAbsent(botId)) {
@@ -991,25 +1055,24 @@ export function renderSysopSection() {
     { value: 'confirm-risky', title: t('settings.policy_confirm_risky_title'), desc: t('settings.policy_confirm_risky_desc') },
     { value: 'confirm-all', title: t('settings.policy_confirm_all_title'), desc: t('settings.policy_confirm_all_desc') },
   ];
-  const policyGrid = el('div', { class: 'policy-grid' }, policies.map((p) => el('button', {
+  const policyGrid = el('div', { class: 'policy-grid', role: 'radiogroup', 'aria-label': t('settings.autonomy_policy') }, policies.map((p) => el('button', {
     type: 'button',
     class: `policy-card${curAuto === p.value ? ' active' : ''}`,
+    role: 'radio',
+    'aria-checked': curAuto === p.value ? 'true' : 'false',
     onClick: () => {
       applyHostSetting('bot', 'bot.autonomy', p.value);
       renderSettingsBody();
     },
   }, [
-    el('span', { class: 'policy-card-head' }, [
-      el('span', { class: 's-row-meta' }, [
-        el('span', { class: 'policy-card-title', text: p.title }),
-        el('span', { class: 's-row-key', text: p.value }),
-      ]),
-      el('span', { class: 'policy-card-check', text: '✓', 'aria-hidden': 'true' }),
+    el('span', { class: 's-choice-radio', 'aria-hidden': 'true' }),
+    el('span', { class: 's-row-info' }, [
+      el('span', { class: 'policy-card-title', text: p.title, title: p.value }),
+      el('span', { class: 'policy-card-desc', text: p.desc }),
     ]),
-    el('span', { class: 'policy-card-desc', text: p.desc }),
   ])));
   const policyRight = state.pendingBoxSettings.has('bot.autonomy') ? el('span', { class: 's-badge', text: t('settings.badge_applying') }) : null;
-  if (has('autonomy')) frag.appendChild(makeGroup(t('settings.autonomy_policy'), policyRight, policyGrid));
+  if (has('autonomy')) frag.appendChild(makeGroup(t('settings.autonomy_policy'), policyRight, policyGrid, { desc: t('settings.autonomy_desc') }));
 
   // Notifications of the Sysop (its brain's notify): the browser shows them when the page is not in front
   const canNotify = 'Notification' in window;
@@ -1017,7 +1080,7 @@ export function renderSysopSection() {
   frag.appendChild(makeGroup(t('settings.notifications'), makeScopeBadge('browser'), el('div', { class: 's-card' }, [
     makeSettingRow({
       title: t('settings.notify_title'),
-      said: true,
+      badge: perm === 'granted' ? { tone: 'ok', text: t('settings.notify_on') } : perm === 'denied' ? { tone: 'warn', text: t('settings.notify_blocked') } : null,
       desc: perm === 'granted' ? t('settings.notify_granted')
         : perm === 'denied' ? t('settings.notify_denied')
           : perm === 'unsupported' ? t('settings.notify_unsupported')
@@ -1078,13 +1141,13 @@ export function renderSysopSection() {
     })],
     ['model', () => makeHostSelectRow('bot', 'bot.model', { ...words('model'), options: modelOptions })],
   ]);
-  if (brainRows.length) frag.appendChild(makeGroup(t('settings.brain_guardrails'), null, el('div', { class: 's-card' }, brainRows)));
+  if (brainRows.length) frag.appendChild(makeGroup(t('settings.brain_guardrails'), null, el('div', { class: 's-card' }, brainRows), { desc: t('settings.brain_desc') }));
 
-  // Technical guardrails tucked under Advanced (auto-opened if custom or edited)
+  // How far one goal goes
   const LIMITS = [['countdown', '4'], ['max_steps', '0'], ['max_seconds', '0']];
   const limitRows = rows(LIMITS.map(([id, placeholder]) => [id, () => makeHostInputRow('bot', `bot.${id}`, { ...words(id), type: 'number', placeholder })]));
   if (limitRows.length) {
-    frag.appendChild(makeAdvanced(t('settings.advanced_title'), el('div', { class: 's-card' }, limitRows), { open: hasCustomOrEdited('bot', LIMITS.map(([id]) => `bot.${id}`)) }));
+    frag.appendChild(makeGroup(t('settings.limits_group'), null, el('div', { class: 's-card' }, limitRows), { desc: t('settings.limits_desc') }));
   }
 
   // What the bot can be set to and this page has no words for: each setting says itself what it takes
@@ -1118,8 +1181,7 @@ function renderMainBot() {
   ]));
 }
 
-// Speak in THIS browser (speech.js): 4 actionable choice cards showing live status and inline actions (Install / Download / Revoke)
-// right inside each option. Kept in the browser, not the box: another browser on the same box has its own pack, recognizer and consent.
+// Speak in THIS browser (speech.js): the four ways, each with its state and what it needs (Install, Download, Revoke). Kept in the browser, not the box: another browser on the same box has its own pack, recognizer and consent.
 function renderBrowserVoice() {
   const pref = storedEngine();
   const lang = speechLang();
@@ -1135,18 +1197,14 @@ function renderBrowserVoice() {
   const voiceMsg = state.addonMessages.get('voice');
 
   const status = (text, tone) => el('span', { class: `s-badge ${tone}`, text });
-  const choose = (engine, focusAfter = false) => {
+  const choose = (engine) => {
     setStoredEngine(engine);
     syncVoiceHint();
     renderSettingsBody();
-    if (focusAfter) {
-      const card = document.getElementById(`voice-engine-${engine}`);
-      if (card) card.focus({ preventScroll: true });
-    }
   };
 
   // 1. Automatic: inline active badge showing the engine Speak uses right now
-  const activeLabel = now === 'box' ? t(`settings.voice_active_${box}`) : now ? t(`settings.voice_engine_${now}`) : '';
+  const activeLabel = now ? t(`settings.voice_active_${now === 'box' ? box : now}`) : '';
   const autoMeta = now
     ? status(t('settings.voice_active_now', { engine: activeLabel }), 'ok')
     : status(t('settings.voice_now_none'), 'warn');
@@ -1163,14 +1221,11 @@ function renderBrowserVoice() {
       ? makeBusyBtn((voiceMsg && voiceMsg.text) || t('settings.addon_install_busy'))
       : el('button', {
         type: 'button',
-        class: 'sbtn-primary',
+        class: 'sbtn-ghost',
         text: t('settings.addon_install'),
         onClick: (e) => { e.stopPropagation(); addonActionLive('voice', 'install'); },
       }))
     : null;
-  const boxDesc = voiceAbsent
-    ? t('settings.addon_card_voice_absent')
-    : (state.voiceAddonAvailable ? t('settings.voice_online') : t('settings.voice_offline'));
   const boxExtra = voiceAbsent && voiceAddon ? addonProgress(voiceAddon) : null;
 
   // 3. On this device: inline status + Download / Try again button
@@ -1192,7 +1247,7 @@ function renderBrowserVoice() {
   // 4. Browser's service: privacy note + Revoke button when consented, else status badge
   const cloudMeta = !R
     ? status(t(iosHomeScreenApp() ? 'settings.voice_cloud_not_in_app' : 'settings.voice_cloud_unavailable'), 'muted')
-    : consented ? null : status(t('settings.voice_cloud_ask'), 'muted');
+    : status(t(consented ? 'settings.voice_cloud_allowed' : 'settings.voice_cloud_ask'), consented ? 'ok' : 'muted');
   const cloudAction = R && consented
     ? el('button', {
       type: 'button',
@@ -1202,65 +1257,20 @@ function renderBrowserVoice() {
     })
     : null;
 
-  const choices = [
-    { engine: 'auto', usable: true, title: t('settings.voice_engine_auto'), meta: autoMeta, desc: t('settings.voice_engine_desc'), action: null, extra: null },
-    { engine: 'box', usable: Boolean(box) || pref === 'box', title: t('settings.voice_engine_box'), meta: boxMeta, desc: boxDesc, action: boxAction, extra: boxExtra },
-    { engine: 'device', usable: device !== 'unavailable' || pref === 'device', title: t('settings.voice_device_title', { lang }), meta: deviceMeta, desc: t('settings.voice_device_desc'), action: deviceAction, extra: null },
-    { engine: 'cloud', usable: Boolean(R) || pref === 'cloud', title: t('settings.voice_cloud_title'), meta: cloudMeta, desc: t(consented ? 'settings.voice_cloud_allowed' : 'settings.voice_cloud_desc'), action: cloudAction, extra: null },
-  ];
-
-  const cards = choices.map((c) => {
-    const selected = c.engine === pref;
-    return el('div', {
-      id: `voice-engine-${c.engine}`,
-      class: `s-choice-card${selected ? ' active' : ''}${!c.usable ? ' is-disabled' : ''}`,
-      role: 'radio',
-      'data-engine': c.engine,
-      'aria-checked': selected ? 'true' : 'false',
-      'aria-disabled': !c.usable ? 'true' : null,
-      tabindex: selected ? '0' : '-1',
-      onClick: (e) => {
-        if (!c.usable) return;
-        if (e.target && typeof e.target.closest === 'function' && e.target.closest('button')) return;
-        choose(c.engine);
-      },
-      onKeydown: (e) => {
-        if (e.key !== ' ' && e.key !== 'Enter') return;
-        if (e.target && typeof e.target.closest === 'function' && e.target.closest('button')) return;
-        e.preventDefault();
-        if (c.usable) choose(c.engine, true);
-      },
-    }, [
-      el('div', { class: 's-choice-head' }, [
-        el('span', { class: 's-choice-radio', 'aria-hidden': 'true' }),
-        el('span', { class: 's-choice-title', text: c.title }),
-        c.meta ? el('span', { class: 's-choice-meta' }, [c.meta]) : null,
-        c.action ? el('span', { class: 's-choice-action' }, [c.action]) : null,
-      ]),
-      c.desc ? el('div', { class: 's-choice-desc', text: c.desc }) : null,
-      c.extra,
-    ]);
+  const list = makeChoiceList({
+    id: 'voice-engine',
+    label: t('settings.voice_browser_group'),
+    current: pref,
+    choose,
+    choices: [
+      { id: 'auto', title: t('settings.voice_engine_auto'), meta: autoMeta, desc: t('settings.voice_engine_desc') },
+      { id: 'box', usable: Boolean(box) || pref === 'box', title: t('settings.voice_engine_box'), meta: boxMeta, desc: t(voiceAbsent ? 'settings.addon_card_voice_absent' : 'settings.voice_engine_box_desc'), action: boxAction, extra: boxExtra },
+      { id: 'device', usable: device !== 'unavailable' || pref === 'device', title: t('settings.voice_device_title', { lang }), meta: deviceMeta, desc: t('settings.voice_device_desc'), action: deviceAction },
+      { id: 'cloud', usable: Boolean(R) || pref === 'cloud', title: t('settings.voice_cloud_title'), meta: cloudMeta, desc: t('settings.voice_cloud_desc'), action: cloudAction },
+    ],
   });
 
-  const list = el('div', {
-    id: 'voice-engine',
-    class: 's-choice-list',
-    role: 'radiogroup',
-    'aria-label': t('settings.voice_engine_title'),
-    onKeydown: (e) => {
-      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-      if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
-      const usableIdx = choices.map((c, i) => (c.usable ? i : -1)).filter((i) => i >= 0);
-      if (!usableIdx.length) return;
-      e.preventDefault();
-      const curIdx = cards.indexOf(document.activeElement);
-      const pos = usableIdx.indexOf(curIdx);
-      const nextIdx = usableIdx[((pos < 0 ? 0 : pos) + step + usableIdx.length) % usableIdx.length];
-      choose(choices[nextIdx].engine, true);
-    },
-  }, cards);
-
-  return makeGroup(t('settings.voice_browser_group'), makeScopeBadge('browser'), list);
+  return makeGroup(t('settings.voice_browser_group'), makeScopeBadge('browser'), list, { desc: t('settings.voice_browser_group_desc') });
 }
 
 // The recognizer of the box: Whisper (its model chosen in the next row) or Parakeet (voice.stt.model parakeet-v3, box/docs/voice.md). Back
@@ -1303,23 +1313,9 @@ export function renderVoiceSection() {
     return frag;
   }
 
-  // Merged Whisper on the box group: compact addon header row (status dot, version, policy, Update/Remove) + 3 primary fields
   const rows = [];
   if (voiceAddon) {
-    const dot = working ? 'working' : !voiceAddon.installed ? 'off' : voiceAddon.update_available ? 'blocked' : (state.voiceAddonAvailable ? 'done' : 'off');
-    const parts = addonParts(voiceAddon, { onPage: true });
-    rows.push(el('div', { class: `addon-row${working ? ' is-working' : ''}` }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title' }, [
-          el('span', { class: 'status-dot', 'data-state': dot }),
-          el('span', { class: 'addon-name', text: voiceAddon.name }),
-          parts.meta.length ? el('span', { class: 's-row-meta' }, parts.meta) : null,
-        ]),
-        el('div', { class: 'addon-desc', text: state.voiceAddonAvailable ? t('settings.voice_online') : t('settings.voice_offline') }),
-        addonProgress(voiceAddon),
-      ]),
-      el('div', { class: 'addon-actions' }, parts.actions),
-    ]));
+    rows.push(addonRow(voiceAddon, { statusDot: state.voiceAddonAvailable ? 'done' : 'off', statusText: t(state.voiceAddonAvailable ? 'settings.voice_online' : 'settings.voice_offline') }));
     if (failed) rows.push(el('pre', { class: 'code-box addon-error', text: msg.title }));
   }
 
@@ -1356,23 +1352,12 @@ export function renderVoiceSection() {
       single: true,
     }),
   );
-  frag.appendChild(makeGroup(t('settings.voice_box_title'), null, el('div', { class: 's-card' }, rows)));
-
-  // Technical Whisper options under Advanced (auto-opened when custom or edited)
-  const advCard = el('div', { class: 's-card' }, [
-    makeHostSelectRow('voice', 'voice.stt.device', {
-      title: t('settings.field_voice_device_title'),
-      desc: t('settings.field_voice_device_desc'),
-      options: [
-        { value: 'auto', label: t('settings.device_auto') },
-        { value: 'gpu', label: t('settings.device_gpu') },
-        { value: 'cpu', label: t('settings.device_cpu') },
-      ],
-    }),
-  ]);
-  frag.appendChild(makeAdvanced(t('settings.advanced_title'), advCard, {
-    open: hasCustomOrEdited('voice', ['voice.stt.device']),
+  rows.push(makeHostSelectRow('voice', 'voice.stt.device', {
+    title: t('settings.field_voice_device_title'),
+    desc: t('settings.field_voice_device_desc'),
+    options: ['auto', 'gpu', 'cpu'].map((value) => ({ value, label: t(`settings.device_${value}`) })),
   }));
+  frag.appendChild(makeGroup(t('settings.voice_box_title'), null, el('div', { class: 's-card' }, rows), { desc: t('settings.voice_box_desc') }));
   return frag;
 }
 
@@ -1481,6 +1466,11 @@ function addonAbsent(name) {
   return addons.some((a) => a.name === name && !a.installed);
 }
 
+// addonGroup(card, installed): the install card of a page's addon, as the first group of the page; what removing it keeps is said only when it is there
+export function addonGroup(card, installed = true) {
+  return makeGroup(t('settings.addon_group'), null, card, { desc: installed ? t('settings.addon_group_desc') : '' });
+}
+
 // renderAddonPreview(key): under the install card of an addon that is not installed, the settings it would bring, read-only
 export function renderAddonPreview(key) {
   return makeGroup(t('settings.addon_preview_title'), null, el('div', { class: 's-note addon-preview', text: t(key) }));
@@ -1492,29 +1482,30 @@ function addonDescription(a) {
   return has(key) ? t(key) : a.description;
 }
 
-// addonParts(a, { onPage, after }): splits metadata badges (placed beside the name in .s-row-meta) from action buttons (kept alone
-// in .addon-actions), with at most one .sbtn-primary per row (Connect when disconnected; Update now only when connected or non-agent).
+// addonParts(a, { onPage, after }): the badges (beside the name, in .s-row-meta), how it updates (after its description) and the buttons (alone
+// in .addon-actions). Only the addon of a page has a main one (Install, Update now): in a list they would be a column of them.
 function addonParts(a, { onPage = false, after = null } = {}) {
   const busy = state.installingAddons.has(a.name);
   const msg = state.addonMessages.get(a.name);
   const run = async (action) => { await addonActionLive(a.name, action); if (after) after(); };
   const meta = [];
+  let updates = null;
   const actionsOut = [];
   if (a.level === 'user') meta.push(el('span', { class: 's-badge muted', text: t('settings.addon_user') }));
   if (msg && msg.text && !busy) {
     // on the page the card shows the installer's last lines under it: the badge only says what failed
     const text = onPage && msg.failed ? msg.failed : msg.text;
-    meta.push(el('span', { class: `s-badge addon-badge ${msg.tone || 'muted'}`.trim(), text, title: msg.title || text, role: 'status', 'aria-live': 'polite' }));
+    meta.push(el('span', { class: `s-badge addon-badge ${msg.tone || 'muted'}`, text, title: msg.title || text, role: 'status', 'aria-live': 'polite' }));
   }
   if (busy) {
     actionsOut.push(makeBusyBtn((msg && msg.text) || t('settings.working')));
     return { meta, actions: actionsOut };
   }
   if (!a.installed) {
-    actionsOut.push(el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.addon_install'), onClick: () => run('install') }));
+    if (onPage && !meta.length) meta.push(el('span', { class: 's-badge muted', text: t('settings.voice_not_installed') }));
+    actionsOut.push(el('button', { type: 'button', class: onPage ? 'sbtn-primary' : 'sbtn-ghost', text: t('settings.addon_install'), onClick: () => run('install') }));
     return { meta, actions: actionsOut };
   }
-  let hasPrimary = false;
   if (a.agent && state.agentAuth && Array.isArray(state.agentAuth.agents)) {
     const regAg = (state.agentReg && Array.isArray(state.agentReg.list))
       ? agentOfAddon(a.name) : null;
@@ -1529,14 +1520,14 @@ function addonParts(a, { onPage = false, after = null } = {}) {
             onClick: () => { if (typeof actions.openAgentConnect === 'function') actions.openAgentConnect(aid); },
           }));
           actionsOut.push(el('button', {
-            type: 'button', class: 'sbtn-ghost', text: t('auth.btn_disconnect'),
+            type: 'button', class: 'sbtn-ghost s-quiet', text: t('auth.btn_disconnect'),
             onClick: () => { if (typeof actions.disconnectAgentAuth === 'function') actions.disconnectAgentAuth(aid); },
           }));
         }
       } else {
-        hasPrimary = true;
+        meta.push(el('span', { class: 's-badge warn', text: t('auth.not_connected') }));
         actionsOut.push(el('button', {
-          type: 'button', class: 'sbtn-primary', text: t('auth.btn_connect'),
+          type: 'button', class: 'sbtn-ghost', text: t('auth.btn_connect'),
           onClick: () => { if (typeof actions.openAgentConnect === 'function') actions.openAgentConnect(aid); },
         }));
       }
@@ -1547,13 +1538,6 @@ function addonParts(a, { onPage = false, after = null } = {}) {
       type: 'button', class: 'sbtn-ghost', text: t('settings.addon_settings'), onClick: () => openSettings(ADDON_SECTION[a.name]),
     }));
   }
-  if (a.update === 'self') {
-    meta.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_title') }));
-  } else if (a.update === 'latest' && a.updates_itself) {
-    meta.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_box_title') }));
-  } else if (a.update === 'image' && !a.update_available) {
-    meta.push(el('span', { class: 's-badge muted', text: t('settings.addon_follows_box'), title: t('settings.addon_follows_box_title') }));
-  }
   if (a.update_available) {
     meta.push(el('span', {
       class: 's-badge warn',
@@ -1562,16 +1546,17 @@ function addonParts(a, { onPage = false, after = null } = {}) {
     }));
   } else {
     meta.push(el('span', {
-      class: 's-badge ok',
-      text: a.version ? t('settings.addon_installed_version', { version: a.version }) : t('settings.addon_installed'),
+      class: 's-badge muted',
+      text: a.version || t('settings.addon_installed'),
       title: a.follows_newest ? t('settings.addon_installed_latest') : (a.location === 'image' ? t('settings.addon_in_image') : null),
     }));
+    const how = a.update === 'self' ? 'auto_update' : a.update === 'latest' && a.updates_itself ? 'auto_update_box' : a.update === 'image' ? 'follows_box' : '';
+    if (how) updates = el('span', { text: t(how === 'follows_box' ? 'settings.addon_follows_box' : 'settings.addon_auto_update'), title: t(`settings.addon_${how}_title`) });
   }
   if (a.can_update) {
-    const updatePrimary = Boolean(a.update_available && !hasPrimary);
     actionsOut.push(el('button', {
       type: 'button',
-      class: updatePrimary ? 'sbtn-primary' : 'sbtn-ghost',
+      class: onPage && a.update_available ? 'sbtn-primary' : 'sbtn-ghost',
       text: a.update_available ? t('settings.addon_update_now') : t('settings.addon_update'),
       title: a.update_available ? t('settings.addon_update_to', { version: a.image_version }) : t('settings.addon_update_again'),
       onClick: () => run('update'),
@@ -1581,13 +1566,13 @@ function addonParts(a, { onPage = false, after = null } = {}) {
     const armed = addonRemoveArmed.has(a.name);
     actionsOut.push(el('button', {
       type: 'button',
-      class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
+      class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost s-quiet',
       text: armed ? t('settings.confirm') : t('settings.addon_remove'),
       title: t(onPage ? 'settings.addon_remove_page_title' : 'settings.addon_remove_title'),
       onClick: () => armAddonRemove(a.name, after),
     }));
   }
-  return { meta, actions: actionsOut };
+  return { meta, updates, actions: actionsOut };
 }
 
 function addonProgress(a) {
@@ -1610,19 +1595,21 @@ function renderAddonListCard(addons, emptyKey) {
     const agent = a.agent ? agentOfAddon(a.name) : null;
     const name = (agent && agent.label) || a.name;
     const about = addonDescription(a);
-    const why = makeWhy(a.name, name, [about ? el('div', { class: 's-row-desc', text: about }) : null]);
     let face = null;
     if (agent) {
       face = el('span', { class: 'addon-face', 'aria-hidden': 'true' });
       face.innerHTML = pixelIconHtml(agent.id);
     }
-    addonList.appendChild(el('div', { class: `addon-row${working ? ' is-working' : ''}${a.installed ? '' : ' is-absent'}` }, [
+    addonList.appendChild(el('div', { class: `addon-row${working ? ' is-working' : ''}` }, [
       face,
-      makeRowInfo(why, el('div', { class: 's-row-title' }, [
-        el('span', { class: 'addon-name', text: name }),
-        parts.meta.length ? el('span', { class: 's-row-meta' }, parts.meta) : null,
-        why ? why.sign : null,
-      ]), [addonProgress(a)]),
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title' }, [
+          el('span', { class: 'addon-name', text: name }),
+          parts.meta.length ? el('span', { class: 's-row-meta' }, parts.meta) : null,
+        ]),
+        about || parts.updates ? el('div', { class: 'addon-desc' }, [about, about && parts.updates ? ' · ' : null, parts.updates]) : null,
+        addonProgress(a),
+      ]),
       el('div', { class: 'addon-actions' }, parts.actions),
     ]));
   }
@@ -1632,29 +1619,34 @@ function renderAddonListCard(addons, emptyKey) {
 // renderAddonCard(name, { after, statusText, statusDot }): the install of the addon of this page, at its top: what it is and its state
 // (not installed; installed, its version and how it updates; an update waiting), with Install / Update / Remove. null before the config
 // of the box is read, or when the image has no such addon.
-export function renderAddonCard(name, { after = null, statusText = null, statusDot = null } = {}) {
+export function renderAddonCard(name, options = {}) {
   const a = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons.find((x) => x.name === name) : null;
   if (!a) return null;
-  const working = state.installingAddons.has(name);
-  const dot = working ? 'working' : !a.installed ? 'off' : a.update_available ? 'blocked' : (statusDot || 'done');
   const msg = state.addonMessages.get(name);
-  const failed = msg && msg.tone === 'warn' && msg.title && !working;
-  const parts = addonParts(a, { onPage: true, after });
-  const desc = a.installed ? (statusText || addonDescription(a)) : t(`settings.addon_card_${name.replace('-', '_')}_absent`);
+  const failed = msg && msg.tone === 'warn' && msg.title && !state.installingAddons.has(name);
   return el('div', { class: 's-card addon-card' }, [
-    el('div', { class: `addon-row${working ? ' is-working' : ''}` }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title' }, [
-          el('span', { class: 'status-dot', 'data-state': dot }),
-          el('span', { class: 'addon-name', text: a.name }),
-          parts.meta.length ? el('span', { class: 's-row-meta' }, parts.meta) : null,
-        ]),
-        el('div', { class: 'addon-desc', text: desc }),
-        addonProgress(a),
-      ]),
-      el('div', { class: 'addon-actions' }, parts.actions),
-    ]),
+    addonRow(a, options),
     failed ? el('pre', { class: 'code-box addon-error', text: msg.title }) : null,
+  ]);
+}
+
+function addonRow(a, { after = null, statusText = null, statusDot = null } = {}) {
+  const working = state.installingAddons.has(a.name);
+  const dot = working ? 'working' : !a.installed ? 'off' : a.update_available ? 'blocked' : (statusDot || 'done');
+  const parts = addonParts(a, { onPage: true, after });
+  const page = ADDON_SECTION[a.name];
+  if (parts.updates) parts.meta.push(el('span', { class: 's-badge muted' }, [parts.updates]));
+  return el('div', { class: `addon-row${working ? ' is-working' : ''}` }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title' }, [
+        el('span', { class: 'status-dot', 'data-state': dot }),
+        el('span', { class: 'addon-name', text: page === 'sysop' ? t('chrome.landmark_sysop') : page ? SECTION_META[page].title : a.name }),
+        parts.meta.length ? el('span', { class: 's-row-meta' }, parts.meta) : null,
+      ]),
+      el('div', { class: 'addon-desc', text: a.installed ? (statusText || addonDescription(a)) : t(`settings.addon_card_${a.name.replace('-', '_')}_absent`) }),
+      addonProgress(a),
+    ]),
+    el('div', { class: 'addon-actions' }, parts.actions),
   ]);
 }
 
@@ -1666,11 +1658,10 @@ export function renderAgentsSection() {
   const frag = document.createDocumentFragment();
   const addons = Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
   const agents = addons.filter((a) => a.agent);
-  frag.appendChild(makeGroup(
-    t('settings.agents_group'),
-    el('span', { class: 's-badge muted', text: t('settings.addons_active', { active: agents.filter((a) => a.installed).length, total: agents.length }) }),
-    renderAddonListCard(agents, 'settings.agents_none'),
-  ));
+  const here = agents.filter((a) => a.installed);
+  const more = agents.filter((a) => !a.installed);
+  frag.appendChild(makeGroup(t('settings.agents_group'), null, renderAddonListCard(here, agents.length ? 'settings.agents_none_yet' : 'settings.agents_none'), { desc: t('settings.agents_group_desc') }));
+  if (more.length) frag.appendChild(makeGroup(t('settings.agents_more'), null, renderAddonListCard(more, 'settings.agents_none'), { desc: t('settings.agents_more_desc') }));
   return frag;
 }
 
@@ -1703,24 +1694,17 @@ export function renderSystemSection() {
       })
     : null;
   const keyCard = el('div', { class: 's-card' }, [
-    el('div', { class: 's-row s-row-col' }, [
-      el('div', { class: 's-row-desc', text: pubkey ? t('settings.ssh_key_desc') : t('settings.ssh_no_key') }),
-      pubkey ? el('pre', { class: 'code-box', text: pubkey }) : null,
-    ]),
+    el('div', { class: 's-block' }, [pubkey ? el('pre', { class: 'code-box is-wrapped', text: pubkey }) : el('div', { class: 's-row-desc', text: t('settings.ssh_no_key') })]),
   ]);
-  frag.appendChild(makeGroup(t('settings.ssh_identity'), copyKeyBtn, keyCard));
+  frag.appendChild(makeGroup(t('settings.ssh_identity'), copyKeyBtn, keyCard, { desc: pubkey ? t('settings.ssh_key_desc') : '' }));
 
-  // 3. Keyboard shortcuts cheat sheet: open on desktop, collapsed by default on mobile
-  const kbdCard = el('div', { class: 's-card' }, SHORTCUT_GROUPS.map(([group, titleKey]) => el('div', { class: 'kbd-group' }, [
-    el('div', { class: 'kbd-group-title', text: t(titleKey) }),
-    el('div', { class: 'kbd-grid' }, SHORTCUTS.filter((sc) => sc.group === group).map((sc) => el('div', { class: 'kbd-row', 'data-shortcut-id': sc.id }, [
-      el('span', { text: t(sc.label) }),
-      el('kbd', { text: formatShortcut(sc.id) }),
-    ]))),
-  ])));
-  frag.appendChild(makeAdvanced(t('settings.keyboard_shortcuts'), kbdCard, {
-    open: typeof window === 'undefined' || window.innerWidth > 860,
-  }));
+  // 3. Keyboard shortcuts cheat sheet, a card for each kind (closed on a phone, that has no keys)
+  const caps = (id) => formatShortcut(id).split(' · ').flatMap((chord, i) => [i ? '·' : null, ...chord.split(/\+(?!$)/).map((k) => el('kbd', { class: 'key', text: k }))]);
+  const kbdCards = SHORTCUT_GROUPS.map(([group, titleKey]) => makeAdvanced(t(titleKey), el('div', { class: 's-card' }, SHORTCUTS.filter((sc) => sc.group === group).map((sc) => el('div', { class: 'kbd-row', 'data-shortcut-id': sc.id }, [
+    el('span', { text: t(sc.label) }),
+    el('span', { class: 'kbd-keys' }, caps(sc.id)),
+  ]))), { open: typeof window === 'undefined' || window.innerWidth > 860 }));
+  frag.appendChild(makeGroup(t('settings.keyboard_shortcuts'), null, kbdCards, { desc: t('settings.keyboard_shortcuts_desc') }));
 
   return frag;
 }
@@ -1734,7 +1718,6 @@ const fmtGB = (b) => (typeof b === 'number'
 // 'devenv, direnv and nix' in the interface language
 const listWords = (words) => (typeof Intl.ListFormat === 'function' ? new Intl.ListFormat(locale(), { type: 'conjunction' }).format(words) : words.join(', '));
 const homeShort = (p) => String(p || '').replace(/^\/home\/[^/]+(?=\/|$)/, '~');
-let stacksGcArmed = null;   // a timer: Free space asks for a second click before it runs
 
 export async function loadStacks() {
   try {
@@ -1792,39 +1775,7 @@ async function stacksAction(action) {
   else await loadStacks();
 }
 
-function armStacksGc() {
-  if (stacksGcArmed) {
-    clearTimeout(stacksGcArmed);
-    stacksGcArmed = null;
-    stacksAction('gc');
-    return;
-  }
-  stacksGcArmed = setTimeout(() => { stacksGcArmed = null; renderSettingsBody(); }, 4000);
-  renderSettingsBody();
-}
-
-const stacksArmed = new Map();   // `${action}:${path}` -> timer: Upgrade and Untrust ask for a second click
-
-function armedButton(p, action, label, armedLabel, title, quiet = false) {
-  const key = `${action}:${p.path}`;
-  const armed = stacksArmed.has(key);
-  return el('button', {
-    type: 'button',
-    class: armed ? 'sbtn-ghost sbtn-danger' : (quiet ? 'sbtn-ghost s-quiet' : 'sbtn-ghost'),
-    text: armed ? armedLabel : label,
-    title,
-    onClick: () => {
-      if (stacksArmed.has(key)) {
-        clearTimeout(stacksArmed.get(key));
-        stacksArmed.delete(key);
-        stackProjectAction(p, action);
-        return;
-      }
-      stacksArmed.set(key, setTimeout(() => { stacksArmed.delete(key); renderSettingsBody(); }, 4000));
-      renderSettingsBody();
-    },
-  });
-}
+const armedButton = makeArming(() => renderIfShown('stacks'));   // Free space, Upgrade, Untrust and Remove folder ask for a second click
 
 // An orphan folder of the worktree root (no worktree any more): deleted, not trusted. Not a job of the stacks: it touches no store.
 async function removeOrphanFolder(p) {
@@ -1868,7 +1819,7 @@ function renderStackReview(review) {
   const declared = [p.recipe ? t('settings.stack_recipe', { recipe: p.recipe }) : null,
     p.packages && p.packages.length ? t('settings.stack_packages', { packages: p.packages.join(', ') }) : null,
     p.android ? 'Android SDK' : null].filter(Boolean).join(' · ');
-  return el('div', { class: 's-row s-row-col stack-review' }, [
+  return el('div', { class: 's-block stack-review' }, [
     el('div', { class: 's-row-desc', text: [t('settings.stack_review_desc'), declared ? t('settings.stack_review_declares', { declared }) : ''].filter(Boolean).join(' ') }),
     ...review.files.map((f) => el('div', { class: 'stack-review-file' }, [
       el('div', { class: 's-row-title', text: f.truncated ? t('settings.stack_review_truncated', { name: f.name }) : f.name }),
@@ -1884,18 +1835,10 @@ function renderStackReview(review) {
 export function renderStacksSection() {
   const st = state.stacks;
   if (!st) {
-    if (state.stacksError) {
-      return el('div', { class: 's-note' }, [
-        el('span', { class: 'status-dot', 'data-state': 'error' }),
-        el('span', { text: t('settings.stacks_error', { error: state.stacksError }) }),
-        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadStacks() }),
-      ]);
-    }
+    if (state.stacksError) return makeUnread(t('settings.stacks_error'), state.stacksError, () => loadStacks());
     return makeSkeleton(t('settings.stacks_loading'), [1, 3]);
   }
-  if (st.available === false) {
-    return el('div', { class: 's-note', text: t('settings.stacks_unavailable') });
-  }
+  if (st.available === false) return makeEmptyCard({ title: t('settings.box_too_old'), desc: t('settings.stacks_unavailable') });
   const frag = document.createDocumentFragment();
   const busy = state.stacksBusy;
   const ready = st.state === 'ready';
@@ -1903,28 +1846,27 @@ export function renderStacksSection() {
 
   // 1. The environment: the programs, or how to start; the problems doctor found, each with its fix
   const env = el('div', { class: 's-card' });
-  env.appendChild(el('div', { class: `s-row${busy === 'setup' ? ' is-working' : ''}` }, [
-    el('div', { class: 's-row-info' }, [
-      el('div', { class: 's-row-title', text: st.state === 'not-set-up' ? t('settings.stack_not_set_up_title') : `Nix ${st.nix || '?'}` }),
-      el('div', {
-        class: busy === 'setup' && state.stacksProgress ? 's-row-desc job-progress' : 's-row-desc',
-        text: busy === 'setup' && state.stacksProgress ? state.stacksProgress
-          : st.state === 'not-set-up'
-          ? t('settings.stack_not_set_up_desc')
-          : t('settings.stack_programs_desc', { programs: listWords((st.programs || 'devenv direnv').split(/\s+/).filter(Boolean)) }),
-      }),
-    ]),
-    st.state === 'not-set-up'
-      ? (busy === 'setup'
-        ? makeBusyBtn(t('settings.stack_setting_up'))
-        : el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.stack_set_up'), disabled: busy ? 'disabled' : null, onClick: () => stacksAction('setup') }))
-      : null,
-  ]));
+  env.appendChild(st.state === 'not-set-up'
+    ? makeEmpty({
+      title: t('settings.stack_not_set_up_title'),
+      desc: (busy === 'setup' && state.stacksProgress) || t('settings.stack_not_set_up_desc'),
+      action: busy === 'setup'
+        ? makeBusyBtn(t('settings.stack_setting_up'), 'sbtn-primary')
+        : el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.stack_set_up'), disabled: busy ? 'disabled' : null, onClick: () => stacksAction('setup') }),
+    })
+    : el('div', { class: 's-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title', text: `Nix ${st.nix || '?'}` }),
+        el('div', { class: 's-row-desc', text: t('settings.stack_programs_desc', { programs: listWords((st.programs || 'devenv direnv').split(/\s+/).filter(Boolean)) }) }),
+      ]),
+      el('span', { class: `s-badge ${tone}`, text: label }),
+    ]));
   for (const p of Array.isArray(st.problems) ? st.problems : []) {
     env.appendChild(el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title', text: p.check }),
-        el('div', { class: 's-row-desc', text: `${p.detail}${p.fix ? ` · ${t('settings.stack_fix', { fix: p.fix })}` : ''}` }),
+        el('div', { class: 's-row-desc', text: p.detail }),
+        p.fix ? el('div', { class: 's-row-desc', text: t('settings.stack_fix', { fix: p.fix }) }) : null,
       ]),
       el('span', { class: 's-badge warn', text: t('settings.stack_fail') }),
     ]));
@@ -1936,50 +1878,35 @@ export function renderStacksSection() {
     ]),
     el('span', { class: `s-badge ${st.kvm ? 'ok' : 'muted'}`, text: st.kvm ? t('settings.stack_kvm_available') : t('settings.stack_no_kvm') }),
   ]));
-  frag.appendChild(makeGroup(t('settings.stack_environment'), el('span', { class: `s-badge ${tone}`, text: label }), env));
+  frag.appendChild(makeGroup(t('settings.stack_environment'), null, env, { desc: t('settings.stack_environment_desc') }));
 
   // 2. The store: what it takes, what is free, and freeing what no project uses
   if (st.state !== 'not-set-up') {
-    const armed = Boolean(stacksGcArmed);
+    const freeing = busy === 'gc';
     const store = el('div', { class: 's-card' }, [
-      el('div', { class: `s-row${busy === 'gc' ? ' is-working' : ''}` }, [
-        el('div', { class: 's-row-info' }, [
-          el('div', { class: 's-row-title', text: t('settings.stack_store_used', { size: fmtGB(st.store && st.store.used) }) }),
-          el('div', { class: 's-row-desc', text: t('settings.stack_store_free', { size: fmtGB(st.store && st.store.free) }) }),
-        ]),
-        busy === 'gc'
-          ? makeBusyBtn(t('settings.stack_freeing'))
-          : el('button', {
-            type: 'button',
-            class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
-            text: armed ? t('settings.confirm') : t('settings.stack_free_space'),
-            title: t('settings.stack_free_space_title'),
-            disabled: busy || !ready ? 'disabled' : null,
-            onClick: () => armStacksGc(),
-          }),
+      el('div', { class: 's-block' }, [
+        el('div', { class: 's-big' }, [fmtGB(st.store && st.store.used), el('small', { text: t('settings.stack_store_free', { size: fmtGB(st.store && st.store.free) }) })]),
       ]),
+      el('div', { class: `s-row${freeing ? ' is-working' : ''}` }, [
+        el('div', { class: 's-row-info' }, [
+          el('div', { class: 's-row-title', text: t('settings.stack_free_title') }),
+          makeRowWords(t('settings.stack_free_desc'), freeing && state.stacksProgress),
+        ]),
+        freeing
+          ? makeBusyBtn(t('settings.stack_freeing'))
+          : armedButton('gc', t('settings.stack_free_space'), () => stacksAction('gc'), { title: t('settings.stack_free_space_title'), disabled: Boolean(busy) || !ready }),
+      ]),
+      busy ? null : makeOutcome(state.stacksMessage),
     ]);
-    const storeNote = busy === 'gc' ? state.stacksProgress : (state.stacksMessage && state.stacksMessage.text);
-    if (storeNote) {
-      store.appendChild(el('div', { class: 's-row' }, [
-        el('div', {
-          class: busy === 'gc' ? 's-row-desc job-progress' : 's-row-desc',
-          'data-tone': busy === 'gc' ? null : (state.stacksMessage && state.stacksMessage.tone) || null,
-          text: storeNote,
-        }),
-      ]));
-    }
-    frag.appendChild(makeGroup(t('settings.stack_store'), null, store));
-  }
+    frag.appendChild(makeGroup(t('settings.stack_store'), null, store, { desc: t('settings.stack_store_desc') }));
+  } else if (!busy && state.stacksMessage) env.appendChild(makeOutcome(state.stacksMessage));
 
   // 3. The projects: those direnv allows and the parts of the known repositories and worktrees. Trusting one runs its code, so its
   // environment files are shown whole before the one button that allows and builds them.
   const projects = Array.isArray(st.projects) ? st.projects : [];
   const list = el('div', { class: 's-card' });
   if (!projects.length) {
-    list.appendChild(el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-desc', text: st.state === 'not-set-up' ? t('settings.stack_no_project') : t('settings.stack_no_project_hint') }),
-    ]));
+    list.appendChild(makeEmpty({ title: t('settings.stack_no_project'), desc: t(st.state === 'not-set-up' ? 'settings.stack_no_project_first' : 'settings.stack_no_project_hint') }));
   }
   for (const p of projects) {
     // like the New agent picker: `swarmbox › mobile` and where it is (a worktree, else its branch); the full path in the tooltip
@@ -1992,27 +1919,28 @@ export function renderStacksSection() {
     const msg = state.stacksProjectMsg.get(p.path);
     const metaBadges = [];
     const actionsEl = [];
+    const ask = (action, words, opts) => armedButton(`${action}:${p.path}`, words, () => stackProjectAction(p, action), opts);
     if (running) {
       actionsEl.push(makeBusyBtn(t('settings.working')));
     } else if (p.orphan) {
       // what a removed worktree left (swarmbox-worktree scan): nothing to trust, only a folder to delete
       metaBadges.push(el('span', { class: 's-badge warn', text: t('settings.stack_orphan'), title: t('settings.stack_orphan_title', { folder: homeShort(p.orphan) }) }));
-      actionsEl.push(armedButton(p, 'remove-orphan', t('settings.stack_remove_orphan'), t('settings.confirm'), t('settings.stack_orphan_title', { folder: homeShort(p.orphan) })));
+      actionsEl.push(ask('remove-orphan', t('settings.stack_remove_orphan'), { title: t('settings.stack_orphan_title', { folder: homeShort(p.orphan) }) }));
     } else if (!p.trusted) {
       metaBadges.push(el('span', { class: 's-badge warn', text: t('settings.stack_not_trusted') }));
-      actionsEl.push(el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.stack_review_trust'), onClick: () => openStackReview(p.path) }));
+      actionsEl.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.stack_review_trust'), onClick: () => openStackReview(p.path) }));
     } else {
-      metaBadges.push(el('span', { class: 's-badge ok', text: t('settings.stack_trusted') }));
-      if (p.built) metaBadges.push(el('span', { class: 's-badge ok', text: t('settings.stack_built') }));
-      else actionsEl.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.stack_build'), title: t('settings.stack_build_title'), onClick: () => stackProjectAction(p, 'build') }));
+      metaBadges.push(el('span', { class: 's-badge ok', text: t(p.built ? 'settings.stack_built' : 'settings.stack_trusted') }));
+      if (!p.built) actionsEl.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.stack_build'), title: t('settings.stack_build_title'), onClick: () => stackProjectAction(p, 'build') }));
       // an .envrc of an older swarmbox-stack: replaced in place (only when it is exactly an older template); then it is yours to commit
-      if (p.envrc === 'outdated') actionsEl.push(armedButton(p, 'upgrade', t('settings.stack_upgrade_envrc'),
-        p.agent_active ? t('settings.stack_confirm_agent_active') : t('settings.confirm'),
-        [t('settings.stack_upgrade_title', { version: p.envrc_version }),
+      if (p.envrc === 'outdated') actionsEl.push(ask('upgrade', t('settings.stack_upgrade_envrc'), {
+        confirm: p.agent_active ? t('settings.stack_confirm_agent_active') : null,
+        title: [t('settings.stack_upgrade_title', { version: p.envrc_version }),
           !p.agent_active ? ''
             : p.worktree ? t('settings.stack_upgrade_agent_worktree', { worktree: p.worktree }) : t('settings.stack_upgrade_agent_checkout')]
-          .filter(Boolean).join(' ')));
-      actionsEl.push(armedButton(p, 'untrust', t('settings.stack_untrust'), t('settings.confirm'), t('settings.stack_untrust_title'), true));
+          .filter(Boolean).join(' '),
+      }));
+      actionsEl.push(ask('untrust', t('settings.stack_untrust'), { title: t('settings.stack_untrust_title'), cls: 'sbtn-ghost s-quiet' }));
     }
     const row = el('div', { class: `s-row${running ? ' is-working' : ''}`, title: homeShort(p.path) }, [
       el('div', { class: 's-row-info' }, [
@@ -2024,7 +1952,7 @@ export function renderStacksSection() {
         el('div', {
           class: running && state.stacksProgress ? 's-row-desc job-progress' : 's-row-desc',
           'data-tone': !running && msg ? msg.tone : null,
-          text: running && state.stacksProgress ? state.stacksProgress : msg ? msg.text : (p.recipe || (p.packages && p.packages.length ? p.packages.join(', ') : t('settings.stack_custom_env'))),
+          text: running && state.stacksProgress ? state.stacksProgress : msg ? msg.text : p.orphan ? t('settings.stack_orphan_desc') : (p.recipe || (p.packages && p.packages.length ? p.packages.join(', ') : t('settings.stack_custom_env'))),
         }),
       ]),
       el('div', { class: 'addon-actions' }, actionsEl),
@@ -2032,8 +1960,19 @@ export function renderStacksSection() {
     list.appendChild(row);
     if (state.stacksReview && state.stacksReview.project.path === p.path) list.appendChild(renderStackReview(state.stacksReview));
   }
-  frag.appendChild(makeGroup(t('settings.stack_projects'), el('span', { class: 's-badge muted', text: `${projects.length}` }), list));
+  frag.appendChild(makeGroup(t('settings.stack_projects'), null, list, { desc: t('settings.stack_projects_desc') }));
   return frag;
+}
+
+// The top of a page: the sign of its entry in the nav, its name (the dialog's own title says it to a screen reader) and what it is for
+function renderPageHead(meta) {
+  const tile = el('span', { class: 'win-ico', 'aria-hidden': 'true' });
+  const sign = dom.settingsNavEl && dom.settingsNavEl.querySelector(`.snav-item[data-section="${state.settingsSection}"] svg`);
+  if (sign && typeof sign.cloneNode === 'function') tile.append(sign.cloneNode(true));
+  return el('div', { class: 'settings-big' }, [tile, el('div', {}, [
+    el('div', { class: 'settings-big-name', 'aria-hidden': 'true', text: meta.title }),
+    el('div', { class: 'settings-big-sub', text: meta.sub }),
+  ])]);
 }
 
 export function renderSettingsBody() {
@@ -2054,7 +1993,7 @@ export function renderSettingsBody() {
   const keep = active && active.id && dom.settingsBodyEl.contains(active) ? { id: active.id, start: null, end: null, dir: null } : null;
   if (keep) { try { keep.start = active.selectionStart; keep.end = active.selectionEnd; keep.dir = active.selectionDirection; } catch (_) {} }
   dom.settingsBodyEl.innerHTML = '';
-  dom.settingsBodyEl.appendChild(el('div', { class: 'settings-big', 'aria-hidden': 'true', text: meta.title }));
+  dom.settingsBodyEl.appendChild(renderPageHead(meta));
   renderSectionInto();
   if (keep) {
     const again = document.getElementById(keep.id);
@@ -2069,19 +2008,17 @@ export function renderSettingsBody() {
   revealFound();
 }
 
-// A setting picked in the search: its section opens, and its row comes into view with its words, marked for a moment. A redraw in that
+// A setting picked in the search: its section opens, and its row comes into view, marked for a moment. A redraw in that
 // moment (the config read as Settings opens) finds it again.
 let found = null;   // { title, until, seen }
 function revealFound() {
   if (!found || Date.now() > found.until) { found = null; return; }
   const name = [...dom.settingsBodyEl.querySelectorAll('.s-row-name')].find((n) => n.textContent === found.title);
-  const row = name && name.closest('.s-row');
+  const row = name && name.closest('.s-row, .s-choice-card');
   if (!row) return;
   const more = row.closest('details');
   if (more) more.open = true;
   row.classList.add('is-found');
-  const sign = row.querySelector('.s-why');
-  if (!found.seen && sign && sign.getAttribute('aria-expanded') === 'false') sign.click();
   if (!found.seen) scrollWithin(dom.settingsBodyEl, row);
   found.seen = true;
 }
@@ -2151,7 +2088,7 @@ export function openSettings(section = null) {
     if (typeof actions.setMobileSysop === 'function') actions.setMobileSysop(false);
   }
   const wasOpen = state.settingsOpen;
-  if (!wasOpen) { advOpenState.clear(); openWhys.clear(); }
+  if (!wasOpen) advOpenState.clear();
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 860;
   mobileView = isMobile && !section ? 'index' : 'section';
   syncMobileView();
@@ -2255,8 +2192,6 @@ export function initSettings() {
   const btnSettingsNavClose = document.getElementById('btn-settings-nav-close');
   const btnSettingsBack = document.getElementById('btn-settings-back');
   const settingsHandleEl = document.getElementById('settings-handle');
-  const btnSettingsLeave = document.getElementById('btn-settings-leave');
-  if (btnSettingsLeave) btnSettingsLeave.addEventListener('click', closeSettings);
   initSettingsFind();
   if (btnSettingsClose) btnSettingsClose.addEventListener('click', closeSettings);
   if (btnSettingsNavClose) btnSettingsNavClose.addEventListener('click', closeSettings);
@@ -2271,8 +2206,11 @@ export function initSettings() {
   }
   if (settingsHandleEl) settingsHandleEl.addEventListener('click', closeSettings);
   if (dom.settingsOverlayEl) {
+    // a click outside closes the window; a text selected in it whose drag ends outside does not
+    let pressedOutside = false;
+    dom.settingsOverlayEl.addEventListener('pointerdown', (e) => { pressedOutside = e.target === dom.settingsOverlayEl; });
     dom.settingsOverlayEl.addEventListener('click', (e) => {
-      if (e.target === dom.settingsOverlayEl) closeSettings();
+      if (e.target === dom.settingsOverlayEl && pressedOutside) closeSettings();
     });
   }
   if (dom.settingsNavEl) {

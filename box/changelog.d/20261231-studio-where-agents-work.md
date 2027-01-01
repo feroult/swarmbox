@@ -1,0 +1,10 @@
+- Added: in the sidebar, and in the drawer on a phone, each agent has a sign of where it works: a folder for the main folder of the repository, a branch for a worktree. Until now only the branch on hover told them apart, and a phone showed nothing.
+- Changed: the bar over the terminal says *Main folder* too, not only the worktree; a press on it opens the git of the project.
+- Changed: the sidebar is a little wider (292 px), so the names keep their room, and the box of the selected agent has more space at its sides.
+- Changed: in the sidebar and in the drawer, an agent at work has four small pixels that light up in turn beside its time, in place of the ring.
+- Added: the menu beside the search can group the agents *In folders*: each project is one line with its tile and its name, and its agents are under it, without the tile repeated on every line. A press on that line collapses it.
+- Added: a button for git in the foot of the sidebar and of the drawer, beside the Inbox, with how many places wait for you. It opens every repository with its main folder and its worktrees, and what to push, merge or commit in each. The small arrow on the tile of one agent is gone: it told of the repository, not of that agent.
+- Changed: the sign of a quiet agent on its way to sleep is a small moon that wanes, in place of the ring.
+- Changed: an agent that finished has a green check beside its time, on a green disc until you read its answer. Before, one that finished in the open tab, or whose answer was read, looked the same as one that did nothing yet.
+- Changed: the line of an agent no longer writes its branch under the pointer: the sign says where it works, and the words on hover name the branch.
+- Fixed: in the sidebar and in the drawer, the avatar, the sign of git, the four pixels, the moon of the tide and the time of an agent are in the middle of its line, at every size of the interface. An avatar was up to 4 px low with a large one.

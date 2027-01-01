@@ -1,0 +1,1 @@
+- Fixed: agents opened at the same moment in new worktrees of one repository all start; now and then one failed with "failed to read .git/worktrees/…/commondir".

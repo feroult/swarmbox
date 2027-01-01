@@ -125,7 +125,7 @@ class ThemeTokens(unittest.TestCase):
     def test_the_sysop_rules_take_colour_type_spacing_and_motion_from_the_tokens(self):
         """The Sysop's chat, Events and composer, the timer runs, the stuck state and the repository pill: no colour literal (status via
         --ok/--warn/--error, tints by color-mix of tokens, not the fixed --green/--red/--amber/--peach), four type sizes, all --fs-*
-        (the phone's composer keeps 16px, so iOS does not zoom), spacing on the 4px grid (2px for a hairline), and every transition and
+        (the phone's composer keeps 16px, so iOS does not zoom; the name on the first screen is a heading), spacing on the 4px grid (2px for a hairline), and every transition and
         animation on the motion tokens, which prefers-reduced-motion turns off"""
         sizes = {"var(--fs-xs)", "var(--fs-sm)", "var(--fs)", "var(--fs-md)", "inherit"}
         bad = []
@@ -137,7 +137,7 @@ class ThemeTokens(unittest.TestCase):
             bad += ["%s: %s" % (where, t) for t in re.findall(r"var\((--(?:green|red|amber|peach))\)", body)]
             for size in re.findall(r"font-size\s*:\s*([^;]+)", body):
                 size = size.split("/*")[0].strip()
-                if size not in sizes and not (size == "var(--fs-xl)" and "#goal-input" in sel):
+                if size not in sizes and not (size == "var(--fs-xl)" and re.search(r"#goal-input|\.sysop-empty-title", sel)):
                     bad.append("%s: font-size %s" % (where, size))
             for prop, val in re.findall(r"(?<![-\w])((?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)?)\s*:\s*([^;]+)", body):
                 bad += ["%s: %s %s" % (where, prop, val.strip()) for n in re.findall(r"(\d*\.?\d+)px", val) if float(n) % 4 and float(n) != 2]

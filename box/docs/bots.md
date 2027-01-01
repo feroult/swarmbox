@@ -57,7 +57,8 @@ the Chat, does not know which bot that is:
 
 1. The shell function of the agent runs `swarmbox-context AGENT COMMIT`, which asks `POST /v1/contexts`: the answer is `ready` with a file, `writing`, or `none`.
 2. While it is `writing`, a terminal shows one line with the bot's name, and Enter begins at once: without the file, or with the one before when there
-   is one. It waits at most 30 seconds. Where there is no terminal it does not wait.
+   is one. It waits at most 30 seconds. The Chat waits as long for a first
+   file, and its card says so; with the one before there it begins at once. Where there is neither a terminal nor a Chat it does not wait.
 3. It tells the bot how the agent began (`POST /v1/contexts/began`): with the file, without it, skipped, or asked to begin without (`SWARMBOX_CONTEXT=0`).
 
 A box with no bots, or whose service does not answer, starts its agents all the same, without a word.

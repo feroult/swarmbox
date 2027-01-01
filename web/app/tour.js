@@ -158,12 +158,14 @@ export function startTour({ doc = document, storage = defaultStorage(), onClose 
   const dots = h(doc, 'div', 'tour-dots');
   dots.setAttribute('aria-hidden', 'true');
   const actionsRow = h(doc, 'div', 'tour-actions');
-  const btnSkip = h(doc, 'button', 'tour-skip', t('tour.skip'));
+  const btnSkip = h(doc, 'button', 'sbtn-ghost s-quiet tour-skip', t('tour.skip'));
   const btnBack = h(doc, 'button', 'sbtn-ghost tour-back', t('tour.back'));
   const btnNext = h(doc, 'button', 'sbtn-primary tour-next');
   for (const b of [btnSkip, btnBack, btnNext]) b.type = 'button';
   actionsRow.append(btnSkip, btnBack, btnNext);
-  card.append(progress, title, body, dots, actionsRow);
+  const top = h(doc, 'div', 'tour-head');
+  top.append(progress, dots);
+  card.append(top, title, body, actionsRow);
   layer.append(spot, card);
   doc.body.appendChild(layer);
 

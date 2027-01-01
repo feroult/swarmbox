@@ -1,9 +1,11 @@
 // Repository context (sysop.autocontext): on repository headers, agent cards, title bar, context popovers, and context viewer.
 
 import { state, dom, actions, activeSession, agentLabel } from './state.js';
-import { ICO_BOOK_SVG, ICO_CHECK_SVG, ICO_CLOCK_SVG, ICO_REFRESH_SVG, tabDisplayName, tabAgentKind } from './icons.js';
+import { ICO_BOOK_SVG, ICO_CHECK_SVG, ICO_REFRESH_SVG, tabDisplayName, tabAgentKind } from './icons.js';
 import { closeCardMenu, openPopover, closePopover, showTermToast } from './ui-chrome.js';
 import { t, locale } from './i18n.js';
+import { el } from './dom.js';
+import { makeWindow, winButton, winCard, winRow } from './window.js';
 import { repositoryCheck, repositoryText, rewriteRepository } from './bot-ask.js';
 
 // A sysop digest call that started more than this long ago and never ended (the service was killed) is shown as without answer
@@ -28,6 +30,7 @@ const ctxPending = new Map();   // key -> when the rewrite was asked
 const ctxJustDone = new Map();  // key -> when a rewrite seen here ended with a new context (a check for a few seconds)
 let ctxPopKey = '';             // the repository whose context card is open
 let ctxPopSig = '';
+let ctxPopTab = '';             // the tab whose session's context card is open
 let ctxViewer = null;           // { kind: 'repo'|'session', key, tab, at } of the context in the file drawer
 let sysopContextInitialized = false;
 
@@ -129,28 +132,25 @@ export function makeNewAgentCtxRow(cwd, get, set) {
   let check = null;
   const row = document.createElement('button');
   row.type = 'button';
-  row.className = 'newag-ctx';
+  row.className = 'win-row newag-ctx';
   row.setAttribute('role', 'switch');
-  const box = document.createElement('span');
-  box.className = 'newag-ctx-box';
-  const label = document.createElement('span');
-  label.className = 'newag-ctx-label';
-  label.innerHTML = `${ICO_BOOK_SVG}<span>${t('sysop.ctx_repo_context')}</span>`;
-  const meta = document.createElement('span');
-  meta.className = 'newag-ctx-meta';
-  const kbd = document.createElement('span');
-  kbd.className = 'wt-kbd desktop-only';
+  const make = (cls, text = '') => { const n = document.createElement('span'); n.className = cls; n.textContent = text; return n; };
+  const words = make('win-row-words');
+  const meta = make('win-row-desc');
+  // far behind the folder's commit: a second line says that the session waits for a new context (the meta keeps its age)
+  const note = make('win-row-desc newag-ctx-note');
+  note.hidden = true;
+  words.append(make('win-row-title', t('sysop.ctx_repo_context')), meta, note);
+  const knob = make('s-switch');
+  knob.setAttribute('aria-hidden', 'true');
+  const kbd = document.createElement('kbd');
+  kbd.className = 'key desktop-only';
   kbd.title = t('sysop.newag_ctx_kbd');
   kbd.textContent = 'C';
-  // far behind the folder's commit: a second line says that the session waits for a new context (the meta keeps its age)
-  const note = document.createElement('span');
-  note.className = 'newag-ctx-note';
-  note.hidden = true;
-  row.append(box, label, meta, kbd, note);
+  row.append(words, knob, kbd);
   const update = () => {
     const on = get();
-    row.classList.toggle('is-on', on);
-    row.setAttribute('aria-checked', on ? 'true' : 'false');
+    for (const n of [row, knob]) n.setAttribute('aria-checked', on ? 'true' : 'false');
     const behind = Boolean(on && check && check.need === 'behind' && !(repo && repo.state === 'writing'));
     meta.textContent = !on ? t('sysop.newag_ctx_off')
       : repo && repo.state === 'writing' ? t('sysop.newag_ctx_writing')
@@ -161,7 +161,6 @@ export function makeNewAgentCtxRow(cwd, get, set) {
     note.textContent = behind
       ? (check.changes ? t('sysop.newag_ctx_behind_files', { n: check.changes }) : t('sysop.newag_ctx_behind_docs'))
       : '';
-    row.classList.toggle('is-behind', behind);
     row.title = on ? t('sysop.newag_ctx_title_on') : t('sysop.newag_ctx_title_off');
   };
   row.addEventListener('click', () => { set(!get()); update(); });
@@ -177,7 +176,7 @@ export function ctxSessionWhy(s) {
   if (s.waiting && s.reason === 'behind') {
     return s.changes ? t('sysop.why_wait_behind_files', { repo: s.repo, n: s.changes }) : t('sysop.why_wait_behind_docs', { repo: s.repo });
   }
-  if (s.waiting) return t('sysop.why_wait_first', { repo: s.repo });
+  if (s.waiting) return t(/^c\d+$/.test(s.tab || '') ? 'sysop.why_wait_first_chat' : 'sysop.why_wait_first', { repo: s.repo });
   if (s.context) return t('sysop.why_started_with', { repo: s.repo, provenance: ctxProvenance(s) });
   if (s.off) return t('sysop.why_off');
   if (s.skipped) return t('sysop.why_skipped', { repo: s.repo });
@@ -185,8 +184,17 @@ export function ctxSessionWhy(s) {
     return repo && repo.call && repo.call.error ? t('sysop.why_failed_error', { error: repo.call.error }) : t('sysop.why_failed');
   }
   if (repo && repo.state === 'writing') return t('sysop.why_writing', { repo: s.repo });
-  return t('sysop.why_none', { repo: s.repo });
+  return t(ctxReadyNow(s) ? 'sysop.why_ready_now' : 'sysop.why_none', { repo: s.repo });
 }
+
+// The repository of a session has a context now, whatever the session began with
+export function ctxReadyNow(s) {
+  const repo = ctxRepoByKey(s.key);
+  return Boolean(repo && repo.state === 'ready' && repo.at);
+}
+
+// A card marks a session that waits for its context, or began without one while there is still none: once it is written nothing is left to do
+export const ctxNeedsMark = (s) => Boolean(s && (s.waiting || (!s.context && !s.off && !ctxReadyNow(s))));
 
 // The mark of a session's context: a book (pulsing: preparing; green: it started with it; amber: without), with words unless
 // `compact`. A click opens the session's context card.
@@ -248,90 +256,52 @@ export function makeRepoCtxPill(repo) {
   return b;
 }
 
-function ctxKv(rows) {
-  const g = document.createElement('div');
-  g.className = 'ctx-kv';
-  for (const [k, v] of rows) {
-    if (!v) continue;
-    const a = document.createElement('span');
-    a.className = 'ctx-kv-k';
-    a.textContent = k;
-    const b = document.createElement('span');
-    b.className = 'ctx-kv-v';
-    b.textContent = v;
-    g.append(a, b);
-  }
-  return g;
+// The facts of a context, a row each; one with nothing to say is left out
+// A fact: its value at the right, or under the title when it is a sentence
+const ctxFacts = (rows) => winCard(...rows.filter(([, v]) => v).map(([title, v, long]) => winRow(long ? { title, desc: v } : { title, control: el('span', { class: 'win-value', text: v }) })));
+
+function ctxSign() {
+  const node = el('span', { class: 'win-svg' });
+  node.innerHTML = ICO_BOOK_SVG;
+  return node;
 }
 
-function ctxPopHead(title, tone) {
-  const head = document.createElement('div');
-  head.className = `spop-head ctx-pop-head${tone ? ` is-${tone}` : ''}`;
-  const t = document.createElement('span');
-  t.className = 'ctx-pop-title';
-  t.innerHTML = ICO_BOOK_SVG;
-  const words = document.createElement('span');
-  words.textContent = title;
-  t.appendChild(words);
-  head.appendChild(t);
-  return head;
-}
-
-// The actions of a context card, one row: the main action takes the room, Events stays compact at the end
-function ctxPopButton(label, kind, onClick, { icon = '', fit = false } = {}) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = `spop-btn ${kind}${fit ? ' spop-btn-fit' : ''}`;
-  b.innerHTML = icon;
-  const words = document.createElement('span');
-  words.textContent = label;
-  b.appendChild(words);
-  b.addEventListener('click', onClick);
-  return b;
-}
-
-// The same two buttons on the card of a session and of a repository
-function ctxViewButton(kind, onClick) {
-  return ctxPopButton(t('sysop.ctx_view'), kind, onClick, { icon: ICO_BOOK_SVG });
-}
-
-function ctxEventsButton(key) {
-  return ctxPopButton(t('sysop.ctx_events'), 'secondary', () => { closePopover(); if (typeof actions.showSysopEvents === 'function') actions.showSysopEvents(key); }, { icon: ICO_CLOCK_SVG, fit: true });
-}
+// The same two buttons on the window of a session and of a repository
+const ctxViewButton = (kind, onClick) => winButton(t('sysop.ctx_view'), { kind, onClick });
+const ctxEventsButton = (key) => winButton(t('sysop.ctx_events'), { onClick: () => { closePopover(); if (typeof actions.showSysopEvents === 'function') actions.showSysopEvents(key); } });
 
 export function openSessionContextPopover(address) {
   const term = state.terminals.find((x) => x.address === address);
   const s = term ? ctxSessionFor(term) : null;
   if (!term || !s) return;
   const repo = ctxRepoByKey(s.key);
-  const frag = document.createDocumentFragment();
-  const title = s.waiting ? t(s.reason === 'behind' ? 'sysop.pop_rewriting' : 'sysop.pop_preparing', { repo: s.repo })
-    : s.context ? t('sysop.pop_started_with', { repo: s.repo }) : t('sysop.pop_started_without');
-  const head = ctxPopHead(title, s.waiting ? 'wait' : s.context ? 'ok' : s.off ? '' : 'warn');
-  // The same ↻ as the repository's card; the repository's card then opens to show the sysop writing
-  if (repo && repo.top) {
-    head.appendChild(ctxRefreshButton(repo, { busy: ctxBusy(repo), onClick: () => { rewriteContext(repo.key, address); openRepoContextPopover(repo.key); } }));
-  }
-  frag.appendChild(head);
-  const sub = document.createElement('div');
-  sub.className = 'spop-sub';
-  sub.textContent = s.context
-    ? t('sysop.pop_session_sub')
-    : ctxSessionWhy(s);
-  frag.appendChild(sub);
-  frag.appendChild(ctxKv([
-    [t('sysop.kv_session'), t('sysop.kv_session_value', { tab: tabDisplayName(term), agent: agentLabel(s.agent), time: fmtClock(s.at) })],
-    [t('sysop.kv_at_commit'), short(s.commit)],
-    [t('sysop.kv_written'), s.context && s.base_at ? t('sysop.kv_time_at', { time: fmtClock(s.base_at), commit: short(s.base) }) : ''],
-    [t('sysop.kv_changed_since'), s.context && s.base && s.commit && s.base.slice(0, 7) !== s.commit.slice(0, 7) ? t('sysop.n_files', { n: s.changes || 0 }) : ''],
-  ]));
-  const acts = document.createElement('div');
-  acts.className = 'ctx-pop-acts';
-  if (s.context) acts.appendChild(ctxViewButton('primary', () => { closePopover(); openContextViewer({ tab: address }); }));
-  acts.appendChild(ctxEventsButton(s.key));
-  frag.appendChild(acts);
-  openPopover(frag);
+  const win = makeWindow({
+    icon: ctxSign(),
+    tone: s.waiting ? '' : s.context ? 'ok' : s.off ? '' : 'warn',
+    cls: s.waiting ? 'is-wait' : '',
+    title: s.waiting ? t(s.reason === 'behind' ? 'sysop.pop_rewriting' : 'sysop.pop_preparing', { repo: s.repo })
+      : s.context ? t('sysop.pop_started_with', { repo: s.repo }) : t('sysop.pop_started_without'),
+    sub: s.context ? t('sysop.pop_session_sub') : ctxSessionWhy(s),
+    // The same ↻ as the repository's window; that one then opens to show the sysop writing
+    aside: repo && repo.top ? ctxRefreshButton(repo, { busy: ctxBusy(repo), onClick: () => { rewriteContext(repo.key, address); openRepoContextPopover(repo.key); } }) : null,
+    body: ctxFacts([
+      [t('sysop.kv_session'), t('sysop.kv_session_value', { tab: tabDisplayName(term), agent: agentLabel(s.agent), time: fmtClock(s.at) })],
+      [t('sysop.kv_at_commit'), short(s.commit)],
+      [t('sysop.kv_written'), s.context && s.base_at ? t('sysop.kv_time_at', { time: fmtClock(s.base_at), commit: short(s.base) }) : ''],
+      [t('sysop.kv_changed_since'), s.context && s.base && s.commit && s.base.slice(0, 7) !== s.commit.slice(0, 7) ? t('sysop.n_files', { n: s.changes || 0 }) : ''],
+    ]),
+    actions: [ctxEventsButton(s.key), s.context ? ctxViewButton('primary', () => { closePopover(); openContextViewer({ tab: address }); }) : null],
+  });
+  win.dataset.ctxTab = address;
+  ctxPopTab = address;
+  ctxPopSig = ctxSessionSig(s);
+  openPopover(win);
 }
+
+const ctxSessionSig = (s) => JSON.stringify([s, ctxRepoSig(ctxRepoByKey(s.key))]);
+
+// The context card of this session is still the open popover
+const ctxTabPopIsOpen = (tab) => Boolean(state.popoverOpen && dom.popoverEl && dom.popoverEl.querySelector(`.win[data-ctx-tab="${CSS.escape(tab)}"]`));
 
 export function ctxBusy(repo) {
   if (!repo) return false;
@@ -370,21 +340,12 @@ export function openRepoContextPopover(key) {
   const sessions = Object.values((state.sysopContext && state.sysopContext.sessions) || {})
     .filter((s) => s.key === key && !s.waiting && state.terminals.some((x) => x.address === s.tab));
   const withIt = sessions.filter((s) => s.context).length;
-  const frag = document.createDocumentFragment();
-  const tone = busy ? 'wait' : repo.state === 'ready' ? 'ok' : 'warn';
-  const head = ctxPopHead(busy ? t('sysop.pop_repo_writing', { repo: repo.repo }) : t('sysop.pop_repo', { repo: repo.repo }), tone);
-  head.dataset.ctxKey = key;
-  // ↻ rewrites it here: the card stays open, the arrow turns while the sysop writes, a check when the new one is in
-  if (repo.top) head.appendChild(ctxRefreshButton(repo, { busy, done, onClick: () => rewriteContext(key) }));
-  frag.appendChild(head);
-  const sub = document.createElement('div');
-  sub.className = 'spop-sub';
   const failedWords = () => [
     t('sysop.pop_repo_sub_failed', { error: (repo.call && repo.call.error) || t('sysop.pop_repo_no_reason') }),
     repo.call && repo.call.retry_min ? t('sysop.pop_repo_sub_retry', { n: repo.call.retry_min }) : '',
     repo.at ? t('sysop.pop_repo_sub_still', { age: fmtAge(repo.at) }) : '',
   ].filter(Boolean).join(' ');
-  sub.textContent = busy
+  const sub = busy
     ? (repo.state === 'writing'
       ? t('sysop.pop_repo_sub_writing', { reason: capFirst(ctxReason(repo.call && repo.call.reason)), age: fmtAge(repo.call && repo.call.ts) })
       : t('sysop.pop_repo_sub_asking'))
@@ -392,34 +353,37 @@ export function openRepoContextPopover(key) {
       : repo.state === 'failed' ? failedWords()
         : repo.state === 'stuck' ? t('sysop.pop_repo_sub_stuck')
           : t('sysop.pop_repo_sub_ready');
-  frag.appendChild(sub);
-  if (busy) {
-    const bar = document.createElement('div');
-    bar.className = 'ctx-progress';
-    bar.innerHTML = '<i></i>';
-    frag.appendChild(bar);
-  }
-  frag.appendChild(ctxKv([
+  const facts = ctxFacts([
     [t('sysop.kv_written'), repo.at ? (repo.base ? t('sysop.kv_time_at', { time: fmtAge(repo.at), commit: short(repo.base) }) : fmtAge(repo.at)) : ''],
-    [t('sysop.kv_why'), repo.call && repo.call.phase === 'made' ? CTX_REASONS[repo.call.reason] || '' : ''],
+    [t('sysop.kv_why'), repo.call && repo.call.phase === 'made' ? CTX_REASONS[repo.call.reason] || '' : '', true],
     [t('sysop.kv_sessions_with'), sessions.length ? t('sysop.kv_sessions_value', { with: withIt, n: sessions.length }) : ''],
-  ]));
-  const acts = document.createElement('div');
-  acts.className = 'ctx-pop-acts';
-  if (!busy && (repo.state === 'failed' || repo.state === 'stuck') && repo.top) {
-    acts.appendChild(ctxPopButton(t('sysop.ctx_retry_now'), 'primary', () => rewriteContext(key)));
-  }
-  if (repo.at) acts.appendChild(ctxViewButton(repo.state === 'failed' || repo.state === 'stuck' ? 'secondary' : 'primary', () => { closePopover(); openContextViewer({ key }); }));
-  acts.appendChild(ctxEventsButton(key));
-  frag.appendChild(acts);
+  ]);
+  const broken = repo.state === 'failed' || repo.state === 'stuck';
+  const retry = !busy && broken && repo.top ? winButton(t('sysop.ctx_retry_now'), { kind: 'primary', onClick: () => rewriteContext(key) }) : null;
+  const win = makeWindow({
+    icon: ctxSign(),
+    tone: busy ? '' : repo.state === 'ready' ? 'ok' : 'warn',
+    cls: busy ? 'is-wait' : '',
+    title: busy ? t('sysop.pop_repo_writing', { repo: repo.repo }) : t('sysop.pop_repo', { repo: repo.repo }),
+    sub,
+    // ↻ rewrites it here: the window stays open, the arrow turns while the sysop writes, a check when the new one is in
+    aside: repo.top ? ctxRefreshButton(repo, { busy, done, onClick: () => rewriteContext(key) }) : null,
+    body: [busy ? el('div', { class: 'ctx-progress' }, el('i')) : null, facts.childElementCount ? facts : null],
+    actions: [
+      ctxEventsButton(key),
+      repo.at ? ctxViewButton(broken ? '' : 'primary', () => { closePopover(); openContextViewer({ key }); }) : null,
+      retry,
+    ],
+  });
+  win.dataset.ctxKey = key;
   ctxPopKey = key;
   ctxPopSig = ctxRepoSig(repo);
-  openPopover(frag);
+  openPopover(win);
 }
 
 // The context card of this repository is still the open popover
 export function ctxPopIsOpen(key) {
-  return Boolean(state.popoverOpen && dom.popoverEl && key && dom.popoverEl.querySelector(`.ctx-pop-head[data-ctx-key="${CSS.escape(key)}"]`));
+  return Boolean(state.popoverOpen && dom.popoverEl && key && dom.popoverEl.querySelector(`.win[data-ctx-key="${CSS.escape(key)}"]`));
 }
 
 // Rewrite a repository's context. `stay` (the card, the viewer): the place it was asked from shows the work; otherwise a toast.
@@ -451,6 +415,13 @@ export function syncCtxSurfaces() {
     if (repo && ctxRepoSig(repo) !== ctxPopSig) openRepoContextPopover(ctxPopKey);
   } else {
     ctxPopKey = '';
+  }
+  if (ctxPopTab && ctxTabPopIsOpen(ctxPopTab)) {
+    const term = state.terminals.find((x) => x.address === ctxPopTab);
+    const s = term && ctxSessionFor(term);
+    if (s && ctxSessionSig(s) !== ctxPopSig) openSessionContextPopover(ctxPopTab);
+  } else {
+    ctxPopTab = '';
   }
   if (ctxViewer && ctxViewer.kind === 'repo') {
     const fv = typeof actions.getFileViewer === 'function' ? actions.getFileViewer() : null;

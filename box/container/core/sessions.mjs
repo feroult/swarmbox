@@ -47,7 +47,11 @@ export class Sessions {
     writeJson(this.file, { since: this.since, run: this.run, journal: this.journal.id, n: this.journal.head, sessions });
   }
 
-  keep(r) { this.byId.set(r.session.id, r); this.byAddress.set(r.address, r); }
+  keep(r) {
+    // written before a session said what it is parked for: it is not known, and nobody is told that it was settled
+    if (r.session.parked_for === undefined) r.session = { ...r.session, parked_for: r.session.state === 'parked' ? 'interrupted' : null };
+    this.byId.set(r.session.id, r); this.byAddress.set(r.address, r);
+  }
   forget(r) { this.byId.delete(r.session.id); if (this.byAddress.get(r.address) === r) this.byAddress.delete(r.address); }
 
   // ---- what the API reads
@@ -115,7 +119,7 @@ export class Sessions {
         Object.assign(r, { address, fact: '', open: {}, row: null });
         this.byAddress.set(address, r);
       } else r = this.made(address, claimed && claimed.id, chat.created);
-      if (chat.created < this.since) { r.fact = chat.fact; got.facts = []; } // from before the core: only what it is now
+      if (chat.created < this.since || r.back) { r.fact = chat.fact; got.facts = []; } // from before the core, or open again: only what it is now
     }
     r.told = chat;
     const view = chatView(chat, r.session, this.seen(r));
@@ -136,6 +140,11 @@ export class Sessions {
   made(address, id, created) {
     const name = id || newId('ses');
     const asked = this.coming.get(name) || {};
+    const { event } = (id && this.journal.entries.findLast((e) => e.event.session_id === id && e.event.type === 'session.closed')) || {};
+    if (event || asked.back) { // it was closed: the same session goes on
+      const { revision = 0, created_at: at, opened_by: by = null } = event ? event.data.session : {};
+      return { address, fact: '', open: {}, session: null, id: name, back: true, revision, created: at ? Date.parse(at) : created || this.now(), opened_by: by, asked: asked.request || null };
+    }
     return { address, fact: '', open: {}, session: null, id: name, created: created || this.now(), opened_by: asked.by || null, asked: asked.request || null };
   }
 
@@ -147,12 +156,12 @@ export class Sessions {
     this.byAddress.set(address, r);
   }
 
-  /** Its program is over, or about to be, and the session stays. */
+  /** Its program is over, or about to be, and the session stays. `due`: the box stopped under it, and it is to come back by itself. */
   park(r, due = false) {
     const { state } = r.session;
     this.move(r, `parked ${r.session.id}`);
     Object.assign(r, { row: null, due });
-    if (state !== 'parked') { const view = parkedView(r.session); this.tell(r, view, tabFacts(r.session, view, r.open, this.now())); }
+    if (state !== 'parked') { const view = parkedView(r.session, due ? 'interrupted' : 'settled'); this.tell(r, view, tabFacts(r.session, view, r.open, this.now())); }
   }
 
   /**
@@ -250,7 +259,7 @@ export class Sessions {
       const at = time(e.at || this.now());
       const s = r.session;
       const session = {
-        ...e.session, id: s ? s.id : r.id, revision: s ? s.revision + 1 : 1, environment: BOX, owner: (r.told && r.told.owner) || null, listed: !r.told || r.told.listed !== false,
+        ...e.session, id: s ? s.id : r.id, revision: (s ? s.revision : r.revision || 0) + 1, environment: BOX, owner: (r.told && r.told.owner) || null, listed: !r.told || r.told.listed !== false,
         opened_by: s ? s.opened_by : r.opened_by, created_at: s ? s.created_at : time(r.created), changed_at: at,
       };
       const cause = this.causeOf(r, e);
@@ -289,7 +298,7 @@ export class Sessions {
   close(r) {
     if (!this.byId.has(r.session.id)) return;
     const at = time(this.now());
-    const session = { ...r.session, revision: r.session.revision + 1, state: 'closed', problem: null, stuck_since: null, waits_for: null, asks: 0, changed_at: at };
+    const session = { ...r.session, revision: r.session.revision + 1, state: 'closed', parked_for: null, problem: null, stuck_since: null, waits_for: null, asks: 0, changed_at: at };
     this.journal.add({ type: 'session.closed', at, session_id: session.id, request_id: r.doing || null, data: { session } }, { address: r.address });
     r.session = session;
     this.forget(r);

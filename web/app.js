@@ -1,5 +1,6 @@
 // Web Studio composition root: wires all ES modules under ./app/, layout controls, shortcuts, gestures, and events WebSocket.
 
+import './viewer.js'; // here and not a script of its own: a page has one module script (build.mjs, entriesOf)
 import { t } from './app/i18n.js';
 import { getActiveSessionId, initActiveSessionId, cycleSysopSession } from './app/sysop-sessions.js';
 import {
@@ -18,6 +19,7 @@ import { viewFollowing, viewMoves, viewOf, viewUp, viewsRowsChanged } from './ap
 import { initConnectionCard, noteTypingHeld, restartConnClock, setConnProbe, syncConnection } from './app/connection.js';
 import { decideForBot, clearThread, sayToBot } from './app/bot-ask.js';
 import { openTab, pressKey } from './app/box-tabs.js';
+import { comingShown, opens, shownOf } from './app/soon.js';
 import { theFeed } from './app/feed.js';
 import { cancelBoxCalls, initBoxCalls, noteBoxHeard, retryBoxCalls } from './app/box-call.js';
 import {
@@ -60,6 +62,7 @@ import {
   sendPtyInput,
   disposeSession,
   connectPty,
+  leaveStage,
   ensureConnectionsAlive,
   openSessionSocket,
   probeTerminal,
@@ -77,13 +80,14 @@ import {
   requestCloseTab,
   tellMerge,
 } from './app/worktrees.js';
-import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab, wakeAll, openMobileSessionSheet, drawerOpening } from './app/tabs.js';
+import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab, wakeAll, openMobileSessionSheet, openPlace, drawerOpening } from './app/tabs.js';
 import { initAskBar, renderAskBar, toggleHistory as toggleAskHistory } from './app/ask-bar.js';
 import { tabState, tabTitleParts, tabAgentKind } from './app/icons.js';
 import { createDocTitle } from './app/doc-title.js';
 import {
   getLastCtxTabsKey,
   ctxSessionFor,
+  ctxNeedsMark,
   ctxRepoForGroup,
   makeNewAgentCtxRow,
   ctxSessionWhy,
@@ -453,7 +457,8 @@ function connectEvents({ background = false } = {}) {
     state.serverHomeDir = msg.home;
     state.chatOn = msg.chat;
     if (Array.isArray(msg.terminals)) {
-      state.terminals = msg.terminals;
+      const { terminals, opened } = shownOf(msg.terminals); // with what the person just asked for (app/soon.js)
+      state.terminals = terminals;
       rememberTabs();
       const liveAddrs = new Set(state.terminals.map((t) => t.address));
       for (const addr of Array.from(state.tabSessions.keys())) {
@@ -462,7 +467,9 @@ function connectEvents({ background = false } = {}) {
       viewsRowsChanged();
       syncUnder();
       const view = viewUp();
-      if (!state.activeId || !liveAddrs.has(state.activeId)) {
+      if (opened) connectPty(opened);
+      else if (comingShown()) renderTabs();
+      else if (!state.activeId || !liveAddrs.has(state.activeId)) {
         // a conversation that went from the Chat to a terminal, or back, stays on the screen
         const preferred = viewFollowing(state.activeId) || (msg.active && liveAddrs.has(msg.active)
           ? msg.active
@@ -499,7 +506,7 @@ function connectEvents({ background = false } = {}) {
         typedMs: state.lastTerminalKeyMs,
       });
       state.lastServerActive = msg.active;
-      if (follow) connectPty(msg.active, { passive: true });
+      if (follow && !comingShown()) connectPty(msg.active, { passive: true });
     }
     if (msg.sysop) renderSysop(msg.sysop);
     if (!begun) { begun = true; for (const live of theFeed().begun()) onSysopEvents(live); } // the turns that are being written already
@@ -512,13 +519,12 @@ async function spawnTab(kind, opts = {}) {
     const cur = state.terminals.find((x) => x.address === state.activeId);
     cwd = (cur && cur.foreground && cur.foreground.cwd) || (cur && cur.cwd) || '';
   }
-  const tab = await tried(() => openTab({ kind, agent: opts.agent, cwd, where: opts.worktree_choice, context: opts.context, view: opts.view }), 'chrome.spawn_failed', 8000);
+  const tab = await tried(() => opens((begun) => openTab({ kind, agent: opts.agent, cwd, where: opts.worktree_choice, context: opts.context, view: opts.view }, begun)), 'chrome.spawn_failed', 8000);
   if (!tab) return;
   if (tab.collision) {
     openCollisionPopover({ kind: 'tab', preset: kind, agent: tab.agent, cwd: tab.cwd, collision: tab.collision, context: opts.context, view: opts.view });
     return;
   }
-  if (tab.address) connectPty(tab.address);
   if (tab.worktree) {
     const from = state.terminals.find((x) => x.address === tab.address)?.labels['swarmbox.repo'];
     const dirty = Boolean((state.repoStatuses[from] || {}).dirty);
@@ -855,6 +861,7 @@ registerActions({
   connectEvents,
   probeConnection,
   connectPty,
+  ctxNeedsMark,
   ctxRepoForGroup,
   ctxSessionFor,
   ctxSessionWhy,
@@ -886,6 +893,7 @@ registerActions({
   requestCloseTab,
   sendGoal,
   composerFilled,
+  leaveStage,
   scheduleFit,
   sendPtyInput,
   setDesktopSidebar,
@@ -973,8 +981,8 @@ if (btnNewShell) btnNewShell.addEventListener('click', () => { spawnTab('shell')
 if (btnNewAgent) btnNewAgent.addEventListener('click', () => { openNewAgentPopover(false, '', { showProjectPicker: true }); });
 if (sidebarPendingWtEl) sidebarPendingWtEl.addEventListener('click', openPendingWorktreesPopover);
 document.getElementById('btn-sidebar-search')?.addEventListener('click', () => openCommandPalette());
-if (topbarWtBtnEl) topbarWtBtnEl.addEventListener('click', () => { if (state.activeId) openWorktreePopover(state.activeId); });
-if (mobileWtBtnEl) mobileWtBtnEl.addEventListener('click', () => { if (state.activeId) openWorktreePopover(state.activeId); });
+if (topbarWtBtnEl) topbarWtBtnEl.addEventListener('click', openPlace);
+if (mobileWtBtnEl) mobileWtBtnEl.addEventListener('click', openPlace);
 if (popoverBackdropEl) {
   popoverBackdropEl.addEventListener('click', (e) => {
     if (e.target === popoverBackdropEl) closePopover();

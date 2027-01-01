@@ -3,6 +3,7 @@
 import { el, copyText } from './dom.js';
 import { state, actions, agentLabel, dismissBoot } from './state.js';
 import { t } from './i18n.js';
+import { pixelIconHtml } from './icons.js';
 import { api, newRequest } from './box-api.js';
 import { findFiles } from './box-files.js';
 import { pathOf } from './box-rows.js';
@@ -162,8 +163,10 @@ export function createPane(session, { openTerminal }) {
     return e;
   }
   const order = (host, list) => {
+    // what goes, goes first: the ones that stay are not moved, so a press on one is not lost
+    const stay = new Set(list);
+    for (const x of [...host.children]) if (!stay.has(x)) x.remove();
     list.forEach((x, i) => { if (host.children[i] !== x) host.insertBefore(x, host.children[i] || null); });
-    while (host.children.length > list.length) host.lastChild.remove();
   };
 
   function layList() {
@@ -281,7 +284,7 @@ export function createPane(session, { openTerminal }) {
         i.can.has('tasks') ? el('button', { type: 'button', class: 'c-link', text: t('chat.stop'), onClick: () => act('stop_task', { task_id: x.id }) }) : null)));
     }
     if (i.login) {
-      tell(t('chat.sign_in', { name: agentLabel(i.agent) }), el('button', { type: 'button', class: 'c-btn is-also', text: t('chat.open_terminal'), onClick: openTerminal }));
+      tell(t('chat.sign_in', { name: agentLabel(i.agent) }), el('button', { type: 'button', class: 'c-btn', text: t('chat.open_terminal'), onClick: openTerminal }));
       line.dataset.login = '1';
     } else if (line.dataset.login) { delete line.dataset.login; tell(''); }
     composer.sync();
@@ -293,7 +296,9 @@ export function createPane(session, { openTerminal }) {
     const name = agentLabel(about().agent);
     if (bare && empty.dataset.agent !== name) {
       empty.dataset.agent = name;
-      empty.replaceChildren(el('h2', { text: t('chat.empty_title', { name }) }), el('p', { text: t('chat.empty_text') }));
+      const face = el('span', { class: 'win-ico', 'aria-hidden': 'true' });
+      face.innerHTML = pixelIconHtml(about().agent);
+      empty.replaceChildren(face, el('h2', { text: t('chat.empty_title', { name }) }), el('p', { text: t('chat.empty_text') }));
     }
   }
 

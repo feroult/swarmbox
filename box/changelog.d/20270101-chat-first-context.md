@@ -1,0 +1,2 @@
+- Fixed: in Chat, the first agent in a repository waits for the context of the repository (about 10 s, 30 at most) and starts with it, as in a terminal. It started at once, without it.
+- Fixed: an agent that started without the context no longer keeps the *no context* sign after the context is written, and its open context window says when it is, for the next sessions.

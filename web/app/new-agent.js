@@ -1,6 +1,6 @@
 // The New agent box: one question at a time. A, "Where": a palette of recent folders and repositories (a repository's parts
-// as tags, its › to go inside, any other folder by browsing or typing ~/path). B, "Launch": the place as a summary, the agents
-// (the default one selected), the workspace and context options, and one button that says what happens.
+// as tags, its › to go inside, any other folder by browsing or typing ~/path). B, "Launch": the place as a card, the agents
+// (the default one selected), the workspace and context options, and one button in the foot that says what happens.
 // The + of a repository group opens B at once; the top button (and Alt+A) opens A.
 // New folder: a row of A (its own name typed, or a typed path that is not there) opens a form under the list, a parent and a name; B
 // then shows the folder as new, with git init or not, and the folder is made only when the agent starts (the box's `folders`).
@@ -15,6 +15,7 @@ import {
   pixelIconHtml,
 } from './icons.js';
 import { openPopover, closePopover, scrollWithin } from './ui-chrome.js';
+import { makeWindow, winButton, winIcon, winKeys, winRow } from './window.js';
 import { t as tr, errorText } from './i18n.js';
 import { actGroup, readGroup } from './box-api.js';
 import { chatAgents, preferredView, rememberView } from './chat-agents.js';
@@ -50,12 +51,27 @@ const button = (cls, text) => {
   b.type = 'button';
   return b;
 };
-// The key hints under the list: [[keys, what], ...] as <span><kbd>keys</kbd>what</span>
-const keyHints = (pairs) => pairs.map(([k, what]) => {
-  const s = el('span');
-  s.append(el('kbd', '', k), what);
-  return s;
-});
+// a titled part of the window, with what goes at the right of its title
+const part = (label, side, ...content) => {
+  const box = el('section', 'win-group');
+  const head = el('div', 'nag-part');
+  head.appendChild(el('h3', 'win-group-title', label));
+  if (side) head.appendChild(side);
+  box.append(head, ...content);
+  return box;
+};
+const keyCap = (key, title) => {
+  const k = el('kbd', 'key desktop-only', key);
+  k.title = title;
+  return k;
+};
+// what to know before it starts, with a sign
+const warning = (words, status = true) => {
+  const box = el('div', 'nag-warn');
+  if (status) box.setAttribute('role', 'status');
+  box.append(winIcon('alert'), words);
+  return box;
+};
 const baseName = (p) => String(p || '').replace(/\/+$/, '').split('/').pop() || '/';
 const parentOf = (p) => {
   const s = String(p || '').replace(/\/+$/, '');
@@ -70,15 +86,17 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     ? targetCwd
     : ((cur && cur.foreground && cur.foreground.cwd) || (cur && cur.cwd) || '');
 
-  // ---- the frame: the head (title, step) and a body each stage fills ----------------------------------------------
-  const root = el('div', 'nag');
-  const head = el('div', 'spop-head nag-head');
-  const title = el('span', 'nag-title', tr('newagent.title'));
-  const step = el('span', 'nag-step');
-  const headRight = el('span', 'spop-head-right');
-  head.append(title, step, headRight);
-  const body = el('div', 'nag-body');
-  root.append(head, body);
+  // ---- the frame: the head (title, question), a body and a foot each stage fills -----------------------------------
+  const root = makeWindow({ icon: 'plus', title: tr('newagent.title'), sub: ' ', hint: ' ', cls: 'nag' });
+  const step = root.querySelector('.win-sub');
+  const body = root.querySelector('.win-body');
+  const foot = root.querySelector('.win-foot');
+  const fillFoot = (keys, ...buttons) => {
+    foot.innerHTML = '';
+    const hint = el('span', 'win-hint');
+    hint.append(...winKeys(...keys));
+    foot.append(hint, ...buttons);
+  };
   // this dialog is still the one on screen: a result that comes back after it closed, or after another popover took its place, is
   // dropped
   const alive = () => Boolean(state.popoverOpen && dom.popoverEl && dom.popoverEl.contains(root));
@@ -92,7 +110,9 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     opened = true;
     root.dataset.stage = 'loading';
     root.setAttribute('aria-busy', 'true');
+    step.textContent = tr('newagent.sub');
     body.innerHTML = '';
+    foot.innerHTML = '';
     body.appendChild(el('div', 'nag-empty', tr('newagent.loading')));
     openPopover(root, null);
   };
@@ -153,8 +173,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   let projectsFailed = startWhere && !projData;
 
   let agentIdx = Math.max(0, agents.findIndex((a) => a.default));
-  // the agents' grid: at most 4 a row, the rows as even as they can be (6 is 3 + 3, 7 is 4 + 3), never a lone tile under a full row
-  const gridCols = Math.ceil(agents.length / Math.max(1, Math.ceil(agents.length / 4)));
+  // the agents' grid: at most 3 a row, the rows as even as they can be (4 is 2 + 2)
+  const gridCols = Math.ceil(agents.length / Math.max(1, Math.ceil(agents.length / 3)));
   let wtChoice = 'same';
   let ctxChoice = true;
   let stage = startWhere ? 'where' : 'launch';
@@ -219,7 +239,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   function show() {
     root.dataset.stage = stage;
     root.removeAttribute('aria-busy');
-    step.textContent = stage === 'where' ? tr('newagent.where_step') : '';
+    step.textContent = tr(stage === 'where' ? 'newagent.where_step' : 'newagent.sub');
     body.innerHTML = '';
     if (stage === 'where') renderWhere(); else renderLaunch();
     if (alive()) state.popoverKeyHandler = onKey;
@@ -266,16 +286,15 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     listEl.id = 'nag-list';
     listEl.setAttribute('role', 'listbox');
     listEl.setAttribute('aria-label', tr('newagent.list_aria'));
-    const foot = el('div', 'nag-keys desktop-only');
-    foot.append(...keyHints(browseDir
+    fillFoot(browseDir
       ? [['↑↓', tr('newagent.key_move')], ['↵', tr('newagent.key_start_here')], ['→', tr('newagent.key_go_inside')], ['←', tr('newagent.key_back')]]
-      : [['↑↓', tr('newagent.key_move')], ['↵', tr('newagent.key_choose')], ['→', tr('newagent.key_its_folders')], ['Ctrl ↵', tr('newagent.key_start_now')]]));
+      : [['↑↓', tr('newagent.key_move')], ['↵', tr('newagent.key_choose')], ['→', tr('newagent.key_its_folders')], ['Ctrl ↵', tr('newagent.key_start_now')]]);
     // what the list cannot show as options: loading, empty, a folder that cannot be read (with Retry), a path not found
     noteEl = el('div');
     noteEl.setAttribute('role', 'status');
     // the New folder form: under the list, not in it (the listbox holds only options)
     createEl = el('div');
-    body.append(search, crumbsEl, listEl, createEl, noteEl, foot);
+    body.append(search, crumbsEl, listEl, createEl, noteEl);
     renderRows();
     renderCreate();
     if (browseDir && (!browseData || browseData.path !== browseDir)) loadBrowse(browseDir);
@@ -315,15 +334,16 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if (r.path) row.dataset.path = r.path;
     const isNew = r.kind === 'new' || r.kind === 'create';
     if (isNew) row.classList.add('is-new');
-    const ico = el('span', `nag-row-ico${r.kind === 'repo' ? ' is-repo' : ''}${r.stack ? ' is-stack' : ''}${isNew ? ' is-new' : ''}`);
+    const ico = el('span', 'row-face');
     ico.innerHTML = r.kind === 'repo' ? ICO_BRANCH_SVG : (isNew ? ICO_FOLDER_PLUS_SVG : ICO_FOLDER_SVG);
     const nm = el('span', 'nag-row-name');
     nm.textContent = r.name;
     if (r.nameDim) nm.appendChild(el('i', '', r.nameDim));
     if (r.nameStrong) nm.appendChild(el('b', '', r.nameStrong));
-    row.append(ico, nm);
-    if (r.sub) row.appendChild(el('span', 'nag-row-sub', r.sub));
-    row.appendChild(el('span', 'nag-row-gap'));
+    const words = el('span', 'nag-row-words');
+    words.appendChild(nm);
+    if (r.sub) words.appendChild(el('span', 'nag-row-sub', r.sub));
+    row.append(ico, words);
     if (r.stack) row.appendChild(el('span', 'nag-tag is-stack', tr('newagent.stack_tag')));
     const tags = r.tags || [];
     for (const t of tags.slice(0, MAX_TAGS)) {
@@ -506,7 +526,6 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
 
   function renderCrumbs() {
     const bar = el('div', 'nag-crumbs');
-    bar.style.padding = '8px 12px 0';
     const back = button('nag-crumb is-back', '‹');
     back.title = tr('newagent.back_title');
     back.addEventListener('click', () => goUp());
@@ -522,7 +541,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       for (const s of browseDir.split('/').filter(Boolean)) { acc = `${acc}/${s}`; segs.push({ label: s, path: acc }); }
     }
     segs.forEach((s, i) => {
-      if (i > 0) bar.appendChild(el('span', 'nag-crumb-sep', '/'));
+      if (i > 0 && segs[i - 1].label !== '/') bar.appendChild(el('span', 'nag-crumb-sep', '/'));
       const b = button(`nag-crumb${i === segs.length - 1 ? ' is-cur' : ''}`, s.label);
       b.addEventListener('click', () => enterDir(s.path));
       bar.appendChild(b);
@@ -545,20 +564,21 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     const notes = [];
     let i = 0;
     groups.forEach((g, gi) => {
-      let host = listEl;
-      if (g.label) {
-        host = el('div');
+      if (g.rows && g.rows.length) {
+        const host = el('div', 'win-group');
         host.setAttribute('role', 'group');
-        host.style.display = 'flex';
-        host.style.flexDirection = 'column';
-        host.style.gap = '1px';
-        const lbl = el('div', 'nag-group', g.label);
-        lbl.id = `nag-grp-${gi}`;
-        host.setAttribute('aria-labelledby', lbl.id);
-        host.appendChild(lbl);
+        if (g.label) {
+          const lbl = el('div', 'win-group-title', g.label);
+          lbl.id = `nag-grp-${gi}`;
+          host.setAttribute('aria-labelledby', lbl.id);
+          host.appendChild(lbl);
+        }
+        const card = el('div', 'win-card');
+        card.setAttribute('role', 'presentation');
+        for (const r of g.rows) { card.appendChild(rowEl(r, i)); i += 1; }
+        host.appendChild(card);
         listEl.appendChild(host);
       }
-      for (const r of (g.rows || [])) { host.appendChild(rowEl(r, i)); i += 1; }
       if (g.empty) notes.push(g);
     });
     if (rowsNow.length === 0 && !creating) notes.push({ empty: tr('newagent.no_match') });
@@ -577,7 +597,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     }
     markSel();
     const sel = listEl.querySelectorAll('.nag-row')[selRow];
-    if (sel) scrollWithin(listEl, sel);
+    if (sel && selRow) scrollWithin(listEl, sel);
+    else listEl.scrollTop = 0;   // the first row with the title over it
   }
 
   async function loadBrowse(dir) {
@@ -676,10 +697,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     createInput = null;
     if (!creating) return;
     const c = creating;
-    const box = el('div', 'nag-new');
+    const box = el('div', 'nag-new win-card');
     const line = el('div', 'nag-new-line');
-    const ico = el('span', 'nag-row-ico is-new');
-    ico.innerHTML = ICO_FOLDER_PLUS_SVG;
     const field = el('div', 'nag-new-field');
     const shortParent = shortDisplayPath(c.parent) || c.parent;
     // the folder it goes in: a click browses there, with the name kept
@@ -699,12 +718,9 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     createInput.placeholder = tr('newagent.new_placeholder');
     createInput.setAttribute('aria-label', tr('newagent.new_name_aria', { path: shortParent }));
     field.append(parentBtn, createInput);
-    const ok = button('nag-new-ok');
-    ok.append(tr('newagent.create'), el('kbd', 'desktop-only', '↵'));
-    const x = button('nag-new-x', '×');
-    x.title = tr('newagent.new_cancel');
-    x.setAttribute('aria-label', tr('newagent.new_cancel'));
-    line.append(ico, field, ok, x);
+    const ok = winButton(tr('newagent.create'), { kind: 'primary' });
+    const x = winButton(tr('chrome.cancel'), { kind: 'quiet', title: tr('newagent.new_cancel') });
+    line.append(field, x, ok);
     const sub = el('div', 'nag-new-sub');
     const msg = el('span');
     msg.setAttribute('role', 'status');
@@ -797,7 +813,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     row.setAttribute('aria-busy', 'true');
     const sub = row.querySelector('.nag-row-sub');
     if (sub) sub.textContent = tr('newagent.checking');
-    else row.appendChild(el('span', 'nag-row-sub', tr('newagent.checking')));
+    else row.querySelector('.nag-row-words').appendChild(el('span', 'nag-row-sub', tr('newagent.checking')));
   }
 
   // typed: a path from the search field, which may not exist; it is looked up and, if it is not there, step A says so
@@ -850,43 +866,70 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     return { name: shortDisplayPath(selectedCwd) || '~', part: '' };
   }
 
+  // One option of two values: its name, what the chosen one means, the two and the key that switches them
+  function choiceRow(name, values, cap, pick, cls = '') {
+    const seg = el('span', `s-seg${cls ? ` ${cls}` : ''}`);
+    seg.setAttribute('role', 'radiogroup');
+    seg.setAttribute('aria-label', name);
+    for (const [val, label] of values) {
+      const b = button('nag-seg-btn', label);
+      b.dataset.choice = val;
+      b.setAttribute('role', 'radio');
+      b.addEventListener('click', () => pick(val));
+      seg.appendChild(b);
+    }
+    const sub = el('span');
+    const set = (value, words, warn = false) => {
+      for (const b of seg.children) {
+        const on = b.dataset.choice === value;
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+      }
+      sub.textContent = words;
+      sub.classList.toggle('is-warn', warn);
+    };
+    return { el: winRow({ title: name, desc: sub, control: [seg, cap], cls: 'nag-opt' }), set };
+  }
+
   function renderLaunch() {
     const info = wtInfo;
     const isGit = Boolean(info && info.repository);
     const col = taken(info) ? info : null;
-      const branch = (info && info.branch) || 'HEAD';
+    const branch = (info && info.branch) || 'HEAD';
     const parts = (info && Array.isArray(info.parts)) ? info.parts : [];
     const top = (info && info.worktree) || selectedCwd;
     const isNew = Boolean(newDir) && newDir === selectedCwd;
 
     // where: the summary, with Change back to A (a new folder: its name, new, and Edit back to its form)
-    const where = el('div', `nag-where${isNew ? ' is-new' : ''}`);
-    const wIco = el('span', `nag-where-ico${isGit ? ' is-repo' : ''}${isNew ? ' is-new' : ''}`);
+    const where = el('div', 'win-row nag-where');
+    const wIco = el('span', 'row-face');
+    wIco.setAttribute('aria-hidden', 'true');
     wIco.innerHTML = isNew ? ICO_FOLDER_PLUS_SVG : (isGit ? ICO_BRANCH_SVG : ICO_FOLDER_SVG);
-    const wText = el('div', 'nag-where-text');
-    const { name, part } = isNew ? { name: baseName(newDir), part: '' } : placeLabel();
-    const wName = el('span', 'nag-where-name', name);
+    const wText = el('div', 'win-row-words');
+    const { name, part: inside } = isNew ? { name: baseName(newDir), part: '' } : placeLabel();
+    const wName = el('span', 'win-row-title nag-where-name', name);
     if (isNew) wName.appendChild(el('span', 'nag-badge', tr('newagent.new_badge')));
-    if (part) {
+    if (inside) {
       wName.appendChild(el('i', '', ' › '));
-      wName.appendChild(document.createTextNode(part));
+      wName.appendChild(document.createTextNode(inside));
     }
     wName.title = shortDisplayPath(selectedCwd);
     const partInfo = parts.find((p) => p.path === selectedCwd);
-    const wSub = el('span', 'nag-where-sub');
+    const wSub = el('span', 'win-row-desc');
     wSub.textContent = isNew
       ? tr('newagent.created_on_start', { path: shortDisplayPath(parentOf(newDir)) || parentOf(newDir) })
       : (isGit ? [branch, partInfo && partInfo.summary].filter(Boolean).join(' · ') : (shortDisplayPath(selectedCwd) || '~'));
     wText.append(wName, wSub);
-    const change = button('nag-change', tr(isNew ? 'newagent.edit' : 'newagent.change'));
-    change.title = tr(isNew ? 'newagent.edit_title' : 'newagent.change_title');
+    const change = winButton(tr(isNew ? 'newagent.edit' : 'newagent.change'), { title: tr(isNew ? 'newagent.edit_title' : 'newagent.change_title') });
     change.addEventListener('click', () => {
       if (!isNew) { backToWhere(); return; }
       const dir = newDir;
       backToWhere(parentOf(dir)).then(() => { if (alive() && stage === 'where') startCreate(parentOf(dir), baseName(dir)); });
     });
     where.append(wIco, wText, change);
-    body.appendChild(where);
+    const place = el('div', 'win-card');
+    place.appendChild(where);
+    body.appendChild(part(tr('newagent.where'), null, place));
 
     // a checkout with parts: where in it to start (the root, a part with a stack, or any other folder)
     if (parts.length) {
@@ -908,50 +951,38 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       other.title = tr('newagent.other_title');
       other.addEventListener('click', () => backToWhere(top));
       bar.appendChild(other);
-      body.appendChild(bar);
+      place.appendChild(bar);
     }
 
     // the new folder could not be made: said here, and the dialog stays
-    if (isNew && launchError) {
-      const warn = el('div', 'nag-warn');
-      warn.setAttribute('role', 'status');
-      warn.appendChild(el('span', 'nag-warn-dot'));
-      warn.appendChild(el('span', '', launchError));
-      body.appendChild(warn);
-    }
+    if (isNew && launchError) body.appendChild(warning(el('span', '', launchError)));
 
     // the Git check failed: no worktree option is offered, and the dialog says why instead of looking like a plain folder
     if (info && info.failed) {
-      const warn = el('div', 'nag-warn');
-      warn.setAttribute('role', 'status');
-      warn.appendChild(el('span', 'nag-warn-dot'));
       const t = el('span', '', tr('newagent.check_failed'));
       const again = button('nag-link', tr('newagent.retry'));
       again.addEventListener('click', () => choose(selectedCwd));
       t.append(' ', again);
-      warn.appendChild(t);
-      body.appendChild(warn);
+      body.appendChild(warning(t));
     }
 
     if (col) {
-      const n = col.here.length;
-      const warn = el('div', 'nag-warn');
-      warn.appendChild(el('span', 'nag-warn-dot'));
       const t = el('span');
-      t.append(tr('newagent.collision_before', { n }));
+      t.append(tr('newagent.collision_before', { n: col.here.length }));
       t.appendChild(el('b', '', branch));
       t.append(tr('newagent.collision_after'));
-      warn.appendChild(t);
-      body.appendChild(warn);
+      body.appendChild(warning(t, false));
     }
 
     // agents: their pixel icons, the default one selected; a click selects, a double click (or Enter) starts it
     const tiles = [];
+    const settings = button('nag-link', tr('newagent.settings'));
+    settings.title = tr('newagent.settings_title', { mode: tr(`settings.worktree_mode_${MODES.includes(modeOf(info)) ? modeOf(info) : 'ask'}`) });
+    settings.addEventListener('click', () => {
+      closePopover();
+      if (typeof actions.openSettings === 'function') actions.openSettings('box');
+    });
     if (agents.length) {
-      const lbl = el('div', 'nag-label');
-      lbl.appendChild(el('span', '', tr('newagent.agent')));
-      if (agents.length > 1) lbl.appendChild(el('span', 'nag-label-keys desktop-only', `1–${Math.min(agents.length, 9)} · ←→${agents.length > gridCols ? '↑↓' : ''}`));
-      body.appendChild(lbl);
       const grid = el('div', 'nag-agents');
       grid.setAttribute('role', 'radiogroup');
       grid.setAttribute('aria-label', tr('newagent.agent'));
@@ -963,16 +994,18 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         const ico = el('span', 'nag-agent-ico');
         ico.innerHTML = pixelIconHtml(isAgentId(ag.id) ? ag.id : 'agent');
         const nm = el('span', 'nag-agent-name', ag.name || agentLabel(ag.id));
-        tile.append(ico, nm);
+        const said = el('span', 'nag-agent-words');
+        said.appendChild(nm);
+        tile.append(ico, said);
         if (i < 9 && agents.length > 1) tile.appendChild(el('span', 'nag-agent-num desktop-only', String(i + 1)));
         if (ag.install === 'queued' || ag.install === 'installing' || ag.install === 'failed') {
           // one of WITH that box start has not installed yet: it can still be started (it waits for its install, or tries it again)
           // i18n-keys: queued installing failed queued_title installing_title failed_title
           tile.classList.add(`is-${ag.install}`);
-          tile.appendChild(el('span', 'nag-agent-inst', tr(`newagent.install_${ag.install}`)));
+          said.appendChild(el('span', 'nag-agent-inst', tr(`newagent.install_${ag.install}`)));
           tile.title = tr(`newagent.install_${ag.install}_title`, { name: ag.name || agentLabel(ag.id) });
         } else if (ag.default) {
-          tile.appendChild(el('span', 'nag-agent-def', tr('newagent.default')));
+          said.appendChild(el('span', 'nag-agent-def', tr('newagent.default')));
           tile.title = tr('newagent.default_title', { name: ag.name || agentLabel(ag.id) });
         }
         tile.addEventListener('click', () => { agentIdx = i; updateLaunch(); });
@@ -980,153 +1013,77 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         tiles.push(tile);
         grid.appendChild(tile);
       });
-      body.appendChild(grid);
+      body.appendChild(part(tr('newagent.agent'), settings, grid));
     } else {
-      body.appendChild(el('div', 'nag-empty', tr('newagent.no_agents')));
+      const none = el('div', 'win-card');
+      none.appendChild(el('div', 'nag-empty', tr('newagent.no_agents')));
+      body.appendChild(part(tr('newagent.agent'), settings, none));
     }
 
-    // options: only for a Git folder
-    let seg = null;
-    let wtSub = null;
+    // the options, one card: the workspace and the context of a Git folder, git init in a new one, and how to talk to an agent with a Chat
+    const optsCard = el('div', 'win-card');
+    const optsPart = part(tr('newagent.options'), null, optsCard);
+    let wtRow = null;
+    let gitRow = null;
+    let viewRow = null;
     ctxUpdate = null;
     if (isGit && agents.length) {
-      const optsBox = el('div', 'nag-opts');
-      const row = el('div', 'nag-opt');
-      row.appendChild(el('span', 'nag-opt-name', tr('newagent.workspace')));
-      seg = el('span', 'nag-seg');
-      seg.setAttribute('role', 'radiogroup');
-      seg.setAttribute('aria-label', tr('newagent.workspace'));
-      for (const [val, label] of [['same', tr('newagent.same_folder')], ['new', tr('newagent.new_worktree')]]) {
-        const b = button('nag-seg-btn', label);
-        b.dataset.choice = val;
-        b.setAttribute('role', 'radio');
-        b.addEventListener('click', () => { wtChoice = val; updateLaunch(); });
-        seg.appendChild(b);
-      }
-      const kbd = el('span', 'nag-kbd desktop-only', 'W');
-      kbd.title = tr('newagent.w_title');
-      row.append(el('span', 'nag-row-gap'), seg, kbd);
-      wtSub = el('div', 'nag-opt-sub');
-      optsBox.append(row, wtSub);
+      wtRow = choiceRow(tr('newagent.workspace'), [['same', tr('newagent.same_folder')], ['new', tr('newagent.new_worktree')]],
+        keyCap('W', tr('newagent.w_title')), (v) => { wtChoice = v; updateLaunch(); });
+      optsCard.appendChild(wtRow.el);
       const ctx = typeof actions.makeNewAgentCtxRow === 'function'
         ? actions.makeNewAgentCtxRow(selectedCwd, () => ctxChoice, (v) => { ctxChoice = v; })
         : null;
       if (ctx) {
         ctxUpdate = ctx.update;
-        optsBox.appendChild(ctx.el);
+        optsCard.appendChild(ctx.el);
       }
-      body.appendChild(optsBox);
     }
-
-    // a new folder: git init in it, or a plain folder
-    let gitSeg = null;
-    let gitSub = null;
     if (isNew && agents.length) {
-      const optsBox = el('div', 'nag-opts');
-      const row = el('div', 'nag-opt');
-      row.appendChild(el('span', 'nag-opt-name', tr('newagent.repository')));
-      gitSeg = el('span', 'nag-seg');
-      gitSeg.setAttribute('role', 'radiogroup');
-      gitSeg.setAttribute('aria-label', tr('newagent.repository'));
-      for (const [val, label] of [['plain', tr('newagent.plain_folder')], ['git', 'git init']]) {
-        const b = button('nag-seg-btn', label);
-        b.dataset.choice = val;
-        b.setAttribute('role', 'radio');
-        b.addEventListener('click', () => { gitInit = val === 'git'; updateLaunch(); });
-        gitSeg.appendChild(b);
-      }
-      const kbd = el('span', 'nag-kbd desktop-only', 'G');
-      kbd.title = tr('newagent.g_title');
-      row.append(el('span', 'nag-row-gap'), gitSeg, kbd);
-      gitSub = el('div', 'nag-opt-sub');
-      optsBox.append(row, gitSub);
-      body.appendChild(optsBox);
+      gitRow = choiceRow(tr('newagent.repository'), [['plain', tr('newagent.plain_folder')], ['git', 'git init']],
+        keyCap('G', tr('newagent.g_title')), (v) => { gitInit = v === 'git'; updateLaunch(); });
+      optsCard.appendChild(gitRow.el);
     }
-
-    // the agents with a Chat: talk to it there or in its terminal. One more row of the options above, or the only one
-    let viewRow = null;
-    let viewSeg = null;
     if (chats.length && agents.length) {
-      viewRow = el('div', 'nag-opt');
-      viewRow.appendChild(el('span', 'nag-opt-name', tr('chat.view')));
-      viewSeg = el('span', 'nag-seg nag-views');
-      viewSeg.setAttribute('role', 'radiogroup');
-      viewSeg.setAttribute('aria-label', tr('chat.view'));
-      for (const [val, label] of [['terminal', tr('chat.view_terminal')], ['chat', tr('chat.view_chat')]]) {
-        const b = button('nag-seg-btn', label);
-        b.dataset.choice = val;
-        b.setAttribute('role', 'radio');
-        b.addEventListener('click', () => setView(val));
-        viewSeg.appendChild(b);
-      }
-      const kbd = el('span', 'nag-kbd desktop-only', 'V');
-      kbd.title = tr('chat.v_title');
-      viewRow.append(el('span', 'nag-row-gap'), viewSeg, kbd);
-      let optsBox = body.lastElementChild;
-      if (!optsBox.classList.contains('nag-opts')) {
-        optsBox = el('div', 'nag-opts');
-        body.appendChild(optsBox);
-      }
-      optsBox.appendChild(viewRow);
+      viewRow = choiceRow(tr('chat.view'), [['terminal', tr('chat.view_terminal')], ['chat', tr('chat.view_chat')]], keyCap('V', tr('chat.v_title')), setView, 'nag-views');
+      optsCard.appendChild(viewRow.el);
     }
+    if (wtRow || gitRow || viewRow) body.appendChild(optsPart);
 
-    const cta = button('nag-cta');
+    const cta = winButton('', { kind: 'primary' });
+    cta.classList.add('nag-cta');
     const ctaText = el('span');
-    cta.append(ctaText, el('kbd', 'desktop-only', '↵'));
+    cta.appendChild(ctaText);
     cta.addEventListener('click', () => launch());
-    body.appendChild(cta);
 
-    const alt = el('div', 'nag-alt');
-    const sh = button('nag-link', tr(isNew ? 'newagent.create_and_shell' : 'newagent.shell_instead'));
+    const sh = winButton(tr('newagent.shell_instead'), { title: isNew ? tr('newagent.create_and_shell') : null });
+    sh.classList.add('nag-shell');
     sh.addEventListener('click', async () => {
       if (isNew && !(await makeNewDir())) return;
       closePopover();
       if (typeof actions.spawnTab === 'function') actions.spawnTab('shell', { cwd: selectedCwd || undefined });
     });
-    const settings = button('nag-link', tr('newagent.settings'));
-    settings.title = tr('newagent.settings_title', { mode: tr(`settings.worktree_mode_${MODES.includes(modeOf(info)) ? modeOf(info) : 'ask'}`) });
-    settings.addEventListener('click', () => {
-      closePopover();
-      if (typeof actions.openSettings === 'function') actions.openSettings('box');
-    });
-    alt.append(sh, settings);
-    body.appendChild(alt);
+    // with no agent the main button is the shell
+    fillFoot([], ...(agents.length ? [sh] : []), cta);
 
     updateLaunch = () => {
       tiles.forEach((t, i) => {
         t.classList.toggle('is-on', i === agentIdx);
         t.setAttribute('aria-checked', i === agentIdx ? 'true' : 'false');
       });
-      if (seg) {
-        for (const b of seg.children) {
-          const on = b.dataset.choice === wtChoice;
-          b.classList.toggle('is-on', on);
-          b.setAttribute('aria-checked', on ? 'true' : 'false');
-        }
-      }
-      if (wtSub) {
+      if (wtRow) {
         const n = col ? col.here.length : 0;
-        wtSub.textContent = wtChoice === 'new'
+        wtRow.set(wtChoice, wtChoice === 'new'
           ? `${tr('newagent.own_branch', { branch })}${state.worktreePrefs.copy_env ? ` · ${tr('newagent.copies_env')}` : ''}`
-          : (col ? tr('newagent.shares_files', { n }) : tr('newagent.opens_in', { path: shortDisplayPath(selectedCwd) || '~' }));
-        wtSub.classList.toggle('is-warn', Boolean(col) && wtChoice === 'same');
+          : (col ? tr('newagent.shares_files', { n }) : tr('newagent.opens_in', { path: shortDisplayPath(selectedCwd) || '~' })),
+        Boolean(col) && wtChoice === 'same');
       }
-      if (gitSeg) {
-        for (const b of gitSeg.children) {
-          const on = (b.dataset.choice === 'git') === gitInit;
-          b.classList.toggle('is-on', on);
-          b.setAttribute('aria-checked', on ? 'true' : 'false');
-        }
-        gitSub.textContent = tr(gitInit ? 'newagent.git_init_sub' : 'newagent.plain_sub');
-      }
+      if (gitRow) gitRow.set(gitInit ? 'git' : 'plain', tr(gitInit ? 'newagent.git_init_sub' : 'newagent.plain_sub'));
       const ag = agents[agentIdx];
       if (viewRow) {
-        viewRow.hidden = !hasChat(ag);
-        for (const b of viewSeg.children) {
-          const on = b.dataset.choice === view;
-          b.classList.toggle('is-on', on);
-          b.setAttribute('aria-checked', on ? 'true' : 'false');
-        }
+        viewRow.el.hidden = !hasChat(ag);
+        optsPart.hidden = viewRow.el.hidden && !wtRow && !gitRow;
+        viewRow.set(view, tr(view === 'chat' ? 'newagent.view_chat_sub' : 'newagent.view_terminal_sub'));
       }
       let ctaKey = 'newagent.start';
       if (isNew) ctaKey = 'newagent.create_and_start';

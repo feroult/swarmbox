@@ -3,24 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#11111b">
 <meta name="referrer" content="no-referrer">
 <title data-i18n="settings.mcp_back_title">MCP · SwarmBox</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #11111b; color: #cdd6f4; font: 15px/1.5 system-ui, sans-serif; }
-  main { max-width: 30rem; padding: 2rem; text-align: center; }
-  h1 { font-size: 1.3rem; margin: 0 0 .5rem; }
-  main[data-ok="1"] h1 { color: #a6e3a1; }
-  main[data-ok="0"] h1 { color: #f38ba8; }
-  a { color: #89b4fa; }
-</style>
+<link rel="stylesheet" href="/app.css">
+<script src="/previews-boot.js"></script>
 </head>
-<body>
-<main id="mcp-result" aria-live="polite">
-  <h1 data-i18n="settings.mcp_back_wait">Connecting…</h1>
-  <p></p>
-  <p><a href="/?settings=mcp" data-i18n="settings.mcp_back_link">Back to Settings › MCP</a></p>
+<body class="page-one">
+<main class="win" id="mcp-result" aria-live="polite">
+  <div class="win-head"><div class="win-id">
+    <span class="win-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0ZM12 17v4"/></svg></span>
+    <div class="win-words">
+      <h1 class="win-title" data-i18n="settings.mcp_back_wait">Connecting…</h1>
+      <p class="win-sub"></p>
+    </div>
+  </div></div>
+  <div class="win-foot"><a class="sbtn-primary" href="/?settings=mcp" data-i18n="settings.mcp_back_link">Back to Settings › MCP</a></div>
 </main>
 <script type="module" src="/mcp-login.js"></script>
 </body>

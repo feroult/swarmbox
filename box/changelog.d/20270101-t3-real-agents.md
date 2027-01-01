@@ -1,0 +1,1 @@
+- Fixed: a conversation closed and written in again within seconds lost its answer in T3 Code; the box had it.

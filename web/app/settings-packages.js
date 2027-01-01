@@ -9,10 +9,11 @@ import { state } from './state.js';
 import { t, errorText, relativeTime } from './i18n.js';
 import { followJob, kindOf, lineOf, problemOf, startJob } from './jobs.js';
 import { el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, renderSettingsBody } from './settings.js';
+import { makeArming, makeEmpty, makeEmptyCard, makeOutcome, makeUnread, withCode } from './settings-parts.js';
 
-const armed = new Map();   // package -> timer: Remove asks for a second click
 const shown = () => state.settingsOpen && state.settingsSection === 'packages';
 const rerender = () => { if (shown()) renderSettingsBody(); };
+const armedButton = makeArming(rerender);   // Remove asks for a second click
 // the job's target names the packages
 const namesOf = (job) => job.target.split(' ').filter(Boolean);
 // a new progress line changes only the rows that show it (their text and bar): the search field and the buttons stay as they are.
@@ -127,20 +128,15 @@ async function packagesAction(action, names = []) {
   else rerender();
 }
 
-function armRemove(name) {
-  if (armed.has(name)) {
-    clearTimeout(armed.get(name));
-    armed.delete(name);
-    packagesAction('remove', [name]);
-    return;
-  }
-  armed.set(name, setTimeout(() => { armed.delete(name); rerender(); }, 4000));
-  rerender();
-}
-
 const busyWith = (action, name) => {
   const b = state.packagesBusy;
   return Boolean(b && b.action === action && (!name || !b.names.length || b.names.includes(name)));
+};
+
+// The words under a package: what it is, or the last line of its job; showProgress() changes only that line
+const rowWords = (desc, running) => {
+  const progress = running && state.packagesProgress;
+  return el('div', { class: progress ? 's-row-desc job-progress' : 's-row-desc', 'data-packages-progress': progress ? '' : null }, progress ? [progress] : withCode(desc));
 };
 
 function renderSearch() {
@@ -166,7 +162,7 @@ function renderSearch() {
     },
   });
   const hasSearch = Boolean(state.packagesResults || state.packagesSearchMsg);
-  card.appendChild(el('div', { class: `s-row${state.packagesSearching ? ' is-working' : ''}` }, [
+  card.appendChild(el('div', { class: 's-block s-find-block' }, [
     el('div', { class: 's-search-bar' }, [
       input,
       el('div', { class: 's-search-bar-actions' }, [
@@ -176,17 +172,12 @@ function renderSearch() {
         searchBtn,
       ]),
     ]),
+    state.packagesSearching ? el('div', { class: 's-row-desc', role: 'status', text: t('settings.packages_searching_desc') }) : null,
   ]));
-  if (state.packagesSearching) {
-    card.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc job-progress', text: t('settings.packages_searching_desc') })]));
-  } else if (state.packagesSearchMsg) {
-    card.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', 'data-tone': 'warn', text: state.packagesSearchMsg })]));
-  }
+  if (state.packagesSearchMsg && !state.packagesSearching) card.appendChild(makeOutcome({ tone: 'warn', text: state.packagesSearchMsg }));
   const res = state.packagesResults;
   if (res) {
-    if (!res.results.length) {
-      card.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: t('settings.packages_no_match') })]));
-    }
+    if (!res.results.length) card.appendChild(makeEmpty({ title: t('settings.packages_no_match'), desc: t('settings.packages_no_match_desc') }));
     for (const r of res.results) {
       const installing = busyWith('add', r.attr);
       const desc = [r.version, r.program && r.program !== r.attr ? t('settings.packages_runs', { program: r.program }) : '', r.description]
@@ -197,9 +188,7 @@ function renderSearch() {
             el('span', { class: 'addon-name', text: r.attr }),
             r.installed ? el('span', { class: 's-badge ok', text: t('settings.packages_installed') }) : null,
           ]),
-          el('div', { class: installing && state.packagesProgress ? 's-row-desc job-progress' : 's-row-desc',
-            'data-packages-progress': installing && state.packagesProgress ? '' : null,
-            text: installing && state.packagesProgress ? state.packagesProgress : desc }),
+          rowWords(desc, installing),
         ]),
         !r.installed ? el('div', { class: 'addon-actions' }, [
           installing
@@ -213,12 +202,12 @@ function renderSearch() {
       ]));
     }
     if (res.total > res.results.length) {
-      card.appendChild(el('div', { class: 's-row' }, [
+      card.appendChild(el('div', { class: 's-row s-more' }, [
         el('div', { class: 's-row-desc', text: t('settings.packages_more', { shown: res.results.length, total: res.total }) }),
       ]));
     }
   }
-  return makeGroup(t('settings.packages_find'), null, card);
+  return makeGroup(t('settings.packages_find'), null, card, { desc: t('settings.packages_find_desc') });
 }
 
 function renderInstalled(data) {
@@ -227,45 +216,35 @@ function renderInstalled(data) {
   const outdated = pkgs.filter((p) => p.outdated);
   const card = el('div', { class: 's-card' });
   if (!pkgs.length) {
-    card.appendChild(el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-desc', text: data.set_up ? t('settings.packages_none') : t('settings.packages_none_not_set_up') }),
-    ]));
+    card.appendChild(makeEmpty({ title: t('settings.packages_none'), desc: t(data.set_up ? 'settings.packages_none_desc' : 'settings.packages_none_not_set_up') }));
   }
   for (const p of pkgs) {
     const updating = busyWith('update', p.attr);
     const removing = busyWith('remove', p.attr);
     const running = updating || removing;
-    const isArmed = armed.has(p.attr);
-    const desc = running && state.packagesProgress ? state.packagesProgress
-      : [p.outdated ? '' : p.version, p.components && p.components.length ? t('settings.packages_with', { components: p.components.join(', ') }) : '', p.description]
-        .filter(Boolean).join(' · ') || p.version || '';
+    const desc = [p.outdated ? '' : p.version, p.components && p.components.length ? t('settings.packages_with', { components: p.components.join(', ') }) : '', p.description]
+      .filter(Boolean).join(' · ') || p.version || '';
     card.appendChild(el('div', { class: `s-row${running ? ' is-working' : ''}` }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
           el('span', { class: 'addon-name', text: p.attr }),
           p.outdated ? el('span', { class: 's-badge warn', text: `${p.version || '?'} → ${p.available}` }) : null,
         ]),
-        el('div', {
-          class: running && state.packagesProgress ? 's-row-desc job-progress' : 's-row-desc',
-          'data-packages-progress': running && state.packagesProgress ? '' : null, text: desc,
-        }),
+        rowWords(desc, running),
       ]),
       el('div', { class: 'addon-actions' }, [
         p.outdated
           ? (updating
-            ? makeBusyBtn(t('settings.packages_updating'), 'sbtn-primary')
+            ? makeBusyBtn(t('settings.packages_updating'))
             : el('button', {
-              type: 'button', class: 'sbtn-primary', text: t('settings.packages_update'),
+              type: 'button', class: outdated.length > 1 ? 'sbtn-ghost' : 'sbtn-primary', text: t('settings.packages_update'),
               disabled: blocked ? 'disabled' : null, onClick: () => packagesAction('update', [p.attr]),
             }))
           : null,
         removing
           ? makeBusyBtn(t('settings.packages_removing'))
-          : el('button', {
-            type: 'button', class: isArmed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost s-quiet',
-            text: isArmed ? t('settings.confirm') : t('settings.packages_remove'),
-            id: `packages-remove-${p.attr}`, disabled: blocked ? 'disabled' : null, onClick: () => armRemove(p.attr),
-          }),
+          : armedButton(p.attr, t('settings.packages_remove'), () => packagesAction('remove', [p.attr]),
+            { cls: 'sbtn-ghost s-quiet', id: `packages-remove-${p.attr}`, disabled: blocked }),
       ]),
     ]));
   }
@@ -275,19 +254,11 @@ function renderInstalled(data) {
   const updatingAll = busyWith('update') && !state.packagesBusy.names.length;
   const release = idx && typeof idx.release === 'string' ? idx.release.replace(/^nixpkgs-/, '') : '';
   const footerBusy = refreshing || updatingAll;
-  const note = footerBusy && state.packagesProgress ? state.packagesProgress
-    : state.packagesMessage ? state.packagesMessage.text
-    : idx && release ? t('settings.packages_index', { release, when: relativeTime(idx.fetched) })
-    : t('settings.packages_no_index');
   card.appendChild(el('div', { class: `s-row${footerBusy ? ' is-working' : ''}` }, [
-    // the result of an action shows here: read out (polite) as it shows; the progress lines of a running job are not
-    el('div', {
-      class: footerBusy && state.packagesProgress ? 's-row-desc job-progress' : 's-row-desc',
-      role: footerBusy ? null : 'status', 'aria-live': footerBusy ? null : 'polite',
-      'data-packages-progress': footerBusy && state.packagesProgress ? '' : null,
-      'data-tone': !footerBusy && state.packagesMessage ? state.packagesMessage.tone : null,
-      text: note,
-    }),
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', text: t('settings.packages_index_title') }),
+      rowWords(idx && release ? t('settings.packages_index', { release, when: relativeTime(idx.fetched) }) : t('settings.packages_no_index'), footerBusy),
+    ]),
     el('div', { class: 's-row-actions' }, [
       refreshing
         ? makeBusyBtn(t('settings.packages_checking'))
@@ -295,35 +266,30 @@ function renderInstalled(data) {
           type: 'button', class: 'sbtn-ghost', text: t('settings.packages_check'),
           title: t('settings.packages_check_title'), disabled: blocked ? 'disabled' : null, onClick: () => packagesAction('refresh'),
         }),
-      outdated.length
+      outdated.length > 1
         ? (updatingAll
-          ? makeBusyBtn(t('settings.packages_updating'), outdated.length > 1 ? 'sbtn-primary' : 'sbtn-ghost')
+          ? makeBusyBtn(t('settings.packages_updating'), 'sbtn-primary')
           : el('button', {
-            type: 'button', class: outdated.length > 1 ? 'sbtn-primary' : 'sbtn-ghost', text: t('settings.packages_update_all', { count: outdated.length }),
+            type: 'button', class: 'sbtn-primary', text: t('settings.packages_update_all', { count: outdated.length }),
             disabled: blocked ? 'disabled' : null, onClick: () => packagesAction('update'),
           }))
         : null,
     ]),
   ]));
-  return makeGroup(t('settings.packages_installed_title'), el('span', { class: 's-badge muted', text: `${pkgs.length}` }), card);
+  const outcome = blocked ? null : makeOutcome(state.packagesMessage);
+  if (outcome) card.appendChild(outcome);
+  return makeGroup(t('settings.packages_installed_title'), null, card, { desc: t('settings.packages_installed_desc') });
 }
 
 export function renderPackagesSection() {
   const data = state.packages;
   if (!data) {
-    if (state.packagesError) {
-      return el('div', { class: 's-note', 'data-tone': 'error' }, [
-        el('span', { class: 'status-dot', 'data-state': 'error' }),
-        el('span', { text: t('settings.packages_error', { error: state.packagesError }) }),
-        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadPackages() }),
-      ]);
-    }
+    if (state.packagesError) return makeUnread(t('settings.packages_error'), state.packagesError, () => loadPackages());
     return makeSkeleton(t('settings.packages_loading'), [1, 3]);
   }
-  if (data.available === false) return el('div', { class: 's-note', text: t('settings.packages_unavailable') });
+  if (data.available === false) return makeEmptyCard({ title: t('settings.box_too_old'), desc: t('settings.packages_unavailable') });
   const frag = document.createDocumentFragment();
   frag.appendChild(renderSearch());
   frag.appendChild(renderInstalled(data));
-  frag.appendChild(el('div', { class: 's-note', text: t('settings.packages_note') }));
   return frag;
 }

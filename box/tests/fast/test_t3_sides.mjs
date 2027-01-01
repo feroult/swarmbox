@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import { BotsSide } from '../../container/t3/bots.mjs';
 import { BoxSide } from '../../container/t3/box.mjs';
-import { assert } from '../support/t3/kit.mjs';
+import { assert, fs, tempDir } from '../support/t3/kit.mjs';
 
 const AT = '2026-12-29T12:00:00.000Z';
 const tick = () => new Promise((ok) => { setImmediate(ok); });
@@ -43,7 +43,7 @@ const text = (id, t) => ({ id, type: 'text', text: t });
 
 test('only agents that are there and have a chat can begin a thread, and all the sessions are read, page after page', async () => {
   const w = await box([row('s1')], { '/v1': { agents: [agent('claude'), agent('gone', { installed: false }), agent('shell', { views: ['terminal'] })], journal: { head: 'j:1' } }, '/v1/sessions': { sessions: [row('s1')], next: 'p2' }, '/v1/sessions?page=p2': { sessions: [row('s2')], next: null } });
-  assert.deepEqual([w.side.models(), [...w.side.talks.keys()]], [[{ id: 'claude', name: 'CLAUDE', efforts: [] }], ['s1', 's2']]);
+  assert.deepEqual([w.side.models(), [...w.side.talks.keys()]], [[{ id: 'claude', name: 'CLAUDE', runs: [], modes: [], efforts: [] }], ['s1', 's2']]);
 });
 
 test('a new session is apart from the agents of its folder as the box is told, and a worktree T3 made is given to the box first', async () => {
@@ -67,29 +67,57 @@ test('a new session is apart from the agents of its folder as the box is told, a
   assert.equal((await opened(check({}), { crowd: () => null })).r, null);
   const made = await opened({}, { made: { base: 'develop' } });
   assert.deepEqual([made.acts, made.worktree, made.seen], [[['/v1/worktrees/actions', 'adopt', '/home/me/work', { base: 'develop' }]], null, []]);
+  const onto = { base: 'main', onto: 'main' };
+  assert.deepEqual((await opened({}, { made: onto })).acts[0].at(-1), onto);
 });
 
-test('what effort takes is learned from the conversations of an agent, for those that begin; one the agent does not take is given up', async (t) => {
+test('a session whose worktree is cleaned away is in none until it is made again, and folders that change are told', async (t) => {
+  const at = tempDir(t);
+  const w = await box([row('s1', { folder: { root: 'box', path: at.slice(1) }, worktree: { id: 'wt_1', branch: 'b', base: 'main' } })]);
+  const talk = w.side.talks.get('s1');
+  assert.deepEqual(talk.place, { folder: at, branch: 'b', base: 'main' });
+  let n = 0;
+  w.side.on('places', () => { n += 1; });
+  for (const group of ['worktrees', 'storage', 'usage']) w.side.told({ id: 'events', events: [{ type: 'group.changed', data: { group } }] });
+  fs.rmdirSync(at);
+  assert.deepEqual([talk.place, n], [null, 2]);
+});
+
+test('what an agent takes is learned from its conversations, for those that begin; a choice it does not take is given up', async (t) => {
   const w = await box();
-  let learned = 0;
-  w.side.on('learned', () => { learned += 1; });
-  const live = (o) => ({ turn: null, effort: null, efforts: [], models: [], ...o });
+  const heard = [];
+  for (const what of ['learned', 'models', 'commands']) w.side.on(what, () => heard.push(what));
+  const live = (o) => ({ turn: null, mode: null, model: null, effort: null, efforts: [], models: [], commands: [], ...o });
+  const of = () => w.side.models()[0];
   w.conversation('s1', { live: live({}) });
-  assert.deepEqual([w.talk().effort, w.side.models()[0].efforts, learned], [null, [], 0]);
-  const says = live({ efforts: ['low', 'high'], models: [{ id: 'a', efforts: ['low', 'high'] }, { id: 'b', efforts: ['low', 'high', 'max'] }] });
+  assert.deepEqual([w.talk().picks, of().efforts, of().runs, heard], [{ runs: null, mode: null, effort: null }, [], [], []]);
+  const says = live({ model: 'a', efforts: ['low', 'high'], models: [{ id: 'a', name: 'A', efforts: ['low', 'high'] }, { id: 'b', name: 'B', efforts: ['low', 'high', 'max'] }], commands: [{ name: 'init', about: null }] });
   w.conversation('s1', { live: says });
   w.changes('s1', { op: 'live', live: says });
-  assert.deepEqual([w.side.models()[0].efforts, w.talk().efforts, learned], [['low', 'high', 'max'], ['low', 'high'], 1]);
+  assert.deepEqual([of().efforts, of().runs, w.talk().takes('effort'), heard], [['low', 'high', 'max'], [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], ['low', 'high'], ['learned', 'models', 'commands']]);
+  assert.deepEqual(w.side.commands(), [{ agent: 'claude', name: 'init', about: '' }]);
+  w.changes('s1', { op: 'live', live: { ...says, model: 'a-2027' } });
+  assert.equal(w.talk().picks.runs, null, 'one that is not in its own list cannot be shown');
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  await w.talk().setEffort('high');
+  await w.talk().pick('effort', 'high');
+  await w.talk().pick('runs', 'b');
   w.changes('s1', { op: 'live', live: { ...says, effort: 'low' } }); // from before
-  assert.equal(w.talk().effort, 'high');
+  assert.deepEqual([w.talk().picks, w.talk().takes('effort')], [{ runs: 'b', mode: null, effort: 'high' }, ['low', 'high', 'max']]);
   t.mock.timers.tick(6000);
-  assert.equal(w.talk().effort, 'low');
-  await w.talk().setEffort('high');
+  assert.deepEqual(w.talk().picks, { runs: 'a', mode: null, effort: 'low' });
+  await w.talk().pick('effort', 'high');
   w.changes('s1', { op: 'live', live: { ...says, effort: 'high' } });
   w.changes('s1', { op: 'live', live: { ...says, effort: 'low' } });
-  assert.equal(w.talk().effort, 'low', 'it was taken, and then changed elsewhere');
+  assert.equal(w.talk().picks.effort, 'low', 'it was taken, and then changed elsewhere');
+});
+
+test('two conversations of one agent that say other lists do not take turns', async () => {
+  const w = await box([row('s1'), row('s2')]);
+  let n = 0;
+  w.side.on('models', () => { n += 1; });
+  const live = (id) => ({ turn: null, efforts: [], models: [{ id, name: id, efforts: [] }], commands: [] });
+  for (const [s, id] of [['s1', 'old'], ['s2', 'new'], ['s1', 'old'], ['s2', 'new'], ['s1', 'old']]) w.conversation(s, { live: live(id) });
+  assert.deepEqual([n, w.side.models()[0].runs], [2, [{ id: 'new', name: 'new' }]]);
 });
 
 test('a conversation follows each change the API tells', async () => {

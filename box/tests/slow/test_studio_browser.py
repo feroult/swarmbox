@@ -115,6 +115,22 @@ class StudioInTheBrowser(unittest.TestCase):
         page.key("Escape")
         page.wait_for("!document.getElementById('settings-overlay').classList.contains('open')", 5, "Esc closing Settings")
 
+    def check_settings_outside(self, page):
+        # a window over the Studio: a press inside it released outside (a text selected) leaves it open, a click outside closes it
+        def mouse(kind, x, y):
+            page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
+        is_open = "document.getElementById('settings-overlay').classList.contains('open')"
+        page.eval("document.querySelector('[data-open-settings]').click(), true")
+        page.wait_for(is_open + " && document.getElementById('settings-dialog').getAnimations().length === 0", 5, "the Settings window")
+        box = page.eval("(() => { const r = document.getElementById('settings-find').getBoundingClientRect();"
+                        " return {x: r.x + 20, y: r.y + r.height / 2}; })()")
+        mouse("mousePressed", box["x"], box["y"])
+        mouse("mouseReleased", 8, 8)
+        self.assertTrue(page.eval(is_open), "a drag that ends outside closed Settings")
+        mouse("mousePressed", 8, 8)
+        mouse("mouseReleased", 8, 8)
+        page.wait_for("!" + is_open, 5, "a click outside closing Settings")
+
     def check_settings_focus(self, page):
         # opened from the keyboard on its toolbar button: the focus moves in, 20 Shift+Tabs from its first control (it has more than 20
         # after it, so going back is what would leave it) stay inside, Esc gives it back to the button
@@ -156,6 +172,7 @@ class StudioInTheBrowser(unittest.TestCase):
             self.check_settings_focus(page)
         with self.step(page, "settings"):
             self.check_settings(page)
+            self.check_settings_outside(page)
         with self.step(page, "palette"):
             self.blur(page)
             page.key("k", "ctrl")
@@ -209,8 +226,8 @@ class StudioInTheBrowser(unittest.TestCase):
             self.assert_no_errors(page)
 
     def test_desk_choices_and_the_new_agent_search_in_the_accessibility_tree(self):
-        # what a screen reader gets (CDP Accessibility.getFullAXTree): Settings › Box's four segmented choices are radio groups named
-        # by their rows, one radio checked in each; the New agent search is a combobox whose active descendant is the highlighted row
+        # what a screen reader gets (CDP Accessibility.getFullAXTree): Settings › Box's four choices are lists or groups of buttons
+        # named by their rows, one button pressed in each group; the New agent search is a combobox whose active descendant is the highlighted row
         page = self.open(DESK)
 
         def ax():
@@ -223,13 +240,15 @@ class StudioInTheBrowser(unittest.TestCase):
         with self.step(page, "choices"):
             page.eval("document.querySelector('[data-open-settings]').click(), true")
             page.eval("document.querySelector('#settings-nav .snav-item[data-section=\"box\"]').click(), true")
-            page.wait_for("document.querySelectorAll('#settings-body select.s-select').length >= 4", 5, "Settings › Box's choices")
+            ids = "['s-seg-boot-mode', 's-seg-ui-language', 's-seg-agent-language', 's-seg-worktree-mode']"
+            page.wait_for(ids + ".every((id) => document.getElementById(id + '-choice'))", 5, "Settings › Box's choices")
             nodes, role, name, prop = ax()
-            boxes = {name(n) for n in nodes if role(n) == "combobox"}
-            titles = page.eval("['s-seg-boot-mode', 's-seg-ui-language', 's-seg-agent-language', 's-seg-worktree-mode']"
-                               ".map((id) => document.getElementById(id).textContent)")
-            for title in titles:
-                self.assertIn(title, boxes)
+            # a few short values are segments (a group of pressed buttons), the others a list
+            named = {name(n) for n in nodes if role(n) in ("combobox", "group")}
+            for title in page.eval(ids + ".map((id) => document.getElementById(id).textContent)"):
+                self.assertIn(title, named)
+            segs = page.eval("[...document.querySelectorAll('#settings-body .s-seg')].map((g) => g.querySelectorAll('[aria-pressed=\"true\"]').length)")
+            self.assertTrue(segs and set(segs) == {1}, segs)
             page.key("Escape")
             page.wait_for("!document.getElementById('settings-overlay').classList.contains('open')", 5, "Esc closing Settings")
         with self.step(page, "combobox"):
@@ -817,7 +836,7 @@ class StudioInTheBrowser(unittest.TestCase):
             page.eval("document.getElementById('btn-new-agent').click(), true")
             page.wait_for("document.activeElement?.classList.contains('nag-input')"
                           " && document.querySelectorAll('.nag-list .nag-row').length > 1", 5, "the New agent search, with its rows")
-            self.short(page, ".nag-list", 40)
+            self.short(page, ".nag-list", 80)
             page.key("ArrowUp")
             got = page.eval(self.IN_VIEW % ("document.querySelector('.nag-list .nag-row.is-sel')", js(".nag-list")))
             self.assertEqual(got, {"inside": True, "scrolled": True, "page": [0, 0]})
@@ -918,9 +937,14 @@ class TheMergeFlow(unittest.TestCase):
         name, label = page.eval("[%s.getAttribute('aria-label'), %s.querySelector('.agent-card-name-text').textContent]" % (card, card))
         self.assertTrue(name.startswith("%s, idle, 1 commit not merged into main yet, Next: Review and merge, " % label), name)
         page.eval("%s.querySelector('.agent-card-more').click(), document.querySelector('.card-ctx-menu .is-wt').click(), true" % card)
-        btn = "[...document.querySelectorAll('#studio-popover .spop-btn.green')].find((b) => b.offsetParent)"
+        btn = "[...document.querySelectorAll('#studio-popover .win-foot [data-main]')].find((b) => b.offsetParent)"
         page.wait_for("!!(%s)" % btn, 10, "the worktree popover with its merge button")
         self.assertEqual(page.eval("(%s).getAttribute('aria-label')" % btn), "Merge into main")
+        # one more commit: the window reads the state again by itself, and the focus stays on the switch it was on
+        page.eval("document.querySelector('#studio-popover .s-switch').focus(), window.oldWin = document.querySelector('#studio-popover .win'), true")
+        self.commit(st["path"], "more.txt", "more\n")
+        page.wait_for("document.querySelector('#studio-popover .win-hint').textContent === '2 commits ahead'", 15, "the second commit in the window")
+        self.assertTrue(page.eval("!window.oldWin.isConnected && document.activeElement.matches('#studio-popover .s-switch')"))
         page.eval("(%s).focus(), (%s).click(), true" % (btn, btn))
         toast = "Merged %s into main · worktree removed" % st["branch"]
         page.wait_for("document.getElementById('term-toast').textContent === %s && !%s" % (js(toast), card), 20,

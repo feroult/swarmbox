@@ -27,19 +27,20 @@ again).
 
 **Closing a tab.** An idle tab closes at its ✕ at once. A tab whose agent is mid-turn (working, or waiting on a dialog) takes a second
 press: its ✕ turns into *End?* for about 4 seconds, and Esc, moving away or pressing elsewhere cancels; a worktree with work to keep
-opens its popover first. An agent that says it is working but has not moved for 10 minutes shows a *stuck?* badge
+opens its popover first, unless another agent is still in it. An agent that says it is working but has not moved for 10 minutes shows a *stuck?* badge
 ([stuck-detector.md](stuck-detector.md)); it only reports.
 
 **Top of the sidebar.** `+` starts an agent (Alt+A); the search opens the command palette, which finds tabs, agents and actions. The bar
-over the terminal says the project, the session and its worktree, and a state only when the agent works, waits or went wrong.
+over the terminal says the project, the session and where it works (the main folder or its worktree: a press opens its git), and a state only when the agent works, waits or went wrong.
 
 **Toolbar.** Usage, Previews and Settings sit together at the bottom left: in the sidebar's foot (the drawings alone), in the status bar while the sidebar is
 hidden, and in the foot of the sessions sheet on a phone. Usage ([usage.md](usage.md)) and Previews ([previews.md](previews.md)) open in a
 side panel (a full-screen sheet on a phone); a Ctrl/Cmd, Shift or middle click opens them in a browser tab instead. A button is lit while
 what it opens is open, and Previews shows how many shared previews answer. The list of all shortcuts is in Settings › System.
 
-**Settings.** A page over the Studio (Alt+,; Esc or Back leaves it): the sections at the left, one setting per line, its name and its
-value. The `i` beside a name (or a click on the name) shows what the setting does. The search lists the sections and the settings that match
+**Settings.** A window over the Studio (Alt+,; Esc, × or a click outside closes it), a sheet on a phone: the sections at the left in three groups, and each page in parts, a name and
+a sentence at the left and the settings in a card at the right (one over the other in a narrow window or on a phone). What a setting does is
+under its name; "Only in this browser" marks what the other devices do not get. The search lists the sections and the settings that match
 and leads to the one chosen. On a phone, one section at a time.
 
 **Themes.** Ten, six dark and four light, shared with the cockpit: [theme.md](theme.md).
@@ -62,12 +63,12 @@ agent of the tab, `Alt+E` the files of its folder, `Alt+I` a terminal in that fo
 physical key). They come from one table (`web/app/shortcuts.js`): the cheat sheet in Settings › System lists them all, and the status
 bar shows the ones that fit with an *All shortcuts* link to it.
 
-**Command palette** (`Ctrl+K`, `Cmd+K` or `Alt+K`): one fuzzy search over the open tabs (jump to one), the parked sessions (wake one),
-the actions on the active tab (a new worktree agent in its repository, merge its worktree, park it, rename it), the Studio's own actions,
+**Command palette** (`Ctrl+K`, `Cmd+K` or `Alt+K`): one fuzzy search over the open tabs (jump to one), the settled and interrupted sessions (wake one),
+the actions on the active tab (a new worktree agent in its repository, merge its worktree, settle it, rename it), the Studio's own actions,
 and the repositories of the box (an agent in one, or a new worktree agent in one). Arrows or `Ctrl+N` / `Ctrl+P` move, `Enter` runs,
 `Esc` closes; a screen reader hears the selected row and the number of results. Commands also match their Portuguese words ("custo",
-"tema"), with or without accents. In a terminal `Ctrl+K` stays the shell's kill-line: there `Cmd+K` or `Alt+K` opens it. Park closes the
-tab and keeps its session (and its worktree) as a parked one, which does not start with the box.
+"tema"), with or without accents. In a terminal `Ctrl+K` stays the shell's kill-line: there `Cmd+K` or `Alt+K` opens it. Settle closes the
+tab and keeps its session (and its worktree) under **Settled**, which does not start with the box. What a restart of the box left waiting is under **Interrupted**.
 
 ## Copy and paste
 

@@ -14,7 +14,7 @@ export async function sessionMenu(box: Box, s: BoxSession, router: ReturnType<ty
   const rest = s.state === 'idle';
   const what = await choose<Do>({ title: s.title || agent?.name || t('shell'), choices: [
     ...can('rename', true), ...can('mode', s.view === 'chat' && (agent?.modes.length ?? 0) > 1), ...can('model', Boolean(live?.models.length)), ...can('effort', Boolean(live?.models.find((m) => m.id === live.model)?.efforts.length)),
-    ...can('worktree', Boolean(s.worktree)), ...can('resume', s.state === 'parked'), ...can('park', s.view === 'terminal' && rest && Boolean(s.agent)),
+    ...can('worktree', Boolean(s.worktree)), ...can('resume', s.state === 'parked'), ...can('park', rest && Boolean(s.agent)),
     ...can('to_terminal', s.view === 'chat' && rest && Boolean(agent?.views.includes('terminal'))), ...can('to_chat', s.view === 'terminal' && rest && Boolean(agent?.views.includes('chat'))), ...can('close', true),
   ] });
   switch (what) {

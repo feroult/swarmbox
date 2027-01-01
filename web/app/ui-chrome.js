@@ -2,11 +2,13 @@
 
 import { forgetParked, renameTab } from './box-tabs.js';
 import { state, dom, actions } from './state.js';
-import { ICO_BRANCH_SVG, ICO_PENCIL_SVG, ICO_MB_X_SVG, tabDisplayName, shortDisplayPath } from './icons.js';
+import { ICO_BRANCH_SVG, ICO_CHECK_SVG, ICO_COPY_SVG, ICO_PENCIL_SVG, ICO_MB_X_SVG, tabDisplayName, shortDisplayPath } from './icons.js';
 import { t } from './i18n.js';
 import { formatShortcut } from './shortcuts.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
 import { openLink } from './link-router.js';
+import { el } from './dom.js';
+import { makeWindow, winButton } from './window.js';
 
 // Bring el into view by scrolling only container, the nearest edge on each axis (scrollIntoView's 'nearest'). scrollIntoView
 // scrolls every scrollable ancestor too: from a list inside the phone's sheet that moved #app and left a black band (G67, G70).
@@ -29,9 +31,6 @@ export function scrollWithin(container, el) {
     else if (r.right > left + w) container.scrollLeft += Math.min(r.right - left - w, r.left - left);
   }
 }
-
-// a label inside markup built here: the text of the last span of the item
-const setLabel = (root, sel, text) => { const n = root.querySelector(sel); if (n) n.textContent = text; };
 
 // The toast at the foot of the terminal. Its timer stops while the pointer is over it or the focus is in it, and goes on (never
 // for less than TOAST_RESUME_MS) when both leave. An error or a warning wraps and has its own ×; Esc closes any toast when the
@@ -246,49 +245,23 @@ export function openRenamePopover(address) {
   const term = state.terminals.find((t) => t.address === address);
   if (!term) return;
   const current = tabDisplayName(term);
-  const wrap = document.createElement('div');
-  wrap.style.display = 'flex';
-  wrap.style.flexDirection = 'column';
-  wrap.style.gap = '10px';
-
-  const head = document.createElement('div');
-  head.className = 'spop-head';
-  head.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px">${ICO_PENCIL_SVG}<span></span></span>`;
-  setLabel(head, ':scope > span > span', t('chrome.rename_session'));
-
-  const inp = document.createElement('input');
-  inp.type = 'text';
-  inp.className = 'spop-rename-input';
+  const inp = el('input', { type: 'text', class: 's-input wide', maxlength: '60', placeholder: t('chrome.session_title_placeholder'), 'aria-label': t('chrome.rename_session') });
   inp.value = current;
-  inp.maxLength = 60;
-  inp.placeholder = t('chrome.session_title_placeholder');
-
-  const rowActions = document.createElement('div');
-  rowActions.className = 'spop-rename-actions';
-  const cancelBtn = document.createElement('button');
-  cancelBtn.type = 'button';
-  cancelBtn.className = 'spop-btn secondary';
-  cancelBtn.textContent = t('chrome.cancel');
-  const saveBtn = document.createElement('button');
-  saveBtn.type = 'button';
-  saveBtn.className = 'spop-btn primary';
-  saveBtn.textContent = t('chrome.save');
-
   const submit = () => {
     const val = inp.value.trim();
     closePopover();
     if (val && val !== current) commitInlineRename(address, val);
   };
-  cancelBtn.addEventListener('click', closePopover);
-  saveBtn.addEventListener('click', submit);
   inp.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); submit(); }
     else if (e.key === 'Escape') { e.preventDefault(); closePopover(); }
   });
-
-  rowActions.append(cancelBtn, saveBtn);
-  wrap.append(head, inp, rowActions);
-  openPopover(wrap);
+  openPopover(makeWindow({
+    icon: 'pencil',
+    title: t('chrome.rename_session'),
+    body: [inp],
+    actions: [winButton(t('chrome.cancel'), { kind: 'quiet', onClick: closePopover }), winButton(t('chrome.save'), { kind: 'primary', onClick: submit })],
+  }), null, { label: t('chrome.rename_session') });
   requestAnimationFrame(() => {
     inp.focus();
     inp.select();
@@ -406,18 +379,10 @@ export function openCardMenu(term, anchor, cardEl = null) {
     head.querySelector('.card-ctx-branch').textContent = `${wtBranch} → ${wtBase}`;
     menu.appendChild(head);
 
-    const mItem = document.createElement('button');
-    mItem.type = 'button';
-    mItem.className = 'card-ctx-item is-wt';
-    mItem.setAttribute('role', 'menuitem');
-    mItem.innerHTML = `<span class="card-ctx-item-l">${ICO_BRANCH_SVG}<span></span></span><span class="card-ctx-kbd">↵</span>`;
-    setLabel(mItem, '.card-ctx-item-l > span:last-child', t('chrome.menu_merge_status'));
-    mItem.addEventListener('click', (e) => {
-      e.stopPropagation();
-      closeCardMenu();
-      if (typeof actions.openWorktreePopover === 'function') actions.openWorktreePopover(term.address);
-    });
-    menu.appendChild(mItem);
+    menu.appendChild(menuItem({
+      label: t('chrome.menu_merge_status'), ico: ICO_BRANCH_SVG, kbd: '↵', cls: 'is-wt',
+      onClick: () => { if (typeof actions.openWorktreePopover === 'function') actions.openWorktreePopover(term.address); },
+    }));
   }
 
   // a card and a row show their agent by its icon only: their menu names it
@@ -430,50 +395,25 @@ export function openCardMenu(term, anchor, cardEl = null) {
 
   // a stuck card's other action (its primary is "Ask sysop"): open the tab, only on this tap
   if (cardEl && cardEl.dataset.axis === 'stuck') {
-    const oItem = document.createElement('button');
-    oItem.type = 'button';
-    oItem.className = 'card-ctx-item';
-    oItem.setAttribute('role', 'menuitem');
-    oItem.dataset.openFor = term.address;
-    oItem.innerHTML = '<span class="card-ctx-item-l"><span class="card-ctx-ico" aria-hidden="true">↗</span><span></span></span><span class="card-ctx-kbd">↵</span>';
-    setLabel(oItem, '.card-ctx-item-l > span:last-child', t('tabs.stuck_open'));
-    oItem.addEventListener('click', (e) => {
-      e.stopPropagation();
-      closeCardMenu();
-      if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
-      if (state.activeId !== term.address && typeof actions.connectPty === 'function') actions.connectPty(term.address);
-      if (typeof actions.setMobileSessions === 'function' && dom.appEl && dom.appEl.dataset.mobileSessions === '1') actions.setMobileSessions(false);
-    });
-    menu.appendChild(oItem);
+    menu.appendChild(menuItem({
+      label: t('tabs.stuck_open'), ico: ICO_OPEN_SVG, kbd: '↵', data: { openFor: term.address },
+      onClick: () => {
+        if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
+        if (state.activeId !== term.address && typeof actions.connectPty === 'function') actions.connectPty(term.address);
+        if (typeof actions.setMobileSessions === 'function' && dom.appEl && dom.appEl.dataset.mobileSessions === '1') actions.setMobileSessions(false);
+      },
+    }));
   }
 
-  const rItem = document.createElement('button');
-  rItem.type = 'button';
-  rItem.className = 'card-ctx-item';
-  rItem.setAttribute('role', 'menuitem');
-  rItem.innerHTML = `<span class="card-ctx-item-l">${ICO_PENCIL_SVG}<span></span></span><span class="card-ctx-kbd">${formatShortcut('rename')}</span>`;
-  setLabel(rItem, '.card-ctx-item-l > span:last-child', t('chrome.menu_rename'));
-  rItem.addEventListener('click', (e) => {
-    e.stopPropagation();
-    closeCardMenu();
-    startInlineRename(term.address);
-  });
-  menu.appendChild(rItem);
-
+  menu.appendChild(menuItem({ label: t('chrome.menu_rename'), ico: ICO_PENCIL_SVG, kbd: formatShortcut('rename'), onClick: () => startInlineRename(term.address) }));
   if (term.cwd) {
-    const pItem = document.createElement('button');
-    pItem.type = 'button';
-    pItem.className = 'card-ctx-item';
-    pItem.setAttribute('role', 'menuitem');
-    pItem.innerHTML = '<span class="card-ctx-item-l"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.6"/><path d="M11 5V3.6A1.6 1.6 0 0 0 9.4 2H3.6A1.6 1.6 0 0 0 2 3.6v5.8A1.6 1.6 0 0 0 3.6 11H5"/></svg><span></span></span>';
-    setLabel(pItem, '.card-ctx-item-l > span:last-child', t('chrome.menu_copy_path'));
-    pItem.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      closeCardMenu();
-      try { await navigator.clipboard.writeText(term.cwd); } catch (_) {}
-      showTermToast(t('chrome.copied_path', { path: shortDisplayPath(term.cwd) }));
-    });
-    menu.appendChild(pItem);
+    menu.appendChild(menuItem({
+      label: t('chrome.menu_copy_path'), ico: ICO_COPY_SVG,
+      onClick: async () => {
+        try { await navigator.clipboard.writeText(term.cwd); } catch (_) {}
+        showTermToast(t('chrome.copied_path', { path: shortDisplayPath(term.cwd) }));
+      },
+    }));
   }
 
   // its folder, and its conversation in the other view (under.js, chat.js)
@@ -481,34 +421,17 @@ export function openCardMenu(term, anchor, cardEl = null) {
 
   // a sidebar card's own items (tabs.js cardMenuExtras): move it, keep it awake
   const extras = typeof actions.cardMenuExtras === 'function' ? actions.cardMenuExtras(term, cardEl) || [] : [];
-  if (extras.length) {
-    const xsep = document.createElement('div');
-    xsep.className = 'card-ctx-sep';
-    menu.appendChild(xsep);
-    for (const it of extras) menu.appendChild(menuItem(it));
-  }
-
-  const sep = document.createElement('div');
-  sep.className = 'card-ctx-sep';
-  menu.appendChild(sep);
-
-  const cItem = document.createElement('button');
-  cItem.type = 'button';
-  cItem.className = 'card-ctx-item is-danger';
-  cItem.setAttribute('role', 'menuitem');
-  cItem.innerHTML = `<span class="card-ctx-item-l"><span class="card-ctx-x">${ICO_MB_X_SVG}</span><span></span></span>`;
-  setLabel(cItem, '.card-ctx-item-l > span:last-child', t('chrome.menu_close_tab'));
-  cItem.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    closeCardMenu();
-    await actions.requestCloseTab(term.address);
-  });
-  menu.appendChild(cItem);
+  for (const it of [...(extras.length ? [{ sep: true }, ...extras] : []), { sep: true }]) menu.appendChild(menuItem(it));
+  menu.appendChild(menuItem({ label: t('chrome.menu_close_tab'), ico: ICO_MB_X_SVG, cls: 'is-danger', onClick: () => actions.requestCloseTab(term.address) }));
 
   showMenu(menu, anchor, cardEl);
 }
 
-// One item of a menu: { label, kbd, onClick } (closes the menu first), checked (one of a choice), { sep: true } or { head: words }
+const ICO_OPEN_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11l6.5-6.5M6 4.5h5.5V10"/></svg>';
+const KEYS = /^(?:(?:Alt|Ctrl|Shift|Cmd|Meta)\+.+|[⌥⌘⌃⇧].*|[←→↑↓↵]|F\d+)$/;
+
+// One item of a menu: { label, ico, kbd, onClick } (closes the menu first), checked (one of a choice), { sep: true } or { head: words }.
+// kbd: its key, or a few words of its state
 function menuItem(it) {
   if (it.head) {
     const h = document.createElement('div');
@@ -523,23 +446,19 @@ function menuItem(it) {
   }
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = 'card-ctx-item';
+  b.className = `card-ctx-item${it.cls ? ` ${it.cls}` : ''}`;
   b.setAttribute('role', it.checked === undefined ? 'menuitem' : 'menuitemradio');
   if (it.checked !== undefined) b.setAttribute('aria-checked', it.checked ? 'true' : 'false');
   if (it.title) b.title = it.title;
   if (it.data) Object.assign(b.dataset, it.data);
   if (it.disabled) b.disabled = true;
   if (it.view) b.dataset.view = it.view;
-  b.innerHTML = '<span class="card-ctx-item-l"><span></span></span>';
-  setLabel(b, '.card-ctx-item-l > span', it.label);
-  if (typeof it.ico === 'string') b.firstChild.insertAdjacentHTML('afterbegin', it.ico);
-  else if (it.ico) b.firstChild.prepend(it.ico);
-  if (it.kbd) {
-    const k = document.createElement('span');
-    k.className = 'card-ctx-kbd';
-    k.textContent = it.kbd;
-    b.appendChild(k);
-  }
+  const sign = el('span', { class: 'card-ctx-ico', 'aria-hidden': 'true' });
+  const ico = it.checked ? ICO_CHECK_SVG : it.ico;
+  if (typeof ico === 'string') sign.innerHTML = ico;
+  else if (ico) sign.append(ico);
+  b.append(el('span', { class: 'card-ctx-item-l' }, [sign, el('span', { text: it.label })]));
+  if (it.kbd) b.appendChild(el('kbd', { class: `card-ctx-kbd${KEYS.test(it.kbd) ? ' key' : ''}`, text: it.kbd }));
   b.addEventListener('click', (e) => {
     e.stopPropagation();
     closeCardMenu();
@@ -566,10 +485,9 @@ export function openItemsMenu(items, anchor, ownerEl = null, { label = '', under
 }
 
 // On a phone a menu comes up from the bottom, under the thumb: the name of what it is for, then its items, without the keys of a keyboard
-const KEYS = /^(?:(?:Alt|Ctrl|Shift|Cmd|Meta)\+.+|[⌥⌘⌃⇧].*|[←→↑↓↵]|F\d+)$/;
 function menuAsSheet(menu, cardEl) {
   menu.classList.add('is-sheet');
-  for (const k of menu.querySelectorAll('.card-ctx-kbd')) if (KEYS.test(k.textContent)) k.remove();
+  for (const k of menu.querySelectorAll('.card-ctx-kbd.key')) k.remove();
   if (cardEl && cardEl.dataset.cardName) {
     const name = document.createElement('div');
     name.className = 'card-ctx-name';
@@ -698,7 +616,7 @@ export function openPopover(node, onKeyDown = null, opts = {}) {
   dom.popoverBackdropEl.classList.remove('hidden');
   // the focus goes in: its main action, else its first control but the Esc close (a field the popover focuses itself takes it after)
   openDialog(dom.popoverBackdropEl, {
-    initial: () => dom.popoverEl.querySelector('.nag-cta, .spop-btn.primary, .spop-btn.green, .spop-btn.amber')
+    initial: () => dom.popoverEl.querySelector('[data-main], .nag-cta')
       || Array.from(dom.popoverEl.querySelectorAll?.('input, textarea, select, button, a[href]') || []).find((n) => !n.closest('.esc-close') && !n.disabled),
   });
 }

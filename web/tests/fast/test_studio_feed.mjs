@@ -58,18 +58,32 @@ function world(t, { sessions = [], screens = [working] } = {}) {
 
 test('one picture has all the page draws, once everything it needs was read', async (t) => {
   const parked = session('parked', { folder: { root: 'home', path: 'old' } });
-  const w = world(t, { sessions: [session('waiting-for-an-answer', { id: chat.session }), parked], screens: [working, chat] });
+  const cut = session('interrupted', { id: 'ses_cut', folder: { root: 'home', path: 'cut' } });
+  const w = world(t, { sessions: [session('waiting-for-an-answer', { id: chat.session }), parked, cut], screens: [working, chat] });
   w.box.missing.add('/home/agent/old');
   w.connect();
   assert.equal(w.seen.length, 0);
   await w.told(1);
-  await until(() => w.last().parked[0]?.missing_cwd, 'the folder of the parked one is gone');
+  await until(() => w.last().parked[1]?.missing_cwd, 'the folder of the parked one is gone');
   const p = w.last();
   assert.deepEqual([p.terminals.map((r) => [r.address, r.session, r.kind]), p.active, p.home, p.theme, p.worktree_prefs.mode],
     [[working, chat].sort((a, b) => a.index - b.index).map((s) => [s.tab, s.session, s.kind]), 't3', '/home/agent', 'nord', 'auto']);
-  assert.deepEqual([p.parked.map((s) => [s.id, s.cwd]), Object.keys(p.asks)], [[[parked.id, '/home/agent/old']], [chat.tab]]);
+  assert.deepEqual([p.parked.map((s) => [s.id, s.cwd, s.interrupted]), Object.keys(p.asks)], [[[cut.id, '/home/agent/cut', true], [parked.id, '/home/agent/old', false]], [chat.tab]]);
   assert.deepEqual([p.installed_agents.map((a) => [a.id, a.default]), p.registry.agents.length], [[['claude', true], ['codex', false]], 3]);
   await until(() => w.last().repo_statuses[working.repository.root], 'its repository');
+});
+
+test('a worktree made elsewhere is left only when something in it waits, and a parked session whose worktree was cleaned can wake', async (t) => {
+  const parked = session('parked', { folder: { root: 'home', path: 'w/gone' }, worktree: { id: 'wt_9', branch: 'b', base: 'main' } });
+  const w = world(t, { sessions: [parked] });
+  w.box.missing.add('/home/agent/w/gone');
+  const at = (n, more) => ({ worktree: `wt_${n}`, path: `/home/agent/else/${n}`, branch: n, repo_root: '/home/agent/shop', outside: true, ...more });
+  w.box.groups.worktrees = { worktrees: [at('idle', { empty: true }), at('work', { empty: false })] };
+  w.connect();
+  await w.told(1);
+  await until(() => w.last().worktrees.length, 'the worktrees');
+  await new Promise((ok) => { setTimeout(ok, 30); });
+  assert.deepEqual([w.last().worktrees.map((x) => x.branch), w.last().parked[0].missing_cwd], [['work'], false]);
 });
 
 test('worktrees that cannot be read hide nothing of what is open', async (t) => {

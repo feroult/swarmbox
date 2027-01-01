@@ -43,7 +43,7 @@ FAKE_API = r"""
   };
 })();
 """
-REMOVE = "document.querySelector('.card[data-port=\"8000\"] .btn.danger')"
+REMOVE = "document.querySelector('.card[data-port=\"8000\"] [data-act=\"remove\"]')"
 
 
 @unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
@@ -68,8 +68,8 @@ class PreviewsRefresh(unittest.TestCase):
         polls = page.eval("window.__polls")
         page.wait_for("window.__polls >= %d" % (polls + 2), 15, "two refreshes")
         time.sleep(0.3)
-        got = page.eval("(() => { const a = document.activeElement; return [a.classList.contains('danger') ? 'remove' : a.tagName,"
-                        " a.closest('.card')?.getAttribute('data-port'), a.classList.contains('confirm')]; })()")
+        got = page.eval("(() => { const a = document.activeElement; return [a.dataset.act || a.tagName,"
+                        " a.closest('.card')?.getAttribute('data-port'), a.classList.contains('sbtn-danger')]; })()")
         self.assertEqual(got, ["remove", "8000", True], "the armed button lost its focus or its armed state")
         page.eval("document.activeElement.click(), true")
         page.wait_for("document.querySelectorAll('#shared .card').length === 2", 10, "the share to go")

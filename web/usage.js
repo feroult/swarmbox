@@ -11,9 +11,10 @@
 
 import { copyText, el } from './app/dom.js';
 import { applyI18n, t, relativeTime, locale } from './app/i18n.js';
-import { THEMES, DEFAULT_THEME } from './app/themes.js';
 import { initPageBox, pageRead } from './app/page-box.js';
-import { readGroup, readSetting } from './app/box-api.js';
+import { pageNote, winButton } from './app/window.js';
+import { followTheme } from './app/page-theme.js';
+import { readGroup } from './app/box-api.js';
 
 export const PERIODS = ['24h', '7d', '30d', ''];
 export const MEASURES = ['cost', 'tokens'];
@@ -21,9 +22,9 @@ export const KINDS = ['input', 'output', 'cache_read', 'cache_write'];
 // Categorical slots: the dark steps of the dataviz reference palette in its fixed order (it passes the adjacent-pair checks on the
 // Studio's surface). An agent takes the slot of its place in the registry, so its color stays when a filter or a period changes.
 export const SLOTS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
-// The kinds of token: the cache in two greens (read, write), input without cache gray, output the accent of the Studio's theme (a CSS
-// variable: every place that paints a kind sets it as a style, never as an SVG attribute).
-export const KIND_COLORS = { cache_read: '#00a888', cache_write: '#8fd6c8', input: '#9399b2', output: 'var(--accent)', web_search: '#f9e2af' };
+// The kinds of token: the cache in two greens (read, write), input without cache gray, output the accent of the Studio's theme. CSS variables (usage.html
+// has them for dark and light): every place that paints a kind sets it as a style, never as an SVG attribute.
+export const KIND_COLORS = { cache_read: 'var(--u-read)', cache_write: 'var(--u-write)', input: 'var(--u-uncached)', output: 'var(--accent)', web_search: 'var(--u-search)' };
 const OTHER_COLOR = '#6c7086';
 const WORKTREES_SHOWN = 8;
 const SESSIONS_SHOWN = 10;
@@ -32,7 +33,6 @@ const REFRESH_MS = 60000;
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;
 const PERIOD_DAYS = { '7d': 7, '30d': 30 };
-const THEME_KEY = 'swarmbox-herdr-theme';   // where the Studio keeps its theme in this browser (app/themes.js)
 
 // ---- numbers -------------------------------------------------------------------------------------------------------------
 
@@ -317,12 +317,6 @@ export function clockTime(ms) {
   return new Date(ms).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 }
 
-// The CSS variables of a theme of the Studio (app/themes.js; an unknown name: the default), and its key
-export function themeOf(name) {
-  const key = THEMES[name] ? name : DEFAULT_THEME;
-  return { key, css: THEMES[key].css };
-}
-
 // ---- the page ------------------------------------------------------------------------------------------------------------
 
 const $ = (id) => document.getElementById(id);
@@ -341,17 +335,6 @@ function svg(tag, attrs, text) {
 }
 
 const swatch = (color, cls = 'sw') => el('i', { class: cls, style: { background: color } });
-
-// The Studio's theme on this page: its variables on the root (the colors of the page, its charts and its skeleton follow), the bar color
-function applyTheme(name) {
-  const { key, css } = themeOf(name);
-  const root = document.documentElement;
-  for (const [k, v] of Object.entries(css)) root.style.setProperty(k, v);
-  root.dataset.theme = key;
-  root.dataset.colorScheme = css['color-scheme'] || 'dark';
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', css['--bg']);
-}
 
 // One polite announcement per real change (the visible status line is not a live region: it is rewritten on every poll and resize)
 let announced = '';
@@ -766,7 +749,7 @@ function agentList(data, measure, colors) {
   const most = v(agents[0] || {}) || 1;
   const pressable = agents.length > 1 || view.agent;
   return section(t('usage.per_agent'), view.agent ? el('button', { type: 'button', class: 'u-link', text: t('usage.agent_all'), onclick: () => pickAgent('') }) : null,
-    el('div', { class: 'u-agent-list' }, agents.map((a) => {
+    el('div', { class: 'u-rows' }, agents.map((a) => {
       const on = view.agent === a.agent;
       const label = agentLabel(data.agent_info, a.agent);
       const models = a.models.join(', ');
@@ -798,7 +781,7 @@ function modelList(data, measure, colors) {
   const v = measureOf(measure);
   const models = (data.models || []).filter((m) => !view.agent || m.agent === view.agent).sort((a, b) => v(b) - v(a) || b.total_tokens - a.total_tokens);
   return section(t('usage.per_model'), null,
-    el('div', { class: 'u-model-list' }, models.slice(0, 8).map((m) => el('div', { class: 'u-model-row' },
+    el('div', { class: 'u-rows' }, models.slice(0, 8).map((m) => el('div', { class: 'u-model-row' },
       el('span', { class: 'u-model-name' }, swatch(colors[m.agent] || OTHER_COLOR, 'sw dot'), el('span', { class: 'mono', text: m.model || '?' })),
       el('span', { class: 'u-sub', text: (m.price_like ? '≈ ' : '') + priceText(m.price), title: m.price_like ? t('usage.price_like', { model: m.price_like }) : null }),
       el('b', { class: 'u-num', text: formatValue(measure, m) })))),
@@ -816,7 +799,7 @@ function worktreeTable(data, measure, colors) {
   const top = v(all[0] || {}) || 1;
   const tokens = measure === 'tokens';
   const share = shown.length < all.length && !q ? t('usage.top_share', { n: shown.length, pct: formatPct(shown.reduce((a, w) => a + v(w), 0) / sum) }) : '';
-  const input = el('input', { type: 'search', class: 'u-filter', placeholder: t('usage.filter'), 'aria-label': t('usage.filter_label'), value: view.filter,
+  const input = el('input', { type: 'search', class: 's-input u-filter', placeholder: t('usage.filter'), 'aria-label': t('usage.filter_label'), value: view.filter,
     oninput: (e) => {
       view.filter = e.target.value;
       const pos = e.target.selectionStart;
@@ -840,11 +823,11 @@ function worktreeTable(data, measure, colors) {
     el('b', { class: 'u-num', text: formatValue(measure, w) }),
     el('span', { class: 'opt u-num dim small', text: v(w) > 0 ? formatPct(v(w) / sum) : '' })));
   const more = !q && all.length > WORKTREES_SHOWN
-    ? el('button', { type: 'button', class: 'u-link', text: view.all ? t('usage.fewer') : t('usage.all_worktrees', { n: all.length }),
+    ? el('button', { type: 'button', class: 'u-link u-more', text: view.all ? t('usage.fewer') : t('usage.all_worktrees', { n: all.length }),
       onclick: () => { view.all = !view.all; render(); } })
     : null;
   const node = section(t('usage.where'), [share, all.length > WORKTREES_SHOWN ? input : null],
-    all.length ? el('div', { class: 'u-wt-table' }, head, rows.length ? rows : el('div', { class: 'u-empty', text: t('usage.no_match') })) : el('div', { class: 'u-empty', text: t('usage.none') }),
+    all.length ? el('div', { class: 'u-rows' }, head, rows.length ? rows : el('div', { class: 'u-empty', text: t('usage.no_match') })) : el('div', { class: 'u-empty', text: t('usage.none') }),
     more);
   node.id = 'u-where';
   return node;
@@ -882,7 +865,7 @@ function costKinds(total) {
   if (!kinds.length) return null;
   return section(t('usage.cost_made_of'), null,
     partsBar(kinds.map((k) => ({ color: KIND_COLORS[k], value: ck[k] })), kinds.map((k) => `${t(`usage.kind_${k}`)} ${formatPct(ck[k] / total.cost)}`).join(', ')),
-    el('div', { class: 'u-kinds' }, kinds.map((k) => el('div', { class: 'u-kind-row' }, swatch(KIND_COLORS[k]),
+    el('div', { class: 'u-rows' }, kinds.map((k) => el('div', { class: 'u-kind-row' }, swatch(KIND_COLORS[k]),
       el('span', { text: t(`usage.kind_${k}`) }), el('span', { class: 'u-num dim', text: k === 'web_search' ? '' : formatTokens(total.tokens[k]) }),
       el('b', { class: 'u-num', text: formatDollars(ck[k]) })))));
 }
@@ -950,7 +933,7 @@ function agentTokenTable(data, colors) {
     el('span', { class: 'u-num', text: formatTokens(a.tokens.output) }));
   });
   return section(t('usage.per_agent'), view.agent ? el('button', { type: 'button', class: 'u-link', text: t('usage.agent_all'), onclick: () => pickAgent('') }) : null,
-    el('div', { class: 'u-at-table' }, head, rows), el('p', { class: 'u-hint', text: t('usage.hit_falls') }));
+    el('div', { class: 'u-rows' }, head, rows), el('p', { class: 'u-hint', text: t('usage.hit_falls') }));
 }
 
 // No usage in the period: which agents were read, a wider period in one click, the same report in a terminal of the box.
@@ -958,14 +941,16 @@ function emptyState(data) {
   const hint = emptyHint(data, view.prefs.since);
   const list = hint.agents.length && typeof Intl.ListFormat === 'function'
     ? new Intl.ListFormat(locale(), { type: 'conjunction' }).format(hint.agents) : hint.agents.join(', ');
-  return el('div', { class: 'u-card u-none' },
-    el('p', { class: 'u-none-title', text: t('usage.none') }),
-    hint.agents.length ? el('p', { class: 'u-hint', text: t('usage.none_read', { agents: list }) }) : null,
-    hint.wider !== null ? el('button', { type: 'button', class: 'u-btn', text: t(`usage.widen_${hint.wider || 'all'}`),
-      onclick: () => pickPeriod(hint.wider) }) : null,
-    el('p', { class: 'u-hint' }, t('usage.none_cli'), ' ', el('code', { class: 'mono', text: hint.cli })),
-    el('p', { class: 'u-hint' }, t('usage.none_check'), ' ', el('code', { class: 'mono', text: 'swarmbox-usage --check' })));
+  return [el('div', { class: 'u-card' }, pageNote({ icon: 'chart', title: t('usage.none'), text: hint.agents.length ? t('usage.none_read', { agents: list }) : null,
+    actions: hint.wider !== null ? winButton(t(`usage.widen_${hint.wider || 'all'}`), { kind: 'primary', onClick: () => pickPeriod(hint.wider) }) : null })),
+  el('div', { class: 'u-card u-cli' },
+    el('div', {}, el('p', { text: t('usage.none_cli') }), el('code', { class: 'code-box', text: hint.cli })),
+    el('div', {}, el('p', { text: t('usage.none_check') }), el('code', { class: 'code-box', text: 'swarmbox-usage --check' })))];
 }
+
+/** The report did not come: what happened, and the way to ask again. */
+const failed = (error, retry) => el('div', { class: 'u-card' }, pageNote({ icon: 'alert', tone: 'bad', title: t('usage.error_title'), text: error,
+  actions: winButton(t('usage.retry'), { kind: 'primary', onClick: retry }) }));
 
 function renderOverview(data, measure) {
   const ctx = periodContext(data);
@@ -998,14 +983,15 @@ function renderDetail(measure) {
   const box = $('u-detail');
   const main = view.data;
   const row = main ? worktreeTotals(main.rows, measure).find((w) => (w.path || w.worktree) === d.path) : null;
-  const back = el('a', { href: '#', class: 'u-back', text: t('usage.back_overview'), onclick: (e) => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); openFromHash(); } });
+  const back = el('a', { href: '#', class: 'sbtn-ghost u-back', text: t('usage.back_overview'), onclick: (e) => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); openFromHash(); } });
   const rows = (d.data && d.data.rows) || [];
   const name = (row && row.worktree) || (rows[0] && rows[0].worktree) || d.path;
   const branch = (row && row.branch) || (rows.find((r) => r.branch) || {}).branch || '';
-  const head = el('div', { class: 'u-detail-head' }, back, el('h2', { class: 'u-detail-name', text: name }), branch ? el('span', { class: 'u-chip mono', text: branch }) : null,
-    el('span', { class: 'u-sub', text: d.path !== name ? d.path : '' }));
+  const head = el('div', { class: 'u-detail-head' }, back, el('div', { class: 'u-detail-words' },
+    el('h2', { class: 'u-detail-name' }, name, branch ? el('span', { class: 'u-chip mono', text: branch }) : null),
+    d.path !== name ? el('span', { class: 'u-sub', title: d.path, text: d.path }) : null));
   if (!d.data) {
-    put(box, head, d.error ? el('div', { class: 'u-card' }, el('div', { class: 'u-empty u-error', text: t('usage.error', { error: d.error }) })) : skeleton('detail'));
+    put(box, head, d.error ? failed(d.error, () => loadDetail()) : skeleton('detail'));
     return;
   }
   const data = d.data;
@@ -1054,10 +1040,10 @@ function renderDetail(measure) {
     el('span', { class: 'opt u-num dim', text: measure === 'cost' ? formatTokens(s.total_tokens) : formatCost(s) }),
     el('span', { class: 'opt u-num dim', text: formatPct(cacheHit(s.tokens)) }),
     el('b', { class: 'u-num', text: formatValue(measure, s) })));
-  const more = sessions.length > SESSIONS_SHOWN ? el('button', { type: 'button', class: 'u-link', text: d.all ? t('usage.fewer') : t('usage.all_sessions', { n: sessions.length }),
+  const more = sessions.length > SESSIONS_SHOWN ? el('button', { type: 'button', class: 'u-link u-more', text: d.all ? t('usage.fewer') : t('usage.all_sessions', { n: sessions.length }),
     onclick: () => { d.all = !d.all; render(); } }) : null;
   put(box, head, cards, agentsBox, chart,
-    section(t('usage.sessions_title'), t('usage.most_first', { n: shown.length, of: sessions.length }), el('div', { class: 'u-s-table' }, shead, srows), more),
+    section(t('usage.sessions_title'), t('usage.most_first', { n: shown.length, of: sessions.length }), el('div', { class: 'u-rows' }, shead, srows), more),
     el('p', { class: 'u-note', text: t('usage.session_note') }));
 }
 
@@ -1075,7 +1061,7 @@ function skeletonColumns(n = 7) {
 }
 
 function skeletonRows(n) {
-  return el('div', { class: 'u-skel-rows' }, Array.from({ length: n }, (_, i) => el('div', { class: 'u-skel-row' },
+  return el('div', { class: 'u-rows' }, Array.from({ length: n }, (_, i) => el('div', { class: 'u-skel-row' },
     bone(`${[62, 48, 56, 40, 52][i % 5]}%`, '10px'), bone('48px', '10px'))));
 }
 
@@ -1099,24 +1085,27 @@ function render() {
   document.body.classList.toggle('u-busy', (view.loading && Boolean(data)) || (view.detail.loading && Boolean(view.detail.data)));
   const main = $('u-main');
   const status = $('u-status');
+  const alone = (node, says = '') => {
+    status.textContent = says;
+    main.hidden = false;
+    $('u-detail').hidden = true;
+    $('u-overview').hidden = false;
+    $('u-note').textContent = '';
+    put($('u-overview'), node);
+  };
   if (!data) {
-    if (view.error) {
-      main.hidden = true;
-      put(status, el('span', { class: 'u-error', text: t('usage.error', { error: view.error }) }), ' ',
-        el('button', { type: 'button', class: 'u-btn', text: t('usage.retry'), onclick: () => load() }));
-    } else {
-      // the first load: the shape of the page, not a dark screen
-      status.textContent = t('usage.loading');
-      main.hidden = false;
-      $('u-detail').hidden = true;
-      $('u-overview').hidden = false;
-      $('u-note').textContent = '';
-      put($('u-overview'), skeleton(view.detail.path ? 'detail' : 'overview', view.prefs.measure === 'tokens' && !view.detail.path ? 3 : 4));
-    }
+    if (view.error) alone(failed(view.error, () => load()));
+    // the first load: the shape of the page, not a dark screen
+    else alone(skeleton(view.detail.path ? 'detail' : 'overview', view.prefs.measure === 'tokens' && !view.detail.path ? 3 : 4), t('usage.loading'));
     return;
   }
-  if (data.available === false) { main.hidden = true; status.textContent = t('usage.unavailable'); announce(t('usage.unavailable')); return; }
+  if (data.available === false) {
+    alone(el('div', { class: 'u-card' }, pageNote({ icon: 'chart', title: t('usage.unavailable') })));
+    announce(t('usage.unavailable'));
+    return;
+  }
   const first = data.ledger && data.ledger.first ? shortDate(data.ledger.first) : '';
+  status.classList.toggle('u-error', Boolean(view.error));
   status.textContent = view.error ? t('usage.error', { error: view.error })
     : [t('usage.updated', { time: clockTime(view.nowMs) }), first ? t('usage.kept_since', { date: first }) : ''].filter(Boolean).join(' · ');
   main.hidden = false;
@@ -1133,10 +1122,7 @@ function render() {
 }
 
 if (typeof document !== 'undefined' && document.getElementById('u-main')) {
-  // the theme this browser's Studio last used (no flash of another one), then the box's; a change in the Studio follows at once
-  try { applyTheme(localStorage.getItem(THEME_KEY) || DEFAULT_THEME); } catch (_) { applyTheme(DEFAULT_THEME); }
-  readSetting('theme').then((theme) => { if (theme) applyTheme(theme); }).catch(() => {});
-  window.addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) applyTheme(e.newValue); });
+  followTheme();
   applyI18n(document);
   initPageBox({ retry: () => load() });
   loadPrefs();

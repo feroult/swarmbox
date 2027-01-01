@@ -45,7 +45,7 @@ test('a thread begun in T3 is a session of the box, in the folder of its project
   const all = await sessions();
   const s = all.find((x) => x.opened_by && x.opened_by.client === 't3');
   assert.deepEqual([all.length, s.agent, s.folder, s.view], [before + 1, 'demo', { root: 'home', path: '' }, 'chat']);
-  assert.deepEqual(t.options.map((o) => [o.configId, o.currentValue, o.options.map((x) => x.name)]), [['model', 'demo', ['Demo']], ['effort', 'default', ['Default', 'Low', 'High']]]);
+  assert.deepEqual(t.options.map((o) => [o.configId, o.currentValue, o.options.map((x) => x.name)]), [['model', 'demo', ['Demo']], ['agent_model', 'unset', ['As in SwarmBox', 'One', 'Two']], ['agent_mode', 'unset', ['As in SwarmBox', 'Free']], ['effort', 'default', ['Default', 'Low', 'High']]]);
   await sleep(25);
   assert.equal(t3.sent.some(([id]) => id === t.id), false);
 });
@@ -73,8 +73,7 @@ test('archived in T3 a session is parked; resumed and written to in the box, its
   await until(() => t.turns.length === 2 && t.turn.over, 'the message');
   assert.deepEqual([t.left, t.reply], [null, 'You said: and here again']);
   await api.act(s.id, 'actions', doing('park'));
-  await until(() => t.left === 'archived', 'the archive', 8000);
-  t3.puts(t.id, null);
+  await until(() => t.settled, 'the same in T3');
   await t.over(await t.say('from T3'));
   assert.deepEqual([t.reply, await is()], ['You said: from T3', 'idle']);
 });
@@ -152,7 +151,7 @@ test('a session in its terminal is asked for before it is used in T3', async () 
   assert.deepEqual([texts(next), (await api.session(s.id)).view], ['You said: come back', 'chat']);
 });
 
-test('a session that is closed leaves the list of T3, and a thread T3 deleted is made again', async () => {
+test('a session that is closed is archived in T3, and a thread T3 deleted is made again', async () => {
   const s = await open('to be closed');
   const t = await t3.of('to be closed');
   await t.over();
@@ -163,7 +162,23 @@ test('a session that is closed leaves the list of T3, and a thread T3 deleted is
   assert.notEqual(u.id, t.id);
   t3.threads.set(t.id, t);
   await api.act(s.id, 'actions', doing('close'));
-  await until(() => u.settled, 'the thread at rest');
+  await until(() => u.left === 'archived', 'the archive');
+});
+
+test('who takes the thread of a closed session out of the archive and writes goes on with the same conversation', async () => {
+  const s = await open('remember this');
+  const t = await t3.of('remember this');
+  await t.over();
+  await api.act(s.id, 'actions', doing('close'));
+  await until(() => t.left === 'archived', 'the archive');
+  t3.puts(t.id, null);
+  const turn = await t.over(await t.say('what was it?'));
+  assert.deepEqual([texts(turn), await said(s.id)], ['You said: what was it?', ['remember this', 'what was it?']]);
+  // and opened again in the box, its thread is back by itself
+  await api.act(s.id, 'actions', doing('close'));
+  await until(() => t.left === 'archived', 'the archive');
+  await api.act(s.id, 'actions', doing('resume'));
+  await until(() => t.left === null, 'the thread back');
 });
 
 test('a session renamed in the box is renamed in T3, and the other way round', async () => {
@@ -176,19 +191,21 @@ test('a session renamed in the box is renamed in T3, and the other way round', a
   await until(async () => (await api.session(s.id)).title === 'Third name', 'the name in the box');
 });
 
-test('the effort of a session is that of its thread, both ways, and one that begins in T3 has the one chosen there from its first message', async () => {
-  const effort = async (s) => (await api.get(`/v1/sessions/${s.id}/conversation`)).live.effort;
+test('the model, the mode and the effort of a session are those of its thread, both ways, and one that begins in T3 has those chosen there from its first message', async () => {
+  const has = async (s) => { const { live } = await api.get(`/v1/sessions/${s.id}/conversation`); return [live.model, live.mode, live.effort]; };
+  const shows = (t) => [t.runs, t.mode, t.effort];
   const s = await open('think about it');
   const t = await t3.of('think about it');
   await t.over();
-  await api.patch(`/v1/sessions/${s.id}`, ask({ effort: 'high' }));
-  await until(() => t.effort === 'high', 'the effort in T3');
-  t3.picks(t.id, 'demo', 'low');
-  await until(async () => await effort(s) === 'low', 'the effort in the box');
-  const mine = begin({ effort: 'high' });
+  await api.patch(`/v1/sessions/${s.id}`, ask({ effort: 'high', model: 'm2', mode: 'free' }));
+  await until(() => String(shows(t)) === 'm2,free,high', 'the choices in T3');
+  t3.picks(t.id, 'demo', { runs: 'm1', mode: 'free', effort: 'low' });
+  await until(async () => String(await has(s)) === 'm1,free,low', 'the choices in the box');
+  const mine = begin({ effort: 'high', runs: 'm2', mode: 'free' });
   await mine.over(await mine.say('begun with much effort'));
   const own = (await sessions()).find((x) => x.title === 'begun with much effort');
-  assert.deepEqual([await effort(own), mine.effort], ['high', 'high']);
+  assert.deepEqual([await has(own), shows(mine)], [['m2', 'free', 'high'], ['m2', 'free', 'high']]);
+  await until(() => (t3.commands || []).some((c) => c.name === 'review'), 'the commands of the agent');
 });
 
 test('a session opened with no message has its thread, and what is written later goes on in it', async () => {

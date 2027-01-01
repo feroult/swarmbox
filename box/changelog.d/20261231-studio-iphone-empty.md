@@ -1,0 +1,1 @@
+- Fixed: on an iPhone, in Safari and in Chrome, the Web Studio and the file viewer's own page opened as an empty frame where nothing worked.

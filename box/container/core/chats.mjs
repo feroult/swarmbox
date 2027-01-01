@@ -28,7 +28,7 @@ export class Chats {
           let o;
           try { o = JSON.parse(raw); } catch (err) { away(err); return; }
           if (res.statusCode < 300) resolve(o);
-          else reject(Object.assign(new Error(o.message || o.error), { code: o.error, status: res.statusCode }));
+          else reject(Object.assign(new Error(o.message || o.error), { code: o.error, status: res.statusCode, ...(o.labels ? { labels: o.labels } : {}) }));
         });
       });
       req.on('error', away);

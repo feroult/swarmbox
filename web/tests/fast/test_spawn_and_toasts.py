@@ -307,7 +307,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(got["rowWhileOpen"], 0)
         self.assertEqual(got["prefilled"], "shop")
         self.assertEqual(got["there"], ["~/shop is already there · Open it git init", "where"])
-        self.assertEqual(got["launch"], ["launch", "freshnew~/ · created when it startsEdit", "Create the folder and start Claude Code↵"])
+        self.assertEqual(got["launch"], ["launch", "freshnew~/ · created when it startsEdit", "Create the folder and start Claude Code"])
         self.assertEqual(got["madeBefore"], 0)
         self.assertEqual(got["made"], [["create", "/srv/home/fresh", {"git": True}]])
         self.assertEqual(got["spawned"], [["agent", "/srv/home/fresh", "claude"]])

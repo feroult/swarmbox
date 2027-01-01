@@ -1,5 +1,5 @@
 // Settings > Storage: disk usage breakdown (`swarmbox storage --json`) and cleanup actions (`swarmbox storage clean TARGET`) as
-// THE job of the core's group `storage`. Every cleanup button asks for a second click (armed 4 s); Docker/Podman volumes are
+// THE job of the core's group `storage`. Every cleanup button asks for a second click; Docker/Podman volumes are
 // never deleted here (Settings > Containers handles individual volumes).
 
 import { readGroup } from './box-api.js';
@@ -9,14 +9,15 @@ import { followJob, lineOf, problemOf, startJob } from './jobs.js';
 import { fmtBytes } from './settings-containers.js';
 import { applyStorageNotice } from './storage-notice.js';
 import {
-  el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, openSettings, renderSettingsBody,
+  el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSettingRow, makeSkeleton, openSettings, renderSettingsBody,
 } from './settings.js';
+import { makeArming, makeEmptyCard, makeOutcome, makeRowWords, makeUnread } from './settings-parts.js';
 
-const BUCKETS = ['containers', 'nix', 'worktrees', 'addons', 'agents', 'caches', 'system'];
-const ACTIONS = ['containers', 'nix', 'worktrees', 'agents', 'caches'];
-const armed = new Map();   // `clean:<target>` -> timer: every cleanup asks for a second click
+const BUCKETS = ['system', 'containers', 'nix', 'caches', 'addons', 'agents', 'worktrees'];
+const ACTIONS = ['containers', 'caches', 'nix', 'worktrees', 'agents'];
 const shown = () => state.settingsOpen && state.settingsSection === 'storage';
 const rerender = () => { if (shown()) renderSettingsBody(); };
+const armedButton = makeArming(rerender);
 const busyOn = (target) => Boolean(state.storageBusy && state.storageBusy.target === target);
 
 export async function loadStorage() {
@@ -71,32 +72,8 @@ async function clean(target) {
   else rerender();
 }
 
-// armedButton(key, label, onConfirm, opts): the first click arms it (Confirm, red), the second runs onConfirm; it disarms after 4 s
-function armedButton(key, label, onConfirm, { title = null, primary = false, disabled = false, id = null } = {}) {
-  const isArmed = armed.has(key);
-  const baseClass = primary ? 'sbtn-primary' : 'sbtn-ghost';
-  return el('button', {
-    type: 'button',
-    id,
-    class: isArmed ? `${baseClass} sbtn-danger` : baseClass,
-    text: isArmed ? t('settings.confirm') : label,
-    title,
-    disabled: disabled ? 'disabled' : null,
-    onClick: () => {
-      if (armed.has(key)) {
-        clearTimeout(armed.get(key));
-        armed.delete(key);
-        onConfirm();
-        return;
-      }
-      armed.set(key, setTimeout(() => { armed.delete(key); rerender(); }, 4000));
-      rerender();
-    },
-  });
-}
-
+// What there is of a bucket beside its size, in the tooltip of its name
 function bucketDetail(key, b) {
-  if (!b) return '';
   if (key === 'system') return t('settings.storage_bucket_system_detail');
   if (typeof b.detail === 'string' && b.detail) return b.detail;
   if (key === 'agents' && Number(b.old_versions) > 0) return t('settings.storage_bucket_old_versions', { n: Number(b.old_versions) });
@@ -112,50 +89,27 @@ function renderDiskSummary(data) {
   const free = Number(disk.free) || 0;
   const pct = Math.round(Number(disk.percent) || (total > 0 ? (used / total) * 100 : 0));
   const level = ['ok', 'warn', 'critical'].includes(disk.level) ? disk.level : 'ok';
-  const badgeTone = level === 'critical' ? 'danger' : level === 'warn' ? 'warn' : 'ok';
-
-  const bar = el('div', {
-    class: 'storage-bar',
-    role: 'img',
-    'aria-label': t('settings.storage_bar_label', { pct, free: fmtBytes(free) }),
-  });
-  for (const key of BUCKETS) {
-    const size = Number(buckets[key] && buckets[key].size) || 0;
-    if (size <= 0 || total <= 0) continue;
-    const widthPct = Math.min(100, (size / total) * 100);
-    bar.appendChild(el('span', {
-      class: 'storage-seg',
-      'data-bucket': key,
-      style: { width: `${widthPct.toFixed(2)}%` },
-      title: `${t(`settings.storage_bucket_${key}`)}: ${fmtBytes(size)}`,
-    }));
-  }
-
-  const grid = el('div', { class: 'storage-buckets' }, BUCKETS.map((key) => {
-    const b = buckets[key] || { size: 0 };
-    const size = Number(b.size) || 0;
-    const detail = bucketDetail(key, b);
-    return el('div', { class: 'storage-bucket' }, [
-      el('span', { class: 'storage-swatch', 'data-bucket': key, 'aria-hidden': 'true' }),
-      el('div', { class: 'storage-bucket-info' }, [
-        el('div', { class: 'storage-bucket-top' }, [
-          el('span', { class: 'storage-bucket-name', text: t(`settings.storage_bucket_${key}`) }),
-          el('span', { class: 'storage-bucket-size', text: fmtBytes(size) }),
-        ]),
-        detail ? el('div', { class: 'storage-bucket-detail', text: detail, title: detail }) : null,
-      ]),
-    ]);
-  }));
+  const badgeTone = level === 'critical' ? 'danger' : level;
+  const parts = BUCKETS.map((key) => ({ key, b: buckets[key] || {}, size: Number((buckets[key] || {}).size) || 0 })).filter((p) => p.size > 0);
 
   const card = el('div', { class: 's-card' }, [
-    el('div', { class: 's-row s-row-col storage-summary' }, [
+    el('div', { class: 's-block' }, [
       el('div', { class: 'storage-head' }, [
-        el('span', { class: 'storage-used', text: t('settings.storage_used_of', { used: fmtBytes(used), total: fmtBytes(total), pct }) }),
+        el('div', { class: 's-big', title: disk.path || null }, [
+          fmtBytes(used), el('small', { text: t('settings.storage_used_of', { total: fmtBytes(total), free: fmtBytes(free) }) }),
+        ]),
         el('span', { class: `s-badge ${badgeTone}`, text: t(`settings.storage_level_${level}`) }),
       ]),
-      el('div', { class: 's-row-desc', text: t('settings.storage_free_space', { free: fmtBytes(free), path: disk.path || '/home/agent' }) }),
-      bar,
-      grid,
+      el('div', { class: 'storage-bar', role: 'img', 'aria-label': t('settings.storage_bar_label', { pct, free: fmtBytes(free) }) },
+        total > 0 ? parts.map(({ key, size }) => el('span', {
+          class: 'storage-seg', 'data-bucket': key, style: { width: `${Math.min(100, (size / total) * 100).toFixed(2)}%` },
+          title: `${t(`settings.storage_bucket_${key}`)}: ${fmtBytes(size)}`,
+        })) : []),
+      el('ul', { class: 'storage-buckets' }, parts.map(({ key, b, size }) => el('li', { title: bucketDetail(key, b) || null }, [
+        el('span', { class: 'storage-swatch', 'data-bucket': key, 'aria-hidden': 'true' }),
+        el('span', { text: t(`settings.storage_bucket_${key}`) }),
+        el('b', { text: fmtBytes(size) }),
+      ]))),
     ]),
   ]);
 
@@ -166,108 +120,67 @@ function renderDiskSummary(data) {
     disabled: state.storageBusy ? 'disabled' : null,
     onClick: () => loadStorage(),
   });
-  return makeGroup(t('settings.storage_disk'), refreshBtn, card);
+  return makeGroup(t('settings.storage_disk'), refreshBtn, card, { desc: t('settings.storage_disk_desc') });
 }
 
 function renderActions(data) {
   const buckets = data.buckets || {};
   const byId = new Map((Array.isArray(data.actions) ? data.actions : []).map((a) => [a.id, a]));
   const blocked = Boolean(state.storageBusy);
-  const card = el('div', { class: 's-card' });
-
   let safeReclaimable = 0;
 
-  for (const id of ACTIONS) {
+  const rows = ACTIONS.map((id) => {
     const b = buckets[id] || {};
-    const act = byId.get(id) || {
-      id,
-      reclaimable: b.reclaimable === undefined ? null : b.reclaimable,
-      available: b.available !== false,
-      safe: id === 'agents' || id === 'caches',
-    };
+    const act = byId.get(id) || { reclaimable: b.reclaimable, available: b.available };
     const available = act.available !== false;
-    const reclaimable = typeof act.reclaimable === 'number' ? act.reclaimable : null;
+    const reclaimable = typeof act.reclaimable === 'number' ? act.reclaimable : null;   // null: nobody knows before it is done
     const running = busyOn(id) || (busyOn('safe') && id === 'agents');
-    if ((id === 'agents' || id === 'containers') && available && reclaimable !== null && reclaimable > 0) {
-      safeReclaimable += reclaimable;
-    }
-
-    let badge = null;
-    if (!available) {
-      badge = el('span', { class: 's-badge muted', text: t('settings.storage_unavailable_target') });
-    } else if (reclaimable !== null && reclaimable > 0) {
-      badge = el('span', { class: 's-badge warn', text: t('settings.storage_reclaimable', { size: fmtBytes(reclaimable) }) });
-    } else if (reclaimable === 0) {
-      badge = el('span', { class: 's-badge ok', text: t('settings.storage_clean_zero') });
-    } else if (Number(b.size) > 0) {
-      badge = el('span', { class: 's-badge muted', text: fmtBytes(b.size) });
-    }
-
-    card.appendChild(el('div', { class: `s-row${running ? ' is-working' : ''}` }, [
+    if ((id === 'agents' || id === 'containers') && available && reclaimable !== null && reclaimable > 0) safeReclaimable += reclaimable;
+    const nothing = !available || reclaimable === 0;
+    const count = Number({ agents: b.old_versions, worktrees: b.count }[id]) || 0;
+    return el('div', { class: `s-row${running ? ' is-working' : ''}${nothing && !running ? ' is-off' : ''}` }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
-          el('span', { text: t(`settings.storage_action_${id}_title`) }),
-          badge,
+          el('span', null, [t(`settings.storage_action_${id}_title`), count && !nothing ? el('span', { class: 's-count', text: String(count) }) : null]),
         ]),
-        el('div', {
-          class: running && state.storageProgress ? 's-row-desc job-progress' : 's-row-desc',
-          text: running && state.storageProgress ? state.storageProgress : t(`settings.storage_action_${id}_desc`),
-        }),
+        makeRowWords(t(`settings.storage_action_${id}_desc`), busyOn(id) && state.storageProgress),
       ]),
-      running
-        ? makeBusyBtn(t('settings.storage_cleaning'))
-        : armedButton(`clean:${id}`, t('settings.storage_clean_btn'), () => clean(id),
-          { disabled: blocked || !available || reclaimable === 0, id: `storage-clean-${id}` }),
-    ]));
-  }
+      running ? makeBusyBtn(t('settings.storage_cleaning'))
+        : nothing ? el('span', { class: 's-row-none', text: t(available ? 'settings.storage_clean_zero' : 'settings.storage_unavailable_target') })
+        : armedButton(`clean:${id}`, reclaimable ? t('settings.storage_clean_size', { size: fmtBytes(reclaimable) }) : t('settings.storage_clean_btn'),
+          () => clean(id), { disabled: blocked, id: `storage-clean-${id}` }),
+    ]);
+  });
 
   const safeBusy = busyOn('safe');
-  const msg = state.storageMessage;
-  const canSafe = safeReclaimable > 0;
-  card.appendChild(el('div', { class: `s-row${safeBusy ? ' is-working' : ''}` }, [
-    el('div', {
-      class: safeBusy && state.storageProgress ? 's-row-desc job-progress' : 's-row-desc',
-      role: state.storageBusy ? null : 'status',
-      'aria-live': state.storageBusy ? null : 'polite',
-      'data-tone': !state.storageBusy && msg ? msg.tone : null,
-      text: safeBusy && state.storageProgress ? state.storageProgress : msg ? msg.text : t('settings.storage_clean_safe_desc'),
-    }),
-    el('div', { class: 'addon-actions' }, [
-      safeBusy
-        ? makeBusyBtn(t('settings.storage_cleaning'), 'sbtn-primary')
-        : armedButton('clean:safe', t('settings.storage_clean_safe'), () => clean('safe'),
-          { primary: true, disabled: blocked || !canSafe, id: 'storage-clean-safe' }),
+  const safe = el('div', { class: `s-row${safeBusy ? ' is-working' : ''}` }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', text: t('settings.storage_clean_safe') }),
+      makeRowWords(t('settings.storage_clean_safe_desc'), safeBusy && state.storageProgress),
     ]),
-  ]));
-
-  return makeGroup(t('settings.storage_clean'), null, card);
+    safeBusy
+      ? makeBusyBtn(t('settings.storage_cleaning'), 'sbtn-primary')
+      : armedButton('clean:safe', t('settings.storage_clean_safe_btn'), () => clean('safe'),
+        { cls: 'sbtn-primary', disabled: blocked || !(safeReclaimable > 0), id: 'storage-clean-safe' }),
+  ]);
+  const volumes = makeSettingRow({
+    title: t('settings.storage_volumes_title'),
+    desc: t('settings.storage_volumes_desc'),
+    control: el('button', { type: 'button', class: 'sbtn-ghost s-quiet', text: t('settings.storage_open_containers'), onClick: () => openSettings('containers') }),
+  });
+  const card = el('div', { class: 's-card' }, [safe, ...rows, volumes, blocked ? null : makeOutcome(state.storageMessage)]);
+  return makeGroup(t('settings.storage_clean'), null, card, { desc: t('settings.storage_clean_desc') });
 }
 
 export function renderStorageSection() {
   const data = state.storage;
   if (!data) {
-    if (state.storageError) {
-      return el('div', { class: 's-note', 'data-tone': 'error' }, [
-        el('span', { class: 'status-dot', 'data-state': 'error' }),
-        el('span', { text: t('settings.storage_error', { error: state.storageError }) }),
-        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadStorage() }),
-      ]);
-    }
-    return makeSkeleton(t('settings.storage_loading'), [1, 5]);
+    if (state.storageError) return makeUnread(t('settings.storage_error'), state.storageError, () => loadStorage());
+    return makeSkeleton(t('settings.storage_loading'), [2, 5]);
   }
-  if (data.available === false) return el('div', { class: 's-note', text: t('settings.storage_unavailable') });
+  if (data.available === false) return makeEmptyCard({ title: t('settings.box_too_old'), desc: t('settings.storage_unavailable') });
   const frag = document.createDocumentFragment();
   frag.appendChild(renderDiskSummary(data));
   frag.appendChild(renderActions(data));
-  frag.appendChild(el('div', { class: 's-note' }, [
-    el('span', { text: t('settings.storage_volumes_note') }),
-    el('button', {
-      type: 'button',
-      class: 'box-link',
-      text: t('settings.storage_open_containers'),
-      onClick: () => openSettings('containers'),
-    }),
-    el('span', { text: t('settings.storage_cli_note') }),
-  ]));
   return frag;
 }

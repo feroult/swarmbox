@@ -1,4 +1,7 @@
 // The standalone viewer's boot (/view, view.html), a file so the page's CSP needs no inline script.
+import './viewer.js'; // SwarmBoxViewer
+import { emptyNote } from './viewer/renderers.js';
+import { t } from './app/i18n.js';
 import { initPageBox } from './app/page-box.js';
 
 initPageBox();   // before the viewer asks for its file
@@ -17,14 +20,6 @@ initPageBox();   // before the viewer asks for its file
   if (target) {
     viewer.open(target, { line: line ? Number(line) : null });
   } else {
-    // the words of the page's language (app/i18n.js, in the viewer bundle, sets SwarmBoxI18n); English without it
-    const i18n = window.SwarmBoxI18n;
-    const empty = document.createElement('div');
-    empty.className = 'sbv-empty';
-    empty.textContent = i18n ? i18n.t('viewer.no_path')
-      : 'No file path specified. Click any file path in SwarmBox to preview it here.';
-    const body = rootEl.querySelector('[data-role="body"]');
-    body.innerHTML = '';
-    body.appendChild(empty);
+    rootEl.querySelector('[data-role="body"]').innerHTML = emptyNote(t('viewer.no_path_title'), t('viewer.no_path'));
   }
 })();

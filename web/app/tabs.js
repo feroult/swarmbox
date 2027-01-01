@@ -11,7 +11,7 @@ import {
   ICO_PLUS_SM_SVG,
   ICO_MB_DOTS_SVG,
   ICO_MB_X_SVG,
-  ICO_T3_SPINNER_SVG,
+  ICO_PENCIL_SVG,
   REPO_GROUP_ACCENTS,
   shortDisplayPath,
   tabTitleParts,
@@ -57,6 +57,7 @@ import {
   openItemsMenu,
   keepMenuAnchor,
 } from './ui-chrome.js';
+import { makeWindow, winButton, winCard, winGroup, winRow } from './window.js';
 import { openNewAgentPopover } from './new-agent.js';
 import {
   orderTabs,
@@ -68,10 +69,13 @@ import {
   attentionOf,
   nextAttention,
   sectionOf,
+  newestFirst,
   SECTIONS,
+  GROUPINGS,
   projectLetters,
   PROJECT_ICON_NAMES,
 } from './sidebar-order.js';
+import { gitFootEl, gitPanelOpen, initGitPanel, placesOf, pushesSent, setGitPanel } from './git-panel.js';
 import {
   initSidebarLayout,
   isCollapsed,
@@ -110,6 +114,8 @@ import {
   resumeSession,
 } from './worktrees.js';
 import { readGroup } from './box-api.js';
+import { cameFrom, comingShown, showComing } from './soon.js';
+import { bind as watchHand, byPointer } from './dialog-focus.js';
 
 // Never wipe sidebar/tab DOM mid-click: defer background snapshot re-renders while a pointer
 // is pressed on any tab bar so a live status tick between mousedown and mouseup never swallows clicks.
@@ -271,6 +277,9 @@ function focusKey(el) {
   if (ds.stuckFor) return `stuck|${ds.stuckFor}|${ds.place}`;
   if (ds.askFor) return `ask|${ds.askFor}|${ds.place}`;
   if (ds.rowFor) return `row|${ds.rowFor}|${ds.place}`;
+  if (ds.gitToggle) return `git|toggle|${ds.place}`;
+  if (ds.gitFor) return `git|${ds.gitFor}|${ds.place}`;
+  if (ds.gitAct) return `gitact|${ds.gitAct}|${ds.place}`;
   if (ds.attnToggle) return `attn|toggle|${ds.place}`;
   if (ds.attnFor) return `attn|${ds.attnFor}|${ds.place}`;
   if (ds.tileFor) return `tile|${ds.tileFor}|${ds.place}`;
@@ -280,13 +289,20 @@ function focusKey(el) {
 }
 
 // a redraw rebuilds the rows: the row, ✕ or badge that had the focus has it again, so the arrows, Enter, Space, Delete and Esc keep
-// working; when that tab is gone (closed), the focus goes to its list's stop instead of falling to the page
+// working; when that tab is gone (closed), the focus goes to its list's stop instead of falling to the page. Closed with the mouse, it goes to
+// the terminal or the message box: a row with the focus looks as one under the pointer
 function restoreFocus(key) {
   if (!key || (document.activeElement && document.activeElement !== document.body)) return;
   const place = key.split('|').pop();
   let target = null;
   for (const el of document.querySelectorAll(`[data-place="${place}"]`)) {
     if (focusKey(el) === key) { target = el; break; }
+  }
+  const [what, address] = key.split('|');
+  const closed = ['close', 'row', 'stuck', 'ask'].includes(what) && !state.terminals.some((t) => t.address === address);
+  if (!target && closed && byPointer()) {
+    if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
+    return;
   }
   if (!target) target = [...document.querySelectorAll(`[data-row-for][data-place="${place}"]`)].find((r) => r.tabIndex === 0);
   if (target) target.focus({ preventScroll: true });
@@ -295,7 +311,7 @@ function restoreFocus(key) {
 // a redraw also takes the row from under a pointer that stands still, and the browser sees the new one there only some frames later: its
 // buttons would go and come back. The new row is drawn as hovered until the pointer moves.
 const rowsUnderPointer = () => [...document.querySelectorAll('[data-row-for]:hover')].map((r) => [r.dataset.rowFor, r.dataset.place]);
-const letHoverGo = () => { for (const r of document.querySelectorAll('[data-hover]')) delete r.dataset.hover; };
+const letHoverGo = () => { for (const r of document.querySelectorAll('[data-row-for][data-hover]')) delete r.dataset.hover; }; // (a work chip has a data-hover of its own)
 function keepHover(under) {
   if (!under.length) return;
   for (const r of document.querySelectorAll('[data-row-for]')) if (under.some(([a, p]) => r.dataset.rowFor === a && r.dataset.place === p)) r.dataset.hover = '1';
@@ -406,6 +422,7 @@ export function releaseTabBarPointer() {
 export function initTabs() {
   if (tabsListenersBound || typeof window === 'undefined') return;
   tabsListenersBound = true;
+  watchHand(); // a mouse or the keys, from the first press on (restoreFocus)
   for (const el of [dom.sidebarAgentsEl, dom.sidebarTabsEl, dom.topbarTabsEl, dom.sessionsSheetBodyEl]) {
     if (!el) continue;
     el.addEventListener('pointerdown', () => {
@@ -429,9 +446,11 @@ export function initTabs() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && closeArm) disarmClose();
   }, { capture: true });
-  // a press outside the Inbox closes its list
+  // a press outside the Inbox, or the git of the projects, closes its list
   document.addEventListener('pointerdown', (e) => {
-    if (attnOpen && !(e.target && e.target.closest && e.target.closest('.attn-strip'))) setAttnOpen(false);
+    const strip = e.target && e.target.closest ? e.target.closest('.attn-strip, .git-strip') : null;
+    if (attnOpen && !strip) setAttnOpen(false);
+    if (gitPanelOpen() && !strip) setGitPanel(false);
   }, { passive: true, capture: true });
   for (const scope of ROW_SCOPES()) {
     scope.addEventListener('keydown', onRowsKeydown);
@@ -541,6 +560,18 @@ function onAgentListKeydown(e) {
   }
 }
 
+// The signs of the menus' items
+const MI = (d) => `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const MI_UP = MI('<path d="M8 13V3.2M4 7.2l4-4 4 4"/>');
+const MI_DOWN = MI('<path d="M8 3v9.8M4 8.8l4 4 4-4"/>');
+const MI_TOP = MI('<path d="M3.5 2.8h9M8 13.4V6M4.6 9.4 8 6l3.4 3.4"/>');
+const MI_AWAKE = MI('<circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.2M8 13.2v1.2M1.6 8h1.2M13.2 8h1.2M3.5 3.5l.8.8M11.7 11.7l.8.8M12.5 3.5l-.8.8M4.3 11.7l-.8.8"/>');
+const MI_REST = MI('<path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z"/>');
+const MI_FOLD = MI('<path d="M8 1.8v4M5.8 3.9 8 6.1l2.2-2.2M8 14.2v-4M5.8 12.1 8 9.9l2.2 2.2M2.6 8h10.8"/>');
+const MI_OPEN = MI('<path d="M8 6V1.8M5.8 4 8 1.8 10.2 4M8 10v4.2M5.8 12 8 14.2l2.2-2.2M2.6 8h10.8"/>');
+const MI_PARK = MI('<path d="M3.2 8.6l3.1 3.1 6.5-7.2"/>');
+const MI_LOOK = MI('<path d="M8 1.8a6.2 6.2 0 1 0 0 12.4c1.2 0 1.5-.8 1.2-1.6-.4-1.1.2-2 1.4-2h1.7c1.2 0 1.9-.9 1.9-2A6.5 6.5 0 0 0 8 1.8Z"/><path d="M5 8.2h.01M6.6 5.2h.01M10 5.2h.01"/>');
+
 // The order items of a sidebar card's ⋯ menu (ui-chrome.js openCardMenu): move it, fold or open it
 function cardMenuExtras(term, cardEl) {
   if (!cardEl || !cardEl.dataset.cardKey || !state.layout || !cardEl.parentElement) return [];
@@ -548,15 +579,16 @@ function cardMenuExtras(term, cardEl) {
   const i = keys.indexOf(cardEl.dataset.cardKey);
   const items = [];
   if (i > 0) {
-    items.push({ label: tr('tabs.menu_move_up'), kbd: 'Alt+↑', onClick: () => moveCardEl(cardEl, -1) });
-    items.push({ label: tr('tabs.menu_move_top'), kbd: 'Alt+Shift+↑', onClick: () => moveCardEl(cardEl, 'top') });
+    items.push({ label: tr('tabs.menu_move_up'), ico: MI_UP, kbd: 'Alt+↑', onClick: () => moveCardEl(cardEl, -1) });
+    items.push({ label: tr('tabs.menu_move_top'), ico: MI_TOP, kbd: 'Alt+Shift+↑', onClick: () => moveCardEl(cardEl, 'top') });
   }
-  if (i >= 0 && i < keys.length - 1) items.push({ label: tr('tabs.menu_move_down'), kbd: 'Alt+↓', onClick: () => moveCardEl(cardEl, 1) });
+  if (i >= 0 && i < keys.length - 1) items.push({ label: tr('tabs.menu_move_down'), ico: MI_DOWN, kbd: 'Alt+↓', onClick: () => moveCardEl(cardEl, 1) });
   // a quiet card can be kept awake (out of the tide until it works again)
   const ov = foldOverride(term);
   if (ov === false || (ov === null && isQuiet(axisOf(term)))) {
     items.push({
       label: ov === false ? tr('tabs.menu_back_to_tide') : tr('tabs.menu_keep_awake'),
+      ico: ov === false ? MI_REST : MI_AWAKE,
       onClick: () => setAwake(term, ov !== false, cardEl.dataset.cardName || ''),
     });
   }
@@ -596,6 +628,28 @@ function waitingWork(cs) {
   return key === 'conflict' || ((key === 'unmerged' || key === 'dirty') && cs.agent !== 'working' && cs.agent !== 'starting');
 }
 
+// gitPlaces(groups, parked) -> what the panel of git lists (git-panel.js): the projects of the list, then the ones with worktrees that wait and no agent open
+function gitPlaces(groups, parked) {
+  const mine = new Set(groups.flatMap((g) => g.pendingWorktrees));
+  const others = new Map();
+  for (const w of parked) {
+    if (mine.has(w)) continue;
+    const key = `repo:${w.repo_root || w.repo_name}`;
+    if (!others.has(key)) {
+      others.set(key, { key, name: w.repo_name || shortDisplayPath(w.repo_root || w.path), isGit: true, root: '', parkedOnly: true, accent: accentOf(key, REPO_GROUP_ACCENTS, state.layout),
+        letters: projectLetters(w.repo_name || ''), activeWorktrees: [], pendingWorktrees: [] });
+    }
+    others.get(key).pendingWorktrees.push(w);
+  }
+  const rs = (g) => (g.root && state.repoStatuses[g.root]) || {};
+  return placesOf([...groups.map((g) => ({ ...g, branch: rs(g).branch })), ...others.values()], {
+    news: projectNews,
+    work: (t) => { const cs = cardStatus(t); return cs.work && { key: cs.work.key, n: cs.work.n, title: cs.workTitle, waits: waitingWork(cs) }; },
+    busy: (g) => g.terms.some((t) => !g.activeWorktrees.includes(t) && ['working', 'starting'].includes(axisOf(t))),
+    sent: pushesSent(state.repoStatuses),
+  });
+}
+
 function fillTile(el, grp) {
   el.style.setProperty('--pc', grp.accent);
   const icon = PROJECT_ICONS[projectIcon(grp.key)];
@@ -607,17 +661,23 @@ function fillTile(el, grp) {
   el.appendChild(mark);
 }
 
+initGitPanel({
+  tile: (grp) => {
+    const tile = document.createElement('span');
+    tile.className = 'proj-tile';
+    fillTile(tile, grp);
+    return tile;
+  },
+  render: () => renderTabs(true),
+  opening: () => setAttnOpen(false),
+});
+
 // What a tile shows in place of its letters under the pointer: it opens a menu
 const MENU_SIGN = '<svg viewBox="0 0 14 14" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="2.8" cy="7" r="1.35"/><circle cx="7" cy="7" r="1.35"/><circle cx="11.2" cy="7" r="1.35"/></svg>';
 
-// The signs in the corner of a tile: an arrow up for a push (to do, running, refused), a branch for the checks
-const PUSH_SIGN = '<svg viewBox="0 0 10 10" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="edge"><path d="M5 8.6V1.6M2 4.5l3-3 3 3"/></g><path d="M5 8.6V1.6M2 4.5l3-3 3 3"/></svg>';
-const GIT_SIGN = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><g class="edge"><circle cx="2.8" cy="2" r="1.2"/><circle cx="2.8" cy="8" r="1.2"/><circle cx="7.4" cy="3" r="1.2"/><path d="M2.8 3.2v3.6M7.4 4.2c0 1.7-4.6 1-4.6 2.6"/></g><circle cx="2.8" cy="2" r="1.2"/><circle cx="2.8" cy="8" r="1.2"/><circle cx="7.4" cy="3" r="1.2"/><path d="M2.8 3.2v3.6M7.4 4.2c0 1.7-4.6 1-4.6 2.6"/></svg>';
-
 // The tile of a project, before the name of each of its agents and on its line while it is collapsed: its color and its two letters (or the
-// drawing the user gave it). A press opens the project's menu, a drag moves the project; the rest of the row is the agent's. `news`: it
-// wears a small sign when the project's git has something to push, runs or failed (the first tile of the project only)
-function projectTile(grp, tileFor, news) {
+// drawing the user gave it). A press opens the project's menu, a drag moves the project; the rest of the row is the agent's
+function projectTile(grp, tileFor) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'proj-tile';
@@ -629,20 +689,7 @@ function projectTile(grp, tileFor, news) {
   dots.className = 'proj-dots';
   dots.innerHTML = MENU_SIGN;
   b.appendChild(dots);
-  const say = projectNews(grp).filter((x) => x.tone !== 'dirty');
-  if (news && say.length) {
-    const sign = document.createElement('i');
-    sign.className = 'proj-git';
-    sign.dataset.tone = say[0].tone;
-    sign.innerHTML = say[0].push ? PUSH_SIGN : GIT_SIGN;
-    if (say[0].n) {
-      const n = document.createElement('b');
-      n.textContent = say[0].n > 9 ? '9+' : String(say[0].n);
-      sign.appendChild(n);
-    }
-    b.appendChild(sign);
-  }
-  b.title = [grp.name, ...say.map((x) => x.words)].join(' · ');
+  b.title = grp.name;
   b.setAttribute('aria-label', tr('tabs.project_menu', { repo: b.title }));
   b.setAttribute('aria-haspopup', 'menu');
   b.addEventListener('click', (e) => {
@@ -655,7 +702,6 @@ function projectTile(grp, tileFor, news) {
 
 // A project's menu (a press on its tile, a right click on its collapsed line): a new agent in it, its git and worktrees, its context, then
 // what it does to the list
-const MI = (d) => `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 function openProjectMenu(grp, anchor, owner = null) {
   const g = grp.key;
   const groupEl = [...dom.sidebarAgentsEl.children].find((x) => x.dataset.group === g) || null;
@@ -687,46 +733,41 @@ function openProjectMenu(grp, anchor, owner = null) {
   const pill = ctxRepo && typeof actions.makeRepoCtxPill === 'function' ? actions.makeRepoCtxPill(ctxRepo) : null;
   if (pill) items.push({ label: tr('tabs.group_menu_context'), ico: ICO_BOOK_SVG, kbd: pill.textContent, title: pill.title, onClick: () => pill.click() });
   items.push({ sep: true });
-  if (asleep.length) items.push({ label: tr('tabs.group_menu_wake'), kbd: String(asleep.length), onClick: () => wakeGroup(g, grp.name) });
+  if (asleep.length) items.push({ label: tr('tabs.group_menu_wake'), ico: MI_AWAKE, kbd: String(asleep.length), onClick: () => wakeGroup(g, grp.name) });
   if (groupEl) {
-    items.push({ label: tr(collapsed ? 'tabs.group_menu_expand' : 'tabs.group_menu_collapse'), kbd: collapsed ? '→' : '←', onClick: () => collapseGroup(g, !collapsed) });
-    if (shown.length > 1) items.push({ label: tr('tabs.group_menu_collapse_others'), onClick: () => setCollapsedMany(Object.fromEntries(shown.map((k) => [k, k !== g]))) });
-    if (shown.some((k) => isCollapsed(k))) items.push({ label: tr('tabs.group_menu_expand_all'), kbd: 'Alt+]', onClick: () => setCollapsedMany(Object.fromEntries(shown.map((k) => [k, false]))) });
+    items.push({ label: tr(collapsed ? 'tabs.group_menu_expand' : 'tabs.group_menu_collapse'), ico: collapsed ? MI_OPEN : MI_FOLD, kbd: collapsed ? '→' : '←', onClick: () => collapseGroup(g, !collapsed) });
+    if (shown.length > 1) items.push({ label: tr('tabs.group_menu_collapse_others'), ico: MI_FOLD, onClick: () => setCollapsedMany(Object.fromEntries(shown.map((k) => [k, k !== g]))) });
+    if (shown.some((k) => isCollapsed(k))) items.push({ label: tr('tabs.group_menu_expand_all'), ico: MI_OPEN, kbd: 'Alt+]', onClick: () => setCollapsedMany(Object.fromEntries(shown.map((k) => [k, false]))) });
   }
-  items.push({ label: tr('tabs.project_look'), onClick: () => openProjectLook(grp) });
+  items.push({ label: tr('tabs.project_look'), ico: MI_LOOK, onClick: () => openProjectLook(grp) });
   if (i >= 0 && shown.length > 1) {
     items.push({ sep: true });
     if (i > 0) {
-      items.push({ label: tr('tabs.menu_move_up'), kbd: 'Alt+↑', onClick: () => moveGroupEl(groupEl, -1) });
-      items.push({ label: tr('tabs.menu_move_top'), kbd: 'Alt+Shift+↑', onClick: () => moveGroupEl(groupEl, 'top') });
+      items.push({ label: tr('tabs.menu_move_up'), ico: MI_UP, kbd: 'Alt+↑', onClick: () => moveGroupEl(groupEl, -1) });
+      items.push({ label: tr('tabs.menu_move_top'), ico: MI_TOP, kbd: 'Alt+Shift+↑', onClick: () => moveGroupEl(groupEl, 'top') });
     }
-    if (i < shown.length - 1) items.push({ label: tr('tabs.menu_move_down'), kbd: 'Alt+↓', onClick: () => moveGroupEl(groupEl, 1) });
+    if (i < shown.length - 1) items.push({ label: tr('tabs.menu_move_down'), ico: MI_DOWN, kbd: 'Alt+↓', onClick: () => moveGroupEl(groupEl, 1) });
   }
   openItemsMenu(items, anchor, owner, { label: grp.name, under: Boolean(owner) });
 }
 
 // The color and the drawing of a project's tile: a press on one shows it at once, on every page
 function openProjectLook(grp) {
-  const wrap = document.createElement('div');
-  wrap.className = 'proj-look';
-  const head = document.createElement('div');
-  head.className = 'spop-head';
   const tile = document.createElement('span');
   tile.className = 'proj-tile';
-  tile.setAttribute('aria-hidden', 'true');
-  const name = document.createElement('span');
-  name.className = 'proj-look-name';
-  name.textContent = grp.name;
-  head.append(tile, name);
   const row = (label, cls) => {
-    const el = document.createElement('div');
-    el.className = `proj-look-row ${cls}`;
-    el.setAttribute('role', 'group');
-    el.setAttribute('aria-label', label);
-    return el;
+    const box = winCard();
+    box.classList.add('proj-look-row', cls);
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', label);
+    return box;
   };
   const colors = row(tr('tabs.project_color'), 'is-colors');
   const icons = row(tr('tabs.project_icon'), 'is-icons');
+  const wrap = makeWindow({
+    icon: tile, title: grp.name, sub: tr('tabs.project_look_sub'), cls: 'proj-look',
+    body: [winGroup(tr('tabs.project_color'), colors), winGroup(tr('tabs.project_icon'), icons)],
+  });
   const pick = (host, on, label, run) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -753,7 +794,6 @@ function openProjectLook(grp) {
     pick(icons, () => projectIcon(grp.key) === n, tr(`tabs.project_icon_${n}`), () => setProjectLook(grp.key, { icon: n })).innerHTML = PROJECT_ICONS[n];
   }
   sync();
-  wrap.append(head, colors, icons);
   openPopover(wrap, null, { label: tr('tabs.project_look') });
 }
 
@@ -765,13 +805,13 @@ function openListMenu(btn) {
   const n = sleepersOf(state.terminals.filter((t) => tabAgentKind(t))).length;
   openItemsMenu([
     { head: tr('tabs.view_group') },
-    ...['project', 'state'].map((k) => ({ label: tr(`tabs.view_by_${k}`), checked: by === k, data: { groupBy: k }, onClick: () => { if (by !== k) setPrefs({ group_by: k }); } })),
+    ...GROUPINGS.map((k) => ({ label: tr(`tabs.view_by_${k}`), checked: by === k, data: { groupBy: k }, onClick: () => { if (by !== k) setPrefs({ group_by: k }); } })),
     { head: tr('tabs.view_show') },
     ...['all', 'tide', 'focus'].map((d) => ({
       label: tr(`tabs.tide_${d}`), checked: cur === d, data: { density: d }, title: tr(`tabs.tide_${d}_title`, { n: foldAfterMin() || 15 }),
       onClick: () => { if (cur !== d) setPrefs({ density: d }); },
     })),
-    ...(n ? [{ sep: true }, { label: tr('tabs.view_wake_all'), kbd: 'Alt+W', onClick: () => wakeAll() }] : []),
+    ...(n ? [{ sep: true }, { label: tr('tabs.view_wake_all'), ico: MI_AWAKE, kbd: 'Alt+W', onClick: () => wakeAll() }] : []),
   ], btn, btn, { under: true });
 }
 
@@ -780,6 +820,7 @@ function openListMenu(btn) {
 const SECTIONS_KEY = 'swarmbox-list-sections';
 let sectionsClosed = null;
 let sectionBefore = new Map();
+let sinceBefore = new Map(); // address -> since when it is in its state, as the list was drawn
 function sectionClosed(k) {
   if (!sectionsClosed) { try { sectionsClosed = JSON.parse(localStorage.getItem(SECTIONS_KEY) || '{}') || {}; } catch (_) { sectionsClosed = {}; } }
   return typeof sectionsClosed[k] === 'boolean' ? sectionsClosed[k] : (k === 'quiet' && density() === 'focus');
@@ -791,6 +832,9 @@ function closeSection(k, on) {
   renderTabs(true);
 }
 const sectionNow = (t) => (tideHeld() && sectionBefore.get(t.address)) || sectionOf(axisOf(t), unseenDone.has(t.address));
+const sinceNow = (t) => (tideHeld() && sinceBefore.get(t.address)) || Number(t.status_ms) || Number(t.created_ms) || 0;
+// those that work, the one that began last first: who comes back from waiting for the user is on top
+const workingNow = (terms) => newestFirst(terms.filter((t) => sectionNow(t) === 'working'), sinceNow);
 
 // groupTerms(g) -> the agent tabs of a repository group
 function groupTerms(g) {
@@ -834,20 +878,25 @@ export function wakeAll() {
   wake(list, tr('tabs.layout_woke_all', { n: list.length }));
 }
 
-// The tide of a quiet card: a small ring beside its time that empties on the way to its doze. `left`: 1 .. 0
+// The lit part of a waning moon, `lit` from 1 (full) to 0 (new): its left edge, then back along the edge of the shade, half an ellipse that bulges
+// to the right over half a moon and to the left under it
+function moonPath(lit) {
+  return `M6 1A5 5 0 0 0 6 11A${(Math.abs(2 * lit - 1) * 5).toFixed(2)} 5 0 0 ${lit > 0.5 ? 0 : 1} 6 1Z`;
+}
+// The tide of a quiet card: a small moon beside its time that wanes on the way to its doze. `left`: 1 .. 0
 function fuseEl(t, left) {
   const e = document.createElement('span');
-  e.className = 'tide-ring';
+  e.className = 'tide-moon';
   e.dataset.fuseFor = t.address;
   e.setAttribute('aria-hidden', 'true');
-  e.innerHTML = '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6"/><circle class="tide-ring-left" cx="6" cy="6" r="4.6" pathLength="100"/></svg>';
+  e.innerHTML = '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="5"/><path/></svg>';
   setFuse(e, left);
   return e;
 }
 function setFuse(e, left) {
   e.dataset.left = String(Math.round(left * 100));
   if (left <= 0.5) e.dataset.near = '1'; else delete e.dataset.near; // the sidebar shows the second half only
-  e.style.setProperty('--left', (left * 100).toFixed(1));
+  e.querySelector('path').setAttribute('d', moonPath(Math.min(1, left * 2))); // full as it shows, new as the agent falls asleep
 }
 
 // updateFuses(): the fuse of each quiet card (how much of its way to a doze is left), on the clock
@@ -855,7 +904,7 @@ function updateFuses() {
   const now = tideNow();
   for (const root of [dom.sidebarAgentsEl, dom.sessionsSheetBodyEl]) {
     if (!root) continue;
-    for (const el of root.querySelectorAll('.tide-ring')) {
+    for (const el of root.querySelectorAll('.tide-moon')) {
       const t = state.terminals.find((x) => x.address === el.dataset.fuseFor);
       const left = t ? fuseOf(tideInput(t, now)) : null;
       if (left === null) el.hidden = true;
@@ -989,6 +1038,21 @@ function tickElapsed(el, sinceMs) {
 }
 
 // Quiet Axis A right-hand signal for an agent card (Row 1 right slot)
+// At work: four pixels that light up in turn, clockwise (app.css). They follow the clock, so a redraw goes on from where they were and every
+// line keeps the same time
+const PIXEL_MS = 1400;
+function pixelsEl() {
+  const el = document.createElement('span');
+  el.className = 'agent-axis-pixels';
+  for (const ahead of [0, 0.75, 0.25, 0.5]) {
+    const i = document.createElement('i');
+    i.style.animationDelay = `-${(Date.now() + ahead * PIXEL_MS) % PIXEL_MS}ms`;
+    el.appendChild(i);
+  }
+  return el;
+}
+
+const DONE_SIGN = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 7.2l2.2 2.3 4.2-5"/></svg>';
 function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = null } = {}) {
   if (cs.agent === 'stuck') return null; // rendered as clickable .stuck-badge button
   const wrap = document.createElement('span');
@@ -1005,11 +1069,7 @@ function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = nul
       timeEl.className = 'agent-elapsed';
       tickElapsed(timeEl, t.status_ms || t.created_ms || Date.now());
     }
-    const spin = document.createElement('span');
-    spin.className = 'agent-axis-spin';
-    spin.innerHTML = ICO_T3_SPINNER_SVG;
-    phase(spin.firstElementChild, 1300); // a redraw goes on from its angle
-    wrap.append(spin, timeEl); // before the time, which keeps its place beside the avatar in every row
+    wrap.append(pixelsEl(), timeEl); // before the time, which keeps its place beside the avatar in every row
     return wrap;
   }
 
@@ -1041,17 +1101,20 @@ function axisSignalEl(t, cs, { isUnseen = false, stackLoad = null, ctxSess = nul
     return wrap;
   }
 
-  // done / idle: quiet relative timestamp + subtle emerald dot when unseen
+  // done / idle: how long ago, and a check when it finished something: on a green disc until its answer is read, then the check alone. One that
+  // did nothing yet has none
   const ts = t.status_ms || t.created_ms || 0;
   if (ts) {
     const rel = document.createElement('span');
+    rel.className = 'agent-axis-ago';
     rel.textContent = ago(ts);
     wrap.append(rel);
   }
-  if (isUnseen) {
-    const dot = document.createElement('span');
-    dot.className = 'agent-axis-dot is-ok';
-    wrap.prepend(dot);
+  if (isUnseen || cs.agent === 'done' || unseenDone.ended(t.address) || (state.replies && state.replies[t.address])) {
+    const done = document.createElement('span');
+    done.className = `agent-axis-done${isUnseen ? ' is-new' : ''}`;
+    done.innerHTML = DONE_SIGN;
+    wrap.prepend(done);
   }
   return wrap;
 }
@@ -1158,6 +1221,7 @@ function attnPopEl(idPrefix = '') {
 function setAttnOpen(open, { focus = '', host = attnHost } = {}) {
   if (attnHost && attnHost !== host) setAttnOpen(false);
   attnOpen = Boolean(open && host);
+  if (attnOpen && gitPanelOpen()) setGitPanel(false);
   attnHost = attnOpen ? host : null;
   const wrap = host && host.querySelector('.attn-strip');
   if (!wrap) return;
@@ -1235,15 +1299,16 @@ function zzzEl() {
 }
 
 // A project in the sidebar: its agents, with nothing above them (each row has the project's tile); collapsed, one line with its tile, its
-// name, how many agents it has and who needs the user, which a click opens. `sheet`: in the phone's drawer; `open`: whole, as a search shows it
+// name, how many agents it has and who needs the user, which a click opens. As a folder, that line stays over its agents, which have no tile. `sheet`: in the phone's drawer; `open`: whole, as a search shows it
 function projectEl(grp, { sheet = false, open = false } = {}) {
   const collapsed = isCollapsed(grp.key) && !open;
+  const folder = groupBy() === 'folder';
   const groupEl = document.createElement('div');
-  groupEl.className = `repo-group${sheet ? ' ms-group' : ''}${collapsed ? ' is-collapsed' : ''}`;
+  groupEl.className = `repo-group${sheet ? ' ms-group' : ''}${collapsed ? ' is-collapsed' : ''}${folder ? ' is-folder' : ''}`;
   groupEl.dataset.group = grp.key;
   groupEl.dataset.groupName = grp.name;
   groupEl.style.setProperty('--rg-accent', grp.accent);
-  if (collapsed) {
+  if (collapsed || folder) {
     const head = document.createElement('div');
     head.className = 'repo-group-head';
     const name = document.createElement('span');
@@ -1257,30 +1322,30 @@ function projectEl(grp, { sheet = false, open = false } = {}) {
     if (working) words.push(tr('tabs.group_summary_working', { n: working }));
     const sum = document.createElement('span');
     sum.className = 'repo-group-count';
-    if (needs) sum.dataset.needs = '1';
-    sum.textContent = String(needs || grp.terms.length);
+    if (needs && collapsed) sum.dataset.needs = '1'; // open, the line of the agent says it
+    sum.textContent = String((collapsed && needs) || grp.terms.length);
     const fold = document.createElement('button');
     fold.type = 'button';
     fold.className = 'repo-group-fold';
     fold.innerHTML = CHEVRON_SVG;
     fold.dataset.groupFold = grp.key;
     fold.dataset.place = 'card';
-    fold.setAttribute('aria-expanded', 'false');
-    fold.setAttribute('aria-label', `${tr('tabs.group_expand', { repo: grp.name })}: ${words.join(', ')}`);
+    fold.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    fold.setAttribute('aria-label', `${tr(collapsed ? 'tabs.group_expand' : 'tabs.group_collapse', { repo: grp.name })}: ${words.join(', ')}`);
     head.title = [grp.name, words.join(' · ')].join('\n');
-    fold.addEventListener('click', (e) => { e.stopPropagation(); closeCardMenu(); collapseGroup(grp.key, false); });
-    head.append(projectTile(grp, `${sheet ? 'sheet:' : ''}head:${grp.key}`, true), name, sum, fold);
+    fold.addEventListener('click', (e) => { e.stopPropagation(); closeCardMenu(); collapseGroup(grp.key, !collapsed); });
+    head.append(projectTile(grp, `${sheet ? 'sheet:' : ''}head:${grp.key}`), name, sum, fold);
     head.addEventListener('click', (e) => {
       if (e.target && e.target.closest('button')) return;
       closeCardMenu();
-      setCollapsed(grp.key, false);
+      setCollapsed(grp.key, !collapsed);
     });
     head.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       if (!isDragging()) openProjectMenu(grp, { x: e.clientX, y: e.clientY });
     });
     groupEl.appendChild(head);
-    return groupEl;
+    if (collapsed) return groupEl;
   }
   const wrap = document.createElement('div');
   wrap.className = 'repo-group-cards';
@@ -1385,7 +1450,7 @@ function slideFrom(list, before, { delay = 0, duration = 280 } = {}) {
   const after = new Map(items.map((el) => [el, el.getBoundingClientRect()]));
   const carried = new Map(); // how far each one starts from its place, what holds it included: a group takes its cards along
   for (const el of items) {
-    const b = before.get(flipKey(el));
+    const b = before.get(flipKey(el)) || before.get(`c:${cameFrom(el.dataset.rowFor)}`); // a new agent is where its coming row was
     const a = after.get(el);
     const host = el.parentElement && el.parentElement.closest(FLIP_ITEMS);
     const along = carried.get(host) || 0;
@@ -1412,6 +1477,7 @@ const drawerOpen = () => Boolean(dom.appEl && dom.appEl.dataset.mobileSessions =
 // slides once the drawer is in.
 export function drawerOpening() {
   if (attnOpen) setAttnOpen(false);
+  if (gitPanelOpen()) setGitPanel(false);
   if (state.mobileSessionsFilter) { state.mobileSessionsFilter = ''; dom.sessionsFindEl.value = ''; }
   renderTabs();
   updateFuses();
@@ -1426,7 +1492,7 @@ const CHEVRON_SVG = '<svg viewBox="0 0 10 10" width="10" height="10" fill="none"
 function axisOf(t) {
   const stackLoad = (state.stackLoading && state.stackLoading[t.address]) || null;
   const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(t) : null;
-  return agentAxis(tabState(t), { stuck: Boolean(tabStuck(t)), starting: Boolean(stackLoad || (ctxSess && ctxSess.waiting)) });
+  return agentAxis(tabState(t), { stuck: Boolean(tabStuck(t)), starting: Boolean(t.coming || stackLoad || (ctxSess && ctxSess.waiting)) });
 }
 
 // --- what a card says: the agent, its work, the next step (card-status.js) -----------------------------------------------------
@@ -1501,6 +1567,34 @@ function workChip(cs, compact = false, pill = false) {
   chip.append(g);
   if (w.textContent) chip.appendChild(w);
   return chip;
+}
+
+// placeOfAgent(t) -> where tab t works: { wt, branch, words }, `wt` true in a worktree and false in the main folder of its repository; null in a
+// folder without git. The repository of its folder decides: an agent may leave its worktree, or go into one the box did not open
+export function placeOfAgent(t) {
+  const labels = (t && t.labels) || {};
+  const repo = t && t.repo;
+  if (!repo && !labels['swarmbox.worktree']) return null;
+  const wt = repo ? Boolean(repo.is_worktree) : true;
+  const own = wt && labels['swarmbox.worktree'] ? labels['swarmbox.branch'] || 'worktree' : '';
+  const branch = own || (repo && repo.branch) || '';
+  const words = own ? tr('tabs.wt_title', { branch, base: labels['swarmbox.base'] || 'main' })
+    : [tr(wt ? 'tabs.place_worktree' : 'tabs.place_main'), branch].filter(Boolean).join(' · ');
+  return { wt, branch: branch.replace(/^sb\//, ''), words };
+}
+const placeSvg = (place) => (place.wt ? ICO_BRANCH_SVG : ICO_FOLDER_SVG);
+
+// The sign of it on a line, in a column of its own before the avatar: a folder or a branch; empty without git, so the column holds
+function whereEl(place) {
+  const el = document.createElement('span');
+  el.className = 'agent-card-where';
+  el.setAttribute('aria-hidden', 'true'); // the line says it in words
+  if (place) {
+    el.dataset.where = place.wt ? 'worktree' : 'main';
+    el.title = place.words;
+    el.innerHTML = placeSvg(place);
+  }
+  return el;
 }
 
 // What a card or row says to assistive tech, in one line and in reading order: name, agent state (axis A), work (axis B), next
@@ -1590,11 +1684,11 @@ function lineFace(kind) {
   return face;
 }
 
-// buildMobileSessionRow(t, { grp, news, level, tideAt }) -> the line of a tab: an agent of the project `grp`, or a shell without one
-export function buildMobileSessionRow(t, { grp = null, news = false, level = 'card', tideAt = 0 } = {}) {
+// buildMobileSessionRow(t, { grp, level, tideAt }) -> the line of a tab: an agent of the project `grp`, or a shell without one
+export function buildMobileSessionRow(t, { grp = null, level = 'card', tideAt = 0 } = {}) {
   const tState = tabState(t);
   const { title: label } = tabTitleParts(t);
-  const { row, nm, right, acts } = drawerLine(t.address, label, t.address === state.activeId ? ' active' : '');
+  const { row, nm, right, acts } = drawerLine(t.address, label, `${t.address === (state.activeId || (comingShown() || {}).address) ? ' active' : ''}${state.leavingSoon.has(t.address) ? ' is-leaving' : ''}`);
   const more = document.createElement('button');
   more.type = 'button';
   more.className = 'agent-card-more ms-act-btn';
@@ -1606,7 +1700,7 @@ export function buildMobileSessionRow(t, { grp = null, news = false, level = 'ca
     if (row.dataset.menuOpen === '1') closeCardMenu();
     else openCardMenu(t, more, row);
   });
-  acts.appendChild(more);
+  if (t.coming) row.dataset.coming = '1'; else acts.appendChild(more);
   row.dataset.cardName = label;
 
   if (grp) {
@@ -1614,7 +1708,7 @@ export function buildMobileSessionRow(t, { grp = null, news = false, level = 'ca
     const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(t) : null;
     const stackLoad = (state.stackLoading && state.stackLoading[t.address]) || null;
     const waiting = Boolean(stackLoad || (ctxSess && ctxSess.waiting));
-    const cs = cardStatus(t, tState, waiting);
+    const cs = cardStatus(t, tState, waiting || Boolean(t.coming));
     const isUnseen = unseenDone.has(t.address);
     applyAgentColor(row, kind);
     row.dataset.axis = cs.agent;
@@ -1623,7 +1717,8 @@ export function buildMobileSessionRow(t, { grp = null, news = false, level = 'ca
     if (isUnseen) row.dataset.unseen = '1';
     if (foldOverride(t) === false) row.dataset.awake = '1';
     if (level === 'doze') row.classList.add('is-folded');
-    row.append(projectTile(grp, `sheet:${t.address}`, news), nm);
+    if (groupBy() !== 'folder') row.append(projectTile(grp, `sheet:${t.address}`));
+    row.append(nm);
     if (cs.work && waitingWork(cs)) row.appendChild(workChip(cs, true, true));
     const stuck = stuckBadge(t);
     if (stuck) {
@@ -1641,11 +1736,12 @@ export function buildMobileSessionRow(t, { grp = null, news = false, level = 'ca
       if (left !== null) sign.prepend(fuseEl(t, left));
       right.appendChild(sign);
     }
-    row.append(right, lineFace(kind), acts);
+    const place = placeOfAgent(t);
+    row.append(right, whereEl(place), lineFace(kind), acts);
     if (stuck) wireStuckBadge(stuck, t, row, row, 'sheet');
     const pct = right.querySelector('.agent-elapsed-pct');
     onStatusTick(t, (nt) => {
-      row.setAttribute('aria-label', `${grp.name}: ${cardSentence(label, agentLabel(kind), waiting ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs)}`);
+      row.setAttribute('aria-label', `${grp.name}: ${cardSentence(label, agentLabel(kind), waiting || t.coming ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs)}${place ? `, ${place.words}` : ''}`);
       if (pct && nt.status && typeof nt.status.progress === 'number') pct.textContent = `${nt.status.progress}%`;
     });
   } else {
@@ -1660,8 +1756,9 @@ export function buildMobileSessionRow(t, { grp = null, news = false, level = 'ca
   row.addEventListener('click', (e) => {
     if (e.target && e.target.closest('button')) return;
     closeCardMenu();
-    unfold(t);
-    if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
+    if (t.coming) showComing(t.address);
+    else unfold(t);
+    if (!t.coming && state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
     if (typeof actions.setMobileSessions === 'function') actions.setMobileSessions(false);
   });
   return row;
@@ -1706,6 +1803,14 @@ function bindHold(list) {
   });
 }
 
+/** The sessions in no tab, by why: those a restart interrupted, then those somebody settled. */
+const parkedGroups = (parked) => [
+  { why: 'interrupted', title: tr('page.interrupted'), list: parked.filter((s) => s.interrupted) },
+  { why: 'settled', title: tr('page.settled'), list: parked.filter((s) => !s.interrupted) },
+];
+const parkedCount = (parked) => parkedGroups(parked).filter((g) => g.list.length)
+  .map((g) => (g.why === 'settled' ? tr('tabs.n_settled', { n: g.list.length }) : tr('tabs.n_interrupted', { n: g.list.length }))).join(' · ');
+
 export function renderMobileSessions(repoGroups, shellTerms, parked, { tideAt = tideNow() } = {}) {
   if (!dom.sessionsSheetBodyEl) return;
   dom.sessionsSheetBodyEl.innerHTML = '';
@@ -1726,7 +1831,7 @@ export function renderMobileSessions(repoGroups, shellTerms, parked, { tideAt = 
       const level = find ? 'card' : tide === 'dock' && (byState || density() !== 'focus') ? 'doze' : tide;
       if (level !== 'card' && !isFolded(t)) g.asleep += 1;
       if (level === 'dock') { g.docked.push(t); continue; }
-      const line = buildMobileSessionRow(t, { grp, news: t === grp.terms[0], level, tideAt });
+      const line = buildMobileSessionRow(t, { grp, level, tideAt });
       lines.set(t.address, line);
       g.cards.push(line);
     }
@@ -1734,7 +1839,7 @@ export function renderMobileSessions(repoGroups, shellTerms, parked, { tideAt = 
   }
   if (byState) {
     for (const k of SECTIONS) {
-      const cards = [...lines].filter(([a]) => sectionBefore.get(a) === k).map(([, line]) => line);
+      const cards = state.visualOrder.filter((a) => lines.has(a) && sectionBefore.get(a) === k).map((a) => lines.get(a));
       if (cards.length) dom.sessionsSheetBodyEl.appendChild(sectionEl(k, cards));
     }
   } else {
@@ -1745,18 +1850,18 @@ export function renderMobileSessions(repoGroups, shellTerms, parked, { tideAt = 
   shellTerms = shellTerms.filter((t) => found(tabTitleParts(t).title, tabSubtitle(t)));
   parked = parked.filter((x) => found(x.title || '', x.cwd || ''));
 
-  if (parked.length > 0) {
+  for (const { title, list } of parkedGroups(parked).filter((g) => g.list.length)) {
     const groupEl = document.createElement('div');
     groupEl.className = 'ms-group';
     const headEl = document.createElement('div');
     headEl.className = 'ms-group-head';
     const titleEl = document.createElement('div');
     titleEl.className = 'ms-group-title';
-    titleEl.textContent = tr('page.parked');
+    titleEl.textContent = title;
     headEl.appendChild(titleEl);
     groupEl.appendChild(headEl);
 
-    for (const s of parked) {
+    for (const s of list) {
       const pKind = isAgentId(s.agent) ? s.agent : 'shell';
       const { row, nm, right, acts } = drawerLine(`parked:${s.id}`, s.title || shortDisplayPath(s.cwd) || tr('tabs.session'), ' is-parked');
       applyAgentColor(row, pKind);
@@ -1881,89 +1986,43 @@ export function openMobileSessionSheet() {
   const wtBase = (active.labels && active.labels['swarmbox.base']) || 'main';
   const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(active) : null;
 
-  const wrap = document.createElement('div');
-  wrap.className = 'ms-action-sheet';
-
-  const head = document.createElement('div');
-  head.className = 'spop-head';
-  const hLeft = document.createElement('span');
-  hLeft.className = 'ms-as-head-l';
-  const ico = document.createElement('span');
-  ico.className = 'ms-as-ico';
-  ico.innerHTML = pixelIconHtml(aKind);
-  const meta = document.createElement('span');
-  meta.className = 'ms-as-meta';
-  const tEl = document.createElement('span');
-  tEl.className = 'ms-as-title';
-  tEl.textContent = label;
-  const sEl = document.createElement('span');
-  sEl.className = 'ms-as-sub';
   const cwd = shortDisplayPath((active.foreground && active.foreground.cwd) || active.cwd || '');
-  sEl.textContent = [cwd, isAgent ? agentLabel(aKind) : 'shell', stateWord(aState)].filter(Boolean).join(' · ');
-  meta.append(tEl, sEl);
-  hLeft.append(ico, meta);
-  head.appendChild(hLeft);
-  wrap.appendChild(head);
-
-  if (wtBranch) {
-    const wtCard = document.createElement('div');
-    wtCard.className = 'ms-as-wt';
-    const wtInfo = document.createElement('div');
-    wtInfo.className = 'ms-as-wt-branch';
-    wtInfo.innerHTML = `${ICO_BRANCH_SVG}<span></span>`;
-    wtInfo.querySelector('span').textContent = `${wtBranch} → ${wtBase}`;
-    const wtBtn = document.createElement('button');
-    wtBtn.type = 'button';
-    wtBtn.className = 'spop-btn primary';
-    wtBtn.textContent = tr('chrome.menu_merge_status');
-    wtBtn.addEventListener('click', () => {
-      closePopover();
-      openWorktreePopover(active.address);
-    });
-    wtCard.append(wtInfo, wtBtn);
-    wrap.appendChild(wtCard);
-  }
-
-  const list = document.createElement('div');
-  list.className = 'ms-as-list';
-  const addItem = (text, onClick, { danger = false, hint = '' } = {}) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = `ms-as-item${danger ? ' is-danger' : ''}`;
-    const l = document.createElement('span');
-    l.textContent = text;
-    b.appendChild(l);
-    if (hint) {
-      const h = document.createElement('span');
-      h.className = 'ms-as-hint';
-      h.textContent = hint;
-      b.appendChild(h);
-    }
-    b.addEventListener('click', () => {
-      closePopover();
-      onClick();
-    });
-    list.appendChild(b);
-  };
-
+  const face = document.createElement('span');
+  face.className = 'win-svg';
+  face.innerHTML = pixelIconHtml(aKind);
+  const sign = (svg) => { const s = document.createElement('span'); s.className = 'win-svg'; s.innerHTML = svg; return s; };
+  const item = (title, ico, onClick, { danger = false, desc = null } = {}) => winRow({
+    lead: sign(ico), title, desc, cls: danger ? 'is-danger' : '', onClick: () => { closePopover(); onClick(); },
+  });
+  const items = [];
   if (ctxSess && typeof actions.openSessionContextPopover === 'function') {
-    addItem(tr('sysop.ctx_repo_context'), () => actions.openSessionContextPopover(active.address));
+    items.push(item(tr('sysop.ctx_repo_context'), ICO_BOOK_SVG, () => actions.openSessionContextPopover(active.address)));
   }
   if (isAgent) {
     const ov = foldOverride(active);
-    addItem(
+    items.push(item(
       ov === false ? tr('tabs.menu_back_to_tide') : tr('tabs.menu_keep_awake'),
+      ov === false ? MI_REST : MI_AWAKE,
       () => setAwake(active, ov !== false, label),
-      { hint: ov === false ? 'on' : 'auto' },
-    );
+    ));
   }
-  addItem(tr('chrome.menu_rename'), () => openRenamePopover(active.address));
+  items.push(item(tr('chrome.menu_rename'), ICO_PENCIL_SVG, () => openRenamePopover(active.address)));
   if (typeof actions.parkTab === 'function') {
-    addItem(tr('palette.park', { title: label }), () => actions.parkTab(active.address));
+    items.push(item(tr('tabs.menu_park'), MI_PARK, () => actions.parkTab(active.address), { desc: tr('palette.park_sub') }));
   }
-  addItem(tr('chrome.menu_close_tab'), () => requestCloseTab(active.address), { danger: true });
+  items.push(item(tr('chrome.menu_close_tab'), ICO_MB_X_SVG, () => requestCloseTab(active.address), { danger: true }));
 
-  wrap.appendChild(list);
+  const wrap = makeWindow({
+    icon: face, title: label, cls: 'ms-actions',
+    sub: [cwd, isAgent ? agentLabel(aKind) : 'shell', stateWord(aState)].filter(Boolean).join(' · '),
+    body: [
+      wtBranch ? winCard(winRow({
+        lead: 'branch', title: wtBranch, desc: `→ ${wtBase}`,
+        control: winButton(tr('chrome.menu_merge_status'), { onClick: () => { closePopover(); openWorktreePopover(active.address); } }),
+      })) : null,
+      winCard(...items),
+    ],
+  });
   if (dom.mobileSessionBtn) dom.mobileSessionBtn.setAttribute('aria-expanded', 'true');
   openPopover(wrap, null, {
     label,
@@ -2022,9 +2081,11 @@ export function tabsRenderKey() {
     layout: layoutKey(state.layout),
     tide: tideKey(),
     // by state: the section each agent is in (one held under the pointer moves once it leaves) and the closed ones
-    sections: groupBy() === 'state' ? [SECTIONS.map(sectionClosed), state.terminals.filter((t) => tabAgentKind(t)).map(sectionNow)] : null,
+    sections: groupBy() === 'state' ? [SECTIONS.map(sectionClosed), state.terminals.filter((t) => tabAgentKind(t)).map(sectionNow), workingNow(state.terminals.filter((t) => tabAgentKind(t))).map((t) => t.address)] : null,
     replies: Object.entries(state.replies || {}).map(([a, r]) => [a, r && r.text]),
     asks: state.asks,
+    coming: [state.coming.map((c) => c.address), (comingShown() || {}).address || ''],
+    leavingSoon: [...state.leavingSoon],
     terminals: state.terminals.map((t) => [
       t.address,
       tabState(t),
@@ -2051,6 +2112,7 @@ function tideKey() {
   return state.terminals.filter((t) => tabAgentKind(t)).map((t) => `${t.address}:${tideLevel(t, now)}`).join(',');
 }
 let lastTideKey = '';
+let lastAgentsKey = '';
 
 // A redraw of the session lists. Only a change of the tabs, their order, titles, kinds, states or parked sessions (tabsRenderKey) rebuilds them;
 // a status tick or another active tab (a switch forces a render) patches the rows in place, so they keep their nodes and the focus.
@@ -2079,11 +2141,15 @@ export function renderTabs(force = false) {
   lastStatusKeys = new Map(state.terminals.map((t) => [t.address, statusKeyOf(t)]));
   const keepFocus = focusKey(document.activeElement);
   const under = rowsUnderPointer();
-  // what the tide changed slides into place (only then: a move or a new agent draws at once)
+  // what the tide changed slides into place (a move of the user draws at once)
   const tideNowKey = tideKey();
   const tideMoved = Boolean(lastTideKey && tideNowKey !== lastTideKey);
-  const slide = tideMoved ? listRects(dom.sidebarAgentsEl) : null;
-  const drawerSlide = tideMoved && (drawerOpen() || !drawerBefore) ? listRects(dom.sessionsSheetBodyEl) : null;
+  // and so do the others when an agent comes or goes, in the list that is on the screen
+  const agentsKey = [...state.terminals.filter((t) => tabAgentKind(t)), ...state.coming].map((t) => t.address).join(' ');
+  const cameOrWent = Boolean(lastAgentsKey && agentsKey !== lastAgentsKey);
+  lastAgentsKey = agentsKey;
+  const slide = tideMoved || cameOrWent ? listRects(dom.sidebarAgentsEl) : null;
+  const drawerSlide = (tideMoved && (drawerOpen() || !drawerBefore)) || (cameOrWent && drawerOpen()) ? listRects(dom.sessionsSheetBodyEl) : null;
   lastTideKey = tideNowKey;
   const tideAt = tideNow();
   if (dom.sidebarTabsEl) dom.sidebarTabsEl.innerHTML = '';
@@ -2098,14 +2164,22 @@ export function renderTabs(force = false) {
   const repoGroupMap = new Map();
   const shellTerms = [];
   // the tabs in the user's order (sidebar-order.js): the agents group by group and card by card, then the shells; Alt+1..9 follow it
-  const ordered = orderTabs(state.terminals, state.layout, (t) => Boolean(tabAgentKind(t)));
-  // by state, the agents go section by section, each in the user's order
+  const ordered = orderTabs([...state.terminals, ...state.coming], state.layout, (t) => Boolean(tabAgentKind(t)));
+  // by state, the agents go section by section, each in the user's order; those that work by time
   const byState = groupBy() === 'state';
-  if (byState) sectionBefore = new Map(ordered.filter((t) => tabAgentKind(t)).map((t) => [t.address, sectionNow(t)]));
+  let atWork = new Map();
+  if (byState) {
+    const agents = ordered.filter((t) => tabAgentKind(t));
+    atWork = new Map(workingNow(agents).map((t, i) => [t.address, i]));
+    const since = new Map(agents.map((t) => [t.address, sinceNow(t)]));
+    sectionBefore = new Map(agents.map((t) => [t.address, sectionNow(t)]));
+    sinceBefore = since;
+  }
   const place = (t) => (byState && sectionBefore.has(t.address) ? SECTIONS.indexOf(sectionBefore.get(t.address)) : SECTIONS.length);
-  const shown = byState ? ordered.slice().sort((a, b) => place(a) - place(b)) : ordered;
-  state.visualOrder = shown.map((t) => t.address);
-  const nth = new Map(shown.map((t, i) => [t.address, i]));
+  const shown = byState ? ordered.slice().sort((a, b) => place(a) - place(b) || (atWork.get(a.address) || 0) - (atWork.get(b.address) || 0)) : ordered;
+  state.visualOrder = shown.filter((t) => !t.coming).map((t) => t.address);
+  const nth = new Map(state.visualOrder.map((a, i) => [a, i]));
+  const onStage = state.activeId || (comingShown() || {}).address || '';
   const cardOf = new Map(); // address -> its row in the sidebar
   const attnEntries = [];
   const attnInfo = new Map();
@@ -2116,7 +2190,7 @@ export function renderTabs(force = false) {
     const { title: label } = tabTitleParts(t);
     const agentKind = tabAgentKind(t);
     const iconKind = agentKind || 'shell';
-    const isActive = t.address === state.activeId;
+    const isActive = t.address === onStage;
 
     // 1. Sidebar: zero duplication — agents live in repo-grouped Pixel-Art Agent Cards; plain shells live in Shells list
     if (agentKind && dom.sidebarAgentsEl) {
@@ -2149,11 +2223,13 @@ export function renderTabs(force = false) {
       const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(t) : null;
       const stackLoad = (state.stackLoading && state.stackLoading[t.address]) || null;
       const ctxWaiting = Boolean(stackLoad || (ctxSess && ctxSess.waiting));
-      const cs = cardStatus(t, tState, ctxWaiting);
+      const cs = cardStatus(t, tState, ctxWaiting || Boolean(t.coming));
       card.dataset.axis = cs.agent;
       if (cs.work) card.dataset.work = cs.work.key;
       const isUnseen = unseenDone.has(t.address);
       if (isUnseen) card.dataset.unseen = '1';
+      if (t.coming) card.dataset.coming = '1';
+      if (state.leavingSoon.has(t.address)) card.classList.add('is-leaving');
       const summaryText = tabSummaryText(t);
       // its place in the user's order
       card.dataset.cardKey = cardKey(t);
@@ -2172,9 +2248,9 @@ export function renderTabs(force = false) {
         attnInfo.set(t.address, { name: label, repo: gInfo.name, t, kind: agentKind, accent: grp.accent });
       }
 
-      // One line: its project's tile, its name, its state at the end and its agent, small. On hover its branch shows before the state, and the
+      // One line: its project's tile, its name, its state at the end and its agent, small. On hover the
       // buttons take the place of the state and the agent
-      const tile = projectTile(grp, t.address, grp.terms.length === 1);
+      const tile = groupBy() === 'folder' ? null : projectTile(grp, t.address);
       const stage = document.createElement('div');
       stage.className = 'pixel-stage';
       stage.setAttribute('aria-hidden', 'true');
@@ -2217,7 +2293,7 @@ export function renderTabs(force = false) {
           : tr('tabs.rename_hint', { name: label });
         cName.addEventListener('dblclick', (e) => {
           e.stopPropagation();
-          startInlineRename(t.address);
+          if (!t.coming) startInlineRename(t.address);
         });
       }
 
@@ -2243,7 +2319,7 @@ export function renderTabs(force = false) {
       cClose.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
       cClose.innerHTML = ICO_MB_X_SVG;
       wireCloseBtn(cClose, t, label, 'card', card);
-      cTopActs.append(cMore, cClose);
+      if (!t.coming) cTopActs.append(cMore, cClose); // there is nothing to act on yet
 
       const cStuck = stuckBadge(t);
       if (cStuck) {
@@ -2262,25 +2338,13 @@ export function renderTabs(force = false) {
         cRight.appendChild(waitEl(stackLoad, ctxSess));
       } else if (axisEl) cRight.appendChild(axisEl);
 
-      const wtBranch = t.labels && t.labels['swarmbox.worktree'] ? (t.labels['swarmbox.branch'] || 'worktree') : '';
-      const wtBase = (t.labels && t.labels['swarmbox.base']) || 'main';
-      const shortBranch = wtBranch ? wtBranch.replace(/^sb\//, '') : '';
-      const repoBranch = (!wtBranch && t.repo && t.repo.branch) ? t.repo.branch : '';
+      const place = placeOfAgent(t);
 
-      const cPlace = document.createElement('div');
-      cPlace.className = 'agent-card-place';
-      // only words: a press on them is a press on the card. The merge is in the ⋯ menu and in the top bar
-      const brTxt = document.createElement('span');
-      brTxt.className = 'agent-card-br';
-      brTxt.textContent = shortBranch || repoBranch || tabFolder(t);
-      brTxt.title = wtBranch ? tr('tabs.wt_title', { branch: wtBranch, base: wtBase }) : brTxt.textContent;
-      if (wtBranch || repoBranch) cPlace.innerHTML = ICO_BRANCH_SVG; // the sign of git: a folder without it is only its path
-      cPlace.append(brTxt);
+      let placeWords = place ? place.words : tabFolder(t); // in the words of the line on hover
       let cWork = null;
       if (cs.work) {
         // work that is in its base asks for nothing: only its words on hover say it
-        cPlace.dataset.work = cs.work.key;
-        if (cs.work.key === 'merged') brTxt.title = [brTxt.title, cs.workTitle].filter(Boolean).join('\n');
+        if (cs.work.key === 'merged') placeWords = [placeWords, cs.workTitle].filter(Boolean).join('\n');
         else {
           cWork = workChip(cs, true, true);
           if (!waitingWork(cs)) cWork.dataset.hover = '1';
@@ -2289,7 +2353,7 @@ export function renderTabs(force = false) {
       const cActs = document.createElement('span');
       cActs.className = 'agent-card-acts';
       // the head of the project tells of its context: a card only when its agent waits for it, or began without it
-      if (ctxSess && (ctxSess.waiting || (!ctxSess.context && !ctxSess.off)) && typeof actions.makeCtxChip === 'function') {
+      if (ctxSess && typeof actions.ctxNeedsMark === 'function' && actions.ctxNeedsMark(ctxSess) && typeof actions.makeCtxChip === 'function') {
         cActs.appendChild(actions.makeCtxChip(t, ctxSess, true));
       }
       if (cs.agent === 'stuck') {
@@ -2297,11 +2361,11 @@ export function renderTabs(force = false) {
         ask.dataset.place = 'card';
         cActs.appendChild(ask);
       }
-      card.append(tile, cName);
-      if (cPlace.querySelector('svg')) card.appendChild(cPlace);
+      if (tile) card.append(tile);
+      card.append(cName);
       if (cWork) card.appendChild(cWork);
       if (cActs.children.length) card.appendChild(cActs);
-      card.append(cRight, stage, cTopActs);
+      card.append(cRight, whereEl(place), stage, cTopActs);
       if (cStuck) wireStuckBadge(cStuck, t, card, card, 'card');
 
       if (ctxWaiting) {
@@ -2315,7 +2379,7 @@ export function renderTabs(force = false) {
       card.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (isDragging()) return; // a long press that became a drag
+        if (isDragging() || t.coming) return; // a long press that became a drag
         openCardMenu(t, { x: e.clientX, y: e.clientY }, card);
       });
 
@@ -2330,10 +2394,10 @@ export function renderTabs(force = false) {
       const pctEl = axisEl ? axisEl.querySelector('.agent-elapsed-pct') : null;
       const tabHint = idx < 9 ? tr('tabs.tab_n', { n: idx + 1 }) : '';
       onStatusTick(t, (nt) => {
-        const sentence = cardSentence(label, agentLabel(agentKind), ctxWaiting ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs);
+        const sentence = cardSentence(label, agentLabel(agentKind), ctxWaiting || t.coming ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs);
         const now = ctxWaiting || cs.agent === 'stuck' ? '' : tabLive(nt);
-        card.title = [sentence, now, cs.agentTitle, summaryText, brTxt.title, tabHint].filter(Boolean).join('\n');
-        card.setAttribute('aria-label', sentence);
+        card.title = [sentence, now, cs.agentTitle, summaryText, placeWords, tabHint].filter(Boolean).join('\n');
+        card.setAttribute('aria-label', place ? `${sentence}, ${place.words}` : sentence);
         const pct = nt.status && nt.status.progress;
         if (typeof pct === 'number') {
           if (pctEl) pctEl.textContent = `${pct}%`;
@@ -2343,6 +2407,7 @@ export function renderTabs(force = false) {
 
       const activateCard = () => {
         if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
+        if (t.coming) { showComing(t.address); return; }
         // a card kept folded opens again when the user opens its tab
         unfold(t);
         if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
@@ -2448,7 +2513,7 @@ export function renderTabs(force = false) {
       tt.setAttribute('role', 'tab');
       tt.setAttribute('aria-selected', isActive ? 'true' : 'false');
       markRow(tt, t.address, 'top');
-      const ttCs = agentKind ? cardStatus(t, tState) : null;
+      const ttCs = agentKind ? cardStatus(t, tState, Boolean(t.coming)) : null;
       onStatusTick(t, (nt) => {
         tt.title = ttCs
           ? cardSentence(label, agentLabel(agentKind), stateBadgeText(tState, nt.status), ttCs)
@@ -2497,10 +2562,11 @@ export function renderTabs(force = false) {
         tw.textContent = ttCs.work.n > 0 ? `${WORK_GLYPH[ttCs.work.key]}${ttCs.work.n}` : WORK_GLYPH[ttCs.work.key];
         tt.appendChild(tw);
       }
-      tt.appendChild(ttClose);
+      if (!t.coming) tt.appendChild(ttClose);
       tt.addEventListener('mousedown', (e) => { if (e.button === 0 && !(e.target && e.target.closest('button'))) e.preventDefault(); });
       tt.addEventListener('click', (e) => {
         if (e.target && e.target.closest('button')) return;
+        if (t.coming) { showComing(t.address); return; }
         if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
         if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop({ user: true });
       });
@@ -2515,13 +2581,15 @@ export function renderTabs(force = false) {
 
   if (dom.tabCountEl) dom.tabCountEl.textContent = String(shellCount);
 
-  // 4. Parked Pinned Sessions (desktop sidebar + mobile tab strip)
+  // 4. The sessions in no tab: interrupted, settled (desktop sidebar + mobile tab strip)
   const { parked } = state;
-  if (dom.sidebarParkedSectionEl && dom.sidebarParkedEl) {
-    dom.sidebarParkedSectionEl.classList.toggle('hidden', parked.length === 0);
-    if (dom.parkedCountEl) dom.parkedCountEl.textContent = String(parked.length);
-    dom.sidebarParkedEl.innerHTML = '';
-    for (const s of parked) {
+  for (const { why, list } of parkedGroups(parked)) {
+    const at = dom.parkedEls[why];
+    if (!at.section || !at.list) continue;
+    at.section.classList.toggle('hidden', list.length === 0);
+    if (at.count) at.count.textContent = String(list.length);
+    at.list.innerHTML = '';
+    for (const s of list) {
       const pKind = isAgentId(s.agent) ? s.agent : 'shell';
       const card = document.createElement('div');
       card.className = 'agent-card is-parked';
@@ -2567,7 +2635,7 @@ export function renderTabs(force = false) {
       card.append(stage, nm, right, topActs);
 
       card.addEventListener('click', () => { if (!s.missing_cwd) resumeSession(s.id); });
-      dom.sidebarParkedEl.appendChild(card);
+      at.list.appendChild(card);
     }
   }
 
@@ -2593,10 +2661,8 @@ export function renderTabs(force = false) {
   }
 
   lastAttention = attentionOf(attnEntries);
-  if (dom.sidebarInboxEl) dom.sidebarInboxEl.replaceChildren(inboxEl(lastAttention, attnInfo));
-  if (dom.sessionsInboxEl) dom.sessionsInboxEl.replaceChildren(inboxEl(lastAttention, attnInfo, dom.sessionsInboxEl, 'm-'));
+  const pWts = Array.isArray(state.pendingWorktrees) ? state.pendingWorktrees : [];
   if (dom.sidebarAgentsEl && repoGroups.length > 0) {
-    const pWts = Array.isArray(state.pendingWorktrees) ? state.pendingWorktrees : [];
     for (const grp of repoGroups) {
       if (grp.isGit) {
         grp.pendingWorktrees = pWts.filter((w) =>
@@ -2617,6 +2683,11 @@ export function renderTabs(force = false) {
     }
   }
 
+  const places = gitPlaces(repoGroups, pWts);
+  for (const [el, prefix] of [[dom.sidebarInboxEl, ''], [dom.sessionsInboxEl, 'm-']]) {
+    if (el) el.replaceChildren(...[gitFootEl(places, el, prefix), inboxEl(lastAttention, attnInfo, el, prefix)].filter(Boolean));
+  }
+
   slideFrom(dom.sidebarAgentsEl, slide);
   if (focusAfterRender) placeGroupFocus();
   const busyText = busyWords(busy);
@@ -2634,6 +2705,7 @@ export function renderTabs(force = false) {
 
   // the phone's drawer, and the dot of its menu button
   renderSwitcherCount();
+  drawnGroups = repoGroups;
   renderMobileSessions(repoGroups, shellTerms, parked, { tideAt });
   if (drawerOpen()) slideFrom(dom.sessionsSheetBodyEl, drawerSlide);
   else if (drawerSlide && drawerSlide.size) drawerBefore = drawerSlide;
@@ -2641,10 +2713,11 @@ export function renderTabs(force = false) {
   renderActiveStrip(parked);
 
   if (dom.stageEmptyEl) {
-    if (state.terminals.length > 0) {
+    if (state.terminals.length + state.coming.length > 0) {
       dom.stageEmptyEl.classList.add('hidden');
       dom.stageEmptyEl.innerHTML = '';
     } else {
+      if (typeof actions.syncStageLoader === 'function') actions.syncStageLoader(); // the last terminal may have left it on
       dom.stageEmptyEl.classList.remove('hidden');
       dom.stageEmptyEl.innerHTML = '';
       let stageWhySeq = 0;
@@ -2725,7 +2798,7 @@ export function renderTabs(force = false) {
 
   if (dom.statusbarSummaryEl) {
     const parts = [tr('tabs.n_tabs', { n: state.terminals.length }), tr('tabs.n_agents', { n: agentCount })];
-    if (parked.length > 0) parts.push(tr('tabs.parked', { n: parked.length }));
+    if (parked.length > 0) parts.push(parkedCount(parked));
     if (busyText) parts.push(busyText);
     dom.statusbarSummaryEl.textContent = parts.join(' · ');
   }
@@ -2747,13 +2820,23 @@ function renderSwitcherCount() {
   dom.mobileSwitcherCountEl.classList.toggle('is-ready', hasBgUnseen);
 }
 
+// The place of the active tab, pressed in the bar: its worktree's window, or the git of its project
+let drawnGroups = [];
+export function openPlace() {
+  const active = state.terminals.find((t) => t.address === state.activeId);
+  const place = placeOfAgent(active);
+  if (!place) return;
+  if (place.wt && active.labels && active.labels['swarmbox.worktree']) openWorktreePopover(active.address);
+  else openRepoWorktreesPopover(drawnGroups.find((g) => g.terms.includes(active)) || terminalRepoGroupInfo(active));
+}
+
 // The bar above the terminal (and the mobile 2-line session header): the active tab's name, agent, subtitle, state and worktree
 function renderActiveStrip(parked) {
-  const active = state.terminals.find((t) => t.address === state.activeId);
+  const active = state.terminals.find((t) => t.address === state.activeId) || comingShown();
   const termCtxSepEl = document.querySelector('.term-ctx-sep');
   if (dom.btnInterruptEl) {
     const aSt = active ? tabState(active) : 'idle';
-    dom.btnInterruptEl.disabled = !active;
+    dom.btnInterruptEl.disabled = !active || Boolean(active.coming);
     dom.btnInterruptEl.classList.toggle('is-disabled', !active);
     dom.btnInterruptEl.classList.toggle('is-hot', Boolean(active) && aSt === 'working');
     dom.btnInterruptEl.classList.toggle('is-muted', !active || aSt !== 'working');
@@ -2792,36 +2875,35 @@ function renderActiveStrip(parked) {
     }
     const isLiveWt = Boolean(active.labels && active.labels['swarmbox.worktree'] && (!active.repo || active.repo.is_worktree));
     const aWtBranch = isLiveWt ? (active.labels['swarmbox.branch'] || 'worktree') : '';
-    const aWtBase = (active.labels && active.labels['swarmbox.base']) || 'main';
+    const aPlace = placeOfAgent(active);
     const aCs = tabAgentKind(active) ? cardStatus(active, aState) : null;
     if (dom.mobileActiveStateEl) {
       dom.mobileActiveStateEl.dataset.state = aState;
-      dom.mobileActiveStateEl.textContent = tabAgentKind(active) ? stateWord(aState) : 'shell';
+      dom.mobileActiveStateEl.textContent = active.coming ? tr('tabs.state_starting').toLocaleLowerCase() : tabAgentKind(active) ? stateWord(aState) : 'shell';
     }
-    const mobileDetail = aWtBranch ? `⎇ ${aWtBranch.replace(/^sb\//, '')}` : (active.repo && active.repo.branch ? active.repo.branch : '');
-    if (dom.mobileSessionSepEl) dom.mobileSessionSepEl.classList.toggle('hidden', !mobileDetail);
+    if (dom.mobileSessionSepEl) dom.mobileSessionSepEl.classList.toggle('hidden', !aPlace);
     if (dom.mobileActiveWtEl) {
-      dom.mobileActiveWtEl.textContent = mobileDetail;
-      dom.mobileActiveWtEl.classList.toggle('hidden', !mobileDetail);
-      dom.mobileActiveWtEl.classList.toggle('is-wt', Boolean(aWtBranch));
+      dom.mobileActiveWtEl.innerHTML = aPlace ? `${placeSvg(aPlace)}<span>${escHtml(aPlace.wt ? aPlace.branch : tr('tabs.place_main_short'))}</span>` : '';
+      dom.mobileActiveWtEl.classList.toggle('hidden', !aPlace);
+      dom.mobileActiveWtEl.classList.toggle('is-wt', Boolean(aPlace && aPlace.wt));
     }
-    // the worktree button carries its work's glyph and count; its title says it in words
+    // the button of its place: the main folder, or the worktree, which carries its work's glyph and count; its title says it in words
     const aWork = aWtBranch && aCs && aCs.work ? aCs.work : null;
     const aWorkHtml = aWork
       ? ` <span class="wt-btn-work" data-work="${aWork.key}" aria-hidden="true">${WORK_GLYPH[aWork.key]}${aWork.n > 0 ? aWork.n : ''}</span>`
       : '';
     for (const btn of [dom.topbarWtBtnEl, dom.mobileWtBtnEl]) {
       if (!btn) continue;
-      btn.classList.toggle('hidden', !aWtBranch);
-      if (!aWtBranch) continue;
-      const text = aWtBranch.replace(/^sb\//, '');
-      btn.innerHTML = `${ICO_BRANCH_SVG}<span>${escHtml(text)}${aWorkHtml}</span>`;
+      btn.classList.toggle('hidden', !aPlace);
+      if (!aPlace) continue;
+      btn.dataset.where = aPlace.wt ? 'worktree' : 'main';
+      btn.innerHTML = `${placeSvg(aPlace)}<span>${escHtml(aPlace.wt ? aPlace.branch : tr('tabs.place_main'))}${aWorkHtml}</span>`;
       if (aWork) {
         const words = aCs.stepText ? `${aCs.workTitle}. ${tr('tabs.next_label', { step: aCs.stepText })}` : aCs.workTitle;
         btn.title = words;
-        btn.setAttribute('aria-label', `${tr('tabs.wt_title', { branch: aWtBranch, base: aWtBase })}. ${words}`);
+        btn.setAttribute('aria-label', `${aPlace.words}. ${words}`);
       } else {
-        btn.title = tr('page.wt_status');
+        btn.title = aWtBranch ? tr('page.wt_status') : aPlace.words;
         btn.removeAttribute('aria-label');
       }
     }
@@ -2840,7 +2922,7 @@ function renderActiveStrip(parked) {
     if (dom.activeNameEl) dom.activeNameEl.textContent = hasParked ? tr('tabs.sessions_parked') : tr('tabs.no_active_tab');
     if (dom.mobileActiveStateEl) {
       dom.mobileActiveStateEl.dataset.state = 'idle';
-      dom.mobileActiveStateEl.textContent = hasParked ? tr('tabs.parked', { n: parked.length }) : tr('chrome.st_idle');
+      dom.mobileActiveStateEl.textContent = hasParked ? parkedCount(parked) : tr('chrome.st_idle');
     }
     if (dom.mobileSessionSepEl) dom.mobileSessionSepEl.classList.add('hidden');
     if (dom.mobileActiveWtEl) dom.mobileActiveWtEl.classList.add('hidden');
@@ -2851,7 +2933,7 @@ function renderActiveStrip(parked) {
     if (typeof actions.renderTopbarCtx === 'function') actions.renderTopbarCtx(null);
     if (termCtxSepEl) termCtxSepEl.classList.toggle('hidden', !hasParked);
     if (dom.activeStatusEl) {
-      dom.activeStatusEl.textContent = hasParked ? tr('tabs.parked', { n: parked.length }) : '';
+      dom.activeStatusEl.textContent = hasParked ? parkedCount(parked) : '';
       dom.activeStatusEl.classList.toggle('hidden', !hasParked);
     }
     if (dom.termCtxIconEl) dom.termCtxIconEl.innerHTML = pixelIconHtml('shell');
@@ -2859,8 +2941,8 @@ function renderActiveStrip(parked) {
     if (dom.termCtxTitleEl) dom.termCtxTitleEl.textContent = hasParked ? tr('tabs.sessions_parked') : tr('tabs.no_active_tab');
     if (dom.termCtxStateEl) {
       dom.termCtxStateEl.dataset.state = 'idle';
-      dom.termCtxStateEl.textContent = hasParked ? tr('tabs.state_parked') : '';
-      dom.termCtxStateEl.classList.toggle('hidden', !hasParked);
+      dom.termCtxStateEl.textContent = ''; // how many wait is said beside it (activeStatusEl)
+      dom.termCtxStateEl.classList.add('hidden');
     }
   }
 }
@@ -2884,7 +2966,7 @@ function patchTabs(force) {
       if (!scope) continue;
       for (const row of scope.querySelectorAll('[data-row-for]')) {
         if (row.dataset.rowFor.startsWith('parked:')) continue;
-        const on = row.dataset.rowFor === state.activeId;
+        const on = row.dataset.rowFor === (state.activeId || (comingShown() || {}).address);
         row.classList.toggle('active', on);
         row.setAttribute('aria-selected', on ? 'true' : 'false');
       }

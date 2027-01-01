@@ -71,9 +71,7 @@ class Mode(unittest.TestCase):
 live = { ...RUNNING, mode: 'isolated', running: false, remote: 'http://host.containers.internal:9222' };
 await show();
 const before = { toggle: Boolean(byId('browser-toggle')), note: document.querySelectorAll('[role="note"]').map((n) => n.textContent) };
-const mode = byId('s-seg-browser-mode-choice');
-mode.value = 'shared';
-await mode.fire('change'); await tick(10);
+await byId('browser-mode-shared').click(); await tick(10);
 console.log(JSON.stringify({ before, posts: asked() }));
 """)
         self.assertFalse(got["before"]["toggle"])

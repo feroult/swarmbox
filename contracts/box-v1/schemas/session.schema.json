@@ -11,6 +11,7 @@
     "agent",
     "view",
     "state",
+    "parked_for",
     "problem",
     "stuck_since",
     "waits_for",
@@ -37,8 +38,12 @@
     "agent": { "description": "null for a plain shell.", "anyOf": [{ "$ref": "common.schema.json#/$defs/agent_id" }, { "type": "null" }] },
     "view": { "description": "Where the conversation is now. A session is never in both.", "enum": ["chat", "terminal"] },
     "state": {
-      "description": "idle: it waits for the next message. waiting: it cannot go on without an answer (asks). failed: it cannot go on; problem says why. An agent whose process sleeps is idle. parked: nothing of it runs, and its place, its name and its conversation are kept until `resume` or `close`. A shell is working while a command runs in it.",
+      "description": "idle: it waits for the next message. waiting: it cannot go on without an answer (asks). failed: it cannot go on; problem says why. An agent whose process sleeps is idle. parked: nothing of it runs, and its place, its name and its conversation are kept until `resume`, a message or `close`. A shell is working while a command runs in it.",
       "enum": ["starting", "idle", "working", "waiting", "login_needed", "failed", "parked", "closed"]
+    },
+    "parked_for": {
+      "description": "Set in parked only. settled: somebody is done with it for now. interrupted: the box stopped while it was at work, and it was not started again.",
+      "enum": ["settled", "interrupted", null]
     },
     "problem": {
       "description": "Set in failed only.",
@@ -98,6 +103,8 @@
   "additionalProperties": false,
   "allOf": [
     { "if": { "properties": { "state": { "const": "failed" } } }, "then": { "properties": { "problem": { "type": "object" } } } },
-    { "if": { "properties": { "state": { "const": "waiting" } } }, "then": { "properties": { "asks": { "minimum": 1 } } } }
+    { "if": { "properties": { "state": { "const": "waiting" } } }, "then": { "properties": { "asks": { "minimum": 1 } } } },
+    { "if": { "properties": { "state": { "const": "parked" } } }, "then": { "properties": { "parked_for": { "type": "string" } } } },
+    { "if": { "properties": { "state": { "enum": ["starting", "idle", "working", "waiting", "login_needed", "failed", "closed"] } } }, "then": { "properties": { "parked_for": { "type": "null" } } } }
   ]
 }

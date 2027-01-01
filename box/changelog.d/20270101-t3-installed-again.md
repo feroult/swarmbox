@@ -1,0 +1,1 @@
+- Fixed: T3 Code that is removed and installed again starts at once; it waited for the next start of the box.

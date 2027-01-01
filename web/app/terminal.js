@@ -7,9 +7,11 @@ import {
   dom,
   actions,
   activeSession,
+  agentLabel,
   dismissBoot,
 } from './state.js';
 import { showViewOf, viewUp } from './tab-views.js';
+import { comingShown } from './soon.js';
 import { noteTypingHeld, syncConnection, terminalDownAlone } from './connection.js';
 import { boxHeardAt, boxReady } from './box-call.js';
 import { keepImage } from './box-files.js';
@@ -210,11 +212,15 @@ export function syncStageLoader() {
   // Before the launcher runs, the tab's shell may be loading the project's environment (a first time in a new worktree): the same
   // loader says so and counts, without a way out (the shell needs its programs).
   const stack = stackLoadingFor(state.activeId);
-  const waiting = Boolean(stack || (ctx && ctx.waiting));
+  const coming = comingShown();
+  const waiting = Boolean(coming || stack || (ctx && ctx.waiting));
   if (dom.stageLoaderCtxEl) {
     dom.stageLoaderCtxEl.hidden = !waiting;
-    if (dom.stageLoaderCtxSkipEl) dom.stageLoaderCtxSkipEl.hidden = Boolean(stack);
-    if (stack) {
+    if (dom.stageLoaderCtxSkipEl) dom.stageLoaderCtxSkipEl.hidden = Boolean(coming || stack);
+    if (coming) {
+      dom.stageLoaderCtxTitleEl.textContent = tr('terminal.opening_agent', { agent: agentLabel(coming.agent) });
+      dom.stageLoaderCtxSubEl.textContent = tr(coming.apart ? 'terminal.opening_worktree' : 'terminal.opening_terminal');
+    } else if (stack) {
       const secs = Math.max(0, Math.round((Date.now() - (stack.at || Date.now())) / 1000));
       dom.stageLoaderCtxTitleEl.textContent = tr('terminal.loading_env', { project: stack.project });
       dom.stageLoaderCtxSubEl.textContent = tr('terminal.loading_env_sub', { s: secs });
@@ -246,7 +252,8 @@ export function syncStageLoader() {
   if (dom.stageLoaderCtxEl && offline) dom.stageLoaderCtxEl.hidden = true;
   // During initial page load, #sb-boot already covers the viewport; once dismissed,
   // use the stage-scoped SwarmBox loader whenever a resize or cold tab hydration runs.
-  const show = state.bootDismissed && (busy || waiting || offline || dom.termWrapEl.classList.contains('term-loading'));
+  // With nothing open there is nothing to wait for: the stage has its own card (tabs.js), and the last terminal's end would cover it.
+  const show = state.bootDismissed && state.terminals.length > 0 && (busy || waiting || offline || dom.termWrapEl.classList.contains('term-loading'));
   dom.termStageLoaderEl.classList.toggle('visible', show);
 }
 
@@ -643,7 +650,8 @@ export function syncViewport(fromScroll = false) {
 // A field of the page the user is typing in (the Sysop composer, a search, a setting): a reconnect or redraw never takes its focus
 function typingElsewhere() {
   const el = document.activeElement;
-  if (!el || el === document.body || (el.closest && el.closest('.term-pane'))) return false;
+  // (what was just hidden, as the message box of the chat left behind, keeps the focus until the next frame)
+  if (!el || el === document.body || (el.closest && el.closest('.term-pane, [hidden]'))) return false;
   return el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
 }
 
@@ -1790,6 +1798,25 @@ export function showUnder(address) {
   sess.paneEl.inert = false;
   if (sess.ws && sess.ws.readyState < 2) claimSessionViewport(sess);
   else openSessionSocket(sess, { silent: true, reset: Boolean(known) });
+}
+
+/** No tab has the stage: an agent is being opened (soon.js), or the last one just closed. */
+export function leaveStage() {
+  const sess = activeSession();
+  clearTouchOffset(sess);
+  if (sess) {
+    sess.paneEl.classList.remove('active');
+    sess.paneEl.inert = true;
+    if (sess.ws && sess.ws.readyState === 1) sess.ws.send(JSON.stringify({ type: 'focus', focused: false }));
+  }
+  state.activeId = null;
+  state.ptyConnected = false;
+  state.lastLocalTabSwitchMs = Date.now();
+  showViewOf('');
+  if (typeof actions.syncUnder === 'function') actions.syncUnder();
+  dom.termWrapEl.classList.remove('term-loading');
+  syncConnection();
+  syncStageLoader();
 }
 
 function tellPresence(here) { if (state.eventsWs && state.eventsWs.readyState === 1) state.eventsWs.here(here); }

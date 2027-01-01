@@ -37,7 +37,7 @@ export function chatView(chat, was, { home, row, stuck }) {
   if (labels['swarmbox.parked'] && !inTerminal && PARKS.has(state)) state = 'parked';
   const busy = inTerminal || state === 'working' || state === 'waiting';
   return {
-    agent: chat.agent, view: inTerminal ? 'terminal' : 'chat', state,
+    agent: chat.agent, view: inTerminal ? 'terminal' : 'chat', state, parked_for: state === 'parked' ? 'settled' : null,
     problem: state === 'failed' ? { code: 'agent_error', message: text(inTerminal ? (row && row.status.msg) : chat.error) || 'the agent stopped with an error' } : null,
     stuck_since: stuck ? time(stuck.since_ms) : null, waits_for: state !== 'waiting' ? null : line(inTerminal ? row && (row.asks || (row.status || {}).msg) : ((chat.asks || [])[0] || {}).title),
     title: text(chat.title), folder: placeOf(chat.cwd, { home }),
@@ -50,7 +50,7 @@ export function chatView(chat, was, { home, row, stuck }) {
 export function tabView(row, { home }) {
   const state = stateOfTab(row);
   return {
-    agent: row.agent || null, view: 'terminal', state,
+    agent: row.agent || null, view: 'terminal', state, parked_for: null,
     problem: state === 'failed' ? { code: 'agent_error', message: text(row.status.msg) || 'the agent stopped with an error' } : null,
     stuck_since: row.stuck ? time(row.stuck.since_ms) : null, waits_for: state === 'waiting' ? line(row.asks || (row.status || {}).msg) : null,
     title: text(row.title || row.name), folder: placeOf(row.dir, { home }), worktree: worktreeOf(row.worktree ? { ...row.worktree, worktree: row.worktree.path } : {}),
@@ -58,8 +58,9 @@ export function tabView(row, { home }) {
   };
 }
 
-/** A terminal whose program ended while its session stays. A chat that is parked has a label that says it (chatView). */
-export const parkedView = ({ agent, view, title, folder, worktree, last_reply, kept }) => ({ agent, view, state: 'parked', problem: null, stuck_since: null, waits_for: null, title, folder, worktree, asks: 0, last_reply, kept });
+/** A terminal whose program ended while its session stays. A chat that is parked has a label that says it (chatView).
+ * `now`: what for, `settled` or `interrupted`; left out, as it was. */
+export const parkedView = ({ agent, view, title, folder, worktree, last_reply, kept, parked_for: why }, now = why || 'settled') => ({ agent, view, state: 'parked', parked_for: now, problem: null, stuck_since: null, waits_for: null, title, folder, worktree, asks: 0, last_reply, kept });
 
 // ---- an agent
 

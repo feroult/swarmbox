@@ -9,6 +9,7 @@ install of Nix is covered by tests/slow/test_stack_real.py.
 
 Run: python3 tests/fast/test_stack.py
 """
+import contextlib
 import hashlib
 import importlib.util
 import io
@@ -16,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -112,7 +114,9 @@ case $1 in
     if [ -z "$d" ]; then echo '{"state":{}}'; exit 0; fi
     if grep -qxF "$d" "$allowed"; then a=0; else a=1; fi
     printf '{"state":{"foundRC":{"path":"%s/.envrc","allowed":%d}}}\n' "$d" "$a" ;;
-  exec) [ -n "${FAKE_BUILD_FAIL:-}" ] && { echo "build failed" >&2; exit 1; }; mkdir -p "$2/.devenv" && ln -sfn "$FAKE_STATE" "$2/.devenv/profile" ;;
+  exec) [ -n "${FAKE_BUILD_FAIL:-}" ] && { echo "build failed" >&2; exit 1; }; mkdir -p "$2/.devenv" && ln -sfn "$FAKE_STATE" "$2/.devenv/profile"
+    [ -n "${FAKE_BUILD_SWALLOWED:-}" ] || export DEVENV_ROOT="$2"   # devenv's hook ends with 0 when a build fails, with nothing loaded
+    shift 2; exec "$@" ;;
 esac
 exit 0
 '''
@@ -232,7 +236,7 @@ class Init(Base):
         self.assertIn("## Environment (SwarmBox stack)", agents)
         self.assertIn("flutter build apk --debug", agents, "the recipe's own hints are added")
         self.assertIn("direnv allow %s" % self.proj, "\n".join(self.calls("direnv allow")))
-        self.assertTrue(self.calls("direnv exec %s true" % self.proj), "init builds the environment")
+        self.assertTrue(self.calls("direnv exec %s " % self.proj), "init builds the environment")
         self.assertIn("ready", r.stderr)
 
     def test_the_envrc_is_quiet_and_only_the_build_asks_for_the_progress(self):
@@ -241,7 +245,7 @@ class Init(Base):
         self.assertIn("use devenv --quiet", envrc)
         self.assertIn('if [ -n "${SWARMBOX_STACK_VERBOSE:-}" ]; then use devenv\n', envrc)
         self.assertIn("grep -vE '^[\u2022\u2713] Running '", envrc, "only the task progress lines are dropped")
-        self.assertTrue(self.calls("direnv exec %s true" % self.proj)[0].endswith("verbose=1"))
+        self.assertTrue(self.calls("direnv exec %s " % self.proj)[0].endswith("verbose=1"))
 
     def test_the_flutter_recipe_sends_no_telemetry(self):
         nix = self.read(LIB, "recipes", "flutter", "devenv.nix")
@@ -285,6 +289,19 @@ class Init(Base):
         r = self.stack("init", FAKE_BUILD_FAIL="1")
         self.assertEqual(r.returncode, 1)
         self.assertIn("did not build", r.stderr)
+
+    def test_a_failed_build_that_devenv_ends_with_0_is_reported_from_inside_another_project_too(self):
+        self.set_up_fakes()
+        r = self.stack("init", FAKE_BUILD_SWALLOWED="1", DEVENV_ROOT="/another/project")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("did not build", r.stderr)
+        self.assertNotIn("swarmbox-stack: ready", r.stderr)
+
+    def test_an_envrc_without_devenv_is_judged_by_direnv_alone(self):
+        self.set_up_fakes()
+        write(os.path.join(self.proj, ".envrc"), "# not: use devenv\nuse flake\n")
+        r = self.stack("trust", FAKE_BUILD_SWALLOWED="1")
+        self.assertEqual(r.returncode, 0, r.stderr)
 
 
 class AddRemove(Base):
@@ -510,6 +527,140 @@ class Setup(Base):
         self.assertIn("Nothing was installed", r.stderr)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "ran")))
         self.assertFalse(os.path.exists(self.profile))
+
+
+NIX_SCHEMA = """
+create table ValidPaths (id integer primary key autoincrement not null, path text unique not null, hash text not null,
+    registrationTime integer not null, deriver text, narSize integer, ultimate integer, sigs text, ca text);
+create table Refs (referrer integer not null, reference integer not null, primary key (referrer, reference),
+    foreign key (referrer) references ValidPaths(id) on delete cascade, foreign key (reference) references ValidPaths(id) on delete restrict);
+create trigger DeleteSelfRefs before delete on ValidPaths begin delete from Refs where referrer = old.id and reference = old.id; end;
+"""   # the tables of Nix 2.35 a repair touches, word for word
+
+# The nix a repair installs: `profile add` makes the profile (the programs from the fakes, or the global one unless there is no network)
+REPAIR_NIX = r'''#!/bin/bash
+echo "nix $*" >> "$FAKE_LOG"
+case "$1 $2" in
+  "path-info "*) exit 1 ;;
+  "profile list") echo "$FAKE_ELEMENTS" ;;
+  "profile add")
+    case $4 in
+      */global) [ -z "${FAKE_OFFLINE:-}" ] || exit 1; mkdir -p "$4-tree"; ln -sfn "$4-tree" "$4-1-link"; ln -sfn global-1-link "$4" ;;
+      *) mkdir -p "$4-tree/bin"; ln -sfn "$4-tree" "$4-1-link"; ln -sfn profile-1-link "$4"; cp "$0" "$4/bin/nix"; printf '#!/bin/sh\n' > "$4/bin/devenv"; cp "$4/bin/devenv" "$4/bin/direnv"; chmod +x "$4"/bin/* ;;
+    esac ;;
+esac
+exit 0
+'''
+
+
+class Repair(Base):
+    """A store some of whose files were deleted by hand, with Nix's database still saying they are there."""
+
+    def setUp(self):
+        super().setUp()
+        self.set_up_fakes()
+        self.db = os.path.join(self.nix, "var", "nix", "db", "db.sqlite")
+        self.sb = os.path.join(self.nix, "var", "swarmbox")
+        os.rename(self.profile, self.profile + "-before")
+        os.symlink("profile-before", self.profile)   # a link, as Nix has it
+        os.makedirs(os.path.dirname(self.db))
+        os.makedirs(os.path.join(self.nix, "store"))
+        with contextlib.closing(sqlite3.connect(self.db)) as db:
+            db.executescript(NIX_SCHEMA)
+
+    def path(self, name):
+        return os.path.join(self.nix, "store", name)
+
+    def register(self, name, refs=(), size=1000, disk="full"):
+        """A path of the database, and on the disk: full, an empty folder, or gone."""
+        if disk != "gone":
+            os.makedirs(self.path(name))
+        if disk == "full":
+            write(os.path.join(self.path(name), "f"), "x")
+        with contextlib.closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("insert into ValidPaths (path, hash, registrationTime, narSize) values (?, 'h', 1, ?)", (self.path(name), size))
+            for r in (name, *refs):   # a path may refer to itself
+                db.execute("insert into Refs select a.id, b.id from ValidPaths a, ValidPaths b where a.path = ? and b.path = ?",
+                           (self.path(name), self.path(r)))
+
+    def valid(self):
+        with contextlib.closing(sqlite3.connect(self.db)) as db:
+            return sorted(os.path.basename(p) for p, in db.execute("select path from ValidPaths"))
+
+    def damage(self):
+        self.register("whole")
+        self.register("empty-on-purpose", size=96, disk="empty")
+        self.register("gone", disk="gone")
+        self.register("emptied", disk="empty")
+        self.register("user", refs=["gone", "whole"])
+        self.register("user-of-user", refs=["user"])
+
+    def setup_(self, **extra):
+        """`setup` with a release whose installer leaves REPAIR_NIX; one global package, known by the profile."""
+        lib = os.path.join(self.tmp, "lib")
+        if not os.path.exists(lib):
+            shutil.copytree(LIB, lib)
+            archive = os.path.join(self.tmp, "nix-fake.tar.xz")
+            script = "#!/bin/sh\nmkdir -p \"$HOME/.nix-profile/bin\"\ncat > \"$HOME/.nix-profile/bin/nix\" <<'END'\n%sEND\nchmod +x \"$HOME/.nix-profile/bin/nix\"\n" % REPAIR_NIX
+            with tarfile.open(archive, "w:xz") as t:
+                info = tarfile.TarInfo("nix-0.0/install")
+                info.size, info.mode = len(script.encode()), 0o755
+                t.addfile(info, io.BytesIO(script.encode()))
+            with open(archive, "rb") as f:
+                digest = hashlib.sha256(f.read()).hexdigest()
+            pins = re.sub(r"(?m)^(NIX_URL_\w+)=.*$", r"\1=file://" + archive, self.read(lib, "pins.conf"))
+            write(os.path.join(lib, "pins.conf"), re.sub(r"(?m)^(NIX_SHA256_\w+)=.*$", r"\1=" + digest, pins))
+            write(os.path.join(self.sb, "pins"), pins_hash(lib) + "\n")
+        elements = {"elements": {"jq": {"attrPath": "legacyPackages.x86_64-linux.jq", "originalUrl": "github:NixOS/nixpkgs/" + "1" * 40}}}
+        return self.stack("setup", SWARMBOX_STACK_LIB=lib, FAKE_ELEMENTS=json.dumps(elements), **extra)
+
+    def global_profile(self):
+        os.makedirs(os.path.join(self.tmp, "old-global"))
+        os.symlink(os.path.join(self.tmp, "old-global"), os.path.join(self.sb, "global-4-link"))
+        os.symlink("global-4-link", os.path.join(self.sb, "global"))
+
+    def test_doctor_fails_with_the_fix_whatever_the_pins_say(self):
+        self.damage()
+        write(os.path.join(self.sb, "pins"), "0" * 64 + "\n")   # an update changed them: it said "not set up yet", and passed
+        r = self.stack("doctor", "--json")
+        out = json.loads(r.stdout)
+        self.assertEqual((r.returncode, out["state"]), (1, "problems"))
+        [bad] = [c for c in out["checks"] if c["status"] == "fail"]
+        self.assertIn("2 paths of the store are gone", bad["detail"])
+        self.assertIn("swarmbox stack setup", bad["fix"])
+
+    def test_doctor_tells_a_nix_that_does_not_start(self):
+        write(os.path.join(self.profile, "bin", "nix"), "#!/bin/sh\necho 'nix: libnix.so: cannot open' >&2\nexit 127\n", 0o755)
+        out = json.loads(self.stack("doctor", "--json").stdout)
+        self.assertEqual(out["state"], "problems")
+        self.assertIn("libnix.so", " ".join(c["detail"] for c in out["checks"] if c["status"] == "fail"))
+
+    def test_setup_forgets_what_is_gone_and_brings_the_packages_and_projects_back(self):
+        self.damage()
+        self.global_profile()
+        write(os.path.join(self.proj, ".envrc"), "use devenv\n")
+        write(os.path.join(self.home, ".local", "share", "direnv", "allow", "h"), os.path.join(self.proj, ".envrc") + "\n")
+        cache = os.path.join(self.proj, ".devenv", "nix-eval-cache.db")
+        write(cache, "x")
+        r = self.setup_()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.valid(), ["empty-on-purpose", "whole"], "what is gone, and what refers to it, is not valid any more")
+        self.assertFalse(os.path.exists(self.path("emptied")), "an emptied folder would pass for an installed path")
+        self.assertTrue(os.path.exists(os.path.join(self.path("user"), "f")), "no file of the store is deleted")
+        self.assertEqual(self.calls("nix profile add --profile %s/global " % self.sb), ["nix profile add --profile %s/global github:NixOS/nixpkgs/%s#jq" % (self.sb, "1" * 40)])
+        self.assertFalse(os.path.exists(cache), "what devenv evaluated names paths that are gone")
+        self.assertIn("already set up", self.setup_().stderr)
+
+    def test_a_repair_cut_short_keeps_the_list_of_packages_and_goes_on_the_next_time(self):
+        self.damage()
+        self.global_profile()
+        r = self.setup_(FAKE_OFFLINE="1")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("could not install again: jq", r.stderr)
+        self.assertEqual(os.readlink(os.path.join(self.sb, "global")), "global-4-link")
+        self.assertEqual(json.loads(self.stack("doctor", "--json").stdout)["state"], "problems")
+        self.assertEqual(self.setup_().returncode, 0)
+        self.assertEqual(os.readlink(os.path.join(self.sb, "global")), "global-1-link")
 
 
 class Unpack(unittest.TestCase):

@@ -1,5 +1,5 @@
-"""Settings, the page (web/app/settings.js, settings-find.js): the search over the settings, the words of a setting behind its sign, and
-a choice the box refuses.
+"""Settings, the page (web/app/settings.js, settings-find.js): the search over the settings, the control a choice gets, and a
+choice the box refuses.
 
 Real programs: the page modules under node, on the stub page of test_settings_jobs.py and its fake fetch.
 Run with: python3 -W error tests/fast/test_settings_find.py
@@ -32,32 +32,30 @@ console.log(JSON.stringify({ accent: at('APARENCIA'), order: at('cursor'), both:
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class Row(unittest.TestCase):
-    def test_what_a_setting_does_is_behind_its_sign_and_stays_open_over_a_redraw(self):
+    def test_few_short_values_are_all_in_sight_and_more_or_longer_ones_are_a_list(self):
         got = sj.run_node(self, r"""
-state.settingsOpen = true; state.settingsSection = 'appearance';
-settings.renderSettingsBody();
-const sign = () => document.querySelectorAll('.s-why')[0];
-const open = () => sign().getAttribute('aria-expanded');
-const seen = [open()];
-await sign().click(); seen.push(open());
-settings.renderSettingsBody(); seen.push(open());
-await sign().click(); seen.push(open());
-console.log(JSON.stringify(seen));
+const made = (...labels) => settings.makeChoice('x', labels.map((label, id) => ({ id, label })), 0, () => {}).getAttribute('role') === 'group';
+console.log(JSON.stringify([made('Ask', 'Isolate', 'Share'), made('1', '2', '3', '4'), made('Same as interface', 'English', 'Português (Brasil)'), made('only')]));
 """)
-        self.assertEqual(got, ["false", "true", "true", "false"])
+        self.assertEqual(got, [True, False, False, False])
 
     def test_a_refused_choice_goes_back_to_the_value_of_the_box(self):
         got = sj.run_node(self, r"""
-let refuse;
-const c = settings.makeChoice('x', [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], 'a', () => new Promise((_, no) => { refuse = no; }));
-c.value = 'b';
-const saving = Promise.resolve(c.fire('change')).catch(() => {});
-const waits = [c.value, c.classList.contains('is-pending')];
-refuse(new Error('no')); await saving; await tick(5);
-console.log(JSON.stringify({ waits, after: [c.value, c.classList.contains('is-pending')] }));
+const refused = async (labels, pick, value) => {
+  let refuse;
+  const c = settings.makeChoice('x', labels.map((label, i) => ({ id: 'ab'[i] || label, label })), 'a', () => new Promise((_, no) => { refuse = no; }));
+  const saving = Promise.resolve(pick(c)).catch(() => {});
+  const waits = [value(c), c.classList.contains('is-pending')];
+  refuse(new Error('no')); await saving; await tick(5);
+  return { waits, after: [value(c), c.classList.contains('is-pending')] };
+};
+const list = await refused(['A', 'B', 'C', 'D'], (c) => { c.value = 'b'; return c.fire('change'); }, (c) => c.value);
+const segs = await refused(['A', 'B'], (c) => c.children[1].click(), (c) => c.children.find((b) => b.getAttribute('aria-pressed') === 'true').getAttribute('data-value'));
+console.log(JSON.stringify({ list, segs }));
 """)
-        self.assertEqual(got["waits"], ["b", True])
-        self.assertEqual(got["after"], ["a", False])
+        for kind in ("list", "segs"):
+            self.assertEqual(got[kind]["waits"], ["b", True], kind)
+            self.assertEqual(got[kind]["after"], ["a", False], kind)
 
 
 if __name__ == "__main__":

@@ -10,11 +10,13 @@
 
 import { readGroup } from './box-api.js';
 import { parkTab as park } from './box-tabs.js';
+import { leaves } from './soon.js';
 import { state, actions, agentLabel } from './state.js';
 import { t } from './i18n.js';
 import WORDS from './i18n/palette.js';
-import { tabDisplayName, tabAgentKind, pixelIconHtml, shortDisplayPath, ICO_BRANCH_SVG, ICO_FOLDER_SVG } from './icons.js';
+import { tabDisplayName, tabAgentKind, pixelIconHtml, shortDisplayPath, ICO_BRANCH_SVG, ICO_FOLDER_SVG, ICO_SEARCH_SVG } from './icons.js';
 import { openPopover, closePopover, showTermToast, scrollWithin, tried } from './ui-chrome.js';
+import { winKeys } from './window.js';
 import { openNewAgentPopover } from './new-agent.js';
 import { openWorktreePopover, resumeSession, terminalRepoGroupInfo } from './worktrees.js';
 import { rankItems } from './palette-match.js';
@@ -22,6 +24,27 @@ import { formatChord, formatShortcut } from './shortcuts.js';
 import { startTour } from './tour.js';
 import { knownPages } from './link-router.js';
 import { addressHere } from './previews-here.js';
+
+// The signs of the actions (a repository's and a worktree's have their own)
+const SIGNS = {
+  park: '<path d="M3.2 8.6l3.1 3.1 6.5-7.2"/>',
+  rename: '<path d="M2.8 13.2h2.4l7.6-7.6-2.4-2.4-7.6 7.6Z"/>',
+  'new-agent': '<path d="M8 3.2v9.6M3.2 8h9.6"/>',
+  'new-shell': '<path d="m3 4.4 3.4 3.4L3 11.2M8.4 11.8H13"/>',
+  sysop: '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M10 2.8v10.4"/>',
+  'sysop-focus': '<path d="M2.6 5.6v-3h3M10.4 2.6h3v3M13.4 10.4v3h-3M5.6 13.4h-3v-3"/>',
+  'sysop-now': '<circle cx="8" cy="8" r="5.8"/><path d="M8 4.6V8l2.4 1.5"/>',
+  'sysop-reset-width': '<path d="M2 8h12M4.6 5.4 2 8l2.6 2.6M11.4 5.4 14 8l-2.6 2.6"/>',
+  sidebar: '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M6 2.8v10.4"/>',
+  theme: '<circle cx="8" cy="8" r="5.8"/><path d="M8 2.2v11.6M8 5h4.9M8 8h5.8M8 11h4.9"/>',
+  settings: '<path d="M2 4.8h6.4M12 4.8h2M2 11.2h2M7.6 11.2H14"/><circle cx="10.2" cy="4.8" r="1.8"/><circle cx="5.8" cy="11.2" r="1.8"/>',
+  previews: '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M1.8 6h12.4"/>',
+  t3: '<path d="M2.6 3.4h10.8v7.4H8l-3.2 2.6v-2.6H2.6Z"/>',
+  usage: '<path d="M3 13V8.4M8 13V3M13 13V6"/>',
+  browser: '<circle cx="8" cy="8" r="5.8"/><path d="M2.2 8h11.6M8 2.2c3.4 3.6 3.4 8 0 11.6-3.4-3.6-3.4-8 0-11.6Z"/>',
+  tour: '<circle cx="8" cy="8" r="5.8"/><path d="m10.4 5.6-1.5 3.3-3.3 1.5 1.5-3.3Z"/>',
+};
+const sign = (id) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SIGNS[id] || ''}</svg>`;
 
 const MAX_ROWS = 60;
 // The result count is announced once the typing pauses, not on every key.
@@ -54,11 +77,11 @@ export function isPaletteKey(e) {
   return true;
 }
 
-// End the program of a tab and keep its session, parked until it is resumed or dismissed
+// Settled: the program of a tab ends, and its session waits under the tabs until it is resumed or dismissed
 export async function parkTab(address) {
   const term = state.terminals.find((x) => x.address === address);
   if (!term) return false;
-  if (!(await tried(() => park(address), 'palette.park_failed'))) return false;
+  if (!(await tried(() => leaves(address, () => park(address)), 'palette.park_failed'))) return false;
   showTermToast(t('palette.parked', { title: tabDisplayName(term) }));
   return true;
 }
@@ -113,7 +136,7 @@ export function buildCommands(projects = []) {
     if (s.missing_cwd) continue;
     out.push({
       id: `parked:${s.id}`,
-      kind: 'parked',
+      kind: s.interrupted ? 'interrupted' : 'settled',
       title: t('palette.wake', { title: s.title || shortDisplayPath(s.cwd) }),
       sub: [agentLabel(s.agent || 'shell'), s.worktree && s.worktree.branch, shortDisplayPath(s.cwd)].filter(Boolean).join(' · '),
       keywords: keywords('kw_parked'),
@@ -122,7 +145,7 @@ export function buildCommands(projects = []) {
     });
   }
 
-  const action = (id, title, extra) => out.push({ id: `act:${id}`, kind: 'action', title, sub: '', keywords: '', ...extra });
+  const action = (id, title, extra) => out.push({ id: `act:${id}`, kind: 'action', title, sub: '', keywords: '', icon: sign(id), ...extra });
   const activeRepo = tabRepo(active);
   if (activeRepo) {
     action('worktree-here', t('palette.new_worktree_in', { repo: activeRepo.name }), {
@@ -260,6 +283,11 @@ export function openCommandPalette() {
   root.className = 'cmdk';
   const head = document.createElement('div');
   head.className = 'spop-head cmdk-head';
+  const find = document.createElement('label');
+  find.className = 'cmdk-find';
+  const glass = document.createElement('span');
+  glass.setAttribute('aria-hidden', 'true');
+  glass.innerHTML = ICO_SEARCH_SVG;
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'cmdk-input';
@@ -271,7 +299,8 @@ export function openCommandPalette() {
   input.setAttribute('aria-autocomplete', 'list');
   input.autocomplete = 'off';
   input.spellcheck = false;
-  head.appendChild(input);
+  find.append(glass, input);
+  head.appendChild(find);
   root.appendChild(head);
   const list = document.createElement('div');
   list.className = 'cmdk-list';
@@ -298,11 +327,16 @@ export function openCommandPalette() {
     }, ANNOUNCE_MS);
   };
   const foot = document.createElement('div');
-  foot.className = 'cmdk-foot';
-  foot.textContent = t('palette.footer');
+  foot.className = 'win-foot cmdk-foot';
+  const keys = document.createElement('span');
+  keys.className = 'win-hint';
+  keys.append(...winKeys(['↑↓', t('palette.key_move')], ['↵', t('palette.key_run')]));
+  foot.appendChild(keys);
   root.appendChild(foot);
 
-  const kindLabel = { tab: t('palette.kind_tab'), parked: t('palette.kind_parked'), action: t('palette.kind_action'), repo: t('palette.kind_repo') };
+  // with nothing typed the rows are under the name of their kind; a search ranks them all, and each row says its kind
+  const groupLabel = { tab: t('palette.group_tab'), interrupted: t('palette.group_interrupted'), settled: t('palette.group_settled'), action: t('palette.group_action'), repo: t('palette.group_repo') };
+  const kindLabel = { tab: t('palette.kind_tab'), interrupted: t('palette.kind_interrupted'), settled: t('palette.kind_settled'), action: t('palette.kind_action'), repo: t('palette.kind_repo') };
 
   function restoreFocus() {
     clearTimeout(announceTimer);
@@ -325,7 +359,7 @@ export function openCommandPalette() {
       row.setAttribute('aria-selected', n === sel ? 'true' : 'false');
       if (n === sel) {
         input.setAttribute('aria-activedescendant', row.id);
-        scrollWithin(list, row);
+        if (n) scrollWithin(list, row); else list.scrollTop = 0;   // the first one with the name of its kind
       }
     });
   }
@@ -337,14 +371,30 @@ export function openCommandPalette() {
     list.hidden = !shown.length;
     input.setAttribute('aria-expanded', shown.length ? 'true' : 'false');
     if (!shown.length) { select(0); return; }
+    const grouped = !input.value.trim();
+    let host = list;
+    let hostKind = '';
     shown.forEach(({ item, indices }, n) => {
+      if (grouped && item.kind !== hostKind) {
+        hostKind = item.kind;
+        host = document.createElement('div');
+        host.className = 'cmdk-group';
+        host.setAttribute('role', 'group');
+        host.setAttribute('aria-label', groupLabel[hostKind] || '');
+        const name = document.createElement('div');
+        name.className = 'cmdk-group-title';
+        name.setAttribute('aria-hidden', 'true');
+        name.textContent = groupLabel[hostKind] || '';
+        host.appendChild(name);
+        list.appendChild(host);
+      }
       const row = document.createElement('div');
       row.className = `cmdk-row is-${item.kind}${item.current ? ' is-current' : ''}`;
       row.id = optionId(item);
       row.setAttribute('role', 'option');
       const ico = document.createElement('span');
       ico.className = 'cmdk-ico';
-      ico.innerHTML = item.icon || '›';
+      ico.innerHTML = item.icon || '';
       const text = document.createElement('span');
       text.className = 'cmdk-text';
       const title = document.createElement('span');
@@ -359,15 +409,17 @@ export function openCommandPalette() {
       }
       const side = document.createElement('span');
       side.className = 'cmdk-side';
-      if (item.hint) { const k = document.createElement('kbd'); k.textContent = item.hint; side.appendChild(k); }
-      const kind = document.createElement('span');
-      kind.className = 'cmdk-kind';
-      kind.textContent = kindLabel[item.kind] || '';
-      side.appendChild(kind);
+      if (item.hint) { const k = document.createElement('kbd'); k.className = 'key'; k.textContent = item.hint; side.appendChild(k); }
+      if (!grouped) {
+        const kind = document.createElement('span');
+        kind.className = 'cmdk-kind';
+        kind.textContent = kindLabel[item.kind] || '';
+        side.appendChild(kind);
+      }
       row.append(ico, text, side);
       row.addEventListener('mousemove', () => { if (sel !== n) select(n); });
       row.addEventListener('click', () => run(item));
-      list.appendChild(row);
+      host.appendChild(row);
     });
     select(0);
   }
