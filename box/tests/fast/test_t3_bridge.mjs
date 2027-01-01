@@ -33,6 +33,7 @@ class Talk {
   async clear() { this.did.push(['clear']); this.all = []; }
   async back() { this.did.push(['back']); this.away = false; }
   async answer(ask, given) { const err = this.refuses.shift(); if (err) throw err; this.did.push(['answer', ask.id, given]); this.open = this.open.filter((a) => a !== ask); this.now(); }
+  get settled() { return Boolean(this.asleep) && !this.interrupted; }
   get rests() { return !this.asleep && !this.open.length && this.all.every((x) => x.over); }
   async park() { const err = this.refuses.shift(); if (err) throw err; this.did.push(['park']); this.asleep = true; this.now(); }
   async wake() { this.did.push(['wake']); this.asleep = false; this.now(); }
@@ -530,23 +531,21 @@ test('an agent that works ends its turn before it is parked, and one that waits 
   assert.equal(talk.asleep, undefined);
   talk.says(x, 're: long one, and the end', true);
   await until(() => talk.asleep, 'the park');
-  // back in the list it has the rest of the answer, and its agent sleeps on until somebody writes
+  // back in the list it is at work again, with the rest of the answer
   t3.puts(th.id, null);
   await until(() => /and the end/.test(th.reply) && th.turn.over, 'the rest', 8000);
-  assert.deepEqual([talk.did.slice(1), talk.asleep], [[['park']], true]);
+  assert.deepEqual([talk.did.slice(1), talk.asleep], [[['park'], ['wake']], false]);
   await th.over(await th.say('go on'));
   assert.deepEqual([talk.did.slice(1), th.reply, th.left], [[['park'], ['wake'], ['say', 'go on']], 're: go on', null]);
 });
 
-test('a park that is refused is tried with the next change; a thread back in the list before it parks nobody', async (t) => {
+test('a park that is refused is tried again; a thread back in the list before it parks nobody', async (t) => {
   const { t3, begun } = await world(t);
   const [a, b] = [await begun('a'), await begun('b')];
   a.talk.refuses.push(refusal('busy'));
   t3.puts(a.th.id, 'archived');
-  await sleep(20);
-  assert.equal(a.talk.asleep, undefined);
-  a.talk.now();
   await until(() => a.talk.asleep, 'the park');
+  assert.equal(a.talk.refuses.length, 0);
   await b.th.say('long one');
   t3.puts(b.th.id, 'archived');
   t3.puts(b.th.id, null);
@@ -569,26 +568,74 @@ test('a thread deleted in T3 parks its session and stays away; what is written i
   assert.deepEqual([other.turns.length, other.reply], [1, 're: later']);
 });
 
-test('a session parked in the box is archived in T3 and back when it is resumed; one parked for a moment, or before T3 looked, is not', async (t) => {
-  const { side, W, t3, begun } = await world(t, undefined, { parked: 60 });
+test('settled is one thing on both sides, whoever does it and whoever takes it back; one that was only interrupted is not', async (t) => {
+  const { side, W, t3, begun } = await world(t);
   const { talk, th } = await begun();
+  const puts = (asleep) => { talk.asleep = asleep; talk.now(); };
+  puts(true);
+  await until(() => th.settled, 'settled by the box');
+  puts(false);
+  await until(() => !th.settled, 'back by the box');
+  t3.rests(th.id, true);
+  await until(() => talk.asleep, 'settled by T3');
+  t3.rests(th.id, false);
+  await until(() => !talk.asleep, 'back by T3');
+  await W.again(async () => { talk.asleep = true; await until(() => !th.proc, 'the end of its agent'); }); // while nobody looked
+  await until(() => th.settled, 'settled before the bridge was there');
+  await th.over(await th.say('go on'));
+  assert.deepEqual([talk.asleep, th.settled, th.left, th.reply], [false, false, undefined, 're: go on']);
+  talk.did = [];
+  talk.interrupted = true;
+  puts(true);
   const old = side.talk('old', { asleep: true });
   old.now();
-  talk.asleep = true;
+  await sleep(40);
+  assert.deepEqual([th.settled, talk.did, t3.threads.size], [false, [], 1]);
+});
+
+test('one that works elsewhere is parked when it rests, and one T3 has at work is settled there after its turn', async (t) => {
+  const { t3, begun } = await world(t);
+  const [a, b] = [await begun('a'), await begun('b')];
+  a.talk.open = [allow('p')]; // in a terminal, say: T3 has no turn
+  t3.rests(a.th.id, true);
+  await sleep(20);
+  assert.equal(a.talk.asleep, undefined);
+  a.talk.wants();
+  await until(() => a.talk.asleep, 'the park');
+  const x = await b.th.say('long one');
+  b.talk.asleep = true;
+  b.talk.now();
+  await sleep(20);
+  assert.equal(b.th.settled, false);
+  b.talk.says(b.talk.all.at(-1), 'done', true);
+  await b.th.over(x);
+  await until(() => b.th.settled, 'settled after it');
+});
+
+test('a thread a bridge of before archived for a parked session is in the list again, settled', async (t) => {
+  const { W, t3, begun } = await world(t);
+  const { talk, th } = await begun();
+  await W.again(() => {
+    const file = W.bridge.file;
+    const m = JSON.parse(fs.readFileSync(file, 'utf8'));
+    Object.assign(m.rooms.a, { out: 'parked', slept: true });
+    fs.writeFileSync(file, JSON.stringify(m));
+    th.left = 'archived';
+    talk.asleep = true;
+  });
+  await until(() => th.settled, 'settled');
+  assert.deepEqual([th.left, t3.threads.size, talk.did], [null, 1, []]);
+});
+
+test('a thread whose conversation nobody has any more says that a new agent begins, and a new thread does not', async (t) => {
+  const { side, begun, begin } = await world(t);
+  const { talk, th } = await begun();
+  talk.gone = true;
   talk.now();
-  await sleep(10);
-  talk.asleep = false;
-  talk.now();
-  await sleep(100);
-  assert.equal(th.left, undefined);
-  talk.asleep = true;
-  talk.now();
-  await until(() => th.left === 'archived', 'the archive');
-  await W.again();
-  assert.deepEqual([talk.did, t3.threads.size], [[], 1]);
-  talk.asleep = false;
-  talk.now();
-  await until(() => th.left === null, 'the thread back');
+  const turn = await th.over(await th.say('do you remember?'));
+  assert.match(texts(turn), /is over in SwarmBox and cannot go on\. A new agent begins here[^]*re: do you remember\?/);
+  assert.equal(side.talks.length, 2);
+  assert.equal(texts(await (async () => { const n = begin(); return n.over(await n.say('fresh')); })()), 're: fresh');
 });
 
 test('a thread that was archived before the bridge knew of it parks nobody, and a message brings it back', async (t) => {

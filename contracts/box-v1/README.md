@@ -54,7 +54,9 @@ The numbers of two journals (the box's and that of the bots) say nothing about e
 A list of sessions is a snapshot and then events: each event of a session carries the whole `session`, and the higher `revision` wins.
 
 **When the box stops.** A session that is `kept` is there again after it, with the same id: a chat goes on, a shell stands where it was, and an agent in a
-terminal goes on with its last conversation there, or stays `parked` when the setting `sessions.at_start` says so. One that was parked by hand stays parked. A message to a parked session is refused (`parked`): who has one resumes it first.
+terminal goes on with its last conversation there, or stays `parked` when the setting `sessions.at_start` says so. One that was parked by hand stays parked. `parked_for` tells the two apart: `settled` or `interrupted`.
+A message to a parked session wakes it. A chat takes the message at once. An agent in a terminal has to start first: the message is refused (`busy`, retryable) and is sent again when the agent is idle.
+`resume` also opens a closed chat again while the box keeps its conversation (`chat.keep_days`): the same `id` with a higher `revision`, told as `session.opened`. Otherwise it is `not_found`, or `folder_gone`.
 
 **When an agent ends in its terminal**, a shell stands there, and the session is that of a shell (`agent` is null). What was written for the agent is not
 run by it: a message is refused (`no_agent_here`) until an agent runs there again.

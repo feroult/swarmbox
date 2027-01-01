@@ -54,7 +54,7 @@ test('a chat that was made when the core fell is found again by who asked for it
   for (const over of one.core.sessions.waiting.values()) over(null); // a process that fell waits for nothing
 });
 
-test('a chat is parked by a label once it rests: it takes no message, its name can change, and it is back when it is resumed', async (t) => {
+test('a chat is parked by a label once it rests: its name can change, and it is back when it is resumed or somebody writes in it', async (t) => {
   const w = await world(t);
   const chat = w.chats.chat({ title: 'Till', status: 'working' });
   const { id } = await w.look(chat);
@@ -63,10 +63,13 @@ test('a chat is parked by a label once it rests: it takes no message, its name c
   for (const status of ['working', 'needs']) { await w.look(Object.assign(chat, { status, asks: status === 'needs' ? [{ id: 'q', title: 'May I?' }] : [] })); assert.equal(await w.code(id, 'actions', doing('park')), 'busy', status); }
   await w.look(Object.assign(chat, { status: 'idle', asks: [] }));
   assert.equal(await act('park'), 'parked');
-  assert.deepEqual([await w.code(id, 'messages', say('hello')), await w.code(id, 'actions', doing('to_terminal')), await w.code(id, 'settings', ask({ effort: 'high' }))], ['parked', 'parked', 'parked']);
+  assert.deepEqual([(await w.api.session(id)).parked_for, await w.code(id, 'actions', doing('to_terminal')), await w.code(id, 'settings', ask({ effort: 'high' }))], ['settled', 'parked', 'parked']);
   await w.set(id, { title: 'Later' });
   assert.equal(await act('park'), 'parked');
   assert.deepEqual([w.posted('labels').filter((b) => 'swarmbox.parked' in b.labels).length, await act('resume'), await act('resume')], [1, 'idle', 'idle']);
+  await act('park');
+  const { session } = await w.api.act(id, 'messages', say('hello'));
+  assert.deepEqual([session.state, session.parked_for, w.posted('prompt').map((b) => b.text)], ['idle', null, ['hello']]);
   await act('park');
   assert.equal((await w.look(Object.assign(chat, { status: 'working' }))).state, 'working', 'one that works is at work, whatever its label says');
 });

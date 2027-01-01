@@ -23,6 +23,8 @@ export class Session {
   get away() { return this.row.view === 'terminal'; }
   /** Put away with its conversation: nobody writes in it before `wake`. */
   get asleep() { return this.row.state === 'parked'; }
+  /** Put away by somebody, and not only by a box that started again. */
+  get settled() { return this.asleep && this.row.parked_for !== 'interrupted'; }
   /** It has nothing to do and nobody to wait for. */
   get rests() { const c = this.conv; return ['idle', 'failed', 'login_needed'].includes(this.row.state) && !(c && (c.live.turn || c.asks.length || c.queue.length)); }
   /** How much its model thinks; null when that is not known. */
@@ -105,7 +107,8 @@ export class Session {
 
   async act(action) { return this.side.api.ask(`/v1/sessions/${this.row.id}/actions`, { action }); }
   async park() { this.side.row((await this.act('park')).session); }
-  async wake() { this.side.row((await this.act('resume')).session); }
+  /** Asked by T3's page and by the message that comes with it: once. */
+  wake() { this.waking ||= this.act('resume').then((o) => this.side.row(o.session)).finally(() => { this.waking = null; }); return this.waking; }
   async stop(x) { this.stopped = x && x.id; await this.act('stop'); }
   async clear() { await this.say('/clear', []); }
   async back() { await this.act('to_chat'); this.side.follow(this); }
@@ -203,6 +206,7 @@ export class BoxSide extends EventEmitter {
     this.followed.clear();
     for (const r of rows.sort((a, b) => a.changed_at.localeCompare(b.changed_at))) this.row(r);
     for (const t of again) if (!t.gone) this.follow(t);
+    this.emit('all', new Set(this.talks.keys().map((id) => `session:${id}`)));
   }
 
   told(m) {
@@ -251,6 +255,15 @@ export class BoxSide extends EventEmitter {
     const agents = repository ? here.filter((p) => p.agent) : [];
     if (!agents.length || when === 'off') return 'same';
     return when === 'auto' ? 'own' : crowd(agents);
+  }
+
+  owns(key) { return key.startsWith('session:'); }
+
+  /** One that was closed, with its conversation. */
+  async reopen(key) {
+    const id = key.slice('session:'.length);
+    this.row((await this.api.ask(`/v1/sessions/${id}/actions`, { action: 'resume' })).session);
+    return this.talks.get(id);
   }
 
   /** A new session, with its first message. `made`: the folder is a worktree another program made, from the branch `base`. `crowd(agents)` asks the person

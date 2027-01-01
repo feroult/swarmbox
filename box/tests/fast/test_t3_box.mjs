@@ -73,8 +73,7 @@ test('archived in T3 a session is parked; resumed and written to in the box, its
   await until(() => t.turns.length === 2 && t.turn.over, 'the message');
   assert.deepEqual([t.left, t.reply], [null, 'You said: and here again']);
   await api.act(s.id, 'actions', doing('park'));
-  await until(() => t.left === 'archived', 'the archive', 8000);
-  t3.puts(t.id, null);
+  await until(() => t.settled, 'the same in T3');
   await t.over(await t.say('from T3'));
   assert.deepEqual([t.reply, await is()], ['You said: from T3', 'idle']);
 });
@@ -152,7 +151,7 @@ test('a session in its terminal is asked for before it is used in T3', async () 
   assert.deepEqual([texts(next), (await api.session(s.id)).view], ['You said: come back', 'chat']);
 });
 
-test('a session that is closed leaves the list of T3, and a thread T3 deleted is made again', async () => {
+test('a session that is closed is archived in T3, and a thread T3 deleted is made again', async () => {
   const s = await open('to be closed');
   const t = await t3.of('to be closed');
   await t.over();
@@ -163,7 +162,23 @@ test('a session that is closed leaves the list of T3, and a thread T3 deleted is
   assert.notEqual(u.id, t.id);
   t3.threads.set(t.id, t);
   await api.act(s.id, 'actions', doing('close'));
-  await until(() => u.settled, 'the thread at rest');
+  await until(() => u.left === 'archived', 'the archive');
+});
+
+test('who takes the thread of a closed session out of the archive and writes goes on with the same conversation', async () => {
+  const s = await open('remember this');
+  const t = await t3.of('remember this');
+  await t.over();
+  await api.act(s.id, 'actions', doing('close'));
+  await until(() => t.left === 'archived', 'the archive');
+  t3.puts(t.id, null);
+  const turn = await t.over(await t.say('what was it?'));
+  assert.deepEqual([texts(turn), await said(s.id)], ['You said: what was it?', ['remember this', 'what was it?']]);
+  // and opened again in the box, its thread is back by itself
+  await api.act(s.id, 'actions', doing('close'));
+  await until(() => t.left === 'archived', 'the archive');
+  await api.act(s.id, 'actions', doing('resume'));
+  await until(() => t.left === null, 'the thread back');
 });
 
 test('a session renamed in the box is renamed in T3, and the other way round', async () => {

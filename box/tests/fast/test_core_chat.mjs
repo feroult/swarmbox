@@ -42,6 +42,22 @@ test('a conversation read once is let go: nobody follows it any more', async (t)
   await until(() => followed === 0, 'the end of its stream');
 });
 
+test('a closed chat that is resumed is the same session with its conversation, and goes on; one nobody kept is not found', async () => {
+  const s = await open({ title: 'To come back', message: { text: 'remember me', images: [] } });
+  await idle(s.id);
+  const closed = (await api.act(s.id, 'actions', doing('close'))).session;
+  await until(async () => (await api.bad('GET', `/v1/sessions/${s.id}`)).code === 'not_found', 'the end');
+  const c = await cursor();
+  const { session: back } = await api.act(s.id, 'actions', doing('resume'));
+  const same = ({ id, title, state, created_at: at, opened_by: by }) => [id, title, state, at, by];
+  assert.deepEqual([same(back), back.revision > closed.revision], [same({ ...s, state: 'idle' }), true]);
+  assert.deepEqual(types(await since(c, s.id)), ['opened'], 'what was told before is not told again');
+  await api.act(s.id, 'messages', say('and now'));
+  await until(async () => /and now/.test((await api.session(s.id)).last_reply || ''), 'the answer');
+  assert.deepEqual((await api.get(`/v1/sessions/${s.id}/conversation`)).items.filter((i) => i.type === 'user').map((i) => i.text), ['remember me', 'and now']);
+  assert.equal((await api.bad('POST', `/v1/sessions/ses_${'0'.repeat(26)}/actions`, doing('resume'))).code, 'not_found');
+});
+
 test('a session opened with a message: its answer, its events with who asked, its last words', async () => {
   const c = await cursor();
   const body = opening({ title: 'The api', message: { text: 'hello there', images: [] } });

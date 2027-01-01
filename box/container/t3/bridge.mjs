@@ -5,8 +5,9 @@
 //               says them to nobody, and answers with the conversation as it grows.
 //   T3 -> box   any other prompt is a message of that conversation, or begins one.
 //
-// A thread that a person archives or deletes in T3 is put away in the box: its session is parked once it rests, never closed, for T3 is only one window on it. A
-// message written in the box brings it back to T3. A session parked in the box is archived in T3.
+// Settled in T3 and parked in the box are one thing, whoever does it; a message brings both back. A thread that a person archives or deletes in T3 parks
+// its session once it rests, and never closes it, for T3 is only one window on it. A session closed in the box is archived in T3, and who takes its thread
+// out of the archive and writes goes on with the same conversation, while the box keeps it.
 //
 // A room is one conversation and its T3 thread. What T3 has is remembered by the names of the messages, so nothing is said twice.
 import { EventEmitter } from 'node:events';
@@ -24,8 +25,8 @@ const REST_MS = 15000;     // T3 asks for the rest of an answer by itself after 
 const OPENED_MS = 3000;    // a session with no message for this long has its thread without one
 const GONE_MS = 5000;      // a worktree goes after the last of its agents
 const TITLE = 120;          // of a session
-const PARKED_MS = 5000;    // at the start of the box an agent may be parked for a moment
-const PLACES = 20;         // tries to tell T3 where a thread is
+const PLACES = 20;         // tries to tell T3 where a thread is, or that it is over
+const OVER_DAYS = 90;      // the thread of a closed session is known this long: more than the box keeps its conversation
 const KNOWN = 50;           // names kept for a room
 const REST = 'Here is the rest of that answer.';
 const OPENED = 'Opened in SwarmBox';
@@ -57,9 +58,10 @@ export class Bridge {
   /** `t3`: its commands (t3.mjs). `sides`: where conversations come from. `file`: what is remembered. */
   constructor({ sides, t3, file, log = () => {}, times = {} }) {
     const memory = readJson(file) || {};
-    Object.assign(this, { sides, t3, file, log, times: { together: TOGETHER_MS, steer: STEER_MS, retry: RETRY_MS, arrives: ARRIVES_MS, busy: BUSY_MS, rest: REST_MS, opened: OPENED_MS, gone: GONE_MS, parked: PARKED_MS, ...times }, rooms: new Map(), peers: new Set(), waiting: [], starts: Promise.resolve(), stopped: false });
+    Object.assign(this, { sides, t3, file, log, times: { together: TOGETHER_MS, steer: STEER_MS, retry: RETRY_MS, arrives: ARRIVES_MS, busy: BUSY_MS, rest: REST_MS, opened: OPENED_MS, gone: GONE_MS, ...times }, rooms: new Map(), peers: new Set(), waiting: [], starts: Promise.resolve(), stopped: false });
     this.memory = { rooms: memory.rooms || {}, mine: memory.mine || [], efforts: memory.efforts || {} };
-    for (const s of sides) s.on('change', (talk) => this.changed(talk));
+    for (const [key, mem] of Object.entries(this.memory.rooms)) if (mem.over && Date.now() - mem.over > OVER_DAYS * 86400000) delete this.memory.rooms[key];
+    for (const s of sides) { s.on('change', (talk) => this.changed(talk)); s.on('all', (keys) => this.missed(s, keys)); }
   }
 
   save() { writeJson(this.file, this.memory); }
@@ -70,6 +72,12 @@ export class Bridge {
       const mem = (this.memory.rooms[talk.key] ||= { thread: null, session: null, at: 0, known: [] });
       r = new Room(this, talk, mem);
       this.rooms.set(talk.key, r);
+      if (mem.over) { // it was closed, and is open again: T3 has all there was
+        delete mem.over;
+        mem.at = Date.now();
+        r.seen = true;
+        this.unshelve(r).catch((err) => this.log(`${talk.key}: its thread is not back: ${err.message}`));
+      }
       if (r.open.length) this.later(r);
     }
     r.talk = talk;
@@ -126,11 +134,12 @@ export class Bridge {
   }
 
   /** What T3 says of a thread (server.mjs). */
-  named({ id, title, naming, chosen: choice, sequence, left = null }) {
+  named({ id, title, naming, chosen: choice, settled = false, sequence, left = null }) {
     const r = this.roomIn(id);
     if (!r) return;
     if (sequence > (r.shelved || 0)) this.putAway(r, left); // not what the bridge did itself
     if (left) return;
+    if (sequence >= (r.settles || 0)) { r.settled = settled; this.shelve(r); }
     if (choice && sequence >= (r.choices || 0)) { Object.assign(r, { chosen: choice, chosenAt: sequence }); this.keep(r); }
     if (sequence < (r.titled || 0)) return; // from before the name it was given last
     if (title !== r.theirs) r.by = r.naming || naming ? 'program' : 'person';
@@ -147,6 +156,7 @@ export class Bridge {
     Object.assign(mem, { out: how, park: Boolean(how && r.talk.park && !r.talk.asleep) });
     if (how === 'deleted') Object.assign(mem, { thread: null, session: null, place: null, title: null, effort: null });
     if (how === 'deleted') { Object.assign(r, { theirs: null, chosen: null, open: [] }); r.sent.clear(); }
+    if (!how) mem.settled = Boolean(r.talk.settled); // as the box has it: what T3 says now is what the person wants
     if (!how && r.open.length) r.due = true; // what is left of the answer it was put away in
     this.save();
     this.log(`${r.talk.key}: ${how || 'back'} in T3`);
@@ -154,35 +164,46 @@ export class Bridge {
     if (how) this.shelve(r); else this.changed(r.talk);
   }
 
-  /** Both sides put away what is put away in one of them, when the agent rests. */
+  /** What is put away on one side is so on the other, when the agent rests. */
   shelve(r) {
     const { talk, mem } = r;
     if (r.shelving || talk.gone || this.stopped) return;
-    let act = null;
     if (mem.park && talk.asleep) { mem.park = false; this.save(); }
-    if (mem.park && talk.rests && !r.pushing) act = async () => { await talk.park(); mem.park = false; };
-    else if (mem.slept === undefined) { if (talk.asleep) { mem.slept = true; this.save(); } else mem.slept = false; } // parked before anybody looked
-    else if (Boolean(talk.asleep) !== mem.slept) {
-      if (talk.asleep && mem.thread && !mem.out) {
-        if (!r.nap) { r.nap = setTimeout(() => { r.napped = true; this.shelve(r); }, this.times.parked); r.nap.unref(); return; }
-        if (!r.napped) return;
-        act = async () => { r.shelved = await this.t3.archive(mem.thread); Object.assign(mem, { out: 'parked', slept: true }); };
-      } else if (!talk.asleep && mem.out === 'parked') act = async () => { await this.unshelve(r); mem.slept = false; };
-      else { mem.slept = Boolean(talk.asleep); this.save(); }
-    }
-    if (!talk.asleep || act) { clearTimeout(r.nap); r.nap = null; r.napped = false; }
+    let act = null;
+    if (mem.park) { if (talk.rests && !r.pushing) act = async () => { await talk.park(); mem.park = false; }; } else if (mem.out === 'parked') act = () => this.unshelve(r); // by a bridge that archived what was parked
+    else act = this.settling(r);
     if (!act) return;
-    r.shelving = act().then(() => true, (err) => {
-      if (r.unshelved !== err.message) { r.unshelved = err.message; this.log(`${talk.key}: not put away: ${err.message}`); }
-      return false; // tried with the next change
-    }).then((done) => { r.shelving = null; this.save(); if (done && !this.stopped) this.changed(r.talk); });
+    r.shelving = Promise.resolve().then(act).then(() => true, (err) => { // T3 may tell of it before it answers
+      if (r.unshelved !== err.message) { r.unshelved = err.message; this.log(`${talk.key}: not put away, or not back: ${err.message}`); }
+      r.tried = (r.tried || 0) + 1;
+      if (r.tried < PLACES) setTimeout(() => this.shelve(r), this.times.retry).unref(); // T3 may not know yet that the turn is over; later, with the next change
+      return false;
+    }).then((done) => { r.shelving = null; this.save(); if (done) r.tried = 0; if (done && !this.stopped) this.changed(r.talk); });
+  }
+
+  /** Settled in T3 is settled in the box. `mem.settled` is what both had, and when both changed, that of the box stays. */
+  settling(r) {
+    const { talk, mem } = r;
+    if (talk.settled === undefined || mem.out || !mem.thread) return null;
+    const had = Boolean(mem.settled);
+    const ours = talk.settled;
+    const theirs = r.settled ?? had;
+    const both = (v) => { mem.settled = v; this.save(); };
+    if (ours !== had) {
+      if (theirs === ours) { both(ours); return null; }
+      if (ours && (r.pushing || (r.peer && r.peer.live.size))) return null; // T3 settles nothing that has a turn
+      return async () => { const n = await (ours ? this.t3.settle(mem.thread) : this.t3.unsettle(mem.thread)); Object.assign(r, { settled: ours, settles: n }); both(ours); };
+    }
+    if (theirs === had) return null;
+    if (!theirs) return async () => { await talk.wake(); both(false); };
+    return talk.rests && !r.pushing ? async () => { await talk.park(); both(true); } : null;
   }
 
   /** Back in the list of T3: somebody writes in it. */
   async unshelve(r) {
     const { mem } = r;
     if (mem.thread) { try { r.shelved = await this.t3.unarchive(mem.thread); } catch (err) { if (!/not archived/i.test(err.message)) throw err; } }
-    Object.assign(mem, { out: null, park: false });
+    Object.assign(mem, { out: null, park: false, settled: !r.talk.settled }); // T3 is told how it is in the box
     this.save();
   }
 
@@ -245,13 +266,53 @@ export class Bridge {
 
   over(r) {
     clearTimeout(r.opens);
-    clearTimeout(r.nap);
     r.news.emit('news');
     this.rooms.delete(r.talk.key);
-    delete this.memory.rooms[r.talk.key];
+    this.ended(r.talk.key, Boolean(r.talk.side && r.talk.side.reopen));
+  }
+
+  /** Its conversation is closed: T3 archives the thread. `kept`: the pair is remembered, for who writes in it later. */
+  ended(key, kept) {
+    const mem = this.memory.rooms[key];
+    if (kept && mem.thread) Object.assign(mem, { over: Date.now(), open: [], park: false }); else delete this.memory.rooms[key];
     this.save();
-    this.leave(r.mem);
-    if (r.mem.thread && !r.mem.out) this.t3.settle(r.mem.thread).catch((err) => this.log(`settle: ${err.message}`));
+    this.leave(mem);
+    this.putOff(key, mem);
+  }
+
+  async putOff(key, mem) {
+    const mine = () => !this.stopped && mem.thread && !mem.out && !this.rooms.has(key);
+    for (let n = 0; n < PLACES && mine(); n += 1) {
+      try { await this.t3.archive(mem.thread); } catch (err) {
+        if (!/already archived|not found|deleted|no such/i.test(err.message)) { if (!n) this.log(`${key}: closed, and not archived yet: ${err.message}`); await sleep(this.times.retry); continue; }
+      }
+      if (this.rooms.has(key)) return; // open again meanwhile: who opened it brings its thread back
+      mem.out = 'archived';
+      this.save();
+    }
+  }
+
+  /** The conversations a side has are these: others were closed while nobody looked. */
+  missed(side, keys) {
+    for (const [key, mem] of Object.entries(this.memory.rooms)) {
+      if (!side.owns(key) || keys.has(key) || this.rooms.has(key)) continue;
+      if (!mem.over) this.ended(key, true); else this.putOff(key, mem);
+    }
+  }
+
+  /** A person writes in a thread whose conversation is over: it is open again, or the thread is told why not and a new one begins. */
+  async reopened(peer, sid) {
+    const [key, mem] = Object.entries(this.memory.rooms).find(([, m]) => m.over && m.thread === peer.thread) || [];
+    let why = '';
+    if (key) {
+      try { for (const s of this.sides) if (s.reopen && s.owns(key)) return this.roomOf(await s.reopen(key)); } catch (err) {
+        if (err.retryable) throw err;
+        if (err.code !== 'not_found') why = ` (${err.message})`;
+      }
+      if (this.memory.rooms[key] === mem) { delete this.memory.rooms[key]; this.save(); }
+    }
+    peer.say(sid, `_The conversation this thread had is over in SwarmBox and cannot go on${why}. A new agent begins here: it does not know what was said before._`);
+    return null;
   }
 
   next(r) {
@@ -279,6 +340,8 @@ export class Bridge {
       try {
         if (r.mem.out) await this.unshelve(r);
         if (r.mem.thread && !await this.t3.send(r.mem.thread, x.words, { person: Boolean(x.person) })) r.mem.thread = null; // T3 has it no more: a new one
+        Object.assign(r, { settled: false }); // a message brings a thread back, also one that was settled
+        r.mem.settled = false;
         if (!r.mem.thread) await this.begin(r, x, came);
         if (!x.rest && !x.opening) r.knows(x);
         this.log(`${r.talk.key}: given to T3`);
@@ -347,7 +410,7 @@ export class Bridge {
       if (!peer.during(sid, mark)) return;
       peer.say(sid, `_SwarmBox did not take it: ${err.message}_`);
       peer.end(sid, 'refusal');
-    }).finally(() => { const r = this.roomIn(peer.thread); if (r && !this.stopped) { this.place(r); this.name(r); this.keep(r); } });
+    }).finally(() => { const r = this.roomIn(peer.thread); if (r && !this.stopped) { this.shelve(r); this.place(r); this.name(r); this.keep(r); } });
   }
 
   async turn(peer, sid, mark, words, pictures) {
@@ -356,6 +419,7 @@ export class Bridge {
     let target = null;
     let name = null;
     let opening = false;
+    if (i < 0 && !r && peer.thread && peer.fresh !== sid) r = await this.reopened(peer, sid);
     if (i >= 0) {
       const [w] = this.waiting.splice(i, 1);
       r = w.room;

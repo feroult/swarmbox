@@ -119,7 +119,7 @@ await Promise.all(chats.map(async ({ id: agent, modes }) => {
     assert.equal(mine[0].folder.path, `lab/${agent}`);
     assert.equal((await listOf(dir)).length, 2);
     await api.act(mine[0].id, 'actions', doing('close'));
-    await until(async () => (await show(id)).thread.settled, 'the thread at rest', 20000);
+    await until(async () => !(await listOf(dir)).some((x) => x.threadId === id), 'the thread in the archive', 20000);
   });
 }));
 

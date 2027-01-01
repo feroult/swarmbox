@@ -80,6 +80,69 @@ Read in T3's settings, not tried: `worktreesDirectory` says where T3 creates its
 
 A command of the agent with the same name wins, and ours is then `/box-NAME`. The adapter runs its own commands and never sends them to the agent.
 
+## Settled: one concept for the box and T3
+
+**Agreed 2026-12-31: what the box calls parked is what T3 calls settled.** Steps 1 and 2 of the order below are built, and T3's settings of step 3; the rest is not. The box may change for it, as long as the Studio stays whole.
+
+### What was found in real use (2026-12-30 and 31)
+
+- The bridge settles a thread when its session is closed, and never reads a settle made in T3.
+- It forgets the pair of a closed session. A message in that thread then opens a new agent with no memory, and nothing says so.
+- "New worktree" is adopted by the box, but T3 starts it from `origin`, and its page offers the default branch of the repository before the one checked out. One thread began on a `main` two days old while the work was on another branch.
+- Model, mode, context, cost, commands and background tasks are in `conversation.live`, and the bridge passes none of them on.
+- `worktree clean` holds every worktree that has a parked session.
+
+### The states
+
+| | In the box | In T3 |
+|---|---|---|
+| Settled: done for now | `parked`, by a person or a client | settled |
+| Interrupted: the box restarted | `parked`, by the box | stays in the list |
+| Closed: not needed any more | `closed` | archived; the pair is kept |
+
+- `parked` keeps its name in the API and gains its reason. The clients say "Settled" ("Resolvida").
+- A message to a settled session wakes it. The core does it, for every client; today each client has to.
+- An agent at work is not settled, in a chat or in a terminal: T3 and the chat refuse it already.
+- T3's own timers for settling are off. The box knows of the merges it makes itself; T3 only knows of pull requests.
+- A message in the thread of a closed session goes on with its conversation: `resume` opens a closed chat again, for every client. Where that cannot be, the thread says that it begins anew.
+
+### The worktrees of what is settled
+
+- One that is merged and has nothing uncommitted may be cleaned while its session stays settled, with its conversation.
+- When the session wakes, the box makes the worktree again in the same folder, from its branch, or from its base when the branch is gone. The folder has to be the same: agents find a conversation by it. To prove for each agent.
+- One that is not merged, or has changes, is held as today.
+- Cleaning stays something a person asks for, in the box's own assistant. T3's clean-up stays off.
+
+### A worktree made from T3 is like one made in the Studio
+
+- T3's settings: start from the local branch, prefix `sb`. What a person chose there stays.
+- When its base is behind the branch of the checkout, the person is asked before the agent starts. The worktree is still empty, so moving it loses nothing.
+- Branch and folder changed in T3 are read, and taken or put back.
+- A thread of a session that has a worktree is born in it, and is not moved there after its first turn.
+- A worktree removed on T3's page is told to the box. One merged by a pull request is "landed": the box says that the branch is to be pulled.
+- The worktree scripts of a project in T3 may prepare a worktree as the box does. To try.
+
+### A worktree nobody told the box of
+
+The box takes any worktree git knows of a repository, whatever its name, its folder and the program that made it: a later client gets this for nothing.
+
+- One outside the folder of the box is shown with its branch, its changes and its sessions. Its base is the one git or its program wrote down; otherwise the box suggests one and the person confirms it.
+- It is never removed by itself. In the clean-up it is there only to be chosen.
+
+### How attributes stay the same
+
+The last value both sides had is kept. One side changed: the other takes it. Both changed: that of the box stays. Title and effort work so today; every other attribute uses the same code, and is compared again at every start. Each has four tests: changed in the box, in T3, in both, and while the bridge was away.
+
+T3's pins, tags, order and snooze stay in T3: they are how one person looks at a list.
+
+### The order
+
+1. Contract, then core: the reason of `parked`, a message that wakes, no parking of an agent at work.
+2. Bridge: settled both ways, the pair kept after a close, the conversation that goes on.
+3. Worktrees: T3's settings, the question about the base, the clean-up and the folder made again.
+4. Studio and phone app: the group and its words.
+5. Model, mode, context, cost and commands (stage 2 below).
+
 ## The stages
 
 Each one is of use alone and ends with the real T3 in a test box, the Studio open beside it.

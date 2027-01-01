@@ -213,6 +213,21 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   }
 
   const parked = () => new Refusal('parked', 'it is parked: resume it first', 409);
+  const atWork = () => new Refusal('busy', 'it is at work, or waits for an answer: it is parked once that is over', 409);
+  /** Somebody writes in a parked session: it is at work again, whoever that is. */
+  async function wake(r) {
+    await does.action(r, { action: 'resume' }, {});
+    if (!isChat(r)) throw new Refusal('busy', 'it was parked and is starting: send the message when it is idle', 409, true);
+  }
+  /** A session that was closed, at work again: a chat whose conversation the engine still keeps. */
+  async function reopened(session, request) {
+    sessions.coming.set(session, { back: true, request: request.id });
+    try {
+      const { id } = await chats.post('chats/reopen', { label: 'swarmbox.session', value: session });
+      await sessions.then(() => sessions.touchChat(id));
+      return need(session).session;
+    } catch (err) { if (err.code === 'no_such_chat') throw notFound('session'); throw err; } finally { sessions.coming.delete(session); }
+  }
   const does = {
     async open(_, body, asked) {
       const { agent, view, mode, model, effort, message, owner = null, listed = true, profile = null } = body;
@@ -334,6 +349,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       if (isParked(r) && !(isChat(r) && action === 'close')) {
         if (action === 'close') await sessions.then(() => sessions.close(r));
         else if (action === 'resume') await kept.bring(r);
+        else if (action === 'park') await sessions.then(() => { r.due = false; sessions.tell(r, parkedView(r.session, 'settled'), []); });
         else if (action === 'to_chat' || action === 'to_terminal' || action === 'unqueue' || action === 'stop_task') throw parked();
         return {};
       }
@@ -341,11 +357,12 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
         case 'resume': return {};
         case 'park':
           if (isChat(r)) { // nothing of it runs while it is idle: it only leaves the list of those at work
-            if (r.session.state === 'working' || r.session.state === 'waiting' || r.session.state === 'starting') throw new Refusal('busy', 'it is at work, or waits for an answer: it is parked once that is over', 409);
+            if (r.session.state === 'working' || r.session.state === 'waiting' || r.session.state === 'starting') throw atWork();
             if (tab) await chats.post(`chats/${r.address}/chat`);
             await away(true);
             return {};
           }
+          if (r.session.agent && (r.session.state === 'working' || r.session.state === 'waiting')) throw atWork();
           await sessions.then(() => { r.leaving = tab; sessions.park(r); }); // said first: a terminal that is gone would be a session that is closed
           await tabs.run(['close', tab]).catch((err) => { if (err.code !== 'no_such_tab') { r.leaving = null; throw err; } });
           return {};
@@ -391,11 +408,13 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     const r = name === 'open' ? null : sessions.get(session);
     if (name !== 'open' && !r) {
       if (asked.again && body.action === 'close' && asked.was) return { session: asked.was, message: null };
+      if (body.action === 'resume') return { session: await reopened(session, request), message: null };
       throw notFound('session');
     }
     if (r) r.doing = request.id;
     try {
-      if (r && isParked(r) && (name === 'message' || name === 'answer')) throw parked();
+      if (r && isParked(r) && name === 'answer') throw parked();
+      if (r && isParked(r) && name === 'message') await wake(r);
       const o = await does[name](r, body, asked);
       crash('done');
       if (r && !isParked(r)) await sessions.settle(r);
@@ -408,7 +427,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     const { name, body } = what;
     const { request } = body;
     return requested.do(request, [name, what.session, { ...body, request: null }], (was) => {
-      const r = name === 'open' ? null : sessions.get(what.session) || (was && was.was ? null : need(what.session));
+      const r = name === 'open' ? null : sessions.get(what.session) || ((was && was.was) || body.action === 'resume' ? null : need(what.session));
       // a message typed in a terminal leaves no trace that can be asked for: whether it arrived before the fall is not known
       if (was && name === 'message' && r && tabOf(r)) throw new Refusal('outcome_unknown', 'the box fell while it typed this message: look at the session before sending it again');
       if (was) return null;

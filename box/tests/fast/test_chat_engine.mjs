@@ -449,6 +449,19 @@ describe('chat engine', { concurrency: CONCURRENCY }, () => {
     need((await e.fresh()).id !== c.id, 'an address used twice');
   });
 
+  test('a closed conversation is open again as it was, by its label; not when its folder is gone', async (t) => {
+    const { T, boot } = sandbox(t);
+    const w = await boot(); const at = `${T}/gone`; fs.mkdirSync(at);
+    const back = (value) => w.a.post('/v1/chats/reopen', { label: 'k', value }).then((o) => o.id, (err) => err.code);
+    const c = await w.fresh({ labels: { k: 'one', 'swarmbox.parked': '1' } }); await c.say('alpha'); await c.done(); const native = c.info.nativeId;
+    const d = await w.fresh({ cwd: at, labels: { k: 'two' } }); await c.call('close'); await d.call('close'); fs.rmdirSync(at);
+    const got = [...await Promise.all([back('one'), back('one')]), await back('two'), await back('three'), await back('')];
+    need(got.join() === [c.id, c.id, 'folder_gone', 'no_such_chat', 'no_such_chat'].join(), got);
+    const e = await w.open(c.id); need(/You said: alpha/.test(said(e)) && !w.engine.get(c.id).meta.labels['swarmbox.parked'], 'not as it was');
+    await e.call('prompt', { text: 'beta' }); await e.until((x) => /You said: beta/.test(said(x)) && !x.info.turn);
+    need(e.info.nativeId === native, 'another conversation');
+  });
+
   test('zero days deletes at once but never the only copy', async (t) => {
     const { T, boot } = sandbox(t);
     const w = await boot({ env: { SWARMBOX_CHAT_KEEP_DAYS: '0' } }); const closed = `${T}/state/swarmbox/chat/closed`;

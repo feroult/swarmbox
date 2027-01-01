@@ -10,7 +10,8 @@ import { start, text } from '../api/words.mjs';
 
 const TURN = new Set(['working', 'waiting']);
 
-function after(s, f) {
+function after(was, f) {
+  const s = { ...was, parked_for: null }; // something happened in it
   switch (f.what) {
     case 'turn_started': return { ...s, state: 'working', problem: null };
     case 'waiting': return { ...s, state: 'waiting', asks: s.asks + 1, waits_for: s.waits_for || start(text(f.ask.title), 200) || null, problem: null };
@@ -36,7 +37,7 @@ export function eventsOf(was, view, facts) {
   const out = [];
   let cur = was;
   if (!was) {
-    cur = facts.length ? { ...view, state: 'starting', problem: null, stuck_since: null, waits_for: null, asks: 0, last_reply: null } : view;
+    cur = facts.length ? { ...view, state: 'starting', parked_for: null, problem: null, stuck_since: null, waits_for: null, asks: 0, last_reply: null } : view;
     out.push({ type: 'session.opened', at: null, session: cur, data: {} });
   }
   facts.forEach((f, i) => {

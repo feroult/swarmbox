@@ -107,7 +107,7 @@ test('of two answers to one ask, the author is the first that was not refused', 
   for (const x of [r, new Requests(dir)]) assert.equal(x.author('s ask').request, 'good');
 });
 
-const S = (more) => ({ agent: 'demo', view: 'chat', state: 'idle', problem: null, stuck_since: null, title: '', folder: { root: 'home', path: '' }, worktree: null, asks: 0, last_reply: null, ...more });
+const S = (more) => ({ agent: 'demo', view: 'chat', state: 'idle', parked_for: null, problem: null, stuck_since: null, title: '', folder: { root: 'home', path: '' }, worktree: null, asks: 0, last_reply: null, ...more });
 const kinds = (l) => l.map((e) => [e.type.slice(8), e.session.state, e.session.asks]);
 
 test('the facts become events, each with the session as it was then', () => {

@@ -70,6 +70,7 @@ class Thread {
   /** What a person writes, or what the command `thread send` brings. During a turn it waits; `steer`: a person's, which ends the turn first. */
   async say(text, { steer = false, images = [] } = {}) {
     const given = { text, images };
+    if (this.settled) this.t3.rests(this.id, false); // as the real one, whoever writes
     this.queue.push(given);
     if (this.turn && !this.turn.over) { if (steer) await this.call('session/cancel', { sessionId: this.session }); } else this.next();
     return until(() => this.turns.find((t) => t.given === given), `the turn of ${text}`);
@@ -150,11 +151,11 @@ export class FakeT3 {
 
   async rename(id, title) { this.up(); this.threads.get(id).title = title; this.seq = (this.seq || 0) + 1; return this.seq; }
   /** A person names a thread on the page of T3, or T3 itself does (`naming`). */
-  names(id, title, { naming = false, sequence = this.seq = (this.seq || 0) + 1 } = {}) { this.threads.get(id).title = title; this.told({ id, title, naming, sequence }); }
+  names(id, title, { naming = false, sequence = this.seq = (this.seq || 0) + 1 } = {}) { this.threads.get(id).title = title; this.told({ ...this.view(this.threads.get(id)), naming, sequence }); }
 
   async choose(id, model, effort) { this.up(); (this.chosen ||= []).push([id, model, effort]); return this.picks(id, model, effort); }
   /** A person chooses for a thread on the page of T3. */
-  picks(id, model, effort = null) { const t = this.threads.get(id); Object.assign(t, { model, effort }); this.seq = (this.seq || 0) + 1; this.told({ id, title: t.title, naming: false, chosen: { model, effort }, sequence: this.seq }); return this.seq; }
+  picks(id, model, effort = null) { const t = this.threads.get(id); Object.assign(t, { model, effort }); this.seq = (this.seq || 0) + 1; this.told({ ...this.view(t), chosen: { model, effort } }); return this.seq; }
 
   async archive(id) { this.up(); return this.puts(id, 'archived'); }
   async unarchive(id) { this.up(); if (!this.threads.get(id).left) throw new Error(`Thread ${id} is not archived.`); return this.puts(id, null); }
@@ -165,12 +166,24 @@ export class FakeT3 {
     t.left = left;
     if (left === 'deleted') this.threads.delete(id);
     this.seq = (this.seq || 0) + 1;
-    this.told(left ? { id, left, sequence: this.seq } : { id, title: t.title, naming: false, sequence: this.seq });
+    this.told(left ? { id, left, sequence: this.seq } : this.view(t));
     return this.seq;
   }
 
   async made(folder) { return (this.makes || {})[folder] || null; }
-  async settle(id) { this.up(); this.threads.get(id).settled = true; }
+  async settle(id) { this.up(); return this.rests(id, true); }
+  async unsettle(id) { this.up(); return this.rests(id, false); }
+  /** A person settles a thread on the page of T3, or takes it back. */
+  rests(id, settled) {
+    const t = this.threads.get(id);
+    if (t.left) throw new Error(`Thread ${id} is archived.`);
+    if (settled && t.turn && !t.turn.over) throw new Error(`Thread ${id} is still running. Stop it before settling.`);
+    t.settled = settled;
+    this.seq = (this.seq || 0) + 1;
+    this.told(this.view(t));
+    return this.seq;
+  }
+  view(t) { return { id: t.id, title: t.title, naming: false, settled: t.settled, sequence: this.seq || 0 }; }
   folderOf(cwd) { return cwd.startsWith(path.join(this.dir, 'bots')) ? null : cwd; }
   /** The thread of what was said elsewhere. */
   of(words) { return until(() => [...this.threads.values()].find((t) => t.turns.some((x) => x.text === words)), `a thread with ${words}`); }
@@ -190,7 +203,7 @@ export async function serve(t, dir, { core, bots, side, home, times, direct = Bo
     if (core) sides.push(new BoxSide({ socketPath: core, name: 't3', home, log, retryMs: 20 }));
     const b = bots ? new BotsSide({ socketPath: bots, name: 't3', log, retryMs: 20 }) : null;
     if (b) sides.push(b);
-    W.bridge = new Bridge({ sides, t3, file: path.join(dir, 'bridge.json'), log, times: { together: 5, steer: 400, retry: 30, rest: 300, opened: 60, gone: 20, parked: 20, ...times } });
+    W.bridge = new Bridge({ sides, t3, file: path.join(dir, 'bridge.json'), log, times: { together: 5, steer: 400, retry: 30, rest: 300, opened: 60, gone: 20, ...times } });
     t3.told = (x) => W.bridge.named(x);
     if (b) { b.mine = W.bridge.memory.mine; b.on('owns', () => W.bridge.save()); }
     for (const s of sides) if (s.learn) { s.efforts = W.bridge.memory.efforts; s.on('learned', () => W.bridge.save()); s.on('models', () => W.bridge.tellModels()); }

@@ -10,7 +10,7 @@ import { BoxSide } from '../../container/t3/box.mjs';
 import { said } from '../../container/t3/said.mjs';
 import { actionTitle, formsOf, images, updatesOf } from '../../container/t3/shape.mjs';
 import { Server } from '../../container/t3/server.mjs';
-import { T3, settingsWith } from '../../container/t3/t3.mjs';
+import { T3, settingsWith, WAYS } from '../../container/t3/t3.mjs';
 import { assert, fs, path, tempDir, until } from '../support/t3/kit.mjs';
 
 const AT = { home: '/home/agent', folder: '/home/agent/work' };
@@ -137,6 +137,22 @@ test('a thread begins in the project of its repository, a worktree with it, and 
   assert.equal(await t3.send('gone', 'x'), false);
 });
 
+test('T3 does as the box does, unless the person chose otherwise, also when T3 does not write that choice down', (t) => {
+  const { t3, dir } = program(t, '');
+  const file = path.join(dir, 'home', 'userdata', 'settings.json');
+  const now = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+  const ways = () => Object.fromEntries(Object.keys(WAYS).map((k) => [k, now()[k]]));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ branchNamePrefix: 'mine' }));
+  t3.configure('one');
+  assert.deepEqual(ways(), { ...WAYS, branchNamePrefix: 'mine' });
+  const { sidebarAutoSettleAfterDays: days, ...rest } = now(); // the person chose what is the default of T3
+  assert.equal(days, null);
+  fs.writeFileSync(file, JSON.stringify(rest));
+  t3.configure('two');
+  assert.equal('sidebarAutoSettleAfterDays' in now(), false);
+});
+
 test('T3 makes its worktrees where those of the box are, unless the person chose a place', () => {
   const at = { socketPath: '/s', stdio: '/x', worktrees: '/data/worktrees' };
   assert.deepEqual([null, { worktreesDirectory: '' }, { worktreesDirectory: '/mine' }].map((had) => settingsWith(had, at).worktreesDirectory), ['/data/worktrees', '/data/worktrees', '/mine']);
@@ -195,7 +211,7 @@ test('the threads T3 tells of are followed, over a connection that is lost', asy
   server.on('upgrade', (req, socket) => {
     const ws = accept(req, socket);
     n += 1;
-    const thread = { id: 'th', title: `name ${n}`, modelSelection: { instanceId: 'swarmbox', model: 'a' }, titleRegeneration: n === 1 ? { requestId: 'r' } : null };
+    const thread = { id: 'th', title: `name ${n}`, modelSelection: { instanceId: 'swarmbox', model: 'a' }, titleRegeneration: n === 1 ? { requestId: 'r' } : null, settledOverride: n === 1 ? null : 'settled' };
     ws.on('message', (m) => {
       const { _tag: tag } = JSON.parse(m);
       if (tag === 'Ack') { acks.push(n); if (n === 1) socket.destroy(); return; }
@@ -210,7 +226,7 @@ test('the threads T3 tells of are followed, over a connection that is lost', asy
   await until(() => acks.length === 2);
   s.close();
   await over;
-  assert.deepEqual(told, [{ id: 'th', title: 'name 1', naming: true, model: { instanceId: 'swarmbox', model: 'a' }, sequence: 5 }, { id: 'th', title: 'name 2', naming: false, model: { instanceId: 'swarmbox', model: 'a' }, sequence: 9 }]);
+  assert.deepEqual(told, [{ id: 'th', title: 'name 1', naming: true, model: { instanceId: 'swarmbox', model: 'a' }, settled: false, sequence: 5 }, { id: 'th', title: 'name 2', naming: false, model: { instanceId: 'swarmbox', model: 'a' }, settled: true, sequence: 9 }]);
 });
 
 test('a plan keeps how far each step is, and what a bot did is a line with what it was about', () => {

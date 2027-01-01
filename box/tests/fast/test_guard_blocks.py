@@ -53,6 +53,10 @@ KEPT_NEAR = re.compile(r"""(?i)/(?:sysop|bots|chat|core)['"/]|['"`](?:sysop|bots
 # the bytes of the terminals, which the core gives to its clients: the only part of another block that speaks to the multiplexer
 STREAMS = "container/core/terminals/"
 
+# T3 Code is one client of the box. What is true of it alone is in its adapter: these would be the same without it.
+CLIENTS_NAMED = re.compile(r"(?i)(?<![a-z0-9])t3(?:code)?(?![a-z0-9])")
+NAME_NO_CLIENT = ("core", "chat", "worktrees")
+
 KNOWN = set()
 
 
@@ -94,6 +98,8 @@ def crossings(files):
                     found.add((rel, "imports " + other))
         if mine != "terminals" and not rel.startswith(STREAMS) and HC_NEAR.search(body) and HC.search(body):
             found.add((rel, "speaks to the multiplexer"))
+        if mine in NAME_NO_CLIENT and CLIENTS_NAMED.search(body):
+            found.add((rel, "names T3 Code"))
         for other, rx in KEPT.items():
             if other != mine and mine != "studio" and KEPT_NEAR.search(body) and rx.search(body):
                 found.add((rel, "opens the files of " + other))
@@ -124,6 +130,10 @@ class Blocks(unittest.TestCase):
             ("container/gateway/a.mjs", "path.join(stateDir, 'sysop', 'goals.json')", ["opens the files of bots"]),
             ("container/core/a.mjs", "path.join(runDir, 'chat', 'engine.sock')", []),
             ("container/scripts/other.py", "import swarmbox_sysop", []),
+            ("container/core/a.mjs", "if (client === 't3') settle();", ["names T3 Code"]),
+            ("container/scripts/swarmbox-worktree.py", 'git("config", "branch.x.t3-merge-base")', ["names T3 Code"]),
+            ("container/core/a.mjs", "const t30 = 1;\n// as T3 Code does", []),
+            ("container/t3/a.mjs", "const name = 't3';", []),
         ):
             self.assertEqual(sorted(w for _, w in crossings(dict(there, **{rel: text}))), want, text)
 

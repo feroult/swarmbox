@@ -18,14 +18,19 @@ export const PROVIDER = 'swarmbox';
 // T3's own ways to run agents. Off in a new T3: an agent T3 runs by itself is in no list of the box
 const OTHERS = ['codex', 'claudeAgent', 'cursor', 'grok', 'opencode', 'antigravity', 'githubCopilot', 'kiro', 'muse', 'pi', 'fx'];
 
-/** Settings of T3 with the box as an agent of it. What the person chose stays. */
-export function settingsWith(had, { socketPath, stdio, agents = '', worktrees = null }) {
+// How T3 does as the box does: nothing is settled by a clock, and a worktree begins where the repository is, with a branch named as those of the box
+export const WAYS = { sidebarAutoSettleAfterDays: null, sidebarAutoSettleOnMerge: false, newWorktreesStartFromOrigin: false, branchNamePrefix: 'sb' };
+
+/** Settings of T3 with the box as an agent of it. What the person chose stays. `given`: the WAYS T3 had already: it does not write down a choice that is
+ * its own default, so one that is missing may be one. */
+export function settingsWith(had, { socketPath, stdio, agents = '', worktrees = null, given = [] }) {
   const instances = { ...((had || {}).providerInstances || {}) };
   if (!had) for (const id of OTHERS) instances[id] = { driver: id, enabled: false };
   instances[PROVIDER] = { displayName: 'SwarmBox', enabled: true, ...instances[PROVIDER], driver: 'acpRegistry', config: { source: 'local', commandPath: process.execPath, commandArgs: [stdio, socketPath, agents] } }; // another list of agents is another agent for T3, which then asks again
   // T3 makes its worktrees where the box has its own, which takes them as its own
   const place = worktrees && !(had || {}).worktreesDirectory ? { worktreesDirectory: worktrees } : {};
-  return { ...(had || { enableProviderUpdateChecks: false, continueThreadsAfterServerUpdate: true }), ...place, providerInstances: instances };
+  const ways = Object.fromEntries(Object.entries(WAYS).filter(([k]) => !given.includes(k)));
+  return { ...ways, ...(had || { enableProviderUpdateChecks: false, continueThreadsAfterServerUpdate: true }), ...place, providerInstances: instances };
 }
 
 export class T3 {
@@ -62,7 +67,9 @@ export class T3 {
     }
   }
 
-  async settle(thread) { await this.run(['thread', 'settle', thread]); }
+  /** Done for now, or not any more. T3 refuses the first during a turn. Gives the number of the change, as `rename`. */
+  async settle(thread) { return (await this.server.dispatch('thread.settle', { threadId: thread })).sequence; }
+  async unsettle(thread) { return (await this.server.dispatch('thread.unsettle', { threadId: thread, reason: 'user' })).sequence; }
 
   /** Out of the list of T3, or back in it. Gives the number of the change, as `rename`. */
   async archive(thread) { return (await this.server.dispatch('thread.archive', { threadId: thread })).sequence; }
@@ -148,7 +155,9 @@ export class T3 {
   configure(agents, worktrees = null) {
     const file = path.join(this.home, 'userdata', 'settings.json');
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    writeJson(file, settingsWith(fs.existsSync(file) ? readJson(file) || {} : null, { agents, worktrees, socketPath: this.socketPath, stdio: path.join(path.dirname(fileURLToPath(import.meta.url)), 'stdio.mjs') }));
+    const told = path.join(this.dir, 'given.json');
+    writeJson(file, settingsWith(fs.existsSync(file) ? readJson(file) || {} : null, { given: readJson(told) || [], agents, worktrees, socketPath: this.socketPath, stdio: path.join(path.dirname(fileURLToPath(import.meta.url)), 'stdio.mjs') }));
+    writeJson(told, Object.keys(WAYS));
   }
 
   /** One that a bridge that was killed left behind. */

@@ -40,6 +40,7 @@ browsers and applies its own checks.
 - `<state>/chat/cN/meta.json`: agent, folder, mode, model, labels. `start.json`: what the holder starts.
 - `<state>/chat/closed/cN/`: a closed chat, for `chat.keep_days` days (30). With 0 it is deleted when it is closed, unless the agent's own history of
   it is gone: the last copy of a conversation is never deleted at once. The agent's own history is never touched.
+  `reopen` (by a label) puts it back as it was, under its old address; nothing of it runs until somebody writes.
 - An address (`c1`, `c2`...) is never used twice.
 
 ## The rules that keep it correct

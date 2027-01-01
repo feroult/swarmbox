@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { LEAVES_MS } from '../../container/t3/acp.mjs';
 import { effortOption } from '../../container/t3/shape.mjs';
-import { T3 } from '../../container/t3/t3.mjs';
+import { T3, WAYS } from '../../container/t3/t3.mjs';
 import { assert, fs, path, sleep, until } from '../support/api/kit.mjs';
 
 const ME = fileURLToPath(import.meta.url);
@@ -127,6 +127,42 @@ async function main(bin) {
       assert.ok((await until(() => !threads.get(id).left && threads.get(id), 'the thread back')).sequence >= back);
       await t3.send(id, 'once more');
       await said(id, /I work in /);
+    });
+    await step('settled is told with numbers that grow, refused during a turn, and a message takes it back', async () => {
+      const is = (v) => until(() => threads.get(id)?.settled === v && threads.get(id), `settled ${v}`);
+      const n = await t3.settle(id);
+      assert.ok((await is(true)).sequence >= n);
+      await t3.unsettle(id);
+      await is(false);
+      await t3.unsettle(id); // it was back already
+      for (const person of [false, true]) {
+        await t3.settle(id);
+        await is(true);
+        await t3.send(id, person ? 'quick' : 'slowly', { person });
+        await is(false);
+        if (!person) await until(() => t3.settle(id).then(() => false, (err) => /still running/.test(err.message)), 'the refusal');
+        await said(id, /I work in /);
+      }
+    });
+    await step('an archived thread leaves its worktree, and is back in its project', async () => {
+      await placed(id, { folder: wt, branch: 'sb/wt-1', base: 'develop' });
+      await t3.archive(id);
+      await t3.place(id, null);
+      await t3.unarchive(id);
+      await t3.send(id, 'where');
+      await said(id, new RegExp(`I work in ${repo}$`));
+    });
+    await step('T3 begins with the ways of the box, and a choice of the person that T3 does not write down stays', async () => {
+      const now = async () => { const o = await t3.server.ask('server.getSettings', 'its settings', {}); return Object.fromEntries(Object.keys(WAYS).map((k) => [k, o[k]])); };
+      assert.deepEqual(await now(), WAYS);
+      await t3.server.ask('server.updateSettings', 'a setting', { patch: { sidebarAutoSettleAfterDays: 7 } });
+      const command = JSON.parse(fs.readFileSync(file, 'utf8')).providerInstances.swarmbox.config.commandArgs;
+      t3.configure('y', worktrees);
+      const o = JSON.parse(fs.readFileSync(file, 'utf8'));
+      o.providerInstances.swarmbox.config.commandArgs = command;
+      fs.writeFileSync(file, JSON.stringify(o));
+      await sleep(500);
+      assert.deepEqual(await now(), { ...WAYS, sidebarAutoSettleAfterDays: 7 });
     });
     await step('archived or deleted during a turn, its agent hears a stop, and the reason comes within the time the bridge waits for it', async () => {
       const heard = (x) => fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter(([thread]) => thread === x);
