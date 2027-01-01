@@ -76,7 +76,7 @@ import {
   projectLetters,
   PROJECT_ICON_NAMES,
 } from './sidebar-order.js';
-import { GIT_SVG, PULSE_MS, gitFootEl, gitMenuItems, headGitOf, gitPanelOpen, initGitPanel, placesOf, pushesSent, setGitPanel } from './git-panel.js';
+import { GIT_SVG, PULSE_MS, gitFootEl, headGitOf, gitPanelOpen, initGitPanel, placesOf, setGitPanel } from './git-panel.js';
 import {
   initSidebarLayout,
   isCollapsed,
@@ -641,18 +641,15 @@ function gitPlaces(groups, parked) {
     if (mine.has(w)) continue;
     const key = `repo:${w.repo_root || w.repo_name}`;
     if (!others.has(key)) {
-      others.set(key, { key, name: w.repo_name || shortDisplayPath(w.repo_root || w.path), isGit: true, root: '', parkedOnly: true, accent: accentOf(key, REPO_GROUP_ACCENTS, state.layout),
-        letters: projectLetters(w.repo_name || ''), activeWorktrees: [], pendingWorktrees: [] });
+      others.set(key, { key, name: w.repo_name || shortDisplayPath(w.repo_root || w.path), isGit: true, root: w.repo_root || '', cwd: w.repo_root || '', accent: accentOf(key, REPO_GROUP_ACCENTS, state.layout),
+        letters: projectLetters(w.repo_name || ''), terms: [], activeWorktrees: [], pendingWorktrees: [] });
     }
     others.get(key).pendingWorktrees.push(w);
   }
-  const rs = (g) => (g.root && state.repoStatuses[g.root]) || {};
-  return placesOf([...groups.map((g) => ({ ...g, branch: rs(g).branch })), ...others.values()], {
+  return placesOf([...groups, ...others.values()], {
     news: projectNews,
     work: (t) => { const cs = cardStatus(t); return cs.work && { key: cs.work.key, n: cs.work.n, title: cs.workTitle, waits: waitingWork(cs) }; },
     busy: (g) => g.terms.some((t) => !g.activeWorktrees.includes(t) && ['working', 'starting'].includes(axisOf(t))),
-    who: (t) => ({ name: tabTitleParts(t).title, kind: tabAgentKind(t) }),
-    sent: pushesSent(state.repoStatuses),
   });
 }
 
@@ -667,17 +664,15 @@ function fillTile(el, grp) {
   el.appendChild(mark);
 }
 
-initGitPanel({
-  tile: (grp) => {
-    const tile = document.createElement('span');
-    tile.className = 'proj-tile';
-    fillTile(tile, grp);
-    return tile;
-  },
-  phase,
-  render: () => renderTabs(true),
-  opening: () => setAttnOpen(false),
-});
+// The tile of a project as a drawing, for the panel of git and the window of the project (which a tab may open, with no project drawn)
+function tileFace(grp) {
+  const tile = document.createElement('span');
+  tile.className = 'proj-tile';
+  fillTile(tile, { ...grp, accent: grp.accent || accentOf(grp.key, REPO_GROUP_ACCENTS, state.layout), letters: grp.letters || projectLetters(grp.name) });
+  return tile;
+}
+actions.projectTile = tileFace;
+initGitPanel({ tile: tileFace, phase, opening: () => setAttnOpen(false) });
 
 // What a tile shows in place of its letters under the pointer: it opens a menu
 const MENU_SIGN = '<svg viewBox="0 0 14 14" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="2.8" cy="7" r="1.35"/><circle cx="7" cy="7" r="1.35"/><circle cx="11.2" cy="7" r="1.35"/></svg>';
@@ -1264,7 +1259,7 @@ function zzzEl() {
   return el;
 }
 
-// What the git of a project waits for, on its line: a press opens what to do about it
+// What the git of a project waits for, on its line: a press opens the window of the project
 function headGitEl(grp, collapsed, sheet) {
   const places = (grp.git && grp.git.places) || [];
   const g = headGitOf(places, collapsed);
@@ -1275,7 +1270,6 @@ function headGitEl(grp, collapsed, sheet) {
   b.dataset.kind = g.kind;
   b.dataset.tileFor = `${sheet ? 'sheet:' : ''}git:${grp.key}`;
   b.dataset.place = sheet ? 'sheet' : 'card';
-  b.dataset.menuAnchor = '1';
   b.innerHTML = GIT_SVG;
   if (g.kind === 'running') phase(b.firstElementChild, PULSE_MS); // the drawing itself says it, with no badge
   else {
@@ -1287,11 +1281,11 @@ function headGitEl(grp, collapsed, sheet) {
   }
   b.title = g.words;
   b.setAttribute('aria-label', tr('tabs.group_git', { repo: grp.name, words: g.words }));
-  b.setAttribute('aria-haspopup', 'menu');
+  b.setAttribute('aria-haspopup', 'dialog');
   b.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (b.dataset.menuOpen === '1') closeCardMenu();
-    else openItemsMenu(gitMenuItems(grp, places), b, b, { label: tr('tabs.git_in', { repo: grp.name }), under: true });
+    closeCardMenu();
+    openRepoWorktreesPopover(grp);
   });
   return b;
 }

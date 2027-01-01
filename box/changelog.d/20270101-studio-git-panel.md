@@ -1,2 +1,3 @@
-- Changed: the panel of git names the agent of each worktree, with its avatar, before the branch, and the agents that are in the main folder. A place that is up to date says nothing, instead of *up to date* on every line.
+- Changed: the panel of git in the foot of the sidebar is a summary, a line for each project with what waits there, and its count is of projects. A press on one opens the window of the project, the same one the git sign beside its name opens; *Push* and the other actions are there, and no longer in the panel or in a menu.
+- Changed: the window of a project shows its tile and its name, and each worktree by the avatar and the name of its agent. A press on a worktree opens its details, with an arrow back to the project.
 - Changed: while a push or a check runs, the drawing of git grows and shrinks, on its buttons and in the panel, in gray, in place of a blue pill with three dots. The title of the panel says what runs instead of *up to date*.

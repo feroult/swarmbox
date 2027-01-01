@@ -87,16 +87,18 @@ and a drag of it moves the project. The menu:
 
 ## The git of every project
 
-A button in the foot, beside the Inbox, says how many places wait for the user: a main folder with commits to push or files to commit, a worktree with commits to
+A button in the foot, beside the Inbox, says how many projects wait for the user: a main folder with commits to push or files to commit, a worktree with commits to
 merge or files to commit, a conflict, a push or a check that failed. Its count is green, red when something failed. What an agent
-changes as it works is shown and not counted. No agent has a sign of the git of its project: it belongs to the repository.
+changes as it works is not counted. No agent has a sign of the git of its project: it belongs to the repository.
+
+A press on it opens the panel over the list: a line for each project with what waits there (*3 to push · 2 worktrees to finish*), in red after a failure or a conflict; one that is up to
+date is a dim line. While a push or a check runs, the drawing of git grows and shrinks, in no color of its own, in the panel and on the buttons. The panel only tells: Esc or a press outside closes it.
 
 The line of a project has the same sign for its main folder alone, with how many commits or files wait (collapsed, for its worktrees too, as their lines are
-hidden, and a conflict or a failure goes first). A press opens a menu with each place that waits and what to do there, then *Git and worktrees*.
+hidden, and a conflict or a failure goes first).
 
-A press on the one in the foot opens the panel over the list: each repository with its main folder and its worktrees, the ones up to date too, which say nothing. A worktree goes by
-the avatar and the name of its agent, as in the list, with its branch in small after it (by its branch alone when no agent is open in it); the main folder by its branch, with the agents in it. While a push or a check runs, the drawing of git grows and shrinks, in no color of its own, in the panel and on the buttons. *Push* pushes at once, as in the window
-of the repository, and with two or more ready one button pushes them all; *Merge…*, *Commit…*, *Resolve…* and *See…* open the window of the worktree or of the repository, where the choices are. Esc or a press outside closes it.
+A press on a line of the panel, or on that sign, opens the same window, the one place where git is acted on. It has the tile and the name of the project, its main folder with *Push* and *Test and push*, and its
+worktrees, each by the avatar and the name of its agent (by its branch when no agent is open in it) with its branch, what waits and the next step. A press on a worktree opens its own window, with the changes and the choices of the merge, and an arrow back to the project.
 
 ## By state
 

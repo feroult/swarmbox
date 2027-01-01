@@ -673,11 +673,13 @@ class TheAgentList(AgentListCase):
         page = self.open()
         foot = "document.getElementById('sidebar-inbox')"
         with self.step(page, "git-in-the-foot"):
-            place = "[...%s.querySelectorAll('.git-place')].find((p) => p.querySelector('[data-git-for=%s]'))" % (foot, js("main:" + repo))
-            page.wait_for("%s.querySelector('.git-badge')?.textContent === '1'" % foot, 30, "one place waits")
+            row = "%s.querySelector('[data-git-for=%s]')" % (foot, js("repo:" + repo))
+            window = "document.querySelector('.wt-win')"
+            push = "[...document.querySelectorAll('.wt-win .wt-acts button')].find((b) => b.textContent === 'Push')"
+            page.wait_for("%s.querySelector('.git-badge')?.textContent === '1'" % foot, 30, "one project waits")
             self.assertTrue(page.eval("!document.querySelector('.proj-git')"), "no line has the sign of its project")
             self.click(page, "%s.querySelector('[data-git-toggle]')" % foot)
-            page.wait_for("%s?.dataset.kind === 'push'" % place, 5, "the commit to push")
+            page.wait_for("%s?.querySelector('.git-says').textContent === '1 to push'" % row, 5, "what waits in it")
             box = page.eval("((r, s) => [r.left, r.right, r.top, s.right])(%s.querySelector('.git-pop').getBoundingClientRect(), document.querySelector('.sidebar').getBoundingClientRect())" % foot)
             self.assertTrue(box[0] >= 0 and box[1] <= box[3] and box[2] >= 0, "the panel is over the list: %s" % box)
         with self.step(page, "git-esc-and-the-inbox"):
@@ -695,13 +697,18 @@ class TheAgentList(AgentListCase):
             gap = page.eval("%s.querySelector('.dock-badge').getBoundingClientRect().left - %s.querySelector('.repo-group-title').getBoundingClientRect().right" % (sign, self.group("alpha")))
             self.assertTrue(0 < gap < 30, "beside the name of the project: %s" % gap)
             self.click(page, sign)
-            page.wait_for("[...document.querySelectorAll('.card-ctx-item')].some((b) => b.textContent.includes('Push'))", 5, "its menu pushes it")
+            page.wait_for("!!%s" % push, 10, "the window of the project, which pushes it")
+            title = page.eval("%s.querySelector('.win-title').textContent" % window)
             self.press(page, "Escape")
+            page.wait_for("!%s" % window, 5, "Esc closes it")
             self.click(page, "%s.querySelector('[data-git-toggle]')" % foot)
             page.wait_for("!!%s.querySelector('.git-pop')" % foot, 5, "the panel again")
         with self.step(page, "git-push"):
-            self.click(page, "%s.querySelector('.git-act')" % place)
-            page.wait_for("%s?.dataset.kind === '' && !%s.querySelector('.git-badge')" % (place, foot), 30, "pushed: nothing waits")
+            self.click(page, row)
+            page.wait_for("!!%s && !%s.querySelector('.git-pop')" % (push, foot), 10, "its row opens the same window, in place of the panel")
+            self.assertEqual(page.eval("%s.querySelector('.win-title').textContent" % window), title)
+            self.click(page, push)
+            page.wait_for("!%s.querySelector('.git-badge')" % foot, 30, "pushed: nothing waits")
             self.assertEqual(subprocess.check_output(["git", "-C", up, "log", "-1", "--format=%s", "main"], env=env, text=True).strip(), "two", "the commit is in the upstream")
 
     def test_5_a_name_being_written_stays_while_another_agent_changes(self):

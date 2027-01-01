@@ -1583,17 +1583,22 @@ noteWtStatus('t5', { base: 'main', ahead: 2, can_merge: true });
 const foot = dom.sidebarInboxEl = root.appendChild(new El('div'));
 const git = (rs) => { state.repoStatuses = { '/w/shop': { branch: 'main', ...rs } }; tabs.renderTabs(true);
   const badge = foot.querySelector('.git-badge');
-  return [badge && badge.textContent, badge && badge.dataset.kind, foot.querySelectorAll('.git-place').map((p) => [p.dataset.kind, p.querySelector('.git-name').textContent, p.querySelector('.git-says').textContent, p.querySelector('.git-act')?.textContent || ''])]; };
+  return [badge && badge.textContent, badge && badge.dataset.kind, foot.querySelectorAll('.git-repo').map((p) => [p.querySelector('.git-name').textContent, p.querySelector('.git-says').textContent, p.classList.contains('is-calm'), p.classList.contains('is-bad')])]; };
 git({});
 foot.querySelector('[data-git-toggle]').click();
-const main = () => foot.querySelectorAll('.git-place')[0], signs = () => [Boolean(main().querySelector('.git-runs')), foot.querySelector('[data-git-toggle]').dataset.running || '', Boolean(foot.querySelector('.git-badge'))];
-out.names = foot.querySelectorAll('.git-place').map((p) => [p.querySelector('.git-name').textContent, p.querySelector('.git-sub').textContent]);
+const signs = () => [Boolean(foot.querySelector('.git-repo').querySelector('.git-runs')), foot.querySelector('[data-git-toggle]').dataset.running || '', Boolean(foot.querySelector('.git-badge'))];
 const job = (state) => ({ job: { id: 'j1', kind: 'repositories.push', state, ran_ms: 1 } });
 noteWtStatus('t5', { base: 'main' });
 git(job('running')); out.runs = signs();
-git({}); out.ended = signs();
+out.calm = git({}); out.ended = signs();
 noteWtStatus('t5', { base: 'main', ahead: 2, can_merge: true });
+const dirtyMain = { ahead_origin: 2, dirty: true, uncommitted_count: 1 };
+out.busy = git(dirtyMain)[2];
+state.terminals[0].status = { app: 'claude-code', state: 'idle' };
 out.git = [git({ ahead_origin: 2 }), git({ ahead_origin: 2, dirty: true, uncommitted_count: 1 }), git({})];
+noteWtStatus('t5', { base: 'main', ahead: 1, can_merge: false });
+out.git.push(git({}));
+noteWtStatus('t5', { base: 'main', ahead: 2, can_merge: true });
 const head = (rs, folded = false) => { state.layout = { groups: [], cards: {}, collapsed: folded ? ['repo:/w/shop'] : [], folded: {}, accents: {}, icons: {}, prefs: {}, seen: {}, woke: {} }; git(rs); const b = dom.sidebarAgentsEl.querySelector('.repo-group-git'); return b && [b.dataset.kind, b.querySelector('.dock-badge').textContent]; };
 out.head = [head({ ahead_origin: 2, dirty: true, uncommitted_count: 1 }), head({}), head({}, true)];
 noteWtStatus('t5', { base: 'main', ahead: 1, can_merge: false });
@@ -1601,10 +1606,12 @@ out.head.push(head({ ahead_origin: 2 }, true));
 console.log(JSON.stringify(out));
 """)
         self.assertEqual(got, {"idle": ["●3"] * 2, "works": ["●3"] * 2, "conflict": ["⚠1"] * 2, "merged": [""] * 2, "git": [
-            ["2", "ready", [["push", "main", "↑2", "Push"], ["merge", "claude", "↑2", "Merge…"]]],
-            ["2", "ready", [["push", "main", "↑2", "Open…"], ["merge", "claude", "↑2", "Merge…"]]],
-            ["1", "ready", [["", "main", "", ""], ["merge", "claude", "↑2", "Merge…"]]]],
-            "names": [["main", "web"], ["claude", "fix"]], "runs": [True, "1", False], "ended": [False, "", False],
+            ["1", "ready", [["shop", "2 to push · 1 worktree to finish", False, False]]],
+            ["1", "ready", [["shop", "2 to push · 1 to commit · 1 worktree to finish", False, False]]],
+            ["1", "ready", [["shop", "1 worktree to finish", False, False]]],
+            ["1", "failed", [["shop", "1 worktree to finish", False, True]]]],
+            "busy": [["shop", "2 to push · 1 worktree to finish", False, False]],
+            "calm": [None, None, [["shop", "up to date", True, False]]], "runs": [True, "1", False], "ended": [False, "", False],
             "head": [["push", "2"], None, ["merge", "2"], ["conflict", "1"]]})
 
     def test_by_state_the_agents_go_in_three_sections_and_the_keys_follow_them(self):

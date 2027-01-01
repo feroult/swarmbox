@@ -3354,8 +3354,9 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .sessions-drawer-foot .dock-btn svg { width: 19px; height: 19px; }
   .sessions-drawer-foot .dock-badge { top: 3px; }
   .sessions-drawer-foot .attn-row { min-height: 52px; }
-  .sessions-drawer-foot :is(.git-repo, .git-open) { height: 44px; font-size: calc(15px * var(--ui, 1)); }
-  .sessions-drawer-foot .git-act { height: 36px; padding: 0 12px; font-size: calc(13px * var(--ui, 1)); }
+  .sessions-drawer-foot .git-repo { min-height: 54px; font-size: calc(15px * var(--ui, 1)); }
+  .sessions-drawer-foot .git-repo.is-calm { min-height: 44px; }
+  .sessions-drawer-foot .git-says { font-size: calc(13px * var(--ui, 1)); }
   .sessions-drawer-foot .attn-read-all { width: 40px; height: 36px; }
   /* The actions of the session on screen (a press on its name in the bar) */
   .ms-actions .win-ico svg { width: 60%; height: 60%; image-rendering: pixelated; }
@@ -5226,11 +5227,21 @@ ol.win-card { margin: 0; padding: 0; list-style: none; }
 .wt-name { appearance: none; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font-family: var(--sans); text-align: left; }
 button.wt-name { align-self: flex-start; border-radius: 5px; cursor: pointer; }
 button.wt-name:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
-@media (hover: hover) { button.wt-name:hover { text-decoration: underline; text-underline-offset: 3px; } }
-.win-row-desc.is-warn { color: var(--warn); }
-.win-row-desc.is-ok { color: var(--ok); }
+.win-row-desc > .is-warn { color: var(--warn); }
+.win-row-desc > .is-ok { color: var(--ok); }
+.win-row-desc > .is-bad { color: var(--error); }
+/* a project and an agent by their own drawing */
+.wt-win .win-ico:has(> .proj-tile) { border: 0; background: none; }
+.wt-win .win-ico > .proj-tile { width: 100%; height: 100%; border-radius: inherit; font-size: calc(13px * var(--ui, 1)); }
+.wt-face { display: grid; }
+.wt-face svg { width: 22px; height: 22px; image-rendering: pixelated; }
+.wt-back { appearance: none; flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-left: -6px; border: 0; border-radius: 8px; background: none; color: var(--text-muted); cursor: pointer; }
+.wt-back:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--ring); }
+.wt-opens { cursor: pointer; }
+.wt-go { flex: none; display: grid; margin-left: -4px; color: var(--text-dim); }
+@media (hover: hover) { .wt-opens:hover, .wt-back:hover { background: var(--surface-hover); } .wt-opens:hover .wt-go, .wt-back:hover { color: var(--text); } }
+@media (max-width: 860px) { .wt-opens { position: relative; } .wt-opens > .wt-go { position: absolute; top: 24px; right: 14px; } .wt-opens > .win-row-words { padding-right: 20px; } }
 .wt-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
-.wt-bar { padding: 12px 14px; }
 .wt-push-more > .wt-acts { width: 100%; }
 .wt-line { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: calc(38px * var(--ui, 1)); padding: 6px 14px; font-size: calc(13px * var(--ui, 1)); font-variant-numeric: tabular-nums; }
 .wt-line-main { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -7755,25 +7766,26 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .attn-row:hover .attn-go, .attn-row:focus-visible .attn-go { opacity: 1; transform: none; }
 .attn-l2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--sans); font-size: var(--fs-sm); color: var(--text-dim); }
 
-/* The git of every project (git-panel.js): each repository, its main folder and its worktrees, with what waits and the button for it */
+/* The git of every project (git-panel.js): a line for each, with what waits there; a press opens its window */
 .git-badge[data-kind="failed"] { background: var(--error); }
-/* a push or a check runs: the drawing of git grows and shrinks, on the button of the foot, the line of its project and its place in the panel */
+/* a push or a check runs: the drawing of git grows and shrinks, on the button of the foot, the line of its project and its line in the panel */
 .git-runs { display: grid; }
 .git-runs svg { width: 13px; height: 13px; zoom: 1; }
 :is(.git-runs, .git-strip .dock-btn[data-running] > svg, .repo-group-git[data-kind="running"] > svg) { animation: sb-pulse var(--dur-pulse) ease-in-out infinite; }
 .git-strip .git-pop { max-height: min(70vh, 560px); overflow: hidden; }
 .git-head { flex: none; min-height: 32px; }
 .git-list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.git-repo, .git-open {
+.git-repo {
   appearance: none;
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  height: calc(32px * var(--ui, 1));
-  padding: 0 6px 0 8px;
+  min-height: calc(46px * var(--ui, 1));
+  padding: 6px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text);
   font-family: var(--sans);
@@ -7781,44 +7793,20 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   text-align: left;
   cursor: pointer;
 }
-.git-repo { flex: none; font-weight: 600; }
-.git-repo:not(:first-child) { margin-top: 4px; }
-.git-place { display: flex; flex: none; align-items: center; gap: 6px; padding-right: 4px; border-radius: 7px; }
-.git-open { flex: 1; padding-left: 20px; }
-.git-ico { flex: none; display: grid; place-items: center; width: 16px; color: var(--text-muted); }
-.git-ico svg { width: 13px; height: 13px; zoom: 1; }
-.git-ico.is-face svg { width: 16px; height: 16px; image-rendering: pixelated; }
-.git-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* the small print: the branch of a worktree, whole or not at all (it wraps out of sight); the agents in the main folder, cut when they are many */
-.git-who { display: flex; flex: 1; flex-wrap: wrap; align-items: center; column-gap: 8px; min-width: 0; height: 1.5em; line-height: 1.5em; overflow: hidden; }
-.git-who .git-name { max-width: 100%; }
-.git-sub { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(11.5px * var(--ui, 1)); font-weight: 400; color: var(--text-dim); }
-.git-place[data-main] .git-sub { flex: 1 1 56px; min-width: 0; }
-.git-sub:empty { display: none; }
-.git-says { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; font-size: calc(12px * var(--ui, 1)); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted); }
-.git-place.is-calm .git-open { color: var(--text-muted); }
-.git-place[data-kind="push"] .git-says { color: var(--ok); }
-.git-place[data-kind="merge"] .git-says { color: var(--accent); }
-.git-place[data-kind="running"] .git-says { font-weight: 500; }
-.git-place:is([data-kind="failed"], [data-kind="conflict"]) :is(.git-says, .git-act) { color: var(--error); }
-.git-act {
-  appearance: none;
-  flex: none;
-  height: calc(24px * var(--ui, 1));
-  padding: 0 9px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  font-family: var(--sans);
-  font-size: calc(12px * var(--ui, 1));
-  font-weight: 600;
-  cursor: pointer;
-}
-:is(.git-repo, .git-open, .git-act):focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--ring); }
+.git-words { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.git-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.git-says { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; font-size: calc(12px * var(--ui, 1)); font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.git-repo.is-bad .git-says { color: var(--error); }
+.git-go { flex: none; display: grid; color: var(--text-dim); }
+.git-go svg { width: 14px; height: 14px; }
+.git-repo.is-calm { min-height: calc(34px * var(--ui, 1)); color: var(--text-muted); }
+.git-repo.is-calm .git-words { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+.git-repo.is-calm .git-name { font-weight: 500; }
+.git-repo.is-calm .git-says { flex: none; color: var(--text-dim); }
+.git-repo:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--ring); }
 @media (hover: hover) {
-  :is(.git-repo, .git-place):hover { background: var(--surface-hover); }
-  .git-act:hover { background: var(--surface-active, var(--surface-hover)); }
+  .git-repo:hover { background: var(--surface-hover); }
+  .git-repo:hover .git-go { color: var(--text); }
 }
 
 @media (prefers-reduced-motion: reduce) {
