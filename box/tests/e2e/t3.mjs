@@ -34,7 +34,7 @@ const thread = (dir, title, ms = 30000) => until(async () => (await listOf(dir))
 const rest = (id, what, ms = LONG) => until(async () => { const s = await show(id); return s.thread.activeRunId === null && what.test(s.messages.at(-1)?.text || '') && s; }, `${what} in T3`, ms);
 const saidIn = (s, role) => s.messages.filter((m) => m.role === role).map((m) => m.text);
 
-const lab = (name) => { const d = path.join(HOME, 'lab', name); if (!fs.existsSync(path.join(d, '.git'))) { fs.mkdirSync(d, { recursive: true }); for (const a of [['init', '-q'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'first']]) sh('git', '-C', d, ...a); } return d; };
+const lab = (name) => { const d = path.join(HOME, 'lab', name); if (!fs.existsSync(path.join(d, '.git'))) { fs.mkdirSync(d, { recursive: true }); for (const a of [['init', '-q'], ['config', 'user.name', 'Test'], ['config', 'user.email', 'test@example.com'], ['commit', '-q', '--allow-empty', '-m', 'first']]) sh('git', '-C', d, ...a); } return d; };
 const place = (name) => ({ root: 'home', path: `lab/${name}` });
 const open = async (agent, text, more = {}) => (await api.post('/v1/sessions', opening({ agent, folder: place(agent), message: { text, images: [] }, ...more }))).session;
 const talk = (id) => api.get(`/v1/sessions/${id}/conversation`);
@@ -43,7 +43,8 @@ const texts = async (id, type) => (await talk(id)).items.filter((i) => i.type ==
 const pids = (what) => { try { return sh('pgrep', '-f', what).trim().split('\n').map(Number); } catch (_) { return []; } };
 
 const { agents } = await api.get('/v1');
-const chats = agents.filter((a) => a.installed && a.views.includes('chat'));
+const chosen = (process.argv[3] || '').split('|').filter(Boolean);
+const chats = agents.filter((a) => a.installed && a.views.includes('chat') && (!chosen.length || chosen.includes(a.id)));
 
 if (!fs.existsSync(T3)) {
   await step('T3 is not there, then it is installed and works with nothing else to do', async () => {
@@ -64,7 +65,8 @@ server.follow((x) => threads.set(x.id, { ...x, picks: Object.fromEntries(((x.mod
 const does = (type, threadId, more = {}) => until(() => server.dispatch(type, { threadId, ...more }).then(() => true, (err) => { if (/still running/.test(err.message)) return false; throw err; }), type, 20000);
 const writes = (threadId, text) => does('message.dispatch', threadId, { messageId: `m-${Date.now()}-${Math.random()}`, text, attachments: [], dispatchMode: { type: 'queue_after_active' }, createdBy: 'user', creationSource: 'web' });
 /** The thread of a session: its title is the agent's to change, and others may have had the same words. */
-const threadOf = (id) => until(() => (JSON.parse(fs.readFileSync(`${HOME}/.local/state/swarmbox/t3/bridge.json`, 'utf8')).rooms[`session:${id}`] || {}).thread, 'its thread', LONG);
+const ROOMS = `${HOME}/.local/state/swarmbox/t3/bridge.json`; // the bridge writes it with its first thread
+const threadOf = (id) => until(() => fs.existsSync(ROOMS) && (JSON.parse(fs.readFileSync(ROOMS, 'utf8')).rooms[`session:${id}`] || {}).thread, 'its thread', LONG);
 const usageOf = (id) => { const db = new DatabaseSync(`${HOME}/.local/state/swarmbox/t3/home/userdata/statev2.sqlite`, { readOnly: true }); try { return db.prepare('SELECT payload_json AS p FROM orchestration_v2_projection_provider_threads WHERE thread_id = ?').all(id).map((r) => JSON.parse(r.p).contextUsage).find(Boolean) || null; } finally { db.close(); } };
 
 const link = () => sh('sh', '-c', 'swarmbox t3 pair 2>/dev/null').trim();
@@ -217,6 +219,21 @@ await Promise.all(chats.map(async ({ id: agent, modes }) => {
     await idle(x.id);
     await api.act(x.id, 'actions', doing('close'));
   });
+  await step(`${agent}: the commands of the box: /status, and /merge of what is not committed, which the agent commits`, async () => {
+    const { session: x } = await api.post('/v1/sessions', opening({ agent, folder: place(agent), worktree: { base: null }, mode: (modes.find((m) => m.role === 'bypass') || {}).id || null, message: { text: `Write the word kiwi in a new file named merged-${agent}.txt, here. Do not commit.`, images: [] } }));
+    const id = await threadOf(x.id);
+    await until(async () => { const { folder } = await api.session(x.id); return fs.existsSync(path.join(HOME, folder.path, `merged-${agent}.txt`)); }, 'the file', LONG);
+    await idle(x.id);
+    await until(() => show(id).then((s) => s.thread.activeRunId === null), 'T3 at rest', LONG);
+    await writes(id, '/status');
+    await rest(id, /1 change not committed/);
+    await writes(id, '/merge');
+    const end = await rest(id, /is in \*\*|was not merged|merge waits|did not/);
+    assert.match(end.messages.at(-1).text, /\*\* is in \*\*/);
+    assert.match(sh('git', '-C', dir, 'show', `HEAD:merged-${agent}.txt`), /kiwi/);
+    assert.equal(saidIn(end, 'user').length, 3, JSON.stringify(saidIn(end, 'user')));
+    await api.act(x.id, 'actions', doing('close'));
+  });
 }));
 
 // ---- as a person, on the page
@@ -261,6 +278,20 @@ await step('on the page: the steps of an agent, the change of a file, and a ques
   assert.match(fs.readFileSync(path.join(HOME, 'lab', 'claude', 'fruit.py'), 'utf8'), /mango/);
   await sleep(1000);
   await page.shot(`${SHOTS}/steps.png`);
+});
+
+await step('on the page: the commands of the box are in the menu of /, and answer in the thread', async () => {
+  const s = await open('claude', 'MENU: what is the capital of Chile? One word.', { mode: null });
+  await go(await thread(path.join(HOME, 'lab', 'claude'), 'MENU:'));
+  await page.sees(/Santiago/, LONG);
+  await idle(s.id);
+  await page.write('/mer', { enter: false });
+  await page.sees(/\/merge/);
+  await page.shot(`${SHOTS}/menu.png`);
+  await page.write('ge '); // the space ends the menu, and what is written is sent
+  await page.sees(/there is nothing to merge/, LONG);
+  await page.shot(`${SHOTS}/command.png`);
+  assert.equal((await texts(s.id, 'user')).length, 1, 'the agent heard of the command');
 });
 
 // ---- the Sysop
@@ -345,6 +376,9 @@ await step('a page of T3 left open connects again by itself, and that is nobody 
   const asked = await page.eval(`performance.getEntriesByType('resource').slice(-6).map((e) => e.initiatorType + ' ' + new URL(e.name).pathname).join(', ')`);
   await sleep(12000);
   assert.equal(await visit(), back, `what it asked for: ${asked}`);
+  await page.eval("fetch('/api/observability/v1/traces', { method: 'POST', body: '{}' }).catch(() => null)"); // as it does by itself once a minute
+  await sleep(1500);
+  assert.equal(await visit(), back, 'what the page measures is nobody');
   return `${before === back ? 'no visit' : 'one visit'}; ${asked}`;
 });
 await step('the bridge is killed in the middle of a turn: the same', async () => {

@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { Client } from '../api/client.mjs';
 import { pathOf } from '../api/words.mjs';
+import { COMMANDS, outcome, runCommand } from './commands.mjs';
 import { picksOf, updatesOf } from './shape.mjs';
 
 const FOLLOWED = 80;       // conversations followed at once; the API gives 100 to one client
@@ -101,6 +102,20 @@ export class Session {
     return since && Date.now() - since < BEGINS_MS ? null : undefined;
   }
 
+  /** The message the box wrote to the agent because of `f`, by its name; null when none came. */
+  async askedBy(f) {
+    this.side.follow(this);
+    const names = () => (this.conv ? [...this.exchanges().filter((x) => x.mine).map((x) => x.id), ...this.conv.queue.map((q) => q.message_id)] : []);
+    const had = new Set(names());
+    await f();
+    for (const end = Date.now() + BEGINS_MS; Date.now() < end && !this.gone;) {
+      const name = names().find((n) => !had.has(n));
+      if (name) return name;
+      await new Promise((ok) => { setTimeout(ok, 50); });
+    }
+    return null;
+  }
+
   asks() { return this.conv && !this.away ? this.conv.asks : []; }
 
   async say(text, images) {
@@ -181,9 +196,9 @@ export class Session {
 
 /** Emits change(talk) for what is new in one, models() when what can be started changed, and commands() when what can be written after a / did. */
 export class BoxSide extends EventEmitter {
-  constructor({ socketPath, name, home, log = () => {}, retryMs }) {
+  constructor({ socketPath, name, home, studio = 'http://localhost:7681', log = () => {}, retryMs }) {
     super();
-    Object.assign(this, { name, home, log, talks: new Map(), followed: new Map(), agents: [], worktrees: null, known: {} });
+    Object.assign(this, { name, home, studio, log, talks: new Map(), followed: new Map(), agents: [], worktrees: null, known: {} });
     this.api = new Client({ socketPath, name, retryMs });
   }
 
@@ -228,6 +243,9 @@ export class BoxSide extends EventEmitter {
     return [...out.values()];
   }
 
+  /** Those of the box itself. */
+  own() { return Object.entries(COMMANDS).map(([name, c]) => ({ name, about: c.about })); }
+
   async look() {
     this.looked = Date.now();
     const hello = await this.api.get('/v1');
@@ -258,6 +276,7 @@ export class BoxSide extends EventEmitter {
       if (m.op === 'reset') { this.load().catch((err) => this.log(`sessions: ${err.message}`)); return; }
       for (const e of m.events || []) {
         if (e.data && e.data.session) this.row(e.data.session);
+        if (/^worktree\.merge/.test(e.type)) this.ended(this.talks.get(e.session_id), e);
         if (e.type === 'group.changed' && PLACES.has(e.data.group)) this.emit('places');
       }
       return;
@@ -267,6 +286,9 @@ export class BoxSide extends EventEmitter {
     if (m.op === 'refused' || m.op === 'reset') { this.followed.delete(m.id); if (m.error && m.error.retryable) setTimeout(() => this.follow(t), 1000).unref(); return; }
     if (m.op === 'conversation' || m.op === 'changes') { t.take(m); this.emit('change', t); }
   }
+
+  /** A merge that waited for its agent is over: who asked for it in T3 is told, now or with the next turn. */
+  ended(t, e) { if (!t) return; if (t.awaits) t.merge = e; else t.note = outcome(e); }
 
   row(r) {
     if (!r.agent || !r.listed) return;
@@ -294,7 +316,13 @@ export class BoxSide extends EventEmitter {
   /** What a group of the box says; nothing when it cannot. */
   async view(where) { try { return (await this.api.get(`/v1/${where}`)).state || {}; } catch (err) { this.log(`${where}: ${err.message}`); return {}; } }
 
-  async act(group, action, target, args) { return this.api.ask(`/v1/${group}/actions`, { action, target, args }); }
+  async act(group, action, target, args, options) { return (await this.api.ask(`/v1/${group}/actions`, { action, target, args }, options)).result; }
+  /** The same as `view`, for who has to know why not. */
+  async read(where, options) { return (await this.api.get(`/v1/${where}`, options)).state; }
+  worktree(t) { return this.read(`worktrees/status?worktree=${encodeURIComponent(t.row.worktree.id)}`); }
+  repository(t) { return this.read(`repositories/status?path=${encodeURIComponent(t.folder)}`); }
+  /** A command of the box, written in the thread of `talk` (commands.mjs). */
+  run(command, talk) { return runCommand(command, { side: this, talk }); }
 
   /** Whether a new agent in this folder gets a worktree: what the box is told to do where another one works. null: the person gave up. */
   async apart(folder, crowd) {

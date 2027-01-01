@@ -13,6 +13,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { readJson, writeJson } from '../api/files.mjs';
+import { commandIn } from './commands.mjs';
 import { said } from './said.mjs';
 import { formsOf, images, PICKS, picked, pickOptions, picksOf } from './shape.mjs';
 
@@ -63,7 +64,7 @@ export class Bridge {
   constructor({ sides, t3, file, log = () => {}, times = {} }) {
     const memory = readJson(file) || {};
     Object.assign(this, { sides, t3, file, log, times: { together: TOGETHER_MS, steer: STEER_MS, retry: RETRY_MS, arrives: ARRIVES_MS, busy: BUSY_MS, rest: REST_MS, opened: OPENED_MS, gone: GONE_MS, look: LOOK_MS, ...times }, rooms: new Map(), peers: new Set(), waiting: [], starts: Promise.resolve(), stopped: false, lost: new Set() });
-    this.memory = { rooms: memory.rooms || {}, mine: memory.mine || [], known: memory.known || Object.fromEntries(Object.entries(memory.efforts || {}).map(([agent, efforts]) => [agent, { efforts }])) };
+    this.memory = { rooms: memory.rooms || {}, mine: memory.mine || [], blank: memory.blank || [], known: memory.known || Object.fromEntries(Object.entries(memory.efforts || {}).map(([agent, efforts]) => [agent, { efforts }])) };
     for (const mem of Object.values(this.memory.rooms)) if ('effort' in mem) { mem.picks = picksOf(mem); delete mem.effort; }
     for (const [key, mem] of Object.entries(this.memory.rooms)) if (mem.over && Date.now() - mem.over > OVER_DAYS * 86400000) delete this.memory.rooms[key];
     for (const s of sides) { s.on('change', (talk) => this.changed(talk)); s.on('all', (keys) => this.missed(s, keys)); s.on('places', () => this.moved()); s.on('commands', () => this.tellCommands()); }
@@ -460,13 +461,14 @@ export class Bridge {
 
   opened(peer, sid, fresh) { for (const s of this.sides) if (s.again) s.again(); this.peers.add(peer); peer.sid = sid; peer.fresh = fresh ? sid : null; setImmediate(() => this.tellCommands([peer])); }
 
-  /** What can be written after a /, of every agent: T3 has one list for all of them. What only some have says whose it is. */
+  /** What can be written after a /, of the box and of every agent: T3 has one list for all of them. What only some have says whose it is. */
   tellCommands(peers = this.peers) {
     const agents = this.models().length;
     const all = new Map();
     for (const s of this.sides) for (const c of s.commands ? s.commands() : []) if (!OWN.has(c.name)) all.set(c.name, [...(all.get(c.name) || []), c]);
-    if (!all.size) return;
-    const availableCommands = [...all].map(([name, of]) => ({ name, description: [of.length < agents && of.map((c) => this.nameOf(c.agent)).join(', '), of[0].about].filter(Boolean).join(': ') }));
+    const ours = this.sides.flatMap((s) => (s.own ? s.own() : [])).map((c) => ({ name: all.has(c.name) ? `box-${c.name}` : c.name, description: `SwarmBox: ${c.about}` }));
+    if (!all.size && !ours.length) return;
+    const availableCommands = [...ours, ...[...all].map(([name, of]) => ({ name, description: [of.length < agents && of.map((c) => this.nameOf(c.agent)).join(', '), of[0].about].filter(Boolean).join(': ') }))];
     for (const p of peers) p.up(p.sid, { sessionUpdate: 'available_commands_update', availableCommands });
   }
 
@@ -494,7 +496,10 @@ export class Bridge {
     let target = null;
     let name = null;
     let opening = false;
-    if (i < 0 && !r && peer.thread && peer.fresh !== sid) r = await this.reopened(peer, sid);
+    const ours = i < 0 && !pictures.length && this.ours(words, r ? r.talk.model : peer.model || (this.models()[0] || {}).id);
+    const blank = (ours || this.memory.blank.includes(peer.thread)) && !Object.values(this.memory.rooms).some((m) => m.over && m.thread === peer.thread); // only the box was spoken to
+    if (i < 0 && !r && peer.thread && peer.fresh !== sid && !blank) r = await this.reopened(peer, sid);
+    if (ours) { await this.command(peer, sid, mark, r, ours); return; }
     if (i >= 0) {
       const [w] = this.waiting.splice(i, 1);
       r = w.room;
@@ -565,6 +570,29 @@ export class Bridge {
     await this.show(peer, sid, mark, r, target, name);
   }
 
+  /** A command of the box in these words: one that the agent has too is the agent's. */
+  ours(words, agent) {
+    const c = commandIn(words);
+    const side = c && this.sides.find((s) => s.run);
+    return side && (c.own || !side.commands().some((x) => x.agent === agent && x.name === c.name)) ? { ...c, side } : null;
+  }
+
+  /** The box does it, and no agent hears of it unless it is the one that works: then its turn is this one. */
+  async command(peer, sid, mark, r, { side, ...command }) {
+    if (r) clearTimeout(r.steered); else if (peer.thread && !this.memory.blank.includes(peer.thread)) { this.memory.blank = [...this.memory.blank, peer.thread].slice(-KNOWN); this.save(); }
+    const o = await side.run(command, r && r.talk);
+    const over = (text) => { if (peer.during(sid, mark)) { peer.say(sid, text); peer.end(sid); } if (r && r.open.length) this.later(r); };
+    if (o.say) { over(o.say); return; }
+    if (r.talk.away) { over('Its agent is open in a terminal of SwarmBox: ask it there, or write here to bring it back first.'); return; }
+    let name;
+    try { if (r.talk.asleep) await r.talk.wake(); name = await r.talk.askedBy(o.asks); } catch (err) { over(`SwarmBox did not do it: ${err.message}`); return; }
+    if (!name) { over('The agent did not take it.'); return; }
+    r.peer = peer;
+    clearTimeout(r.rest);
+    r.turn = { sid, target: null, name };
+    await this.show(peer, sid, mark, r, null, name, o.after);
+  }
+
   /** The person chooses one of `options` ({ words: what it gives }); null when they gave up. */
   async choose(peer, sid, mark, title, options) {
     peer.state(sid, 'requires_action');
@@ -605,8 +633,9 @@ export class Bridge {
     return false;
   }
 
-  /** The conversation as it grows, until what T3 asked for is over: the exchange `target`, or the one the message `name` becomes. */
-  async show(peer, sid, mark, r, target, name) {
+  /** The conversation as it grows, until what T3 asked for is over: the exchange `target`, or the one the message `name` becomes. `after()`: what is said
+   * then, before the turn of T3 ends. */
+  async show(peer, sid, mark, r, target, name, after = async () => '') {
     const { talk } = r;
     let id = target;
     if (id && !r.open.includes(id)) r.open = [...r.open, id];
@@ -629,7 +658,7 @@ export class Bridge {
         this.asks(peer, sid, mark, r);
         const x = id && all.find((e) => e.id === id);
         if (id && !x) break; // the conversation was cleared
-        if (x && x.over && !left) { r.open = []; r.sent.clear(); await this.closed(r); if (peer.during(sid, mark)) { this.leftRunning(peer, sid, r); peer.end(sid, x.stop); } return; }
+        if (x && x.over && !left) { r.open = []; r.sent.clear(); await this.closed(r); if (peer.during(sid, mark)) { this.leftRunning(peer, sid, r); const last = await after(); if (!peer.during(sid, mark)) return; if (last) peer.say(sid, last); peer.end(sid, x.stop); } return; }
         await r.wait(1000);
         await sleep(this.times.together);
       }

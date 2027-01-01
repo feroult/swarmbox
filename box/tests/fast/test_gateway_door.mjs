@@ -139,11 +139,12 @@ test('a preview is chosen by its name before any address, and only a page that i
   const at = (url, headers = {}, method = 'GET') => send(w.port, method, url, { host: `${port}.localhost:${w.port}`, headers });
   assert.equal((await at('/box/v1/sessions')).body, 'the app');
   assert.equal((await at('/device/gateway/v1')).body, 'the app');
-  assert.equal(w.visits, 0, 'what a page asks by itself');
+  await at('/api/observability/v1/traces', {}, 'POST');
+  assert.equal(w.visits, 0, 'what a page asks by itself, and what it measures');
   await at('/', { accept: 'text/html,*/*' });
   await at('/', { 'sec-fetch-mode': 'navigate' });
   await at('/save', {}, 'POST');
-  assert.deepEqual([w.visits, seen.length], [3, 5]);
+  assert.deepEqual([w.visits, seen.length], [3, 6]);
 });
 
 test('a request that never comes whole is let go', async (t) => {

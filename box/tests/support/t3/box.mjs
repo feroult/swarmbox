@@ -2,17 +2,17 @@
 // test_t3_fall.mjs, one for a file.
 import { after } from 'node:test';
 import { engine } from '../core/engine.mjs';
-import { fakeTabs, opening, serve as coreOn } from '../core/kit.mjs';
+import { fakeTabs, opening, programs, serve as coreOn } from '../core/kit.mjs';
 import { serve, tempDir } from './kit.mjs';
 
-/** `before(api)`: what happens in the box before T3 is there. */
-export async function boxAndT3(before = async () => {}, { times, direct = false } = {}) {
+/** `before(api)`: what happens in the box before T3 is there. `programs`: those of the box it has, as shell. */
+export async function boxAndT3(before = async () => {}, { times, direct = false, programs: own = {}, env = {} } = {}) {
   const ends = [];
   const dir = tempDir({ after: (f) => ends.push(f) });
   after(async () => { for (const f of ends) await f(); });
   const E = await engine(dir);
   ends.unshift(E.end);
-  const C = await coreOn({ after: (f) => ends.unshift(f) }, dir, { env: E.env, tabs: fakeTabs() });
+  const C = await coreOn({ after: (f) => ends.unshift(f) }, dir, { env: { ...E.env, ...(Object.keys(own).length ? programs(dir, own).env : {}), ...env }, tabs: fakeTabs() });
   const { api } = C;
   await before(api);
   const W = await serve({ after: (f) => ends.unshift(f) }, dir, { core: C.sock, home: C.home, times, direct });

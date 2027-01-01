@@ -17,6 +17,8 @@ const UP = '/api/health';
 const isRead = (method) => method === 'GET' || method === 'HEAD';
 const FILE_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'content-security-policy', 'x-frame-options', 'content-disposition'];
 
+const TELEMETRY = /\/v1\/(?:traces|metrics|logs)(?:\?|$)/; // where OpenTelemetry sends (OTLP over HTTP), in any app
+
 /** A page of another place may not ask here with the person's browser. The scheme is not looked at: a tunnel changes it. */
 export function sameOrigin({ headers: { origin, host = '' } }) {
   if (!origin) return true;
@@ -88,8 +90,9 @@ export function createDoor({ blocks, devices, api, check, previews, studio, visi
     return { url: inner, by: { as: 'device', device }, bytes, confirmed };
   }
 
-  // A page asks for a person. What a page goes on asking by itself, a socket that comes back among it, does not say that anybody is there.
-  const opened = (req) => !['GET', 'HEAD'].includes(req.method) || (req.headers['sec-fetch-mode'] ? req.headers['sec-fetch-mode'] === 'navigate' : /\btext\/html\b/.test(req.headers.accept || ''));
+  // A page asks for a person. What a page goes on asking by itself, a socket that comes back among it, does not say that anybody is there; nor does what it
+  // measures of itself and sends with nobody at it (TELEMETRY).
+  const opened = (req) => (!['GET', 'HEAD'].includes(req.method) && !TELEMETRY.test(req.url)) || (req.headers['sec-fetch-mode'] ? req.headers['sec-fetch-mode'] === 'navigate' : /\btext\/html\b/.test(req.headers.accept || ''));
 
   const server = http.createServer({ requestTimeout: requestMs, headersTimeout: Math.min(60000, requestMs), connectionsCheckingInterval: Math.min(30000, requestMs) }, async (req, res) => {
     const given = { request: null, log };

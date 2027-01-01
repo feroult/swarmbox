@@ -43,15 +43,15 @@ Read in T3's settings, not tried: `worktreesDirectory` says where T3 creates its
 |---|---|---|
 | Sessions and bots, both ways, live | yes | keep |
 | Permissions, questions, stop, steer, images, plans, steps | yes | keep |
-| Worktree of an agent opened elsewhere | works there, but T3 shows the main checkout | right branch, folder and diff |
-| New agent in a worktree | T3 makes one the box does not manage | a worktree of the box |
-| Two agents in one folder | nobody warns | the box's `worktrees.when` is followed |
-| Commit, sync, merge, resolve | only by asking the agent | commands, with the box's checks |
+| Worktree of an agent opened elsewhere | its branch, folder and diff | keep |
+| New agent in a worktree | a worktree of the box | keep |
+| Two agents in one folder | the box's `worktrees.when` is followed | keep |
+| Commit, sync, merge, resolve | commands, with the box's checks | keep |
 | Model, mode, effort | chosen in T3 or in the box | keep |
-| Context and cost of a session | context meter, with the cost | `/usage` |
+| Context and cost of a session | context meter, with the cost, and `/usage` | keep |
 | Commands and skills of the agent | in the `/` menu, one list for all agents | keep |
 | Agent not signed in | an error | the link to sign in, in the thread |
-| Previews | no | a link in the thread; `/previews` |
+| Previews | `/previews` | a link in the thread |
 | Administration of the box | no | the Sysop in plain words; a link to the Studio |
 | Opening T3 | one address that lets the person in, from Settings or `swarmbox t3`; the install does not offer it | one address, one step |
 
@@ -73,16 +73,16 @@ Read in T3's settings, not tried: `worktreesDirectory` says where T3 creates its
 | `/sync` | `worktrees` `sync` | done, or the conflicts |
 | `/resolve` | `worktrees` `resolve` | the agent resolves |
 | `/merge [squash] [push]` | `worktrees` `merge` | merged, waiting for the agent, or what blocks it |
-| `/isolate` | new: move a session to a worktree | the new branch |
 | `/previews` | `previews` | the addresses |
 | `/usage` | `usage` | tokens and estimate |
 | `/studio` | | a link to this session in the Studio |
 
-A command of the agent with the same name wins, and ours is then `/box-NAME`. The adapter runs its own commands and never sends them to the agent.
+A command of the agent with the same name wins, and ours is then `/box-NAME`. The adapter runs its own commands and never sends them to the agent. Built in `container/t3/commands.mjs`. Left out: `/isolate` (move a session to a
+worktree), because an agent finds its conversation by the folder; a new thread with "New worktree" does it.
 
 ## Settled: one concept for the box and T3
 
-**Agreed 2026-12-31: what the box calls parked is what T3 calls settled.** The order below is built, except T3's worktree scripts and the box's own commands (`/merge`...). The box may change for it, as long as the Studio stays whole.
+**Agreed 2026-12-31: what the box calls parked is what T3 calls settled.** The order below is built, with the box's own commands. The box may change for it, as long as the Studio stays whole.
 
 ### What was found in real use (2026-12-30 and 31)
 
@@ -120,7 +120,7 @@ A command of the agent with the same name wins, and ours is then `/box-NAME`. Th
 - A folder changed in T3 is put back: an agent cannot move while it has a conversation.
 - A thread of a session that has a worktree is born in it, and is not moved there after its first turn.
 - A worktree removed on T3's page is made again by the next message. One merged by a pull request is "landed": the box says that the branch is to be pulled.
-- The worktree scripts of a project in T3 may prepare a worktree as the box does. To try.
+- The worktree scripts of a project in T3 run in it, before the agent when T3 waits for them (`tests/e2e/t3_api.sh`).
 
 ### A worktree nobody told the box of
 

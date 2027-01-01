@@ -319,7 +319,7 @@ AREAS = {
         "test_t3_box.mjs",
         "test_t3_fall.mjs",
         "test_t3_bots.mjs",
-        "test_t3_bridge.mjs",
+        "test_t3_bridge.mjs", "test_t3_commands.mjs",
         "test_t3_main.mjs",
         "test_t3_sides.mjs",
         "test_t3_service.py",

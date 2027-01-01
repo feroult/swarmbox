@@ -1,6 +1,7 @@
 // What the bridge uses of T3 Code that T3 did not make for others, on the real program with an agent of ours: no box, no model, no login (t3_api.sh). To be
 // run before another VERSION in container/addons/t3/addon.conf.
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import readline from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
@@ -171,6 +172,25 @@ async function main(bin) {
       await t3.send(it, 'and now', { person: true });
       await said(it, new RegExp(`I work in ${repo}$`));
       git('-C', repo, 'worktree', 'add', '-q', wt, 'sb/wt-1');
+    });
+    await step('a script of the project runs in a worktree T3 makes, which is where the box has its own, and the agent begins once it is over', async () => {
+      const file = path.join(dir, 'script');
+      const command = `sleep 1; printf '%s\\n' "$PWD" "$T3CODE_PROJECT_ROOT" "$T3CODE_WORKTREE_PATH" > ${file}`;
+      const project = t3.server.projects.get(repo);
+      const scripts = [{ id: 'setup', name: 'Setup', command, icon: 'configure', runOnWorktreeCreate: true, async: false }];
+      await t3.server.ask('projects.mutate', 'a script', { type: 'project.update', commandId: randomUUID(), projectId: project, scripts });
+      const { threadId } = await t3.server.ask('orchestration.launchThread', 'a new thread', {
+        commandId: randomUUID(), creationSource: 'web', projectId: project, title: 'Scripted', modelSelection: { instanceId: 'swarmbox', model: 'one' }, runtimeMode: 'full-access', interactionMode: 'default',
+        workspaceStrategy: { type: 'worktree', baseRef: 'develop' }, initialMessage: { messageId: randomUUID(), text: 'hello', attachments: [] },
+      });
+      const { folder } = await until(() => threads.get(threadId)?.folder && threads.get(threadId), 'the worktree', 20000);
+      await said(threadId, new RegExp(`I work in ${folder}$`));
+      assert.ok(folder.startsWith(`${worktrees}/`), folder);
+      assert.deepEqual(fs.readFileSync(file, 'utf8').trim().split('\n'), [folder, repo, folder]);
+      const began = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).find(([x, m]) => x === threadId && m === 'session/prompt')[3];
+      console.log('the agent began', Math.round(began - fs.statSync(file).mtimeMs), 'ms after the script');
+      assert.ok(began >= fs.statSync(file).mtimeMs);
+      assert.deepEqual(await t3.made(folder), { base: 'develop' });
     });
     await step('T3 begins with the ways of the box, and a choice of the person that T3 does not write down stays', async () => {
       const now = async () => { const o = await t3.server.ask('server.getSettings', 'its settings', {}); return Object.fromEntries(Object.keys(WAYS).map((k) => [k, o[k]])); };
