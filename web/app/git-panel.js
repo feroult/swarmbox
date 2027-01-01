@@ -97,6 +97,23 @@ const button = (cls, text, onClick) => {
   return b;
 };
 
+// spinEl() -> the ring of what runs; each redraw makes a new one, which goes on from where the other was
+const SPIN_MS = 850; // --dur-spin
+function spinEl() {
+  const ring = document.createElement('span');
+  ring.className = 'git-spin';
+  ring.setAttribute('aria-hidden', 'true');
+  ring.style.animationDelay = `-${Date.now() % SPIN_MS}ms`;
+  return ring;
+}
+
+// stateWords(places) -> what the whole says: how many wait, else what runs, else that all is up to date
+function stateWords(places) {
+  const n = places.filter((p) => p.waits).length;
+  const runs = places.find((p) => p.kind === 'running');
+  return n ? tr('tabs.git_wait', { n }) : runs ? runs.says || runs.words : tr('tabs.git_calm');
+}
+
 function placeEl(grp, p, prefix) {
   const row = document.createElement('div');
   row.className = `git-place${p.kind ? '' : ' is-calm'}`;
@@ -111,7 +128,8 @@ function placeEl(grp, p, prefix) {
   const says = document.createElement('span');
   says.className = 'git-says';
   const short = p.kind === 'running' || p.kind === 'failed' ? p.says || p.words : p.kind ? [SIGN[p.kind], p.n || ''].join('') : tr('tabs.git_calm');
-  says.textContent = short;
+  says.textContent = p.kind === 'running' ? short.replace(/…$/, '') : short; // the ring says that it goes on
+  if (p.kind === 'running') says.prepend(spinEl());
   open.append(name, says);
   open.title = [p.name, p.words].filter(Boolean).join('\n');
   open.setAttribute('aria-label', [grp.name, p.name, p.words || short].join(', '));
@@ -137,8 +155,7 @@ function panelEl(prefix) {
   head.className = 'attn-head git-head';
   const title = document.createElement('span');
   title.id = `${prefix}git-title`;
-  const n = list.flatMap((x) => x.places).filter((p) => p.waits).length;
-  title.textContent = `Git · ${n ? tr('tabs.git_wait', { n }) : tr('tabs.git_calm')}`;
+  title.textContent = ['Git', stateWords(list.flatMap((x) => x.places))].join(' · ');
   head.appendChild(title);
   const ready = list.filter(({ places }) => places.some((p) => p.ready && p.kind === 'push'));
   if (ready.length > 1) {
@@ -197,7 +214,7 @@ export function gitFootEl(places, at, prefix = '') {
   toggle.dataset.place = `${prefix}git`;
   toggle.setAttribute('aria-expanded', here ? 'true' : 'false');
   toggle.setAttribute('aria-controls', `${prefix}git-pop`);
-  toggle.title = `Git: ${waits.length ? tr('tabs.git_wait', { n: waits.length }) : tr('tabs.git_calm')}`;
+  toggle.title = ['Git', stateWords(all)].join(': ');
   toggle.setAttribute('aria-label', toggle.title);
   const running = all.some((p) => p.kind === 'running');
   if (waits.length || running) {
@@ -205,7 +222,8 @@ export function gitFootEl(places, at, prefix = '') {
     n.className = 'dock-badge git-badge';
     n.dataset.kind = waits.some((p) => p.kind === 'failed' || p.kind === 'conflict') ? 'failed' : running ? 'running' : 'ready';
     n.setAttribute('aria-hidden', 'true');
-    n.textContent = waits.length ? String(waits.length) : '…';
+    if (waits.length) n.textContent = String(waits.length);
+    else { n.classList.add('is-ring'); n.appendChild(spinEl()); }
     toggle.appendChild(n);
   }
   wrap.appendChild(toggle);

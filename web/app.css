@@ -271,7 +271,7 @@ html.swarmbox-ready #sb-boot {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
-  .s-spin, .ctx-refresh.is-spinning svg, .ctx-progress i {
+  .s-spin, .git-spin, .ctx-refresh.is-spinning svg, .ctx-progress i {
     animation: sb-breathe 1.6s ease-in-out infinite !important;
   }
   /* the sysop's spinner stands still: a ring with its accent arc is the glyph for "running" */
@@ -7739,6 +7739,18 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 /* The git of every project (git-panel.js): each repository, its main folder and its worktrees, with what waits and the button for it */
 .git-badge[data-kind="failed"] { background: var(--error); }
 .git-badge[data-kind="running"] { background: var(--accent); }
+/* nothing waits and something runs: a ring alone on the bar's own colour, with no count to fill a pill */
+.git-strip .git-badge.is-ring { top: -2px; left: calc(50% + 6px); display: grid; place-items: center; width: 13px; min-width: 0; height: 13px; padding: 0; border-radius: 50%; background: var(--surface); }
+.git-spin {
+  flex: none;
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: sb-spin var(--dur-spin) linear infinite;
+}
 .git-strip .git-pop { max-height: min(70vh, 560px); overflow: hidden; }
 .git-head { flex: none; min-height: 32px; }
 .git-list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -7769,7 +7781,8 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .git-place.is-calm .git-open { color: var(--text-dim); }
 .git-place.is-calm .git-says { font-weight: 400; color: var(--text-dim); }
 .git-place[data-kind="push"] .git-says { color: var(--ok); }
-.git-place:is([data-kind="merge"], [data-kind="running"]) .git-says { color: var(--accent); }
+.git-place[data-kind="merge"] .git-says { color: var(--accent); }
+.git-place[data-kind="running"] .git-says { display: flex; align-items: center; gap: 6px; font-weight: 500; }
 .git-place:is([data-kind="failed"], [data-kind="conflict"]) :is(.git-says, .git-act) { color: var(--error); }
 .git-act {
   appearance: none;
