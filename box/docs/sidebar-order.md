@@ -137,6 +137,11 @@ Any change of state brings an agent back at once (it works again, asks for the u
 docks under it. Half a second after the mouse leaves, the list catches up, and what the tide moved slides to its place (the cards
 below it follow). What the user does (a click, a wake, a fold) shows at once.
 
+**Opening and closing wait for nothing** (`web/app/soon.js`). An agent being opened has its row, in its project, and the stage at once, while the
+box makes its worktree and its terminal; its session takes the place of that row. Whoever goes to another tab meanwhile stays there. One being
+closed leaves at once and the next one of the list has the stage; an agent in a worktree is dimmed first, while the box says whether work is left in
+it. What the box refuses comes back as it was, with the reason. The other rows slide to their places.
+
 **On a phone**, the drawer shows the same ladder. In *Focus* the dock shows `zZz` and *wake N ↑* side by side, since nothing hovers there. The drawer is closed most of the time, so what the tide moved meanwhile is
 kept and slides once it opens, from the places the rows had. With *reduce motion* on, nothing slides and the z stand still.
 

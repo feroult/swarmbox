@@ -707,6 +707,8 @@ button.proj-tile:is(:focus-visible, [data-menu-open="1"]) { outline: 2px solid v
 .agent-card.active {
   background: var(--surface-active, var(--surface-hover));
 }
+/* its worktree is looked at before it closes */
+.agent-card.is-leaving, .ms-row.is-leaving { opacity: 0.45; pointer-events: none; transition: opacity var(--dur) ease; }
 .pixel-stage {
   position: relative;
   width: 26px;
@@ -3286,7 +3288,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .ms-row .ms-act-btn .mb-ico { width: 16px; height: 16px; }
   .ms-row .ms-act-btn::after { content: none; }
   .ms-row:is(.active, .is-parked) .agent-card-top-acts { opacity: 1; pointer-events: auto; }
-  .ms-row.active:not(.is-shell) > .pixel-stage { opacity: 0; }
+  .ms-row.active:not(.is-shell, [data-coming]) > .pixel-stage { opacity: 0; }
   .ms-row.agent-card:is(:hover, [data-hover], :focus-within, [data-menu-open="1"]) :is(.is-hide-hover, .agent-card-wait) { opacity: 1; }
   .ms-row:is([data-axis="stuck"], .is-parked, .is-shell.active) { padding-right: 40px; }
   .ms-row[data-axis="stuck"] > .pixel-stage { top: 22px; }

@@ -142,6 +142,10 @@ class AgentListCase(unittest.TestCase):
     def card(self, key):
         return "document.querySelector('#sidebar-agents .agent-card[data-row-for=%s]')" % js(self.tabs[key])
 
+    @staticmethod
+    def row_of(tab):
+        return "document.querySelector('#sidebar-agents .agent-card[data-row-for=\"%s\"]')" % tab
+
     def group(self, name):
         return "[...document.querySelectorAll('#sidebar-agents > .repo-group')].find((g) => g.dataset.groupName === %s)" % js(name)
 
@@ -600,6 +604,33 @@ class TheAgentList(AgentListCase):
             self.assertTrue(page.eval("!!document.activeElement.closest('.term-pane.active')"), "the keys go to the terminal")
         for key in ("a1", "b1", "g1"):
             self.state(self.tabs[key], "idle")
+
+    def test_8_opening_and_closing_wait_for_nothing(self):
+        page = self.open()
+        rows = "[...document.querySelectorAll('#sidebar-agents .agent-card')]"
+        coming = "document.querySelector('#sidebar-agents .agent-card[data-coming]')"
+        loader = "document.querySelector('#term-stage-loader').classList.contains('visible')"
+        was = len(self.stack.screens())
+        gone = self.open_agent("beta")
+        page.wait_for("!!%s" % self.row_of(gone), 10, "one more agent in beta")
+        with self.step(page, "the box answers nothing"):
+            self.stack.freeze()
+            try:
+                page.eval("%s.querySelector('.agent-card-close').click()" % self.row_of(gone))
+                page.wait_for("!%s" % self.row_of(gone), 2, "the closed one is gone before the box closed it")
+                page.eval("import('/app/state.js').then((m) => { m.actions.spawnTab('agent', { agent: 'claude', cwd: %s, worktree_choice: 'same' }); })" % js(self.repos["beta"]))
+                page.wait_for("%s?.classList.contains('active') && %s" % (coming, loader), 2, "the new one has its row and the stage")
+                self.assertTrue(page.eval("%s.contains(%s)" % (self.group("beta"), coming)), "in its project")
+                page.eval("%s.click()" % self.card("a1"))
+                page.wait_for("%s.classList.contains('active') && !%s.classList.contains('active')" % (self.card("a1"), coming), 2, "another tab can be opened meanwhile")
+            finally:
+                self.stack.thaw()
+        with self.step(page, "the box did it"):
+            page.wait_for("!%s && %s.length === %d" % (coming, rows, len(self.tabs) + 1), 15, "the agent took the place of its row")
+            self.assertTrue(page.eval("%s.classList.contains('active')" % self.card("a1")), "and the person stays where they went")
+            new = page.eval("%s.map((r) => r.dataset.rowFor).find((a) => !%s.includes(a))" % (rows, js(list(self.tabs.values()))))
+            page.eval("%s.querySelector('.agent-card-close').click()" % self.row_of(new))
+            self.assertTrue(studio_support.wait_until(lambda: len(self.stack.screens()) == was, 15), "the box closed both")
 
     def test_5_a_name_being_written_stays_while_another_agent_changes(self):
         page = self.open()

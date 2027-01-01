@@ -112,6 +112,7 @@ import {
   resumeSession,
 } from './worktrees.js';
 import { readGroup } from './box-api.js';
+import { cameFrom, comingShown, showComing } from './soon.js';
 import { bind as watchHand, byPointer } from './dialog-focus.js';
 
 // Never wipe sidebar/tab DOM mid-click: defer background snapshot re-renders while a pointer
@@ -1416,7 +1417,7 @@ function slideFrom(list, before, { delay = 0, duration = 280 } = {}) {
   const after = new Map(items.map((el) => [el, el.getBoundingClientRect()]));
   const carried = new Map(); // how far each one starts from its place, what holds it included: a group takes its cards along
   for (const el of items) {
-    const b = before.get(flipKey(el));
+    const b = before.get(flipKey(el)) || before.get(`c:${cameFrom(el.dataset.rowFor)}`); // a new agent is where its coming row was
     const a = after.get(el);
     const host = el.parentElement && el.parentElement.closest(FLIP_ITEMS);
     const along = carried.get(host) || 0;
@@ -1457,7 +1458,7 @@ const CHEVRON_SVG = '<svg viewBox="0 0 10 10" width="10" height="10" fill="none"
 function axisOf(t) {
   const stackLoad = (state.stackLoading && state.stackLoading[t.address]) || null;
   const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(t) : null;
-  return agentAxis(tabState(t), { stuck: Boolean(tabStuck(t)), starting: Boolean(stackLoad || (ctxSess && ctxSess.waiting)) });
+  return agentAxis(tabState(t), { stuck: Boolean(tabStuck(t)), starting: Boolean(t.coming || stackLoad || (ctxSess && ctxSess.waiting)) });
 }
 
 // --- what a card says: the agent, its work, the next step (card-status.js) -----------------------------------------------------
@@ -1653,7 +1654,7 @@ function lineFace(kind) {
 export function buildMobileSessionRow(t, { grp = null, news = false, level = 'card', tideAt = 0 } = {}) {
   const tState = tabState(t);
   const { title: label } = tabTitleParts(t);
-  const { row, nm, right, acts } = drawerLine(t.address, label, t.address === state.activeId ? ' active' : '');
+  const { row, nm, right, acts } = drawerLine(t.address, label, `${t.address === (state.activeId || (comingShown() || {}).address) ? ' active' : ''}${state.leavingSoon.has(t.address) ? ' is-leaving' : ''}`);
   const more = document.createElement('button');
   more.type = 'button';
   more.className = 'agent-card-more ms-act-btn';
@@ -1665,7 +1666,7 @@ export function buildMobileSessionRow(t, { grp = null, news = false, level = 'ca
     if (row.dataset.menuOpen === '1') closeCardMenu();
     else openCardMenu(t, more, row);
   });
-  acts.appendChild(more);
+  if (t.coming) row.dataset.coming = '1'; else acts.appendChild(more);
   row.dataset.cardName = label;
 
   if (grp) {
@@ -1673,7 +1674,7 @@ export function buildMobileSessionRow(t, { grp = null, news = false, level = 'ca
     const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(t) : null;
     const stackLoad = (state.stackLoading && state.stackLoading[t.address]) || null;
     const waiting = Boolean(stackLoad || (ctxSess && ctxSess.waiting));
-    const cs = cardStatus(t, tState, waiting);
+    const cs = cardStatus(t, tState, waiting || Boolean(t.coming));
     const isUnseen = unseenDone.has(t.address);
     applyAgentColor(row, kind);
     row.dataset.axis = cs.agent;
@@ -1705,7 +1706,7 @@ export function buildMobileSessionRow(t, { grp = null, news = false, level = 'ca
     if (stuck) wireStuckBadge(stuck, t, row, row, 'sheet');
     const pct = right.querySelector('.agent-elapsed-pct');
     onStatusTick(t, (nt) => {
-      row.setAttribute('aria-label', `${grp.name}: ${cardSentence(label, agentLabel(kind), waiting ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs)}${place ? `, ${place.words}` : ''}`);
+      row.setAttribute('aria-label', `${grp.name}: ${cardSentence(label, agentLabel(kind), waiting || t.coming ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs)}${place ? `, ${place.words}` : ''}`);
       if (pct && nt.status && typeof nt.status.progress === 'number') pct.textContent = `${nt.status.progress}%`;
     });
   } else {
@@ -1720,8 +1721,9 @@ export function buildMobileSessionRow(t, { grp = null, news = false, level = 'ca
   row.addEventListener('click', (e) => {
     if (e.target && e.target.closest('button')) return;
     closeCardMenu();
-    unfold(t);
-    if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
+    if (t.coming) showComing(t.address);
+    else unfold(t);
+    if (!t.coming && state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
     if (typeof actions.setMobileSessions === 'function') actions.setMobileSessions(false);
   });
   return row;
@@ -2039,6 +2041,8 @@ export function tabsRenderKey() {
     sections: groupBy() === 'state' ? [SECTIONS.map(sectionClosed), state.terminals.filter((t) => tabAgentKind(t)).map(sectionNow), workingNow(state.terminals.filter((t) => tabAgentKind(t))).map((t) => t.address)] : null,
     replies: Object.entries(state.replies || {}).map(([a, r]) => [a, r && r.text]),
     asks: state.asks,
+    coming: [state.coming.map((c) => c.address), (comingShown() || {}).address || ''],
+    leavingSoon: [...state.leavingSoon],
     terminals: state.terminals.map((t) => [
       t.address,
       tabState(t),
@@ -2065,6 +2069,7 @@ function tideKey() {
   return state.terminals.filter((t) => tabAgentKind(t)).map((t) => `${t.address}:${tideLevel(t, now)}`).join(',');
 }
 let lastTideKey = '';
+let lastAgentsKey = '';
 
 // A redraw of the session lists. Only a change of the tabs, their order, titles, kinds, states or parked sessions (tabsRenderKey) rebuilds them;
 // a status tick or another active tab (a switch forces a render) patches the rows in place, so they keep their nodes and the focus.
@@ -2093,11 +2098,15 @@ export function renderTabs(force = false) {
   lastStatusKeys = new Map(state.terminals.map((t) => [t.address, statusKeyOf(t)]));
   const keepFocus = focusKey(document.activeElement);
   const under = rowsUnderPointer();
-  // what the tide changed slides into place (only then: a move or a new agent draws at once)
+  // what the tide changed slides into place (a move of the user draws at once)
   const tideNowKey = tideKey();
   const tideMoved = Boolean(lastTideKey && tideNowKey !== lastTideKey);
-  const slide = tideMoved ? listRects(dom.sidebarAgentsEl) : null;
-  const drawerSlide = tideMoved && (drawerOpen() || !drawerBefore) ? listRects(dom.sessionsSheetBodyEl) : null;
+  // and so do the others when an agent comes or goes, in the list that is on the screen
+  const agentsKey = [...state.terminals.filter((t) => tabAgentKind(t)), ...state.coming].map((t) => t.address).join(' ');
+  const cameOrWent = Boolean(lastAgentsKey && agentsKey !== lastAgentsKey);
+  lastAgentsKey = agentsKey;
+  const slide = tideMoved || cameOrWent ? listRects(dom.sidebarAgentsEl) : null;
+  const drawerSlide = (tideMoved && (drawerOpen() || !drawerBefore)) || (cameOrWent && drawerOpen()) ? listRects(dom.sessionsSheetBodyEl) : null;
   lastTideKey = tideNowKey;
   const tideAt = tideNow();
   if (dom.sidebarTabsEl) dom.sidebarTabsEl.innerHTML = '';
@@ -2112,7 +2121,7 @@ export function renderTabs(force = false) {
   const repoGroupMap = new Map();
   const shellTerms = [];
   // the tabs in the user's order (sidebar-order.js): the agents group by group and card by card, then the shells; Alt+1..9 follow it
-  const ordered = orderTabs(state.terminals, state.layout, (t) => Boolean(tabAgentKind(t)));
+  const ordered = orderTabs([...state.terminals, ...state.coming], state.layout, (t) => Boolean(tabAgentKind(t)));
   // by state, the agents go section by section, each in the user's order; those that work by time
   const byState = groupBy() === 'state';
   let atWork = new Map();
@@ -2125,8 +2134,9 @@ export function renderTabs(force = false) {
   }
   const place = (t) => (byState && sectionBefore.has(t.address) ? SECTIONS.indexOf(sectionBefore.get(t.address)) : SECTIONS.length);
   const shown = byState ? ordered.slice().sort((a, b) => place(a) - place(b) || (atWork.get(a.address) || 0) - (atWork.get(b.address) || 0)) : ordered;
-  state.visualOrder = shown.map((t) => t.address);
-  const nth = new Map(shown.map((t, i) => [t.address, i]));
+  state.visualOrder = shown.filter((t) => !t.coming).map((t) => t.address);
+  const nth = new Map(state.visualOrder.map((a, i) => [a, i]));
+  const onStage = state.activeId || (comingShown() || {}).address || '';
   const cardOf = new Map(); // address -> its row in the sidebar
   const attnEntries = [];
   const attnInfo = new Map();
@@ -2137,7 +2147,7 @@ export function renderTabs(force = false) {
     const { title: label } = tabTitleParts(t);
     const agentKind = tabAgentKind(t);
     const iconKind = agentKind || 'shell';
-    const isActive = t.address === state.activeId;
+    const isActive = t.address === onStage;
 
     // 1. Sidebar: zero duplication — agents live in repo-grouped Pixel-Art Agent Cards; plain shells live in Shells list
     if (agentKind && dom.sidebarAgentsEl) {
@@ -2170,11 +2180,13 @@ export function renderTabs(force = false) {
       const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(t) : null;
       const stackLoad = (state.stackLoading && state.stackLoading[t.address]) || null;
       const ctxWaiting = Boolean(stackLoad || (ctxSess && ctxSess.waiting));
-      const cs = cardStatus(t, tState, ctxWaiting);
+      const cs = cardStatus(t, tState, ctxWaiting || Boolean(t.coming));
       card.dataset.axis = cs.agent;
       if (cs.work) card.dataset.work = cs.work.key;
       const isUnseen = unseenDone.has(t.address);
       if (isUnseen) card.dataset.unseen = '1';
+      if (t.coming) card.dataset.coming = '1';
+      if (state.leavingSoon.has(t.address)) card.classList.add('is-leaving');
       const summaryText = tabSummaryText(t);
       // its place in the user's order
       card.dataset.cardKey = cardKey(t);
@@ -2238,7 +2250,7 @@ export function renderTabs(force = false) {
           : tr('tabs.rename_hint', { name: label });
         cName.addEventListener('dblclick', (e) => {
           e.stopPropagation();
-          startInlineRename(t.address);
+          if (!t.coming) startInlineRename(t.address);
         });
       }
 
@@ -2264,7 +2276,7 @@ export function renderTabs(force = false) {
       cClose.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
       cClose.innerHTML = ICO_MB_X_SVG;
       wireCloseBtn(cClose, t, label, 'card', card);
-      cTopActs.append(cMore, cClose);
+      if (!t.coming) cTopActs.append(cMore, cClose); // there is nothing to act on yet
 
       const cStuck = stuckBadge(t);
       if (cStuck) {
@@ -2333,7 +2345,7 @@ export function renderTabs(force = false) {
       card.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (isDragging()) return; // a long press that became a drag
+        if (isDragging() || t.coming) return; // a long press that became a drag
         openCardMenu(t, { x: e.clientX, y: e.clientY }, card);
       });
 
@@ -2348,7 +2360,7 @@ export function renderTabs(force = false) {
       const pctEl = axisEl ? axisEl.querySelector('.agent-elapsed-pct') : null;
       const tabHint = idx < 9 ? tr('tabs.tab_n', { n: idx + 1 }) : '';
       onStatusTick(t, (nt) => {
-        const sentence = cardSentence(label, agentLabel(agentKind), ctxWaiting ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs);
+        const sentence = cardSentence(label, agentLabel(agentKind), ctxWaiting || t.coming ? tr('tabs.state_starting') : stateBadgeText(tState, nt.status), cs);
         const now = ctxWaiting || cs.agent === 'stuck' ? '' : tabLive(nt);
         card.title = [sentence, now, cs.agentTitle, summaryText, brTxt.title, tabHint].filter(Boolean).join('\n');
         card.setAttribute('aria-label', place ? `${sentence}, ${place.words}` : sentence);
@@ -2361,6 +2373,7 @@ export function renderTabs(force = false) {
 
       const activateCard = () => {
         if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
+        if (t.coming) { showComing(t.address); return; }
         // a card kept folded opens again when the user opens its tab
         unfold(t);
         if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
@@ -2466,7 +2479,7 @@ export function renderTabs(force = false) {
       tt.setAttribute('role', 'tab');
       tt.setAttribute('aria-selected', isActive ? 'true' : 'false');
       markRow(tt, t.address, 'top');
-      const ttCs = agentKind ? cardStatus(t, tState) : null;
+      const ttCs = agentKind ? cardStatus(t, tState, Boolean(t.coming)) : null;
       onStatusTick(t, (nt) => {
         tt.title = ttCs
           ? cardSentence(label, agentLabel(agentKind), stateBadgeText(tState, nt.status), ttCs)
@@ -2515,10 +2528,11 @@ export function renderTabs(force = false) {
         tw.textContent = ttCs.work.n > 0 ? `${WORK_GLYPH[ttCs.work.key]}${ttCs.work.n}` : WORK_GLYPH[ttCs.work.key];
         tt.appendChild(tw);
       }
-      tt.appendChild(ttClose);
+      if (!t.coming) tt.appendChild(ttClose);
       tt.addEventListener('mousedown', (e) => { if (e.button === 0 && !(e.target && e.target.closest('button'))) e.preventDefault(); });
       tt.addEventListener('click', (e) => {
         if (e.target && e.target.closest('button')) return;
+        if (t.coming) { showComing(t.address); return; }
         if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
         if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop({ user: true });
       });
@@ -2660,7 +2674,7 @@ export function renderTabs(force = false) {
   renderActiveStrip(parked);
 
   if (dom.stageEmptyEl) {
-    if (state.terminals.length > 0) {
+    if (state.terminals.length + state.coming.length > 0) {
       dom.stageEmptyEl.classList.add('hidden');
       dom.stageEmptyEl.innerHTML = '';
     } else {
@@ -2778,11 +2792,11 @@ export function openPlace() {
 
 // The bar above the terminal (and the mobile 2-line session header): the active tab's name, agent, subtitle, state and worktree
 function renderActiveStrip(parked) {
-  const active = state.terminals.find((t) => t.address === state.activeId);
+  const active = state.terminals.find((t) => t.address === state.activeId) || comingShown();
   const termCtxSepEl = document.querySelector('.term-ctx-sep');
   if (dom.btnInterruptEl) {
     const aSt = active ? tabState(active) : 'idle';
-    dom.btnInterruptEl.disabled = !active;
+    dom.btnInterruptEl.disabled = !active || Boolean(active.coming);
     dom.btnInterruptEl.classList.toggle('is-disabled', !active);
     dom.btnInterruptEl.classList.toggle('is-hot', Boolean(active) && aSt === 'working');
     dom.btnInterruptEl.classList.toggle('is-muted', !active || aSt !== 'working');
@@ -2825,7 +2839,7 @@ function renderActiveStrip(parked) {
     const aCs = tabAgentKind(active) ? cardStatus(active, aState) : null;
     if (dom.mobileActiveStateEl) {
       dom.mobileActiveStateEl.dataset.state = aState;
-      dom.mobileActiveStateEl.textContent = tabAgentKind(active) ? stateWord(aState) : 'shell';
+      dom.mobileActiveStateEl.textContent = active.coming ? tr('tabs.state_starting').toLocaleLowerCase() : tabAgentKind(active) ? stateWord(aState) : 'shell';
     }
     if (dom.mobileSessionSepEl) dom.mobileSessionSepEl.classList.toggle('hidden', !aPlace);
     if (dom.mobileActiveWtEl) {
@@ -2912,7 +2926,7 @@ function patchTabs(force) {
       if (!scope) continue;
       for (const row of scope.querySelectorAll('[data-row-for]')) {
         if (row.dataset.rowFor.startsWith('parked:')) continue;
-        const on = row.dataset.rowFor === state.activeId;
+        const on = row.dataset.rowFor === (state.activeId || (comingShown() || {}).address);
         row.classList.toggle('active', on);
         row.setAttribute('aria-selected', on ? 'true' : 'false');
       }

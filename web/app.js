@@ -19,6 +19,7 @@ import { viewFollowing, viewMoves, viewOf, viewUp, viewsRowsChanged } from './ap
 import { initConnectionCard, noteTypingHeld, restartConnClock, setConnProbe, syncConnection } from './app/connection.js';
 import { decideForBot, clearThread, sayToBot } from './app/bot-ask.js';
 import { openTab, pressKey } from './app/box-tabs.js';
+import { comingShown, opens, shownOf } from './app/soon.js';
 import { theFeed } from './app/feed.js';
 import { cancelBoxCalls, initBoxCalls, noteBoxHeard, retryBoxCalls } from './app/box-call.js';
 import {
@@ -61,6 +62,7 @@ import {
   sendPtyInput,
   disposeSession,
   connectPty,
+  leaveStage,
   ensureConnectionsAlive,
   openSessionSocket,
   probeTerminal,
@@ -454,7 +456,8 @@ function connectEvents({ background = false } = {}) {
     state.serverHomeDir = msg.home;
     state.chatOn = msg.chat;
     if (Array.isArray(msg.terminals)) {
-      state.terminals = msg.terminals;
+      const { terminals, opened } = shownOf(msg.terminals); // with what the person just asked for (app/soon.js)
+      state.terminals = terminals;
       rememberTabs();
       const liveAddrs = new Set(state.terminals.map((t) => t.address));
       for (const addr of Array.from(state.tabSessions.keys())) {
@@ -463,7 +466,9 @@ function connectEvents({ background = false } = {}) {
       viewsRowsChanged();
       syncUnder();
       const view = viewUp();
-      if (!state.activeId || !liveAddrs.has(state.activeId)) {
+      if (opened) connectPty(opened);
+      else if (comingShown()) renderTabs();
+      else if (!state.activeId || !liveAddrs.has(state.activeId)) {
         // a conversation that went from the Chat to a terminal, or back, stays on the screen
         const preferred = viewFollowing(state.activeId) || (msg.active && liveAddrs.has(msg.active)
           ? msg.active
@@ -500,7 +505,7 @@ function connectEvents({ background = false } = {}) {
         typedMs: state.lastTerminalKeyMs,
       });
       state.lastServerActive = msg.active;
-      if (follow) connectPty(msg.active, { passive: true });
+      if (follow && !comingShown()) connectPty(msg.active, { passive: true });
     }
     if (msg.sysop) renderSysop(msg.sysop);
     if (!begun) { begun = true; for (const live of theFeed().begun()) onSysopEvents(live); } // the turns that are being written already
@@ -513,13 +518,12 @@ async function spawnTab(kind, opts = {}) {
     const cur = state.terminals.find((x) => x.address === state.activeId);
     cwd = (cur && cur.foreground && cur.foreground.cwd) || (cur && cur.cwd) || '';
   }
-  const tab = await tried(() => openTab({ kind, agent: opts.agent, cwd, where: opts.worktree_choice, context: opts.context, view: opts.view }), 'chrome.spawn_failed', 8000);
+  const tab = await tried(() => opens((begun) => openTab({ kind, agent: opts.agent, cwd, where: opts.worktree_choice, context: opts.context, view: opts.view }, begun)), 'chrome.spawn_failed', 8000);
   if (!tab) return;
   if (tab.collision) {
     openCollisionPopover({ kind: 'tab', preset: kind, agent: tab.agent, cwd: tab.cwd, collision: tab.collision, context: opts.context, view: opts.view });
     return;
   }
-  if (tab.address) connectPty(tab.address);
   if (tab.worktree) {
     const from = state.terminals.find((x) => x.address === tab.address)?.labels['swarmbox.repo'];
     const dirty = Boolean((state.repoStatuses[from] || {}).dirty);
@@ -887,6 +891,7 @@ registerActions({
   requestCloseTab,
   sendGoal,
   composerFilled,
+  leaveStage,
   scheduleFit,
   sendPtyInput,
   setDesktopSidebar,

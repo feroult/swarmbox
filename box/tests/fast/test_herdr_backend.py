@@ -1206,7 +1206,8 @@ globalThis.fetch = async (url, init = {}) => {
   return { ok: true, json: async () => (action ? { result: {} } : { state: wt }) };
 };
 const wtTab = (address) => ({ address, labels: { 'swarmbox.worktree': '/w', 'swarmbox.branch': 'sb/wt-1' } });
-state.terminals = [{ address: 'plain', labels: {} }, wtTab('wt')];
+const open = () => { state.terminals = [{ address: 'plain', labels: {} }, wtTab('wt')]; }; // one that closes leaves the list at once
+open();
 const { theFeed } = await import(%(feed)s);
 for (const x of state.terminals) theFeed().facts.screens.set(x.address, { tab: x.address, session: `ses_${x.address}`, worktree: x.address === 'wt' ? { path: '/w' } : null });
 const base = { path: '/w', branch: 'sb/wt-1', base: 'main', ahead: 0, behind: 0, dirty: false, can_merge: true };
@@ -1223,7 +1224,7 @@ assert.deepEqual(calls, ['worktrees/status?worktree=%%2Fw', 'close sessions/ses_
 assert.equal(shown, null);
 
 // Dirty worktree: the popover asks, and nothing closes until a choice
-wt = { ...base, dirty: true, uncommitted_count: 2 }; calls = []; shown = null;
+open(); wt = { ...base, dirty: true, uncommitted_count: 2 }; calls = []; shown = null;
 await requestCloseTab('wt');
 assert.ok(!calls.some((c) => c.startsWith('close')), calls.join());
 assert.ok(shown && shown.find((e) => e.className === 'wt-closing'));
@@ -1234,7 +1235,7 @@ await keep.listeners.click[0]();
 assert.deepEqual(calls, ['close sessions/ses_wt', 'tidy worktrees']);
 
 // Commits ahead also asks, and its merge always cleans up
-wt = { ...base, ahead: 1, commits: [], repo_root: '' }; calls = []; shown = null;
+open(); wt = { ...base, ahead: 1, commits: [], repo_root: '' }; calls = []; shown = null;
 await requestCloseTab('wt');
 assert.ok(!calls.some((c) => c.startsWith('close')), calls.join());
 assert.ok(shown.find((e) => e.textContent === 'Close & keep worktree'));
