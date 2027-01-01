@@ -704,6 +704,20 @@ class Page:
         self.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": mobile})
         self.send("Emulation.setTouchEmulationEnabled", {"enabled": bool(mobile), "maxTouchPoints": 5 if mobile else 1})
 
+    def center(self, expr):
+        """The middle of an element once it holds still: measured while its list slides, the pointer lands on what comes to be there."""
+        return tuple(self.eval("""(async () => {
+          const at = () => { const r = (%s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+          const frame = () => new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 200); });
+          let was = at();
+          for (let same = 0, n = 0; same < 2 && n < 120; n += 1) {
+            await frame();
+            const is = at();
+            same = Math.hypot(is[0] - was[0], is[1] - was[1]) < 0.5 ? same + 1 : 0;
+            was = is;
+          }
+          return was; })()""" % expr, timeout=40))
+
     def add_init_script(self, source):
         self.send("Page.addScriptToEvaluateOnNewDocument", {"source": source})
 

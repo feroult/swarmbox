@@ -468,7 +468,7 @@ class TheChatPage(unittest.TestCase):
         self.ready(page, a)
         self.says(page, "Answer 40:")
         page.wait_for(AT_END)
-        x, y = page.eval("(() => { const r = %s.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()" % SCROLL)
+        x, y = page.center(SCROLL)
         top = page.eval(SCROLL + ".scrollTop")
         for _ in range(8):   # a touchpad, or the first frames of a smooth wheel: a few pixels each
             page.send("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": -6})
@@ -660,7 +660,7 @@ class TheChatPage(unittest.TestCase):
         page.wait_for(one(".c-feed .c-lit > .c-target") + " && " + one(".c-step[data-kind=execute] .c-chev"))
         head = PANE + ".querySelector('.c-step[data-kind=execute] > .c-step-head')"
         was = page.eval(head + ".getAttribute('aria-expanded')")
-        x, y = page.eval("(() => { const r = %s.querySelector('.c-verb').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()" % head)
+        x, y = page.center("%s.querySelector('.c-verb')" % head)
         press = lambda kind: page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
         press("mousePressed")
         page.eval("(() => { window.__verb = %s.querySelector('.c-verb'); })()" % head)

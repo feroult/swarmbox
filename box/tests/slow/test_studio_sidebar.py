@@ -94,7 +94,9 @@ class AgentListCase(unittest.TestCase):
         self.addCleanup(self.as_it_was)   # once the pages are closed
 
     def as_it_was(self):
-        """The list's own choices for the next test, also when this one stopped halfway: one failure is one failure."""
+        """The agents quiet and the list's own choices for the next test, also when this one stopped halfway: one failure is one failure."""
+        for tab in os.listdir(self.states):
+            self.state(tab, "idle")
         kept = self.stack.layout()
         if kept and (kept["prefs"] != CHOICES or kept["collapsed"]):
             self.stack.choose(collapsed=[], **CHOICES)
@@ -133,8 +135,7 @@ class AgentListCase(unittest.TestCase):
         page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "buttons": buttons, "clickCount": 1})
 
     def center(self, page, expr):
-        r = page.eval("(() => { const r = (%s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()" % expr)
-        return r[0], r[1]
+        return page.center(expr)
 
     def click(self, page, expr):
         x, y = self.center(page, expr)
@@ -652,7 +653,7 @@ class TheAgentList(AgentListCase):
                 # a redraw while the row comes in and the others make room: each goes on from where it was
                 moved = page.eval("""import('/app/state.js').then(async (m) => {
                   const frame = () => new Promise((r) => requestAnimationFrame(r)), row = () => %s, next = () => %s.at(-1);
-                  m.actions.spawnTab('agent', { agent: 'claude', cwd: %s, worktree_choice: 'same' });
+                  window.__opening = m.actions.spawnTab('agent', { agent: 'claude', cwd: %s, worktree_choice: 'same' });
                   while (!row()) await frame();
                   await frame(); await frame();
                   const list = document.getElementById('sidebar-agents'), at = () => [Number(getComputedStyle(row()).opacity), next().getBoundingClientRect().top];
@@ -661,7 +662,7 @@ class TheAgentList(AgentListCase):
                   m.state.summaries = { ...m.state.summaries, redraw: 1 };
                   m.actions.renderTabs();
                   const is = [row(), ...at()];
-                  for (const a of list.getAnimations({ subtree: true })) a.finish();
+                  for (const a of list.getAnimations({ subtree: true })) if (a.effect.getTiming().duration === 280) a.finish();
                   return { redrawn: was[0] !== is[0], was: was.slice(1), is: is.slice(1), end: at(), words: row().querySelector('.agent-card-right').textContent };
                 })""" % (coming, rows, js(self.repos[first])))
                 self.assertTrue(moved["redrawn"] and moved["was"][0] < 0.9 and moved["was"][1] < moved["end"][1] - 1, "a redraw in the middle: %s" % moved)
@@ -677,6 +678,7 @@ class TheAgentList(AgentListCase):
             self.assertTrue(page.eval("%s.classList.contains('active')" % self.card("a1")), "and the person stays where they went")
             new = page.eval("%s.map((r) => r.dataset.rowFor).find((a) => !%s.includes(a))" % (rows, js(list(self.tabs.values()))))
             self.assertEqual(page.eval("%s.querySelector('.agent-card-right').textContent" % self.row_of(new)), moved["words"], "the same words as while it was coming")
+            page.eval("window.__opening.then(() => true)", timeout=studio_support.PATIENCE_S)   # closed before the box answers, its opening is refused
             page.eval("%s.querySelector('.agent-card-close').click()" % self.row_of(new))
             self.assertTrue(studio_support.wait_until(lambda: len(self.stack.screens()) == was, studio_support.PATIENCE_S), "the box closed both")
 

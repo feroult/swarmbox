@@ -529,7 +529,7 @@ class StudioInTheBrowser(unittest.TestCase):
 
     # real input (G67): CDP mouse, key and touch events, never click() or a scripted focus, so the browser decides where the focus goes
     def mouse(self, page, at):
-        x, y = page.eval("(() => { const r = (%s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()" % at)
+        x, y = page.center(at)
         for kind in ("mousePressed", "mouseReleased"):
             page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
 
@@ -574,11 +574,14 @@ class StudioInTheBrowser(unittest.TestCase):
             type_key()
             go(other, "alpha")
             go(other, "beta")
+            self.assertTrue(studio_support.wait_until(lambda: marker() != alpha, studio_support.PATIENCE_S), "the other page's switch written down")
             time.sleep(1.5)
-            self.assertNotEqual(marker(), alpha)
             self.assertEqual(desk.eval(shown), "alpha", "another page's switch took the terminal from under the keys")
             beta = marker()
             go(other, "alpha")
+            # written down and told to this page: a program's word before that would be written over, or be no change
+            self.assertTrue(studio_support.wait_until(lambda: marker() == alpha, studio_support.PATIENCE_S), "the switch back written down")
+            desk.wait_for("import('/app/state.js').then((m) => m.state.lastServerActive === m.state.activeId)", 5, "alpha in front for this page too")
             time.sleep(1.5)
             # a program of the box (swarmbox-tabs focus) is followed, typing or not
             with open(os.path.join(self.stack.env["SB_RUN_DIR"], "herdr-active-tab"), "w", encoding="utf-8") as fh:
