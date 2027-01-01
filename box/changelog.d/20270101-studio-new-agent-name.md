@@ -1,0 +1,1 @@
+- Fixed: in the Web Studio, the line of a new chat no longer changes its name from the agent's to the folder's as it opens: it reads as its folder from the start, or, in a new worktree, has a quiet bar until the name is there and fades in. A name that the box gives later fades in too.

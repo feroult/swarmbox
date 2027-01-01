@@ -1,6 +1,6 @@
 // SVG icons, pixel sprites, tab metadata formatters, and display path helpers.
 
-import { state, resolveAgentName } from './state.js';
+import { agentLabel, state, resolveAgentName } from './state.js';
 import { t as tr, has } from './i18n.js';
 
 export const PIXEL_SVG = {
@@ -125,6 +125,7 @@ export function cleanStatusText(raw) {
 
 export function tabTitleParts(t) {
   if (!t) return { title: 'shell', pill: '' };
+  if (t.unnamed) return { title: agentLabel(tabAgentKind(t)), pill: '' }; // for who listens; on the screen its name is still to come (.is-unnamed)
   const customTitle = String((t.labels && t.labels['swarmbox.title']) || '').trim();
   const rawName = String(t.name || '').trim();
   const isGenericShell = !rawName || /^shell(?:-\d+)?$/i.test(rawName) || (t.kind === 'chat' && rawName === t.address); // a chat with no words yet
@@ -260,6 +261,20 @@ export function pixelIconHtml(kind) {
   const a = state.agentReg.byId.get(kind);
   if (a) return a.icon_svg || PIXEL_SVG.agent;
   return PIXEL_SVG.shell;
+}
+
+// The same icon for an agent at work: who sits at the desk in a group of its own, which app.css makes jump while the desk stays. A drawing without
+// that desk (14 wide, on the row 12) jumps whole
+export function pixelIconAtWork(kind) {
+  const svg = pixelIconHtml(kind);
+  const m = /^(\s*<svg[^>]*>)([\s\S]*)(<\/svg>\s*)$/.exec(svg);
+  if (!m) return svg;
+  const rects = m[2].match(/<rect\b[^>]*\/>/g) || [];
+  const rowOf = (r) => Number((/\sy="([\d.]+)"/.exec(r) || [])[1]);
+  const desk = !m[2].replace(/<rect\b[^>]*\/>/g, '').trim() && rects.some((r) => rowOf(r) === 12 && /\swidth="14"/.test(r));
+  const under = desk ? rects.filter((r) => rowOf(r) >= 12).join('') : '';
+  const body = desk ? rects.filter((r) => !(rowOf(r) >= 12)).join('') : m[2];
+  return `${m[1]}${under}<g class="px-body">${body}</g>${m[3]}`;
 }
 
 export function makeMiniPixelIcon(kind) {

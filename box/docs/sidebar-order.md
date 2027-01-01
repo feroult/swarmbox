@@ -17,7 +17,7 @@ nothing. It is saved to `$XDG_STATE_HOME/swarmbox/layout.json` and holds:
 - each group's colour (`accents`) and the drawing the user gave its tile (`icons`; none: its letters);
 - the tide's preferences: after how many quiet minutes a card dozes (`fold_after_min`: 0 for never, 5, 15 or 60; 15 by default) and the
   list's density (`density`: `all`, `tide` or `focus`; `tide` by default),
-  and what it is grouped by (`group_by`: `project`, `folder` or `state`; `project` by default);
+  and what it is grouped by (`group_by`: `project` or `state`; `project` by default);
 - the tide's clocks, by card: when the user was last on it (`seen`) and when they last woke it (`woke`), in milliseconds of the page
   that told it. `seen` only goes forward, so a page a step behind never takes it back; `woke` is set, or put back by an undo. A time
   an hour or more ahead of this one's is refused, and a closed card's clocks are forgotten.
@@ -45,32 +45,34 @@ nothing. It is saved to `$XDG_STATE_HOME/swarmbox/layout.json` and holds:
 - From the menus: an agent's ⋯ menu or a right click; the menu of a project's tile.
 - On a phone, the drawer keeps the same order; the menu of a line moves the agent and the menu of a tile moves its project (the drawer has no drag).
 
-Every move shows a toast with *Undo*, and Ctrl+Z in the list undoes the last move or fold. The page applies a move at once, then sends
+A move says nothing: the list shows it. Ctrl+Z in the list undoes the last move or fold. The page applies a move at once, then sends
 it to the box, which keeps one layout for every page. A list that names keys nobody knows or leaves some out is mended (`web/app/layout.js`),
 so a page a step behind never loses a card: when another page changed the layout meanwhile, the move is made again on the new one.
 
 ## A line of the list
 
-From the left: the project's **tile**, the agent's name, its state, where it works, and the agent itself, a small avatar. Nothing stands above the agents of a
-project: the tile, with the project's colour and two letters, says which one it is, and a gap comes before the next project. The letters
-are the first ones of the first and the last word (*shop-media*: SM), or of the only word (*shop*: SH).
+A project has a line of its own: its **tile**, with its color and two letters, its name, the git of its main folder beside it when something waits
+there, and at the end **+**, a new agent in it, which comes with the pointer or the keyboard (a phone always has it). A press on the line, or Enter on its name, collapses or opens the project. The letters are the first ones of the first and the last word (*shop-media*: SM), or of the only word (*shop*: SH).
 
-The state is how long ago, with a sign only when there is something to say: four pixels that light up in turn while it works, amber with a dot when it needs
-the user, a green check when it finished (on a disc until its answer is read; one that did nothing yet has no check), *error* in red, `◷` and the minutes when it is stuck. What the agent does or asks, its next step and
-its branch are in the words on hover. While its launcher waits (the environment, the project's first context) those words are in the place
+Its agents are under it, their avatars in one column that begins under its name: the avatar, the agent's name, where it works, and its state at the end.
+
+While an agent works, its avatar jumps at its desk, its name is brighter, and at the end of its line, after the time, a blue light goes round a small ring. With reduced motion all of it is still.
+
+The state is there only when it asks for a look: how long an agent at work is at it; *needs you* in amber; *error* in red; a green dot for an answer not read
+yet; `◷` and the minutes when it is stuck. A dot always means a new answer, and what needs the user is a word, so color alone never tells them apart. One that needs the user, failed or
+has a new answer has a brighter name. A quiet agent whose answer is read has nothing: how long ago, what it does or asks, its next step and its branch are in the words on hover. While its launcher waits (the environment, the project's first context) those words are in the place
 of the state.
 
-Where it works is a sign in one column, on a computer and on a phone: a folder for the main folder of the repository, a branch for a worktree. An
-agent in a folder without git has none. The folder the agent is in now decides: one that leaves its worktree shows the folder.
+An agent in the main folder of its repository always has a small gray folder after its name, so it is plain who works in the checkout. The folder the agent is in now decides: one that
+leaves its worktree gets it.
 
-Work that waits in the agent's worktree is before the state, in grey: `↑2` commits to merge, `●3` files to commit. While the agent works it
-shows on hover only. A conflict, `⚠1`, always shows, in red.
+One in a worktree has in that place what changed in the worktree, in gray: `↑2` commits to merge, `●3` files to commit; a conflict, `⚠1`, in red. It shows while the agent works too. With no changes there is nothing.
 
-On hover or focus, ⋯ and ✕ take the place of the state, the sign and the avatar; the branch is in the words on hover. The line, the tile and the beginning of the name do not move.
+On hover or focus, ⋯ and ✕ take the place of the state; the branch is in the words on hover. The line, the avatar and the beginning of the name do not move.
 
 ## The menu of a project
 
-A press on the tile opens the project's menu; a press anywhere else on the line opens the agent. The tile shows three dots while the pointer is on the line,
+A press on the tile opens the project's menu; a press anywhere else on that line collapses or opens the project. The tile shows three dots while the pointer is on the line,
 and a drag of it moves the project. The menu:
 
 - *New agent here*;
@@ -81,28 +83,35 @@ and a drag of it moves the project. The menu:
 - *Color and icon…*: one of six colours, and the letters or a drawing;
 - *Move up*, *to the top*, *down*.
 
-**Collapsed**, a project is one line: its tile, its name, how many agents it has (or, in amber, how many need the user) and a chevron. A press
-on the line opens it. ← on an agent collapses its project, → on the line opens it; Alt+[ and Alt+] act on every project.
+**Collapsed**, a project is its line alone, with how many of its agents need the user, in amber. ← on an agent collapses its project, → on the line opens it; Alt+[ and Alt+] act on every project.
 
 ## The git of every project
 
-A button in the foot, beside the Inbox, says how many places wait for the user: a main folder with commits to push or files to commit, a worktree with commits to
-merge or files to commit, a conflict, a push or a check that failed. Its count is green, red when something failed, the accent while a push or a check runs. What an agent
-changes as it works is shown and not counted. No line of the list has a sign of the git of its project: it belongs to the repository, not to one agent.
+A button in the foot, beside the Inbox, says how many projects wait for the user: a main folder with commits to push or files to commit, a worktree with commits to
+merge or files to commit, a conflict, a push or a check that failed. Its count is green, red when something failed. What an agent
+changes as it works is not counted. No agent has a sign of the git of its project: it belongs to the repository.
 
-A press opens the panel over the list: each repository with its main folder and its worktrees, the ones up to date too. *Push* pushes at once, as in the window
-of the repository, and with two or more ready one button pushes them all; *Merge…*, *Commit…*, *Resolve…* and *See…* open the window of the worktree or of the repository, where the choices are. Esc or a press outside closes it.
+A press on it opens the panel over the list: a line for each project with what waits there (*3 to push · 2 worktrees to finish*), in red after a failure or a conflict; one that is up to
+date is a dim line. While a push or a check runs, the drawing of git grows and shrinks, in no color of its own, in the panel and on the buttons. The panel only tells: Esc or a press outside closes it.
 
-## In folders
+The line of a project has the same sign for its main folder alone, with how many commits or files wait (collapsed, for its worktrees too, as their lines are
+hidden, and a conflict or a failure goes first).
 
-The menu beside the search (*Group: By project · In folders · By state*) can show each project as a folder: its collapsed line stays over its agents,
-and they stand under its name without a tile, along a thin line in its color. The order, the moves and the tile's menu are the same; a press on the
-line of the project collapses or opens it.
+A press on a line of the panel, or on that sign, opens the same window, the one place where git is acted on. It has the tile and the name of the project, its main folder with *Push* and *Test and push*, and its
+worktrees, each by the avatar and the name of its agent (by its branch when no agent is open in it) with its branch, what waits and the next step. A press on a worktree opens its own window, with the changes and the choices of the merge, and an arrow back to the project.
 
 ## By state
 
-The same menu can put the agents in three sections instead: *Waiting for you* (it asks, it is
-stuck, it failed, or its answer is not read), *Working* and *Quiet*. *Working* is by time, the one that began last on top, so an agent that waited for you and goes on is the first of it; in
+The menu beside the search (*Group: By project · By state*) can put the agents in three sections instead: *Waiting for you* (it asks, it is
+stuck, it failed, or its answer is not read), *Working* and *Quiet*. A line says what its section needs:
+
+- one that **waits** has a second line: what it asks, why it failed, since when it is stuck, or the first line of its new answer;
+- one at **work** has how long it is at it;
+- a **quiet** one is dimmed until the pointer or the focus is on it, with no `zZz` and no moon, and says what its worktree has to merge or commit. In the other sections that number comes with the
+  pointer; a conflict always shows.
+
+The tile of the project comes after the name, apart from the avatar; with the agents of one project only there is none.
+*Working* is by time, the one that began last on top, so an agent that waited for you and goes on is the first of it; in
 the other two the order is still the user's. Alt+1..9 follow the screen. A
 section closes with a press on its title (kept in the browser). An agent whose state changes while the mouse is on the list stays where it is
 until the mouse leaves.
@@ -113,7 +122,9 @@ The drawer is the same list: the same lines, tiles, sections and sleepers, with 
 its top and the Inbox in its foot. What a finger does:
 
 - a tap on a line opens its tab and closes the drawer; a tap on the tile opens the project's menu;
-- a line held for a moment (0.45 s) opens its menu, as its ⋯ does; the ⋯ stands in the place of the avatar on the line of the open tab;
+- the line of a project held for a moment (0.45 s), its tile too, opens the project's menu: its color fills the line meanwhile, and the line keeps
+  it, out of the shade, while the menu is open. One the menu would cover moves up. A tap on the line collapses or opens the project;
+- the line of an agent held for a moment opens its menu; no line draws a ⋯ (a screen reader still finds the button, and a keyboard shows it);
 - the search keeps the lines whose name, project or branch has the words, in their projects, none asleep or collapsed.
 
 On a screen of 860 px or less, these menus come from the bottom of the page over a shade, with the name on top and no keyboard shortcuts.
@@ -122,8 +133,8 @@ On a screen of 860 px or less, these menus come from the bottom of the page over
 
 A quiet agent (idle, or done with its answer read) goes down a ladder by the clock (`sidebar-order.js` `tideOf`). In the sidebar:
 
-1. **Awake**; in the second half of its way to sleep, a small moon beside its time wanes, full when it shows and gone when the agent sleeps.
-2. **Asleep**, after *Settings › Sessions › Quiet agents doze after* minutes: its line is dimmed where it is, with `zZz` for its time.
+1. **Awake**; in the second half of its way to sleep, a small moon at the end of its line wanes, full when it shows and gone when the agent sleeps.
+2. **Asleep**, after *Settings › Sessions › Quiet agents doze after* minutes: its line is dimmed where it is, with `zZz` at its end.
 
 With the density *Focus*, it is a face in **the dock** instead: a row at the foot of its project, which ends with `zZz` and how many. A face
 says the agent's name and its answer on hover; a press opens its tab.

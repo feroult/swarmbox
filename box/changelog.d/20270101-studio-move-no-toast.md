@@ -1,0 +1,1 @@
+- Changed: in the Web Studio, moving an agent or a project in the list no longer shows a message; Ctrl+Z in the list still undoes it.

@@ -34,9 +34,9 @@ from helpers import DEFAULT_NAME, DEFAULT_IMAGE_REPO, REPO, read_defaults  # noq
 SELF = "box/tests/fast/test_guard_names.py"
 # The vocabulary of this guard is the box's (an addon, never a tool or a plugin). The phone app (`mobile/`) speaks Expo / React Native /
 # TypeScript, where config plugins, Metro/Babel/ESLint plugins and native build tools are third-party names: its code is not scanned. What
-# describes SwarmBox in mobile/ (its docs and its AGENTS.md) still is.
+# describes SwarmBox in mobile/ (its docs) still is.
 OTHER_VOCABULARY = ("mobile/",)
-OTHER_VOCABULARY_SCANNED = ("mobile/docs/", "mobile/AGENTS.md")
+OTHER_VOCABULARY_SCANNED = ("mobile/docs/",)
 CHANGELOG = "box/CHANGELOG.md"
 CHANGELOG_RELEASED = re.compile(r"(?m)^## \[(?!Unreleased\])")  # the first released heading starts the history
 NOT_TEXT = (".pyc", ".png", ".gif", ".jpg", ".ico", ".woff", ".woff2")
@@ -424,10 +424,9 @@ class TheOldNamesScanner(unittest.TestCase):
 
     def test_the_app_code_speaks_its_own_ecosystem_but_its_docs_speak_swarmbox(self):
         files = {"mobile/app.config.ts": "plugins: ['expo-router', 'expo-secure-store']\n",
-                 "mobile/scripts/check.mjs": "// check build tools and plugins\n", "mobile/docs/design.md": "the plugin system\n",
-                 "mobile/AGENTS.md": "a swarmbox-tool\n"}
+                 "mobile/scripts/check.mjs": "// check build tools and plugins\n", "mobile/docs/design.md": "the plugin system\n"}
         found = {h[0] for h in scan_old_names(files)}
-        self.assertEqual(found, {"mobile/docs/design.md", "mobile/AGENTS.md"})
+        self.assertEqual(found, {"mobile/docs/design.md"})
 
     def test_only_the_released_part_of_the_changelog_is_history_and_an_unreadable_file_does_not_stop_the_scan(self):
         log = "# Changelog\n\n## [Unreleased]\n\n- swarmbox-tool is gone\n\n## [2.0.13] - 2026-11-13\n\n- the tool command\n- swarmbox-tool list\n"

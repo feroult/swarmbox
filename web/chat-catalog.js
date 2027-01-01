@@ -5,6 +5,7 @@
 import { el } from './app/dom.js';
 import { applyI18n } from './app/i18n.js';
 import { askEl, drawItem, setKids } from './app/chat-cards.js';
+import { createTasks } from './app/chat-tasks.js';
 import { DEFAULT_THEME, THEMES } from './app/themes.js';
 
 const PIXEL = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="320" height="180"%3E%3Crect width="320" height="180" fill="%23394867"/%3E%3Ccircle cx="90" cy="80" r="34" fill="%23f1c27d"/%3E%3Cpath d="M0 180l110-70 70 40 60-50 80 80z" fill="%2314274e"/%3E%3C/svg%3E';
@@ -106,6 +107,13 @@ function show(root) {
   const helper = ITEMS.agent[1];
   setKids(nodes.get(helper.id), [step('search', 'done', { name: 'Grep', title: 'def test_', output: '14 lines' }), step('read', 'done', { name: 'Read', title: '/home/agent/work/tests/test_api.py', output: 'x' })].map((it) => { byId.set(it.id, it); return drawn(it); }));
   drawItem(nodes.get(helper.id), helper, ctx);
+  // what runs in the background: one, and several
+  const jobs = ['Run the slow tests inside the product image, two files at a time', 'Serve the preview', 'Watch the build'].map((name, i) => ({ id: `job${i}`, name }));
+  root.append(el('section', { class: 'cat-group', 'data-group': 'tasks' }, el('h2', { text: 'tasks' }), [jobs.slice(0, 1), jobs].map((list) => {
+    const d = createTasks({ stop: async () => true });
+    d.draw(list, true);
+    return el('div', { class: 'c-foot-in', style: { width: '100%' } }, d.el, el('div', { class: 'c-composer' }, el('div', { class: 'c-box' }, el('div', { class: 'c-ta-wrap' }, el('textarea', { class: 'c-input-box', rows: '2', 'aria-label': 'composer' })))));
+  })));
   root.append(el('section', { class: 'cat-group', 'data-group': 'asks' }, el('h2', { text: 'asks' }), ASKS.map((a) => askEl(a, ctx, async () => false))));
 }
 

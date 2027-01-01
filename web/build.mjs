@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const NOT_PAGES = new Set(['app', 'viewer', 'node_modules', 'assets', 'tests', 'package.json', 'package-lock.json', 'build.mjs', 'AGENTS.md', 'README.md']);
+const NOT_PAGES = new Set(['app', 'viewer', 'node_modules', 'assets', 'tests', 'package.json', 'package-lock.json', 'build.mjs', 'README.md']);
 const SCRIPT = /<script type="module" src="\/([\w-]+)\.js">/g;
 const NAMED = /\b(src|href)="(\/(?!vendor\/)[\w./-]+\.(?:js|css))"/g;
 const PACKED = new Set(['.js', '.css', '.html', '.svg', '.json', '.webmanifest']);

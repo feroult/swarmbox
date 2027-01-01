@@ -1,0 +1,1 @@
+- Changed: in Chat the line of a command says only the programs it runs (`git · grep · sed`), without what is given to them; the whole command is there when the line is opened.

@@ -19,8 +19,9 @@ tests/
 | --- | --- | --- |
 | while you work, after each edit | `sh tests/run.sh loop` | what your changes can break, and the guards |
 | before a commit | `sh tests/run.sh commit` | all the fast tests but those of `support/push.list` |
-| before a push (`dev/check.sh`, the hook), CI | `sh tests/run.sh fast` | every fast test |
-| before a release, CI | `sh dev/test-slow.sh`, `slow` | a pty, Chromium, Podman, the image |
+| before a merge into `main` or a push of it (`dev/check.sh`, the hook), CI | `sh tests/run.sh fast` | every fast test |
+| CI, on every push | `slow` | a pty, Chromium, Podman, the image |
+| a slow test you changed, or a red CI to reproduce | `sh dev/test-slow.sh -- --only FILE` | that file |
 
 `support/push.list` names the fast tests that start chains of real processes or need seconds by their nature, as `test_file.py`, `test_file.mjs` or `test_file.py::Class`.
 Nothing in it is lost: `fast` runs it, and `loop` does when its area changes. A name there is a debt: first make the test cheap, and
