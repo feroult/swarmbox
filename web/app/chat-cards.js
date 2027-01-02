@@ -28,6 +28,9 @@ export const ICONS = {
   chevron: svg('<path d="M6 4l4 4-4 4"/>', 12),
   copy: svg('<rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2A1.3 1.3 0 0 0 9.2 2.5H4A1.5 1.5 0 0 0 2.5 4v5.2c0 .6.3 1 .7 1.3"/>', 13),
   check: svg('<path d="M3.5 8.5l3 3 6-7"/>', 13),
+  given: svg('<path d="M8 2.8v8.4M4.6 8L8 11.4 11.4 8M3.4 13.6h9.2"/>', 13),
+  steered: svg('<path d="M10.2 3.4l3 3-3 3M13 6.4H6.2a3.4 3.4 0 0 0 0 6.8h2"/>', 13),
+  lost: svg('<circle cx="8" cy="8" r="5.8"/><path d="M4 12L12 4"/>', 13),
   close: svg('<path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/>', 12),
 };
 export const icon = (name, cls = 'c-ico') => { const s = el('span', { class: cls, 'aria-hidden': 'true' }); s.innerHTML = ICONS[name] || ICONS.other; return s; };
@@ -478,12 +481,25 @@ const longText = (e, box, max = 330) => { // a long message of the person, or a 
   box.after(el('button', { type: 'button', class: 'c-more', text: t('chat.show_all'), onClick: (ev) => { e.dataset.whole = '1'; box.classList.remove('is-cut'); ev.target.remove(); } }));
 };
 
+// How far a message given in the middle of a turn got (contracts/box-v1: item, `delivery`). One that began its turn says nothing.
+function deliveryEl(it, ctx) {
+  const how = { sent: 'given', later: 'later', lost: 'lost' }[it.delivery] || (it.steered ? 'steered' : '');
+  if (!how) return null;
+  // i18n-keys: given later lost steered
+  const e = el('div', { class: 'c-tag c-how' }, icon(how === 'later' ? 'given' : how, 'c-how-ico'), el('span', { text: t(`chat.${how}`) }));
+  if (it.delivery === 'lost' && it.text && ctx.again) e.append(el('button', { type: 'button', class: 'c-link', text: t('chat.send_again'), onClick: () => ctx.again(it) }));
+  return e;
+}
+
 const DRAW = {
   user(e, it, ctx) {
     e.className = 'c-user';
     const images = it.images || [];
     const box = it.text ? el('div', { class: 'c-bubble' }, bubbleNodes(it.text, ctx)) : null;
     e.replaceChildren(...[images.length ? picturesEl(images, ctx) : null, box].filter(Boolean));
+    e.dataset.delivery = it.delivery || 'read';
+    const how = deliveryEl(it, ctx);
+    if (how) e.append(how);
     if (box && it.at) { e.append(el('div', { class: 'c-foot' }, copyButton(it.text), timeEl(it.at))); requestAnimationFrame(() => longText(e, box)); }
   },
   text(e, it, ctx) {

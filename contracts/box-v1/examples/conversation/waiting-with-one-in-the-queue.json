@@ -11,7 +11,9 @@
       "images": [],
       "by": { "client": "studio", "device": null, "actor": null },
       "message_id": "msg_01JG8ZZ9C1",
-      "request_id": "req_01KDQ7Z3M9X4B2"
+      "request_id": "req_01KDQ7Z3M9X4B2",
+      "delivery": "read",
+      "steered": false
     },
     {
       "id": "i5",

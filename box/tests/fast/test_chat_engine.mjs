@@ -92,6 +92,43 @@ describe('chat engine', { concurrency: CONCURRENCY }, () => {
     need(logOf(c.id).some((m) => m.d === 'e' && /broken today/.test(m.v)), 'why it did not start is not in the log');
   });
 
+  test('an agent that reads nothing in a turn gets one message for each turn, and a Stop leaves the others to be sent again', async (t) => {
+    const { boot, heard, hold, release } = sandbox(t);
+    const w = await boot(); const c = await w.fresh();
+    w.engine.get(c.id).adapter.oneByOne = true;
+    hold();
+    await c.say('slow one');
+    const ids = [];
+    for (const text of ['two', 'three']) ids.push((await c.call('prompt', { text })).id);
+    await c.until((x) => x.wants.size === 2);
+    release();
+    await c.done();
+    need(heard().join() === 'slow one,two,three', heard());
+    need(c.items.map((i) => (i.type === 'user' ? i.text : 'answer')).join() === 'slow one,answer,two,answer,three,answer', c.items); // each answer under its message
+    hold();
+    await c.say('slow two');
+    const { id } = await c.call('prompt', { text: 'four' });
+    await c.until((x) => x.wants.has(id));
+    await c.call('stop');
+    await c.done();
+    need(c.items.find((i) => i.id === id).delivery === 'lost' && !heard().includes('four'), c.items.slice(-3));
+    need((await c.call('prompt', { text: 'five' })).id && await c.done() && heard().at(-1) === 'five', heard());
+    need(w.engine.get(c.id).facts.findLast((f) => f.what === 'turn_started').message === c.items.find((i) => i.text === 'five').id, 'the turn is of another message');
+  });
+
+  test('an agent that refuses messages while it waits for an answer gets them after it', async (t) => {
+    const { boot, heard } = sandbox(t);
+    const w = await boot(); const c = await w.fresh();
+    w.engine.get(c.id).adapter.holds = (S) => S.asks.size > 0;
+    await c.say('ask'); const q = await c.asked();
+    const { id } = await c.call('prompt', { text: 'and this' });
+    await c.until((x) => x.wants.has(id));
+    need(heard().join() === 'ask', heard());
+    await c.answer(q, { option: 'y' });
+    await c.done();
+    need(heard().join() === 'ask,and this', heard());
+  });
+
   // ---- the commands an adapter answers itself
 
   test('a command of the adapter is answered during a turn and the agent never hears of it', async (t) => {

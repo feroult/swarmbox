@@ -69,11 +69,35 @@ Rich, with optional parts: the lowest common denominator would lose Claude Code'
 
 | Type | Carries |
 |---|---|
-| `user` | text, pictures, `waiting` (given during a turn) |
+| `user` | text, pictures, and for one given during a turn `delivery` and `steered` ("A message during a turn") |
 | `text`, `thought` | Markdown, `live` while it grows, `looking` while the answer to a command is on its way |
 | `tool` | name, kind (`read`, `edit`, `execute`, `search`, `fetch`, `agent`, `mcp`, `question`, `plan`, `other`), title, input, output, diffs, pictures, status (`writing`, `pending`, `running`, `done`, `failed`, `denied`, `stopped`), `parent` (the helper it belongs to), and when they apply: `exit` (a command's code), `created` (a file that did not exist), `links` (what a search found), `back` (it went on in the background), `hidden` (the agent's own housekeeping) |
 | `plan` | steps, each with a status |
 | `notice` | the box's words, with a `code` the page translates |
+
+### A message during a turn
+
+Where it is, in one set of words for every agent and every client:
+
+| State | Where it is | The page says |
+|---|---|---|
+| in the queue (`wants`) | the box holds it, and it can be taken back | Queued |
+| `delivery: sent` | the agent has it, and its model does not yet | Delivered, read at the next step |
+| `delivery: read`, `steered: true` | the model got it in the middle of the turn, which went on with it | Read during the turn |
+| `delivery: read` | the model has it. One that begins a turn is this from the start | nothing |
+| `delivery: later` | the turn was stopped before the agent read it; it goes with the next message | Not read yet |
+| `delivery: lost` | the agent never reads it: a Stop came first, its process ended, or it refused it | Stopped before the agent read it, and Send again |
+
+What each agent does (measured with the real programs; `real.sh AGENT message` measures it again, and asks the model what it really has):
+
+| Agent | During a turn | Known to be read by | Stopped before |
+|---|---|---|---|
+| Claude Code | at its next step | its own word (`isReplay`) | it begins the next turn with it |
+| GitHub Copilot, OpenCode, Antigravity | at its next step (`can.steer`) | what comes from the next request to the model: `comes()` in `acp.mjs` | Copilot forgets it (`lost`); the others keep it (`later`) |
+| Codex, Grok | the box queues it, one for each turn (`oneByOne`) | the turn it begins | `lost` |
+
+ACP has no word for "read": the adapter takes as the next request what comes after the running tools ended, or other words after words. It is never
+early; at worst it is said one step late.
 
 **Asks**, what waits for the person: `permission` (command or diff), `question` (one or more, single or multiple choice, own words), `plan`. Options
 carry a `role` the page translates (`allow`, `always`, `deny`, `plan_keep`...).
@@ -243,6 +267,7 @@ takes the place of the chat's.
 - `session/load` replays the history, `session/resume` does not. It loads after a visit to the terminal.
 - A refusal comes back as `failed`; the adapter remembers that the person refused.
 - Given a second prompt during a turn it ends the first at once and goes on writing its answer: the end of a prompt does not end its message.
+- It refuses a prompt while it waits for an answer: the box holds it until then (`holds`).
 - It gives no cost. It does not ask before it writes in the system's temporary folder.
 - `past(cwd)` asks its ACP server (`session/list` with the folder): `agy conversations list` gives every folder's, to the minute. A used-up quota comes as words of the answer (`⚠ Individual quota reached…`): the adapter makes it an error.
 - Closed: it uses the person's sign-in when there is no API key, copied into its home. Reading is not denied, because it reads what its MCP servers offer from files
@@ -253,7 +278,7 @@ takes the place of the chat's.
 `codex app-server --stdio`, a bidirectional JSON-RPC 2.0 server.
 
 - Modes (`untrusted`, `on-request`, `never`), model, and reasoning effort switch live on `turn/start` without restarting the process; the box is the sandbox (`danger-full-access`).
-- Mid-turn prompts wait in `wants` until the active turn ends so `turn/start` never steers or cuts off an answer in flight.
+- Mid-turn prompts wait in `wants` and go one for each turn (`oneByOne`): a `turn/start` during a turn, or right after another, cuts off the answer in flight.
 - Its server reads no `/` in a message: `/compact` and `/review` are requests of their own, and a skill typed as `/name` goes beside the words.
 - Its screen refuses the `untrusted` policy, so Ask opens there as `-a on-request -s read-only`: it asks before anything that writes.
 - A message of the agent may carry questions while it goes on working (`delivery: async`): the adapter makes them a `question` request, answered with `turn/steer` during the turn. One nobody answered stays as the agent's words.
@@ -283,5 +308,6 @@ takes the place of the chat's.
 
 - `default` (Ask) and `plan` switch live; `auto` (`--permission-mode auto`) and `bypassPermissions` (`--always-approve`) restart the process and resume via `session/resume`.
 - It gets no repository context: `--add-dir` makes its terminal refuse to start ("additionalDirectories is not supported") and `--rules` does not reach `grok agent`.
+- It has a queue of its own and reads none of it before the turn ends, so the box queues (`oneByOne`): there a message can be taken back, and each answer is under its own message.
 - Handles `_x.ai/ask_user_question`, `_x.ai/exit_plan_mode`, nested `spawn_subagent` child updates, and `_meta.details` diff context lines cleanly inside the addon adapter.
 - `$GROK_HOME/sessions/<encoded-cwd>/<id>/{summary.json,usage.json}` serves `past(cwd)`, `kept(S)`, and instant `/usage`; `terminal(S)` resumes with `--resume <id>`.

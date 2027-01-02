@@ -69,7 +69,7 @@ function Chat({ id }: { id: string }) {
           }
           ListFooterComponent={talk.older ? <Pressable accessibilityRole="button" onPress={older} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: c.accent, fontSize: 15 }}>{t('older')}</Text></Pressable> : undefined}
           ListEmptyComponent={talk.asks.length || sending.length ? undefined : <View style={{ flex: 1, justifyContent: 'center' }}><Empty icon="agents" title={t('begin')} /></View>}
-          renderItem={({ item }) => <Line row={item} session={id} />}
+          renderItem={({ item }) => <Line row={item} session={id} again={(text) => attempt(() => box.say(id, text))} />}
         />
       )}
       {reading ? <Pressable accessibilityRole="button" accessibilityLabel={t('now')} onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })} style={{ position: 'absolute', right: space.l, bottom: 110, width: 44, height: 44, borderRadius: 22, backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}><Icon name="down" size={20} color={c.accent} /></Pressable> : null}

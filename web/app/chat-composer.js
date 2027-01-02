@@ -540,7 +540,7 @@ export function createComposer({ id, info, place = () => null, set, stop, send, 
     // with the agent at work and nothing written, the one button is Stop
     sendBtn.hidden = Boolean(i.turn) && isEmpty();
     sendBtn.disabled = isEmpty();
-    sendBtn.title = t(i.turn ? 'chat.queue_it' : 'chat.send');
+    sendBtn.title = t(!i.turn ? 'chat.send' : i.can.has('steer') ? 'chat.send_mid' : 'chat.queue_it');
     input.placeholder = t(i.turn ? 'chat.placeholder_busy' : 'chat.placeholder');
   }
 

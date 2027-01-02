@@ -7,5 +7,7 @@
   "images": [],
   "by": null,
   "message_id": null,
-  "request_id": null
+  "request_id": null,
+  "delivery": "read",
+  "steered": false
 }

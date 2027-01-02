@@ -8,6 +8,7 @@ const STATUS = new Set(['writing', 'pending', 'running', 'done', 'failed', 'deni
 const ROLES = { allow: 'allow', always: 'always', edits: 'always', folder: 'always', deny: 'deny', plan_edits: 'approve', plan_ask: 'approve', plan_keep: 'keep_planning' };
 const STEPS = { completed: 'done', done: 'done', in_progress: 'running', running: 'running' };
 const WORD = /^[a-z][a-z0-9_]*$/;
+const DELIVERY = new Set(['sent', 'later', 'lost']);
 const MODES = new Set(['ask', 'edits', 'plan', 'auto', 'bypass']);
 
 const words = (v) => (v === undefined || v === null || v === '' ? null : text(v));
@@ -112,7 +113,7 @@ export function itemOf(it, ctx) {
   switch (it.type) {
     case 'user': {
       const message = messageOf(it.id);
-      return { ...base, text: text(it.text), images: imagesOf(it.images), ...sentBy(message, ctx), message_id: message };
+      return { ...base, text: text(it.text), images: imagesOf(it.images), ...sentBy(message, ctx), message_id: message, delivery: DELIVERY.has(it.delivery) ? it.delivery : 'read', steered: Boolean(it.steered) };
     }
     case 'text': return { ...base, text: text(it.text), images: imagesOf(it.images), live: Boolean(it.live || it.looking), looking: Boolean(it.looking) };
     case 'thought': return { ...base, text: text(it.text), live: Boolean(it.live) };

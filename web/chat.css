@@ -96,6 +96,11 @@
 .c-wants:not(:empty) { margin-top: 14px; }
 .c-user.is-want .c-bubble { background: color-mix(in srgb, var(--surface) 60%, transparent); border: 1px dashed var(--border-strong); color: var(--text-muted); box-shadow: none; }
 .c-user.is-want .c-foot { display: none; }
+.c-how { padding: 3px 2px 0; }
+.c-how-ico { display: inline-flex; margin-right: -3px; }
+.c-how-ico svg { width: 13px; height: 13px; }
+.c-user[data-delivery="sent"] .c-bubble { border: 1px dashed var(--border-strong); }
+.c-user:is([data-delivery="later"], [data-delivery="lost"]) .c-bubble { border: 1px dashed var(--border-strong); color: var(--text-muted); }
 .c-pics { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; justify-content: inherit; }
 .c-user .c-pics { justify-content: flex-end; }
 .c-pic {

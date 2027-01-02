@@ -74,6 +74,12 @@ test('an action has a name, a kind and a state of the contract whatever its adap
   assert.deepEqual(item({ diffs: [{ path: 'a' }, { path: 'b', hunks: [{ oldStart: -1 }] }] }).diffs.map((d) => d.hunks), [[], [{ old_start: 0, new_start: 0, lines: [] }]]);
 });
 
+test('a message of a person says how far it got, and nothing odd of an adapter goes out', () => {
+  const of = (more) => { const i = valid('item', itemOf({ id: 'i', at: T, type: 'user', text: 'x', ...more }, ctx)); return [i.delivery, i.steered]; };
+  assert.deepEqual([{}, { delivery: 'sent' }, { delivery: 'later' }, { delivery: 'lost' }, { delivery: 'read', steered: true }, { delivery: 'odd' }].map(of),
+    [['read', false], ['sent', false], ['later', false], ['lost', false], ['read', true], ['read', false]]);
+});
+
 test('a text says when it still grows, and a notice always says something', () => {
   const of = (more) => itemOf({ id: 'i', at: T, ...more }, ctx);
   const text = (more) => { const i = valid('item', of({ type: 'text', text: 'x', ...more })); return [i.live, i.looking]; };

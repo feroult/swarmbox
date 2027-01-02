@@ -4,6 +4,7 @@
 //   items   user, text, thought, tool, plan, notice: what the page draws, in order
 //   asks    permission, question, plan: what waits for the person
 //   wants   the person's messages the agent has not been given yet
+//           one it was given in the middle of a turn says how far it got (`delivery`): sent, read, later, lost
 //   asides  the commands the adapter answers itself that have no answer yet: never a message to the agent
 //   info    the settings and the state of the agent
 //   facts   what happened, in order: a turn began or ended, a request opened or went away. Who was away reads on from the last one it knows
@@ -122,7 +123,7 @@ export class Session {
 
   turnBegan() {
     this.outcome = 'done';
-    const said = this.items.findLast((i) => i.type === 'user' && !i.parent && !i.aside);
+    const said = this.items.findLast((i) => i.type === 'user' && !i.parent && !i.aside && !['later', 'lost'].includes(i.delivery));
     const message = said && said.id !== this.begun ? said.id : null; // null: the agent began by itself
     if (message) this.begun = message;
     this.fact('turn_started', { message });
@@ -177,10 +178,20 @@ export class Session {
     for (const it of this.items) {
       if (it.type === 'tool' && OPEN.has(it.status)) this.set(it.id, { status });
       if (it.live) this.set(it.id, { live: false });
-      if (it.waiting) this.set(it.id, { waiting: false });
     }
     for (const id of [...this.asks.keys()]) this.unask(id);
   }
+
+  // The agent's model has this message now. In the middle of a turn that goes on, it steered it.
+  read(id) {
+    const it = this.byId.get(id);
+    if (!it || !['sent', 'later'].includes(it.delivery)) return;
+    const steered = it.delivery === 'sent' && this.info.turn && this.info.activity !== 'stopping' && this.outcome !== 'stopped';
+    this.set(id, { delivery: 'read', ...(steered ? { steered } : {}) });
+  }
+
+  // The turn ended before the agent read what it was given: `later`, with the next message; `lost`, never.
+  unread(how) { for (const it of this.items) if (it.delivery === 'sent') this.set(it.id, { delivery: how }); }
 
   quiet() { for (const it of this.items) if (it.live) this.set(it.id, { live: false }); }
 
@@ -200,6 +211,7 @@ export class Session {
         const lost = this.info.turn;
         if (lost) this.outcome = 'failed';
         this.settle();
+        this.unread('lost');
         this.patch({ proc: false, turn: false, activity: '', tasks: [] });
         if (lost) this.notice('died', `The agent's process ended in the middle of a turn (${v.signal || `code ${v.code}`}).`, { level: 'error', why: String(v.signal || v.code), ...(this.stderr ? { said: this.stderr.slice(-500) } : {}) });
         else if (v.code && !v.asked && !this.info.login && !(this.info.nativeId && this.adapter.ready(this))) { // it never came to listen
@@ -232,7 +244,17 @@ export class Session {
         this.wants.set(v.id, v);
         this.op({ op: 'want', want: publicWant(this, v) });
         break;
-      case 'unwant': if (this.wants.delete(v.id)) this.op({ op: 'unwant', id: v.id }); break;
+      case 'unwant': {
+        const was = this.wants.get(v.id);
+        if (!was) break;
+        if (v.lost) { // a Stop came first: its words stay, for who wants to send them again
+          const { images } = publicWant(this, was);
+          this.set(v.id, { type: 'user', text: was.text, ...(images.length ? { images } : {}), delivery: 'lost' });
+        }
+        this.wants.delete(v.id);
+        this.op({ op: 'unwant', id: v.id });
+        break;
+      }
       case 'place':
         this.patch({ place: v.place, tab: v.tab || null, ...(v.nativeId || v.nativeId === null ? { nativeId: v.nativeId } : {}) });
         this.placed = this.now;

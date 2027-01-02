@@ -61,7 +61,8 @@ export default ({ acp, usageText, env }) => {
     commands: { usage: async (S, args, { cmd }) => usageText({ context: S.info.context, ...await quota(cmd, S.info.cwd) }) },
     modes,
     processMode,
-    can: { images: true, cost: false, plan: false, helpers: false },
+    can: { images: true, cost: false, plan: false, helpers: false, steer: true },
+    holds: (S) => S.asks.size > 0, // it refuses a message while it waits for an answer
     command: (S, launch) => ({ args: ['acp', ...(isBypass(S) ? launch.yolo : []), ...launch.mcp, ...launch.context] }),
     // Closed (chat/closed.mjs): its settings deny it a shell, the web and any write, and what they leave to be asked (a file outside its folder) the engine
     // refuses. It reads what its servers offer from its own folder, so reading itself is not denied. Measured with 1.6.4.

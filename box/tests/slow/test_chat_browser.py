@@ -196,6 +196,35 @@ class TheChatPage(unittest.TestCase):
         page.wait_for("!" + one(".c-stop:not([hidden])"), 10)
         self.says(page, "You said: and then this")                       # what waited goes next
 
+    def test_a_message_sent_during_a_turn_says_how_far_it_got(self):
+        for size in (DESK, PHONE):
+            a = self.chat()
+            page = self.open(size)
+            self.ready(page, a)
+            how = lambda text: page.wait_for("(() => { const e = [...%s.querySelectorAll('.c-user')].find((x) => x.textContent.includes(%s));"
+                                             " return e ? [e.dataset.delivery, (e.querySelector('.c-how') || {}).textContent || ''] : null; })()" % (PANE, js(text)), 10, text)
+            self.write(page, "slower work")
+            self.click(page, ".c-send")
+            page.wait_for(one(".c-stop:not([hidden])"))
+            self.says(page, "3 ")
+            self.assertEqual(how("slower work"), ["read", ""])             # one that begins a turn says nothing
+            self.write(page, "and the tests")
+            self.click(page, ".c-send")
+            page.wait_for(one('.c-user[data-delivery="read"] .c-how'))      # this agent reads it at once
+            self.assertEqual(how("and the tests"), ["read", "Read during the turn"])
+            self.overflow(page)
+            self.shot(page, "read")
+            session = self.stack.session_at(a)
+            self.stack.call("POST", "/box/v1/sessions/%s/messages" % session, {"content": {"text": "for later", "images": []}, "when": "idle"})
+            page.wait_for(one(".c-wants .is-want .c-link"))
+            self.says(page, "Queued \u00b7 goes when this turn ends")
+            self.click(page, ".c-stop")                                      # what the box held is not lost from sight
+            page.wait_for(one('.c-user[data-delivery="lost"] .c-link'), 10)
+            self.assertEqual(how("for later")[0], "lost")
+            self.shot(page, "lost")
+            self.click(page, '.c-user[data-delivery="lost"] .c-link')
+            self.assertEqual(page.eval(INPUT + ".value"), "for later")
+
     def test_the_menus_of_commands_files_and_settings_by_the_keyboard(self):
         a = self.chat("hello")
         page = self.open()

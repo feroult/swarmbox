@@ -142,7 +142,7 @@
       }
     },
     "agent_can": {
-      "description": "images, plan, cost, helpers, closed (it can be held to a closed profile)... An open list: a client shows only what is here.",
+      "description": "images, plan, cost, helpers, closed (it can be held to a closed profile), steer (it reads a message in the middle of a turn; without it, one waits in the queue for the end of the turn)... An open list: a client shows only what is here.",
       "type": "array",
       "items": { "type": "string", "pattern": "^[a-z_]+$" },
       "uniqueItems": true

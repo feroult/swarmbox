@@ -1,7 +1,8 @@
 // An agent that speaks the Agent Client Protocol (version 1), as an adapter of the engine. An addon's agent/chat.mjs gives what is its
 // own: how it starts, how it signs in, the names of its tools (docs/chat-mode.md, "The adapter").
 //
-//   acp({ command(S, launch), terminal(S), ... , kindOf(update), authMethod(methods), processMode, past(cwd), kept(S) })
+//   acp({ command(S, launch), terminal(S), ... , kindOf(update), authMethod(methods), processMode, past(cwd), kept(S), holds(S), unread })
+//   unread: what becomes of a message given in a turn that is stopped before the agent reads it, 'later' (the default) or 'lost'
 //
 // The handshake is a chain (initialize, authenticate, session/new | load | resume, settings) held in S.x.step, which only the log moves:
 // next(S) says what is owed at each step, and the holder drops what was already sent.
@@ -13,6 +14,7 @@ const STATUS = { in_progress: 'running', pending: 'pending', completed: 'done', 
 const KINDS = new Set(['read', 'edit', 'execute', 'search', 'fetch', 'agent', 'mcp', 'question', 'plan', 'other']);
 const STATE = new Set(['available_commands_update', 'config_option_update', 'usage_update', 'session_info_update']);
 const HANDSHAKE = /^(initialize|authenticate|session\/(new|load|resume))$/;
+const OPEN = new Set(['pending', 'running']);
 const AUTH_REQUIRED = -32000;
 const NO_METHOD = -32601;
 
@@ -79,6 +81,7 @@ export function acp(agent) {
     past: agent.past || (() => []),
     kept: agent.kept || (() => true),
     commands: agent.commands || {},
+    ...(agent.holds ? { holds: agent.holds } : {}),
 
     begin(S, start) {
       S.x = {
@@ -161,13 +164,15 @@ export function acp(agent) {
         const p = m.params.prompt;
         const id = keyOf(m.id);
         const images = p.filter((b) => b.type === 'image').map((b) => S.image(b.mimeType, b.data));
+        const during = x.prompts.length > 0;
+        const delivery = during ? 'sent' : S.has(id) ? 'read' : undefined;
         S.set(id, {
           type: 'user', text: p.filter((b) => b.type === 'text').map((b) => b.text).join('\n'),
-          ...(images.length ? { images } : {}), waiting: x.prompts.length > 0,
+          ...(images.length ? { images } : {}), ...(delivery ? { delivery } : {}),
         });
+        if (during) Object.assign(x, { steered: [...x.steered, id], fresh: false }); else x.begins = true;
         if (m.method === '_session/steering') {
           x.calls[m.id] = m.params;
-          x.steered.push(id);
         } else {
           delete x.owed[`prompt:${id}`];
           x.prompts.push(m.id);
@@ -310,6 +315,8 @@ export function acp(agent) {
       } else if (method === 'session/prompt') {
         if (r.stopReason === 'cancelled') {
           S.settle();
+          S.unread(agent.unread || 'later');
+          x.steered = [];
           S.notice('stopped', 'Stopped.');
         } else if (r.stopReason && r.stopReason !== 'end_turn') {
           S.notice('ended', `The turn ended: ${r.stopReason}.`, { level: 'error', why: r.stopReason });
@@ -329,11 +336,11 @@ export function acp(agent) {
         return;
       }
       S.notice('agent_error', `${method}: ${why}`, { level: 'error', why });
-      if (method === 'session/prompt') this.turnEnded(S, m.id);
-      else if (method === '_session/steering') {
+      if (/^(session\/prompt|_session\/steering)$/.test(method)) {
         const id = keyOf(m.id);
         x.steered = x.steered.filter((s) => s !== id);
-        if (S.has(id)) S.set(id, { waiting: false });
+        if ((S.get(id) || {}).delivery === 'sent') S.set(id, { delivery: 'lost' });
+        if (method === 'session/prompt') this.turnEnded(S, m.id);
       } else if (HANDSHAKE.test(method)) { x.step = 'stuck'; S.patch({ error: why }); }
       // a setting the agent refused is not owed again: what it has is what it is
       else if (method === 'session/set_mode') S.patch({ mode: x.mode });
@@ -390,10 +397,9 @@ export function acp(agent) {
     turnEnded(S, id) {
       const x = S.x;
       x.prompts = x.prompts.filter((p) => p !== id);
-      S.set(keyOf(id), { waiting: false });
       // With another prompt given meanwhile, an agent may end this one at once and go on writing it: the next one begins with the next message.
       if (x.prompts.length) return;
-      for (const s of x.steered.splice(0)) if (S.has(s)) S.set(s, { waiting: false });
+      for (const s of x.steered.splice(0)) S.read(s);
       S.quiet();
       x.chunk = null;
       S.patch({ turn: false, activity: '' });
@@ -402,6 +408,7 @@ export function acp(agent) {
     tool(S, u) {
       const id = u.toolCallId;
       const was = S.get(id);
+      const before = was && was.status;
       const p = { type: 'tool', status: STATUS[u.status] || (was && was.status) || 'running' };
       if (u.name || !was) {
         p.name = u.name || u.kind || 'tool';
@@ -430,15 +437,23 @@ export function acp(agent) {
       if (agent.toolPatch) Object.assign(p, agent.toolPatch(u, p, was) || {});
       if (was && was.status === 'denied') p.status = 'denied'; // the agent only says "failed"
       S.quiet(); // what it was writing is whole
+      if (!was && !S.x.replay) this.comes(S, 'tool');
       S.set(id, p);
       S.x.chunk = null;
+      if (!OPEN.has(p.status) && (!was || OPEN.has(before)) && !S.items.some((i) => i.type === 'tool' && !i.parent && OPEN.has(i.status))) S.x.fresh = true;
       if (p.status === 'running' && !S.x.replay) S.patch({ activity: `tool:${p.name || (was && was.name) || ''}` });
     },
 
-    // Something new comes: what was being written is whole, and the prompt it answers was read.
-    goesOn(S) {
-      S.quiet();
-      if (S.x.prompts.length) S.set(keyOf(S.x.prompts[0]), { waiting: false });
+    // Something new comes. ACP does not say when a message given during the turn is read: the model has it from its next request on, and that one
+    // shows as what comes after the tools ended, or as other words (or a thought) after the words of the request before.
+    comes(S, type, message) {
+      const x = S.x;
+      const was = x.came;
+      x.came = { type, message };
+      const next = x.fresh || (was && was.type === 'text' && (type === 'thought' || (type === 'text' && message !== was.message)));
+      if (next) for (const s of x.steered.splice(0)) S.read(s);
+      if (x.begins) for (const it of S.items) if (it.delivery === 'later') S.read(it.id);
+      Object.assign(x, { fresh: false, begins: false });
     },
 
     // A piece of a message. Pieces of one message share its id; an agent that gives none has them one after the other. One with no id
@@ -454,7 +469,7 @@ export function acp(agent) {
       if (!goesOn) {
         let id = `${S.info.run}:${type}:${u.messageId || S.items.length}`;
         if (S.has(id)) id = `${id}:${S.items.length}`;
-        if (extra.live) this.goesOn(S);
+        if (extra.live) { S.quiet(); this.comes(S, type, u.messageId); }
         S.set(id, { type, text: '', ...extra });
         x.chunk = { type, id, message: u.messageId };
       }
@@ -473,7 +488,7 @@ export function acp(agent) {
           // an agent that tells the provider's error as words of its answer
           const why = agent.errorIn && u.content && agent.errorIn(u.content.text || '', u);
           if (why) {
-            if (live) { this.goesOn(S); S.patch({ error: why }); }
+            if (live) { S.quiet(); S.patch({ error: why }); }
             S.notice('agent_error', why, { level: 'error', why });
             x.chunk = null;
             break;

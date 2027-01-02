@@ -1,0 +1,5 @@
+- Added: in the Chat, a message sent while the agent works says how far it got: *Queued*, *Delivered*, *Read during the turn*, *Not read yet* or *Stopped before the agent read it*, with *Send again*. It is the same for every agent, in the Web Studio and in the phone app.
+- Fixed: with Antigravity, a message sent while it waited for a permission was refused and lost. It now goes after your answer.
+- Fixed: with Codex, the second of two queued messages cut off the answer to the first. Each has its own turn now.
+- Fixed: with Grok, the answer to a message sent during a turn was written above it, at the end of the answer before.
+- Fixed: a queued message that a Stop ended disappeared from the conversation.

@@ -211,12 +211,15 @@ export function createEngine(options = {}) {
     S.sock.write(`${JSON.stringify({ send: list })}\n`);
   }
 
-  // The person's messages that go now. One that asked for the end of the turn (`after_turn`) waits for it, one at a time.
+  // The person's messages that go now. One that asked for the end of the turn (`after_turn`) waits for it, one at a time; so does every one
+  // for an agent that reads nothing in the middle of a turn (`oneByOne`).
   function due(S) {
+    if (S.adapter.holds && S.adapter.holds(S)) return [];
     const quiet = !S.info.turn && !S.asks.size;
+    const waits = (w) => (w.after_turn ? !quiet : S.adapter.oneByOne && S.info.turn);
     let sent = [...S.wants.values()].some((w) => S.inflight.has(w.id));
     return [...S.wants.values()].filter((w) => {
-      if (w.after_turn && !S.inflight.has(w.id) && (!quiet || sent)) return false;
+      if (!S.inflight.has(w.id) && (waits(w) || (sent && (w.after_turn || S.adapter.oneByOne)))) return false;
       sent = true;
       return true;
     });
@@ -574,7 +577,7 @@ export function createEngine(options = {}) {
       return {};
     },
     async stop(S) {
-      for (const w of [...S.wants.keys()]) if (!S.inflight.has(w)) await write(S, 'unwant', { id: w });
+      for (const w of [...S.wants.keys()]) if (!S.inflight.has(w)) await write(S, 'unwant', { id: w, lost: true });
       if (!S.sock || !S.info.turn) return {};
       if (S.info.activity === 'stopping' && Date.now() - S.stopAt > FORCE_STOP_MS) { await down(S); return { forced: true }; }
       if (S.info.activity !== 'stopping') S.stopAt = Date.now();

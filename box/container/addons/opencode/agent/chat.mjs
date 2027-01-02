@@ -103,7 +103,7 @@ export default ({ acp, hunks, usageText, env }) => {
     modes: PUBLIC_MODES,
     ask: 'ask',
     bypass: 'bypass',
-    can: { images: true, cost: false, plan: false, helpers: false },
+    can: { images: true, cost: false, plan: false, helpers: false, steer: true },
     isProcessMode: () => false,
     restartFor: (S, mode) => tierOf(mode) !== tierOf(S.info.mode || 'ask'),
     command: (S, launch) => {

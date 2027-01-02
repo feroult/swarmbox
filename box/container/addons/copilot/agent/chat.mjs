@@ -165,7 +165,8 @@ export default ({ acp, usageText, env }) => {
     commands: { usage: async (S) => sessionUsage(S) },
     ask: 'ask',
     bypass: 'bypass',
-    can: { images: true, cost: false, plan: false, helpers: false },
+    can: { images: true, cost: false, plan: false, helpers: false, steer: true },
+    unread: 'lost', // stopped, it forgets what it was given and did not read
     clientCapabilities: { _meta: { 'github.com/copilot': { interactive: true } } },
     command: (S, launch) => ({
       args: ['--acp', ...(S.info.mode === 'bypass' ? launch.yolo : []), ...launch.mcp, ...launch.context],

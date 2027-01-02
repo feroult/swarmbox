@@ -154,6 +154,7 @@ export function createPane(session, { openTerminal }) {
     get denyWords() { return info().can.has('deny_words'); },
     picture: (id) => `/box/v1/sessions/${session}/images/${id}`,
     open: (path, extra = {}) => openFilePreview(path, { cwd: cwd(), ...extra }),
+    again: (it) => { composer.restore({ text: it.text }); composer.focus(); },
     redraw: (id) => { M.dirty.items.add(id); paint(); },
     settled: (md) => { if (md.querySelector('.sbv-md-mermaid[data-mermaid-state="pending"]')) { followThemeChanges(); renderMermaidBlocks(md).then(reader.sync); } },
   };
@@ -219,7 +220,7 @@ export function createPane(session, { openTerminal }) {
       const e = el('div');
       drawItem(e, { id: w.message_id || w.id, type: 'user', text: w.text, images: w.images || [] }, ctx);
       e.classList.add('is-want');
-      const tag = el('span', { class: 'c-tag', text: t(kept ? 'chat.queued' : 'chat.sending') });
+      const tag = el('span', { class: 'c-tag', text: t(!kept ? 'chat.sending' : M.asks.size && info().can.has('steer') ? 'chat.queued_ask' : M.live.turn ? 'chat.queued_turn' : 'chat.queued') });
       if (kept) {
         tag.append(el('button', {
           type: 'button', class: 'c-link', text: t('chat.take_back'), onClick: async () => { if (await act('unqueue', { message_id: w.message_id })) { composer.restore({ text: w.text }); composer.focus(); } },

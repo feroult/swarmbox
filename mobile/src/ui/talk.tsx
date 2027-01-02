@@ -29,11 +29,21 @@ export function Said({ text, foot, bad, onPress }: { text: string; foot?: string
   );
 }
 
-export const Line = memo(function Line({ row, session }: { row: Row; session: string }) {
+/** How far a message given in the middle of a turn got; one that was read says nothing, unless it steered the turn. */
+const HOW: Record<string, Word | undefined> = { sent: 'given', later: 'later', lost: 'lost' };
+
+/** `again`: a message the agent never read is sent once more. */
+export const Line = memo(function Line({ row, session, again }: { row: Row; session: string; again?: (text: string) => void }) {
   const c = useColors();
   const router = useRouter();
   switch (row.type) {
-    case 'user': return <Said text={row.item.text || t('pictures', { n: row.item.images.length })} foot={row.item.text && row.item.images.length ? t('pictures', { n: row.item.images.length }) : null} bad />;
+    case 'user': {
+      const { text, images, delivery, steered } = row.item;
+      const how = HOW[delivery] ?? (steered ? 'steered' : null);
+      const lost = delivery === 'lost' && Boolean(text) && Boolean(again);
+      const foot = [text && images.length ? t('pictures', { n: images.length }) : '', how ? t(how) : '', lost ? t('send_again') : ''].filter(Boolean).join(' · ');
+      return <Said text={text || t('pictures', { n: images.length })} foot={foot || null} bad={delivery === 'lost'} onPress={lost ? () => again!(text) : undefined} />;
+    }
     case 'text': return row.item.text.trim() ? <Markdown text={row.item.text} /> : null;
     case 'work': {
       const steps = row.items.filter((i) => i.type === 'tool');

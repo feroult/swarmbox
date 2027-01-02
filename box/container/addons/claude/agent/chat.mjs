@@ -131,7 +131,7 @@ export default ({ hunks, usageText, env, maxOutput }) => {
 
   return {
     commands: { usage, cost: usage, stats: usage },
-    can: { images: true, cost: true, plan: true, helpers: true, tasks: true, deny_words: true },
+    can: { images: true, cost: true, plan: true, helpers: true, tasks: true, deny_words: true, steer: true },
     modes: MODES,
     ask: 'default',
     bypass: 'bypassPermissions',
@@ -234,7 +234,7 @@ export default ({ hunks, usageText, env, maxOutput }) => {
       if (m.type === 'user') {
         const c = m.message.content;
         const images = typeof c === 'string' ? [] : c.filter((b) => b.type === 'image').map((b) => S.image(b.source.media_type, b.source.data));
-        S.set(m.uuid, { type: 'user', text: flat(c), ...(images.length ? { images } : {}), waiting: S.info.turn });
+        S.set(m.uuid, { type: 'user', text: flat(c), ...(images.length ? { images } : {}), ...(S.info.turn ? { delivery: 'sent' } : {}) });
         S.patch({ turn: true, error: null, login: false, ...(S.info.turn ? {} : { activity: 'thinking' }) });
       } else if (m.type === 'control_request') {
         const { subtype } = m.request;
@@ -346,7 +346,7 @@ export default ({ hunks, usageText, env, maxOutput }) => {
           const idle = m.state === 'idle';
           if (idle && S.info.turn) { x.turns += 1; x.context = true; }
           S.patch({ turn: !idle, ...(idle ? { activity: '' } : {}) });
-          if (idle) for (const it of S.items) if (it.live || it.waiting) S.set(it.id, { live: false, waiting: false });
+          if (idle) for (const it of S.items) { S.read(it.id); if (it.live) S.set(it.id, { live: false }); }
           break;
         }
         case 'status':
@@ -435,7 +435,7 @@ export default ({ hunks, usageText, env, maxOutput }) => {
 
     user(S, m, parent) {
       const c = m.message.content;
-      if (m.isReplay && S.has(m.uuid)) { S.set(m.uuid, { waiting: false }); return; }
+      if (m.isReplay && S.has(m.uuid)) { S.read(m.uuid); return; }
       for (const b of typeof c === 'string' ? [{ type: 'text', text: c }] : c) {
         if (b.type === 'tool_result') this.result(S, m, b);
         else if (b.type === 'text' && !parent && !m.isMeta && !m.isSynthetic) this.said(S, m, b.text);
@@ -468,7 +468,7 @@ export default ({ hunks, usageText, env, maxOutput }) => {
         S.notice('stopped', 'Stopped.');
       } else if (!NOT_A_PROMPT.test(text)) {
         const cmd = text.match(/<command-name>(.*?)<\/command-name>[\s\S]*?<command-args>([\s\S]*?)<\/command-args>/);
-        S.set(m.uuid, { type: 'user', text: cmd ? `${cmd[1]} ${cmd[2]}`.trim() : unpasted(text), waiting: false });
+        S.set(m.uuid, { type: 'user', text: cmd ? `${cmd[1]} ${cmd[2]}`.trim() : unpasted(text) });
       }
     },
 

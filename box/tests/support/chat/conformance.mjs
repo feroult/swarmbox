@@ -173,12 +173,45 @@ const groups = [
       await c.until((x) => x.items.at(-1).type === 'text');
       const { mark } = c;
       const { id } = await c.call('prompt', { text: 'second one' });
-      await c.until((x) => x.wants.has(id) || x.items.some((i) => i.id === id), 12000, 'its message');
-      need(c.wants.has(id) || (c.items.find((i) => i.id === id) || {}).waiting, 'not shown as waiting');
+      const at = () => (c.items.find((i) => i.id === id) || {}).delivery;
+      await c.until((x) => (about.can.steer ? at() === 'sent' : x.wants.has(id)), 1000, 'the word that it waits');
       await c.done(25000);
       const l = c.items.slice(mark);
       need(/You said: second one/.test(textOf(l)) && /Step 4/.test(textOf(l)), textOf(l));
-      need(!l.some((i) => i.waiting), 'still waiting');
+      const it = c.items.find((i) => i.id === id);
+      need(about.can.steer ? it.delivery === 'read' && it.steered : !it.delivery, it);
+      need(c.items.indexOf(it) < c.items.findIndex((i) => /You said: second one/.test(i.text || '')), 'answered above it');
+    });
+    await run('a message during a turn that is stopped', async () => {
+      await c.say('long four');
+      await c.until((x) => x.items.at(-1).type === 'text');
+      const { id } = await c.call('prompt', { text: 'marker four' });
+      await c.until((x) => x.wants.has(id) || x.items.some((i) => i.id === id), 12000, 'its message');
+      await sleep(300);
+      await c.call('stop');
+      await c.done(20000);
+      const at = () => c.items.find((i) => i.id === id).delivery;
+      const was = at();
+      need(['read', 'later', 'lost'].includes(was), was);
+      await c.say('recall');
+      const told = /marker four/.test(textOf(await c.done())); // what the model really has
+      need(told === (was !== 'lost'), `${was}, and its model ${told ? 'has' : 'does not have'} it`);
+      need(at() === (was === 'later' ? 'read' : was), at());
+      return was;
+    });
+    await run('a message while a request is open', async () => {
+      await mode(c, about.ask);
+      await c.say('run echo yy > yy.txt');
+      const q = await c.asked();
+      const { id } = await c.call('prompt', { text: 'after the answer' });
+      await sleep(300);
+      need(c.asks.size && !c.items.some((i) => i.type === 'notice' && i.level === 'error' && i.at > q.at), 'it was refused');
+      await c.answer(q, { option: q.options.find((o) => o.role === 'allow').id });
+      await c.done();
+      const it = c.items.find((i) => i.id === id);
+      need(it && (!it.delivery || it.delivery === 'read'), it);
+      await c.say('recall');
+      need(/after the answer/.test(textOf(await c.done())), 'its model never had it');
     });
     await run('a command of the adapter during a turn', async () => {
       await mode(c, about.bypass);

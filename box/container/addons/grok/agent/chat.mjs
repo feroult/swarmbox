@@ -247,6 +247,7 @@ export default ({ acp, hunks, usageText, env, maxOutput }) => {
 
   const self = {
     ...base,
+    oneByOne: true, // it has a queue of its own, and reads none of it before the turn ends: ours can be taken back
     modes: MODES,
     ask: 'default',
     bypass: 'bypassPermissions',

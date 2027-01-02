@@ -37,7 +37,7 @@ def get(self, key):
 
 let n = 0;
 const item = (type, o = {}) => ({ id: `s${++n}`, type, at: '2026-01-05T14:32:00Z', parent: null, ...o });
-const said = (text, o = {}) => item('user', { text, images: [], by: null, message_id: null, request_id: null, ...o });
+const said = (text, o = {}) => item('user', { text, images: [], by: null, message_id: null, request_id: null, delivery: 'read', steered: false, ...o });
 const wrote = (text, o = {}) => item('text', { text, live: false, images: [], looking: false, ...o });
 const step = (kind, status, { input = null, ...o } = {}) => item('tool', {
   kind, status, name: kind, title: o.name || kind, output: null, output_cut: false, exit_code: null, diffs: [], images: [], background: false, about: null, seconds: null, created: false,
@@ -47,7 +47,8 @@ const run = (status, o = {}) => step('execute', status, { name: 'Bash', input: '
 
 export const ITEMS = {
   user: [said('The api in @src/api.py answers 500 for a key that does not exist. Fix it, and add a test.'), said('Like in this picture', { images: [SHOT] }),
-    said(Array.from({ length: 30 }, (_, i) => `line ${i + 1} of a long message`).join('\n'))],
+    said(Array.from({ length: 30 }, (_, i) => `line ${i + 1} of a long message`).join('\n')),
+    ...[{ delivery: 'sent' }, { steered: true }, { delivery: 'later' }, { delivery: 'lost' }].map((o) => said('Cover the empty key too', o))],
   text: [wrote(MD), wrote('It is being written, and **the bold is not clo', { live: true }), wrote('', { looking: true })],
   thought: [item('thought', { text: 'The handler lets a KeyError out. A lookup with a default is not enough: the caller must know.', live: false }), item('thought', { text: 'Looking at', live: true })],
   read: ['writing', 'pending', 'running', 'done', 'failed', 'denied', 'stopped'].map((s) => step('read', s, { name: 'Read', title: '/home/agent/work/src/api.py', output: s === 'done' ? '1\timport json\n2\tfrom store import rows' : s === 'failed' ? 'No such file' : null })),
@@ -84,7 +85,7 @@ export const ASKS = [
 const nodes = new Map();
 const byId = new Map(Object.values(ITEMS).flat().map((it) => [it.id, it]));
 const ctx = {
-  cwd: '/home/agent/work', home: '/home/agent', denyWords: true, open() {}, picture: () => PIXEL, settled() {},
+  cwd: '/home/agent/work', home: '/home/agent', denyWords: true, open() {}, again() {}, picture: () => PIXEL, settled() {},
   redraw: (id) => drawItem(nodes.get(id), byId.get(id), ctx),
 };
 const drawn = (it) => {

@@ -340,22 +340,19 @@ export default ({ hunks, usageText, env, maxOutput }) => {
         const { text, images } = extractUserParts(S, item.content);
         if (item.clientId && x.steered && x.steered.has(item.clientId)) return; // the answer to a question: the question shows it
         if (item.clientId && S.has(item.clientId)) {
-          S.set(item.clientId, { waiting: false });
           if (x.pendingUserIds) x.pendingUserIds = x.pendingUserIds.filter((id) => id !== item.clientId);
           return;
         }
         if (x.userMap && x.userMap[item.id]) {
-          S.set(x.userMap[item.id], { waiting: false });
           return;
         }
         if (x.pendingUserIds && x.pendingUserIds.length) {
           const match = x.pendingUserIds.shift();
           if (x.userMap) x.userMap[item.id] = match;
-          S.set(match, { waiting: false });
           return;
         }
         const id = item.id || `u:${S.items.length}`;
-        if (!S.has(id)) S.set(id, { type: 'user', text, ...(images.length ? { images } : {}), waiting: false });
+        if (!S.has(id)) S.set(id, { type: 'user', text, ...(images.length ? { images } : {}) });
         break;
       }
       case 'agentMessage': {
@@ -618,7 +615,7 @@ export default ({ hunks, usageText, env, maxOutput }) => {
       return out;
     },
 
-    // Hold queued prompts in S.wants while a turn runs so turn/start never steers/cuts off an active response.
+    oneByOne: true, // a turn/start during a turn, or right after another, cuts off the answer in flight
     ready: (S) => S.x.step === 'ready' && Boolean(S.x.modelsDone) && !S.info.turn,
     stuck: (S) => S.x.step === 'stuck',
 
@@ -735,13 +732,13 @@ export default ({ hunks, usageText, env, maxOutput }) => {
       if (m.method === 'turn/interrupt') { S.patch({ activity: 'stopping' }); return; }
       if (m.method === 'thread/compact/start') {
         const id = keyOf(m.id);
-        S.set(id, { type: 'user', text: '/compact', waiting: false });
+        S.set(id, { type: 'user', text: '/compact' });
         S.patch({ turn: true, error: null, login: false, activity: 'compacting' });
         return;
       }
       if (m.method === 'review/start') {
         const { target } = m.params;
-        S.set(keyOf(m.id), { type: 'user', text: ['/review', target.instructions].filter(Boolean).join(' '), waiting: false });
+        S.set(keyOf(m.id), { type: 'user', text: ['/review', target.instructions].filter(Boolean).join(' ') });
         x.turnError = '';
         S.patch({ turn: true, error: null, login: false, activity: 'thinking' });
         return;
@@ -749,7 +746,7 @@ export default ({ hunks, usageText, env, maxOutput }) => {
       if (m.method === 'turn/start') {
         const id = keyOf(m.id);
         const { text, images } = extractUserParts(S, m.params && m.params.input);
-        S.set(id, { type: 'user', text, ...(images.length ? { images } : {}), waiting: false });
+        S.set(id, { type: 'user', text, ...(images.length ? { images } : {}) });
         delete x.owed[`prompt:${id}`];
         x.pendingUserIds.push(id);
         x.turnError = '';
@@ -989,7 +986,6 @@ export default ({ hunks, usageText, env, maxOutput }) => {
           x.turnId = null;
           x.turnError = '';
           S.quiet();
-          for (const it of S.items) if (it.waiting) S.set(it.id, { waiting: false });
           S.patch({ turn: false, activity: '' });
           break;
         }

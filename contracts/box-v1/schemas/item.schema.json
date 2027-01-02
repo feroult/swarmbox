@@ -6,7 +6,7 @@
   "$defs": {
     "user": {
       "type": "object",
-      "required": ["id", "at", "parent", "type", "text", "images", "by", "message_id", "request_id"],
+      "required": ["id", "at", "parent", "type", "text", "images", "by", "message_id", "request_id", "delivery", "steered"],
       "properties": {
         "id": { "$ref": "common.schema.json#/$defs/item_id" },
         "at": { "$ref": "common.schema.json#/$defs/timestamp" },
@@ -34,7 +34,12 @@
         "request_id": {
           "description": "The request that sent it: who sent it knows its own message by this.",
           "anyOf": [{ "$ref": "common.schema.json#/$defs/request_id" }, { "type": "null" }]
-        }
+        },
+        "delivery": {
+          "description": "How far it got. read: the agent's model has it. sent: given to the agent in the middle of a turn, and read at its next step. later: the turn was stopped first, and the agent reads it with the next message. lost: the agent never reads it, and who wants it sends it again. One the box still holds is no item: it is in the queue of the conversation.",
+          "enum": ["read", "sent", "later", "lost"]
+        },
+        "steered": { "description": "The agent read it in the middle of a turn, which went on with it.", "type": "boolean" }
       },
       "additionalProperties": false
     },

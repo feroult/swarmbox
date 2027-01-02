@@ -53,7 +53,7 @@ test('both agents say the same things in the common format', () => {
     const [first, second] = S.items.filter((i) => i.kind === 'question').map((i) => JSON.stringify(i.answers));
     need(/Green/.test(first) && /Purple/.test(second), [agent, first, second]);
     need(S.items.find((i) => i.images).images[0].id && S.images.size === 1, agent);
-    need(!S.info.turn && !S.asks.size && !S.items.some((i) => i.live || i.waiting), [agent, S.info]);
+    need(!S.info.turn && !S.asks.size && !S.items.some((i) => i.live || ['sent', 'later', 'lost'].includes(i.delivery)), [agent, S.info]);
     need(S.info.nativeId && S.info.models.length && S.info.modes.length && S.info.commands.length && S.info.context.size > 0, [agent, S.info]);
     // every adapter declares its permission modes statically so box-v1 clients show them in the composer before and after start
     need(adapters[agent].modes.some((m) => m.role === 'ask') && adapters[agent].modes.some((m) => m.role === 'bypass'), [agent, adapters[agent].modes]);
@@ -217,7 +217,7 @@ test('acp kit extensions: steering, skip replay, config models and custom questi
   const p2 = a.prompt(S, { id: 'p2', text: 'second' });
   need(p2.v.method === '_session/steering', p2);
   i(p2);
-  need(S.get('p2').waiting, S.get('p2'));
+  need(S.get('p2').delivery === 'sent', S.get('p2'));
   o({ id: p2.v.id, result: { outcome: 'promptRequired' } });
   const fallback = a.next(S).find((m) => m.v.method === 'session/prompt');
   need(fallback && fallback.v.id === 'session/prompt#p2', a.next(S));
@@ -253,9 +253,78 @@ test('a prompt during a turn does not cut the answer that is written', () => {
   const p = (id) => S.feed({ t: 1, d: 'i', ...adapters.agy.prompt(S, { id, text: id }) });
   S.feed({ t: 1, d: 'start', v: {} });
   p('one'); chunk('m1', 'Here '); p('two'); o({ id: 'session/prompt#one', result: { stopReason: 'end_turn' } }); chunk('m1', 'it is.');
-  need(S.items.map((i) => i.text).join('|') === 'one|Here it is.|two' && S.info.turn && S.get('two').waiting && S.items[1].live, S.items);
-  chunk('m2', 'And two.'); need(!S.get('two').waiting && !S.items[1].live && S.items[3].live, S.items);
+  need(S.items.map((i) => i.text).join('|') === 'one|Here it is.|two' && S.info.turn && S.get('two').delivery === 'sent' && S.items[1].live, S.items);
+  chunk('m2', 'And two.'); need(S.get('two').delivery === 'read' && S.get('two').steered && !S.items[1].live && S.items[3].live, S.items);
   o({ id: 'session/prompt#two', result: { stopReason: 'end_turn' } }); need(!S.info.turn && !S.items[3].live, S.items);
+});
+
+// A conversation with an agent that speaks ACP and takes messages during a turn, by hand
+function acpTalk(agent) {
+  const S = session(agent);
+  const o = (v) => S.feed({ t: 1, d: 'o', v });
+  const u = (update) => o({ method: 'session/update', params: { update } });
+  S.feed({ t: 1, d: 'start', v: {} });
+  S.x.steering = agent !== 'agy';
+  const over = (id, stopReason = 'end_turn') => o({ id: `session/prompt#${id}`, result: { stopReason } });
+  let open = '';
+  return {
+    S, o, over,
+    say: (id) => {
+      const during = S.info.turn;
+      S.feed({ t: 1, d: 'i', ...adapters[agent].prompt(S, { id, text: id }) });
+      if (during && agent === 'agy') over(open); // it ends the prompt before at once
+      open = id;
+    },
+    text: (messageId, text = 'x') => u({ sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } }),
+    think: (messageId) => u({ sessionUpdate: 'agent_thought_chunk', messageId, content: { type: 'text', text: 'hm' } }),
+    begin: (id) => u({ sessionUpdate: 'tool_call', toolCallId: id, kind: 'execute', title: id, status: 'in_progress' }),
+    end: (id) => u({ sessionUpdate: 'tool_call_update', toolCallId: id, status: 'completed' }),
+    at: (id) => `${S.get(id).delivery || 'plain'}${S.get(id).steered ? '+steered' : ''}`,
+  };
+}
+
+test('a message given during a turn is read at the next request of the agent to its model, not before and not only at the end', () => {
+  for (const agent of ['copilot', 'opencode', 'agy']) {
+    const c = acpTalk(agent);
+    c.say('one'); need(c.at('one') === 'plain', [agent, 'one that begins a turn says nothing']);
+    // in the middle of a request: its thought, its words and its tools are still of it
+    c.think('h1'); c.say('two'); c.text('m1'); c.text('m1'); c.begin('a'); c.begin('b'); need(c.at('two') === 'sent', [agent, c.at('two')]);
+    c.end('a'); c.text('m1'); need(c.at('two') === 'sent', [agent, 'a tool still runs']);
+    c.end('b'); need(c.at('two') === 'sent', [agent, 'the tools ended and nothing came']);
+    c.text('m2'); need(c.at('two') === 'read+steered', [agent, c.at('two')]);
+    // given when the tools had ended already: the request on its way does not have it
+    c.begin('d'); c.end('d'); c.say('three'); c.text('m3'); need(c.at('three') === 'sent', [agent, 'the request was on its way']);
+    c.think('h4'); need(c.at('three') === 'read+steered', [agent, c.at('three')]);
+    c.text('m4'); c.say('four'); c.over(agent === 'agy' ? 'four' : 'one'); need(c.at('four') === 'read+steered', [agent, 'the turn ended well']);
+  }
+});
+
+test('a message the agent had not read when it was stopped says what becomes of it', () => {
+  for (const [agent, how] of [['copilot', 'lost'], ['opencode', 'later'], ['agy', 'later']]) {
+    const c = acpTalk(agent);
+    c.say('one'); c.text('m1'); c.say('two'); c.over(agent === 'agy' ? 'two' : 'one', 'cancelled');
+    need(c.at('two') === how && !c.S.info.turn, [agent, c.at('two')]);
+    c.say('three'); need(c.at('two') === how, [agent, 'nobody heard the next one yet']);
+    c.text('m2'); need(c.at('two') === (how === 'later' ? 'read' : 'lost') && c.at('three') === 'plain', [agent, c.at('two')]);
+  }
+  const c = acpTalk('opencode'); // its process ended
+  c.say('one'); c.say('two'); c.S.feed({ t: 2, d: 'end', v: { code: 1 } }); need(c.at('two') === 'lost', c.at('two'));
+  const d = acpTalk('opencode'); // it refused it
+  d.say('one'); d.say('two'); d.o({ id: '_session/steering#two', error: { code: -32603, message: 'no' } }); need(d.at('two') === 'lost' && d.S.info.turn, d.at('two'));
+});
+
+test('claude says itself when it reads a message: in the turn, or after a stop', () => {
+  for (const stopped of [false, true]) {
+    const S = session('claude');
+    const i = (v) => S.feed({ t: 1, d: 'i', v });
+    const o = (v) => S.feed({ t: 1, d: 'o', v });
+    S.feed({ t: 1, d: 'start', v: {} });
+    for (const id of ['one', 'two']) i(adapters.claude.prompt(S, { id, text: id }).v);
+    need(!S.get('one').delivery && S.get('two').delivery === 'sent', S.items);
+    if (stopped) { i(adapters.claude.stop(S)[0].v); o({ type: 'user', uuid: 'x', message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } }); need(S.get('two').delivery === 'sent', 'it still has it'); }
+    o({ type: 'user', uuid: 'two', isReplay: true, message: { content: 'two' } });
+    need(S.get('two').delivery === 'read' && Boolean(S.get('two').steered) === !stopped, [stopped, S.get('two')]);
+  }
 });
 
 test('the answer to a command is not glued to the answer before it', () => {
